@@ -80,6 +80,11 @@ fn rewrite(xml: &str, urls: &BTreeMap<&str, String>) -> Result<String, String> {
 }
 
 pub(super) fn run(app: &App, req: &Value) -> Result<Value, String> {
+    if req["action"] == "recheck" {
+        let path = req["path"].as_str().filter(|s| !s.is_empty()).ok_or("缺少重查路径")?;
+        let ok = asset_target(app, path).is_ok_and(|file| allowed(&file));
+        return Ok(json!({"ok":true,"checked":1,"available":ok}));
+    }
     let xml = req["xml"]
         .as_str()
         .filter(|s| s.contains("<xmeml version=\"4\">") && s.contains("</xmeml>"))

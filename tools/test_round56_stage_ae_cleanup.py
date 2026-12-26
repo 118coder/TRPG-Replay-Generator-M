@@ -342,6 +342,7 @@ def test_timeline_context_menu_new_layers(page):
     assert page.locator('#cmControls [data-cm^="inside:"]').count() == 0, '空对象不应显示进入组合按钮'
     page.wait_for_function("(id)=>!!document.querySelector(`#cmTracks [data-row-parent='${id}']`)", arg=role_id)
     page.locator(f'#cmTracks [data-row-parent="{role_id}"]').select_option(str(nul['id']))
+    page.locator('.cm-review-dialog [data-review-ok]').click()
     page.wait_for_function("([r,n])=>MW.Composer.doc.layers.find(l=>l.id===r)?.parent===n", arg=[role_id, nul['id']])
     # 空对象移动后子层跟随（父级变换矩阵生效）且渲染不报错
     follow = page.evaluate("""([r,n])=>{

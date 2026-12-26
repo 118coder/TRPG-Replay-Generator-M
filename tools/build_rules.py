@@ -10,6 +10,8 @@ def main():
     parser.add_argument('--target-dir',type=Path,default=Path(ROOT.anchor)/'mw-build'/'rules-target')
     parser.add_argument('--online',action='store_true',help='For cloud CI with dependency installation explicitly allowed')
     options=parser.parse_args()
+    from builtin_portraits import verify
+    verify(ROOT)
     cargo=shutil.which('cargo') or str(Path.home()/'.cargo/bin/cargo.exe')
     target=options.target_dir.resolve()
     env={**os.environ,'CARGO_TARGET_DIR':str(target)}

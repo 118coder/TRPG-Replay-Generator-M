@@ -75,7 +75,7 @@ def main():
     if group == 'editor':
         tests('editor_enhancements editor_ux editor_fixes editor_scroll_gap editor_round8 editor_round9 echo_layer_order workspace_views editor_polish editor_round10 round30 round31 round34 fixed_preview echo_scale_and_ipw long_text_ui media_kind_badges gif_continuous spine spine_compat editor_round11 editor_round12 editor_round13 editor_round14 editor_round15 editor_round16 editor_round17 round45_ui_ae round46_ui_interactive round47_stage_ae round56_stage_ae_cleanup round57_stage_ae round58_stage_home round60_stage_ae_complete demo020_smoke round62_stage_station_ae_entry')
     elif group == 'stage':
-        tests('round89_editing round88_sections richtext_rules_ui stage_coordinates bubble_echo_parity stage_editing free_workspace drag_gpu scene_ui round87_interactions')
+        tests('round91_pro round91_stage round90_interactions round89_editing round88_sections richtext_rules_ui stage_coordinates bubble_echo_parity stage_editing free_workspace drag_gpu scene_ui round87_interactions')
         with launch() as url:
             os.environ['MW_RULES_URL'] = url
             check('node', 'tools/test_kernel_rules.mjs')
@@ -101,14 +101,17 @@ def main():
                 check(*PY, 'tools/ui_skin/ui_audit.py', '--live', '--base', url, '--skin', skin,
                       '--theme', theme, '--json', str(REPORT/f'audit-{skin}-{theme}.json'))
     elif group == 'bench':
+        from builtin_portraits import verify
         baseline = ROOT / 'baseline'
+        for build in [ROOT, baseline, ROOT/'previous-release']:
+            verify(build)
         old_server = baseline / SERVER.name
         if not old_server.is_file():
             old_server = baseline / SERVER.relative_to(ROOT)
         assert old_server.is_file() and (baseline/'frontend/assets/moworkshop-rules.wasm').is_file()
         with launch() as url, launch(old_server, baseline/'frontend', 'baseline-projects') as old:
             check(*PY, 'tools/test_preview_realtime.py', '--old', old, '--new', url, '--out', REPORT, timeout=800)
-        # 不跳过也不改动历史对拍断言。另取上轮真实包，以同一套 72 帧、整包和编辑用例区分新增回归与历史差异。
+        # 两个基线独立跑完 72 帧、整包、实时编辑和 WASM，不以一个结果替代另一个。
         previous = ROOT / 'previous-release'
         assert (previous / SERVER.name).is_file() and (previous/'frontend/assets/moworkshop-rules.wasm').is_file()
         with launch() as url, launch(previous / SERVER.name, previous/'frontend', 'previous-projects') as old:

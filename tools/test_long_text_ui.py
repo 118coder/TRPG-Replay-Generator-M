@@ -56,8 +56,8 @@ MEDIA_BUBBLE = L(26)
 MEDIA_ANIM2 = L(27)
 EPISODE = L(28)
 MEDIA_MISSING = L(29)
-CHAR_LIU = L(2)
-DIFF_LIU_ANGRY = L(4)
+CHAR_BAI = L(2)
+DIFF_BAI_ANGRY = L(4)
 
 
 def shot(page, name):
@@ -313,7 +313,7 @@ def run():
                 # 页签标题（角色-30字）同样单行省略 + 完整 title
                 ellipsis_ok(page, '#echoNormal .en-tab.active span')
                 tab_tip = page.evaluate("() => document.querySelector('#echoNormal .en-tab.active').getAttribute('title') || ''")
-                assert CHAR_LIU in tab_tip, tab_tip
+                assert CHAR_BAI in tab_tip, tab_tip
 
                 # 角色列表长名省略 + 悬停 title
                 c = page.evaluate('''(name) => {
@@ -321,9 +321,9 @@ def run():
                   if (!b) return null;
                   const nm = b.querySelector('.nm'); const s = getComputedStyle(nm); const r = nm.getBoundingClientRect();
                   return { title: b.getAttribute('title') || '', text: nm.textContent, to: s.textOverflow, white: s.whiteSpace, sw: nm.scrollWidth, cw: nm.clientWidth, h: Math.round(r.height), br: b.getBoundingClientRect().toJSON() };
-                }''', CHAR_LIU)
+                }''', CHAR_BAI)
                 assert c and c['to'] == 'ellipsis' and c['sw'] > c['cw'], c
-                assert CHAR_LIU in c['title'], c
+                assert CHAR_BAI in c['title'], c
                 print('PASS 普通模式角色列表 30 字角色名：单行省略 + title 全名', flush=True)
 
                 # 差分卡（长角色.长差分）：标题单行省略 + title 全名
@@ -332,10 +332,10 @@ def run():
                   if (!card) return null;
                   const t = card.querySelector('.en-card-title'); const s = getComputedStyle(t); const r = t.getBoundingClientRect(), cr = card.getBoundingClientRect();
                   return { title: card.getAttribute('title') || '', to: s.textOverflow, white: s.whiteSpace, sw: t.scrollWidth, cw: t.clientWidth, r: r.toJSON(), cr: cr.toJSON(), txt: t.textContent.trim() };
-                }''', [CHAR_LIU, DIFF_LIU_ANGRY])
+                }''', [CHAR_BAI, DIFF_BAI_ANGRY])
                 assert dc and 'ellipsis' in dc['to'] and dc['white'] == 'nowrap', dc
                 assert dc['r']['right'] <= dc['cr']['right'] + 1 and dc['r']['bottom'] <= dc['cr']['bottom'] + 1, dc
-                assert dc['title'].startswith(CHAR_LIU + '.' + DIFF_LIU_ANGRY), dc
+                assert dc['title'].startswith(CHAR_BAI + '.' + DIFF_BAI_ANGRY), dc
                 print('PASS 普通模式角色页差分卡：30 字角色.差分标题单行省略且带全名提示', flush=True)
                 shot(page, '长文本-01-普通模式角色页.png')
 
@@ -346,10 +346,10 @@ def run():
                   const v = row.querySelector('.val'); const s = getComputedStyle(v);
                   const r = v.getBoundingClientRect(), pr = row.getBoundingClientRect();
                   return { text: v.textContent.trim(), title: v.getAttribute('title') || '', to: s.textOverflow, white: s.whiteSpace, h: Math.round(r.height), inside: r.right <= pr.right + 1 && r.bottom <= pr.bottom + 2 };
-                }''', CHAR_LIU)
-                assert name_val and name_val['text'] == CHAR_LIU, name_val
+                }''', CHAR_BAI)
+                assert name_val and name_val['text'] == CHAR_BAI, name_val
                 assert name_val['to'] == 'ellipsis' and name_val['white'] == 'nowrap' and name_val['h'] <= 26, name_val
-                assert CHAR_LIU in name_val['title'] and name_val['inside'], name_val
+                assert CHAR_BAI in name_val['title'] and name_val['inside'], name_val
                 assert_layout(page, '#echoNormal', '普通模式角色页')
                 assert not errors, errors[:3]
 
@@ -431,9 +431,9 @@ def run():
                   const s = getComputedStyle(nm);
                   const chips = [...card.querySelectorAll('.cast-vars .var-dot')].map((c) => { const r = c.getBoundingClientRect(), cs = getComputedStyle(c); return { txt: c.textContent.trim(), to: cs.textOverflow, white: cs.whiteSpace, h: Math.round(r.height), w: Math.round(r.width), title: c.getAttribute('title') || '' }; });
                   return { cardTitle: card.getAttribute('title') || '', name: nm.textContent.trim(), nameTo: s.textOverflow, nameWhite: s.whiteSpace, nameSw: nm.scrollWidth, nameCw: nm.clientWidth, chips };
-                }''', CHAR_LIU)
+                }''', CHAR_BAI)
                 assert pro, '找不到长名角色 CAST 卡'
-                assert pro['cardTitle'] == CHAR_LIU and pro['name'] == CHAR_LIU, pro
+                assert pro['cardTitle'] == CHAR_BAI and pro['name'] == CHAR_BAI, pro
                 assert pro['nameTo'] == 'ellipsis' and pro['nameWhite'] == 'nowrap' and pro['nameSw'] > pro['nameCw'], pro
                 assert pro['chips'], 'CAST 差分芯片为空'
                 for ch in pro['chips']:

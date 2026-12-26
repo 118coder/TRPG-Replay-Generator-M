@@ -201,6 +201,10 @@ def test_library_replace(page):
     item = page.locator('#ctxRoot .ctx-item').filter(has_text='从素材箱中替换')
     assert item.count() == 1 and item.is_enabled(), '背景片段应可按素材箱选中项替换'
     item.click()
+    compare = page.locator('.tl-review-dialog[open]')
+    assert '原片段' in compare.inner_text() and '新素材' in compare.inner_text()
+    assert page.evaluate('MW.S.doc.rgl') == before
+    compare.locator('button[value="keep"]').click()
     page.wait_for_timeout(220)
     after = page.evaluate('MW.getLine(1)')
     assert after == f'<background>:{names[1]}', (after, names)
@@ -2915,6 +2919,7 @@ def test_builtin_story_presets_and_templates(page):
     binds = ev("()=>MW.Composer.doc.layers.map(l=>[l.type,l.extra&&l.extra['素材绑定']])")
     assert ['场景', 'background'] in binds and ['角色', 'current_diff'] in binds, binds
     page.locator('#composer [data-cm="apply"]').click()
+    page.locator('.cm-review-dialog [data-review-ok]').click()
     page.wait_for_function("()=>MW.lines().some(l=>l.startsWith('<compose>') && l.includes('立绘右跌'))", timeout=12000)
     page.wait_for_timeout(500)
     idle(page)

@@ -279,6 +279,17 @@
       { id: 'avg.search', title: 'AVG：聚焦左侧搜索', desc: '搜索剧本、片段或台词', category: 'AVG 模式', scope: 'global', keys: [], run: async () => { await goAvgCommand(); document.querySelector('#avgSearch')?.focus(); } },
       { id: 'avg.debug', title: 'AVG：切换调试/编辑状态', desc: '调试态下只读并显示定位信息', category: 'AVG 模式', scope: 'global', keys: [], run: async () => { await goAvgCommand(); if (MW.AVG?.setDebug) MW.AVG.setDebug(!MW.AVG.state?.debug); } },
       { id: 'avg.dialogDesign', title: 'AVG：打开对话框设计', desc: '调整对白框、字号和演出样式', category: 'AVG 模式', scope: 'global', keys: [], run: () => MW.DialogDesign?.edit?.() },
+      { id: 'timeline.review', title:'设预览入点 / 出点', category:'时间轴', scope:'pro', keys:['I','O'] },
+      { id: 'timeline.reviewEdges', title:'跳到预览入点 / 出点', category:'时间轴', scope:'pro', keys:['Shift+I','Shift+O'] },
+      { id: 'timeline.reviewSelection', title:'范围匹配选段 / 清除范围', category:'时间轴', scope:'pro', keys:['X','Alt+X'] },
+      { id: 'timeline.reviewPlay', title:'复看范围或选段一次', category:'时间轴', scope:'pro', keys:['Shift+Space'] },
+      { id: 'timeline.reviewCut', title:'上一个 / 下一个剪辑点', category:'时间轴', scope:'pro', keys:['Ctrl+ArrowLeft','Ctrl+ArrowRight'] },
+      { id: 'timeline.find', title:'时间轴定位和搜索', category:'时间轴', scope:'pro', keys:['/'] },
+      { id: 'stage.findLayer', title:'搜索图层 · 回车切换匹配', category:'演出台', scope:'stage', keys:['/'] },
+      { id: 'stage.keyEdges', title:'前一个 / 后一个关键帧（含翻转和多选层）', category:'演出台', scope:'stage', keys:['J','K'] },
+      { id: 'stage.workEdges', title:'工作区首帧 / 尾帧', category:'演出台', scope:'stage', keys:['Shift+Home','Shift+End'] },
+      { id: 'stage.layerCut', title:'跳到相邻图层切口', category:'演出台', scope:'stage', keys:['Ctrl+ArrowLeft','Ctrl+ArrowRight'] },
+      { id: 'stage.moveKeys', title:'微调所选属性点 · 加 Shift 移动 10 帧', category:'演出台', scope:'stage', keys:['Alt+ArrowLeft','Alt+ArrowRight'] },
       { id: 'timeline.quickJump', title: '快速定位轨道', desc: '搜索并跳转至任意折叠或视口下方轨道', category: '时间轴', scope: 'pro', keys: ['Alt+G'] },
       { id: 'timeline.split', title: '在播放头裁切片段', category: '时间轴', scope: 'pro', keys: ['Ctrl+K'] },
       { id: 'timeline.splitAll', title: '多轨全切', category: '时间轴', scope: 'pro', keys: ['Ctrl+Shift+K'] },
@@ -794,7 +805,7 @@
     const k = String(e.key).toLowerCase();
     if(e.defaultPrevented || e.isComposing || e.keyCode===229 || e.target.closest?.('#modalRoot,#cmdkRoot,#nativeDialogRoot,#ctxRoot,#mwRelink,[data-modal-overlay]'))return;
     // 若任意浮层正处于打开态，也拦截后台全局快捷键，避免误删/误触发
-    if(document.querySelector('#nativeDialogRoot .native-dialog, #ctxRoot .ctx-menu, #mwRelink[open], [data-modal-overlay]'))return;
+    if(document.querySelector('#modalRoot.open, #cmdkRoot .cmdk-panel, #nativeDialogRoot .native-dialog, #ctxRoot .ctx-menu, dialog[open], #tlClipPop:not([hidden]), #mwRelink[open], [data-modal-overlay]'))return;
     if (MW.Composer?.active && MW.Composer.key(e,typing)) return;
     if (MW.S.mode==='avg' && MW.AVG.state.debug && (['Delete','Backspace'].includes(e.key) || mod && ['z','y','x','v'].includes(k))) {e.preventDefault();return;}
     if (MW.S.mode==='avg' && e.target.closest?.('#avgBlocks') && (e.key==='Tab' && !e.shiftKey || e.key==='Enter' && !mod && typing) && MW.AVG.handleKey(e))return;
@@ -915,7 +926,7 @@
         S.time += dt * S.tl.fps * (section?.mustWatch ? Math.min(1, S.speed) : S.speed);
         if (section?.waitClick && S.time >= section.end) { S.time = section.end; MW.pause(); MW.toast('演出结束 · 点击预览或按空格继续'); }
         const total = S.tl.totalFrames;
-        if (S.time >= total) {
+        if (!(S.mode==='pro' && MW.Timeline?.finishReview?.()) && S.time >= total) {
           if (S.loop) { S.time = 0; MW.Sound.restart(); }
           else { S.time = Math.max(0, total - 1); S.playing = false; MW.emit('playing'); }
         }

@@ -59,12 +59,19 @@
 
     let adjustEmpty = false;
 
-    function renderLane(lane, segs) {
+    function renderLane(lane, segs, collect = null) {
+      // Editing an entire lane must include off-screen items. Reuse the exact render
+      // predicates and run-merging rules without creating off-screen DOM nodes.
+      const include = collect ? (v, cue = null, opts = {}) => {
+        if (!inWindow(v)) collect(v, cue, opts);
+        return false;
+      } : inWindow;
+      const draw = collect ? (v, opts) => { include(v, null, opts); return ''; } : clipHTML;
       const tl = MW.S.tl;
       const byIndex = (i) => tl.segments[i];
       const fps = tl.fps;
       if (lane === 'main') {
-        return (tl.stmts || []).filter((s) => s.track === 0 && s.frames > 0 && inWindow(s)).map((s) => {
+        return (tl.stmts || []).filter((s) => s.track === 0 && s.frames > 0 && include(s)).map((s) => {
           const kind = (byIndex(s.slice) || {}).kind || 'dialog';
           const seg = byIndex(s.slice);
           const sp = seg && seg.dialogue && seg.dialogue.speakers[0];
@@ -78,24 +85,24 @@
         const st = TrackState.get(t);
         const cls = `clip fx movable${st.mute ? ' trk-muted' : ''}${st.lock ? ' trk-locked' : ''}`;
         if (st.custom) {
-          return (tl.cues || []).map((c, i) => ({ c, i })).filter(({ c }) => (c.track || 0) === t && ['image', 'audio', 'video'].includes(c.kind) && inWindow(c)).map(({ c, i }) => {
+          return (tl.cues || []).map((c, i) => ({ c, i })).filter(({ c, i }) => (c.track || 0) === t && ['image', 'audio', 'video'].includes(c.kind) && include(c, i)).map(({ c, i }) => {
             const frames = c.frames || (c.end > c.start ? c.end - c.start : 30);
             return `<div class="${cls}" data-line="${c.line}" data-track="${t}" data-cue="${i}" style="left:${frameToX(c.start)}px;width:${Math.max(10, frameToX(frames))}px" title="${esc(cueLabel(c))} · 轨道 ${t}${st.mute ? ' · 已停用' : ''}${st.lock ? ' · 已锁定' : ''}">
             <span class="cl-label">${esc(cueLabel(c))}</span>${st.lock ? '' : trimHandleHTML()}</div>`;
           }).join('');
         }
-        return (tl.stmts || []).filter((s) => s.track === t && s.frames > 0 && inWindow(s)).map((s) => `<div class="${cls}" data-line="${s.line}" data-track="${s.track}" style="left:${frameToX(s.start)}px;width:${Math.max(8, frameToX(Math.max(1, s.frames || 2)))}px" title="${esc(lineLabel(s.line, 40))} · 轨道 ${s.track}${st.mute ? ' · 已停用' : ''}${st.lock ? ' · 已锁定' : ''}${s.frames ? ' · ' + esc(fmtTime(s.start, fps)) : ''}">
+        return (tl.stmts || []).filter((s) => s.track === t && s.frames > 0 && include(s)).map((s) => `<div class="${cls}" data-line="${s.line}" data-track="${s.track}" style="left:${frameToX(s.start)}px;width:${Math.max(8, frameToX(Math.max(1, s.frames || 2)))}px" title="${esc(lineLabel(s.line, 40))} · 轨道 ${s.track}${st.mute ? ' · 已停用' : ''}${st.lock ? ' · 已锁定' : ''}${s.frames ? ' · ' + esc(fmtTime(s.start, fps)) : ''}">
         <span class="cl-label">${esc(lineLabel(s.line))}</span>${st.lock ? '' : trimHandleHTML()}</div>`).join('');
       }
       if (lane === 'event') {
-        return (tl.cues || []).map((c, i) => ({ c, i })).filter(({ c }) => c.kind !== 'video' && !c.id.startsWith('global.') && inWindow(c)).map(({ c, i }) => {
+        return (tl.cues || []).map((c, i) => ({ c, i })).filter(({ c, i }) => c.kind !== 'video' && !c.id.startsWith('global.') && include(c, i)).map(({ c, i }) => {
           const frames = c.frames || (c.end > c.start ? c.end - c.start : 12);
           return `<div class="clip fx${c.muted ? ' trk-muted' : ''}" data-line="${c.line}" data-track="${c.track || 0}" data-cue="${i}" style="left:${frameToX(c.start)}px;width:${Math.max(6, frameToX(frames))}px" title="${esc(cueLabel(c))} · ${esc(fmtTime(c.start, fps))}">
           <span class="cl-label">${esc(cueLabel(c))}</span></div>`;
         }).join('');
       }
       if (lane === 'video') {
-        return (tl.cues || []).map((c, i) => ({ c, i })).filter(({ c }) => c.kind === 'video' && !c.id.startsWith('global.') && inWindow(c)).map(({ c, i }) => {
+        return (tl.cues || []).map((c, i) => ({ c, i })).filter(({ c, i }) => c.kind === 'video' && !c.id.startsWith('global.') && include(c, i)).map(({ c, i }) => {
           const frames = c.frames || (c.end > c.start ? c.end - c.start : 30);
           return `<div class="clip music${c.muted ? ' trk-muted' : ''}" data-line="${c.line}" data-track="${c.track || 0}" data-cue="${i}" style="left:${frameToX(c.start)}px;width:${Math.max(10, frameToX(frames))}px" title="${esc(cueLabel(c))}">
           <span class="cl-label">${esc(cueLabel(c))}</span>${TrackState.isLocked(c.track) ? '' : trimHandleHTML()}</div>`;
@@ -110,7 +117,7 @@
       if (lane === 'dialog') {
         return segs.filter((s) => s.kind === 'dialog' && s.frames > 0).map((s) => {
           const speaker = s.dialogue && s.dialogue.speakers[0];
-          return clipHTML(s, { cls: 'dialog' + (getZoom() > 54 ? ' thumbnail' : ''), color: speaker ? speaker.color : '', thumb: true });
+          return draw(s, { cls: 'dialog' + (getZoom() > 54 ? ' thumbnail' : ''), color: speaker ? speaker.color : '', thumb: true });
         }).join('');
       }
       if (lane.startsWith('layer:')) {
@@ -125,7 +132,7 @@
           if (last && (persistent || last.line === seg.line) && last.label === label && last.end === seg.start && last.state === state) { last.end = seg.end; last.frames += seg.frames; }
           else runs.push({ line: seg.line, start: seg.start, end: seg.end, frames: seg.frames, label, state });
         }
-        return runs.map(r => clipHTML(r, { cls: 'fx', trim: true })).join('');
+        return runs.map(r => draw(r, { cls: 'fx', trim: true })).join('');
       }
       if (lane === 'location' || lane === 'cast' || lane === 'replay') {
         const runs = [];
@@ -140,7 +147,7 @@
         }
         return runs.map(r => {
           const target = lane === 'location' ? previousLineMatching(r.line, /^<bubble>(?:<[^>]+>)?\s*:/i) : lane === 'cast' ? previousLineMatching(r.line, /^<animation>(?:<[^>]+>)?\s*:/i) : r.line;
-          return clipHTML(r, { cls: lane === 'cast' ? 'fx' : 'title', trim: true }).replace(/^<div class="clip/, `<div data-drag-line="${target || r.line}" class="clip`);
+          return draw(r, { cls: lane === 'cast' ? 'fx' : 'title', trim: true }).replace(/^<div class="clip/, `<div data-drag-line="${target || r.line}" class="clip`);
         }).join('');
       }
       if (lane === 'voice') {
@@ -154,7 +161,7 @@
           const frames = recorded?.clip?.frames || Math.max(1, seconds ? Math.round(seconds * fps) : (s.stmtEnd || s.end) - start);
           const label = who + ' · ' + (recorded?.magic?.beat?.name || recorded?.magic?.fx?.name || (pending ? '待配音' : seconds ? seconds + ' 秒' : '原声'));
           const tag = recorded?.magic?.beat ? 'data-generated' : `data-voice-name="${esc(recorded?.name || '*')}"`;
-          clips.push(clipHTML({ ...s, start, end:start+frames, frames }, { cls: pending ? 'fx' : 'music', trim: !!recorded, voice: !!recorded, label }).replace('<div ', () => `<div ${tag} `));
+          clips.push(draw({ ...s, start, end:start+frames, frames }, { cls: pending ? 'fx' : 'music', trim: !!recorded, voice: !!recorded, label }).replace('<div ', () => `<div ${tag} `));
         }
         return clips.join('');
       }
@@ -165,12 +172,12 @@
         segs.forEach((s) => {
           const present = (s.scene.sprites || []).some((x) => x.name === name);
           if (present && start == null) start = s;
-          if (!present && start) { out += clipHTML(start, { cls: 'fx', trim: false, label: start.name + ' · ' + name }); start = null; }
+          if (!present && start) { out += draw(start, { cls: 'fx', trim: false, label: start.name + ' · ' + name }); start = null; }
         });
-        if (start) out += clipHTML(start, { cls: 'fx', trim: false, label: name });
+        if (start) out += draw(start, { cls: 'fx', trim: false, label: name });
         return out;
       }
-      if (lane === 'prop') return segs.filter((s) => (s.scene.props || []).length).map((s) => clipHTML(s, { cls: 'title', trim: false, label: s.scene.props.map((p) => p.name).join('、') })).join('');
+      if (lane === 'prop') return segs.filter((s) => (s.scene.props || []).length).map((s) => draw(s, { cls: 'title', trim: false, label: s.scene.props.map((p) => p.name).join('、') })).join('');
       if (lane === 'persistent-image') {
         // 内核暂无独立的常驻图片类型，先映射 <fx:prop.show> 道具/图片；没有内容时显示空态。
         const runs = [];
@@ -183,7 +190,7 @@
         }
         return runs.map(s => {
           const target = previousLineMatching(s.line, /^<fx:prop[.]show/i) || s.line;
-          return clipHTML(s, { cls: 'title', trim: true, label:s.label }).replace(/^<div class="clip/, `<div data-drag-line="${target}" class="clip`);
+          return draw(s, { cls: 'title', trim: true, label:s.label }).replace(/^<div class="clip/, `<div data-drag-line="${target}" class="clip`);
         }).join('');
       }
       if (lane === 'clue') return '';
@@ -237,12 +244,12 @@
           else runs.push({ ...seg, key: st.key, label: st.label });
         }
         adjustEmpty = runs.length === 0;
-        return runs.map((r) => clipHTML(r, { cls: 'fx', trim: true })).join('');
+        return runs.map((r) => draw(r, { cls: 'fx', trim: true })).join('');
       }
       if (lane === 'fx') {
-        return segs.filter((s) => s.kind === 'extension' && ['fx', 'camera', 'weather'].includes((s.raw.match(/^<(\w+)>/) || [])[1])).map((s) => clipHTML(s, { cls: 'fx', trim: false })).join('');
+        return segs.filter((s) => s.kind === 'extension' && ['fx', 'camera', 'weather'].includes((s.raw.match(/^<(\w+)>/) || [])[1])).map((s) => draw(s, { cls: 'fx', trim: false })).join('');
       }
-      if (lane === 'title') return segs.filter((s) => s.scene.title).map((s) => clipHTML(s, { cls: 'title', trim: false })).join('');
+      if (lane === 'title') return segs.filter((s) => s.scene.title).map((s) => draw(s, { cls: 'title', trim: false })).join('');
       return '';
     }
 

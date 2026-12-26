@@ -91,6 +91,7 @@
       const ov0 = MW.clone ? MW.clone(MW.getOv(line)) : JSON.parse(JSON.stringify(MW.getOv(line) || {}));
       const ov1 = { ...ov0, duration: a };
       const ov2 = { ...ov0, duration: b };
+      if(ov0.editStart!=null)ov2.editStart=cut;
       delete ov2.id;
       if (ov2.fade) { ov2.fade = { ...ov2.fade }; delete ov2.fade.id; }
       // 背景视频/画中画/固定时间演出不推进主线：第二段前补 <at> 让它从裁切点开始；

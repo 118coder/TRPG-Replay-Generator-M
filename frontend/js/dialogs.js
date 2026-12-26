@@ -229,7 +229,7 @@
 
 
   /* ---------------- 导出 ---------------- */
-  function mountMovie(box){
+  function mountMovie(box,range){
     const $=s=>box.querySelector(s),panel=$('#moviePanel'),prefs=MW.Preferences.current;
     const total=MW.S.tl?.totalFrames||0,fps=MW.S.tl?.fps||30,head=Math.max(0,Math.min(total-1,Math.floor(MW.S.time||0)));
     panel.innerHTML=`<div class="movie-line"><strong>出片设置</strong>
@@ -484,6 +484,7 @@
           : au
             ? `完整音频轨　${MW.fmtTime(0,fps)}  →  ${MW.fmtTime(total,fps)}`
             : `完整成片　${MW.fmtTime(0,fps)}  →  ${MW.fmtTime(total,fps)}${sizeNote} · 自动混入配音/音效/音乐`;
+      if(range&&!still&&!quick&&!multiEp)$('#movieTimes').textContent=`仅导出范围 · 第 ${range.start}–${range.end-1} 帧 · ${range.end-range.start} 帧`;
       const estEl=$('#movieEstimate');
       if(estEl){
         const fmtSize=(bytes)=>{
@@ -492,8 +493,9 @@
           if(bytes>=1024*1024)return (bytes/(1024*1024)>=100?Math.round(bytes/(1024*1024)):(bytes/(1024*1024)).toFixed(1))+' MB';
           return Math.max(1,Math.round(bytes/1024))+' KB';
         };
-        const durSec=Math.max(0,total/Math.max(1,fps));
-        const durStr=MW.fmtTime(total,fps);
+        const count=range&&!multiEp&&!quick?range.end-range.start:total;
+        const durSec=Math.max(0,count/Math.max(1,fps));
+        const durStr=MW.fmtTime(count,fps);
         const epCount=selectedEpisodes().length;
         if(still){
           estEl.textContent=`预计输出：单帧 PNG${sizeNote} · 约 0.8–3.5 MB（随画面细节浮动）`;
@@ -534,6 +536,7 @@
         }
       }
       $('#movieLength').textContent=quick?'从片头实时录制':still?'单张图片':multiEp?`批量导出 ${selectedEpisodes().length} 个剧本`:au?'仅混录音频轨':matte?'原视频 + MP4 黑白蒙版 · 按图层合成':total>0?`${total} 帧 · ${(total/fps).toFixed(2)} 秒 · ${fps} fps`:'当前工程为空';
+      if(range&&!quick&&!still&&!multiEp)$('#movieLength').textContent=`选段 · ${range.end-range.start} 帧`;
     }
     panel.oninput=update;
     const alphaExpEl=$('#movieAlphaExp'); if(alphaExpEl) alphaExpEl.addEventListener('change',update);
@@ -569,6 +572,11 @@
             opts.layers={};
             panel.querySelectorAll('[data-movie-layer]').forEach(el=>{opts.layers[el.dataset.movieLayer]=el.checked;});
           }
+        }
+        if(range&&!png){
+          if(multiEp||episodes[0]!==defaultEp)throw Error('预览范围仅用于当前剧本，请只勾选当前集');
+          if(!Number.isSafeInteger(range.start)||!Number.isSafeInteger(range.end)||range.start<0||range.start>=range.end||range.end>total||range.timeline!==MW.S.tl)throw Error('预览范围已变，请重新从范围菜单导出');
+          opts.start=range.start;opts.end=range.end;
         }
         state.exportingMovie=true;stopping=false;controls.forEach(el=>el.disabled=true);
         set(0,'正在准备…');cancel.scrollIntoView({block:'nearest'});
@@ -680,7 +688,7 @@
     return {mode,run,stop,selected:selectedEpisodes,quickMP4:()=>select.value==='quickMP4',show(scroll=true){update();if(scroll)panel.scrollIntoView({block:'nearest'});}};
   }
 
-  function openExport(initialFormat='video') {
+  function openExport(initialFormat='video',range=null) {
     const formats = [
       { id: 'video', name: '视频', desc: '整集、选段、当前画面或 10 秒预览', ext: 'mp4 / png / webm', icon: 'film' },
       { id: 'xml', name: 'PR 工程 XML', desc: 'Premiere Pro / FCP7 多轨工程，可勾选只导出背景、立绘、气泡、音频等轨道', ext: '.xml', icon: 'film' },
@@ -714,7 +722,7 @@
           <label class="exp-track-force"><input type="checkbox" id="expForceSplit" ${MW.Preferences?.current?.forceSplitClip?'checked':''}> 强制在所有断句小节处切分 XML 图层 (force_split_clip)</label>
           <label class="exp-track-force"><input type="checkbox" id="expXmlSrt"> 同时导出字幕 SRT（同名字幕文件）</label>
           <label class="exp-track-force"><input type="checkbox" id="expPrCollect"> 收集素材到工程库「PR交接」 · 同名文件自动区分</label>
-          <button class="btn small ghost" type="button" id="expPrCheck">只检查素材</button> <span class="tiny">章节和时间轴标记随 XML 导出</span>
+          <div id="expPrMissing"></div><button class="btn small ghost" type="button" id="expPrCheck">只检查素材</button> <span class="tiny">章节和时间轴标记随 XML 导出</span>
         </section><div id="expOptions" style="margin-top:12px">
           <div class="form-grid">
             <div class="field"><label>分辨率</label>
@@ -735,7 +743,7 @@
         <div class="right"><button class="btn ghost" data-close="1">取消</button><button class="btn primary" id="expRun"><svg><use href="#i-export"/></svg>开始导出</button></div>`,
       mount(box) {
         MW.Atelier.bindMatrix(box);let fmt = 'video', mounting = true;
-        const compat = false, movie=mountMovie(box);
+        const compat = false, movie=mountMovie(box,range);
         box.querySelectorAll('[data-fmt]').forEach((b) => b.onclick = () => {
           fmt = b.dataset.fmt;
           box.querySelector('#expXmlOpts').hidden=fmt!=='xml';
@@ -813,6 +821,7 @@
               log.textContent='';
               cancelWrap.hidden=false;cancelBtn.disabled=false;
               cancelBtn.textContent=mode==='quick'?'取消录制':'停止出片';
+              if(range&&mode==='quick')throw Error('快速录制从片头开始，请用 MP4 导出预览范围');
               if(mode==='quick')await recordWebm(10,set,box,movie.quickMP4());
               else await movie.run(set,log,cancelBtn);
               return;
@@ -898,6 +907,7 @@
                   '缺失或未授权 '+report.missing.length+' 项，重名 '+report.duplicates.length+' 项',
                   ...report.missing.map(x=>'找不到：'+x),...report.duplicates.map(x=>'重名：'+x)].join('\n');
                 set(onlyCheck?100:45,'素材检查',detail);
+                await MW.Timeline.prReport(box.querySelector('#expPrMissing'),report,line=>set(100,'素材复查',line));
                 if(onlyCheck)return;
                 if(report.missing.length && collect){set(100,'未收集 · 请先补齐缺失素材');return;}
               }
@@ -1571,8 +1581,10 @@
     addRow('拖动（容器设置）', '拖素材到卡片替换；拖卡片左侧手柄调整图层顺序；拖快捷素材芯片跨容器替换');
     try {
       for (const c of MW.Commands?.list?.() || []) {
-        if (!c.run || !c.keys?.length) continue;
-        addRow(c.keys.map((k) => MW.Commands.formatKey(k)).join(' / '), c.title + (c.category ? ' · ' + c.category : ''));
+        // Mode-specific tools consume keys directly; the help table must not require an executable palette action.
+        if (!c.keys?.length) continue;
+        const keys=c.keys.map(k=>MW.Commands.formatKey(k).replace('ArrowLeft','←').replace('ArrowRight','→').replace('Space','空格'));
+        addRow(keys.join(' / '), c.title + (c.category ? ' · ' + c.category : ''));
       }
     } catch (_) {}
     open({

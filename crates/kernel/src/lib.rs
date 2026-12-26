@@ -10,6 +10,7 @@ pub mod importer;
 pub mod interactive;
 pub mod layout;
 pub mod media;
+pub mod builtin_cast;
 pub mod model;
 pub mod motion;
 pub mod perf;

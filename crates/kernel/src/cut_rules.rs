@@ -1,6 +1,9 @@
 //! Frame-domain rules shared by the native service and the browser's Rust/WASM kernel.
 use serde_json::{json, Value};
 
+#[path = "edit_plan.rs"]
+mod edit_plan;
+
 const LIMIT: i64 = 2_160_000;
 fn n(v: &Value, key: &str) -> i64 {
     v[key].as_i64().unwrap_or_default().clamp(-LIMIT, LIMIT)
@@ -143,8 +146,112 @@ fn ripple(r: &Value) -> Result<Value, String> {
     Ok(json!({"markers":markers,"voices":voices,"frame":shift(n(r,"frame")),"removed":end-start}))
 }
 
+/// Preview uses [start,end); the user's out point is the last *visible* frame.
+fn preview(r: &Value) -> Result<Value, String> {
+    let total = r["total"]
+        .as_i64()
+        .filter(|&v| v > 0 && v <= i32::MAX as i64)
+        .ok_or("没有可预览的画面")?;
+    let at = r["frame"].as_i64().unwrap_or(0).clamp(0, total - 1);
+    let mut start = r["start"].as_i64().unwrap_or(0).clamp(0, total - 1);
+    let mut end = r["end"].as_i64().unwrap_or(total).clamp(1, total);
+    match r["action"].as_str() {
+        Some("in") => {
+            start = at;
+            end = end.max(at + 1);
+        }
+        Some("out") => {
+            end = at + 1;
+            start = start.min(at);
+        }
+        Some("fit") => {
+            let a = r["start"].as_i64().ok_or("缺少入点")?;
+            let b = r["end"].as_i64().ok_or("缺少出点")?;
+            if a >= total || b <= 0 || b <= a {
+                return Err("选区已失效，请重新选择".into());
+            }
+        }
+        _ => return Err("未知的选区操作".into()),
+    }
+    Ok(json!({"start":start,"end":end}))
+}
+
+/// Return a strict neighbour without cycling. A single pass is sufficient for unsorted tracks.
+fn navigate(r: &Value) -> Result<Value, String> {
+    let total = r["total"].as_i64().filter(|&v| v > 0).ok_or("时间轴为空")?;
+    let at = r["frame"].as_i64().ok_or("播放位置无效")?;
+    let points = r["points"]
+        .as_array()
+        .ok_or("缺少定位点")?
+        .iter()
+        .filter_map(Value::as_i64)
+        .filter(|&p| (0..total).contains(&p));
+    let hit = match r["dir"].as_i64() {
+        Some(1) => points.filter(|&x| x > at).min(),
+        Some(-1) => points.filter(|&x| x < at).max(),
+        _ => return Err("跳转方向无效".into()),
+    };
+    Ok(json!({"frame":hit}))
+}
+
+/// Validate the whole gesture before JS edits any track. Occupied positions vacated by
+/// the same selection may be reused. Distinct properties have independent clocks.
+fn move_keys(r: &Value) -> Result<Value, String> {
+    use std::collections::BTreeSet;
+    let delta = r["delta"].as_i64().ok_or("位移无效")?;
+    let tracks = r["tracks"]
+        .as_array()
+        .filter(|a| !a.is_empty())
+        .ok_or("请先选择属性关键帧")?;
+    let mut result = Vec::with_capacity(tracks.len());
+    for track in tracks {
+        if track["locked"] == true {
+            return Err("选区包含锁定图层，未改动任何关键帧".into());
+        }
+        let (Some(a), Some(b)) = (track["start"].as_i64(), track["end"].as_i64()) else {
+            return Err("图层范围无效".into());
+        };
+        let frames = |name: &str| -> Result<BTreeSet<i64>, String> {
+            let list = track[name].as_array().ok_or("关键帧数据不完整")?;
+            let times: BTreeSet<_> = list.iter().filter_map(Value::as_i64).collect();
+            if times.len() != list.len() {
+                return Err("关键帧时间无效或重复".into());
+            }
+            Ok(times)
+        };
+        let all = frames("all")?;
+        let picked = frames("picked")?;
+        if picked.is_empty() || !picked.is_subset(&all) {
+            return Err("选区已变化，请重新选点".into());
+        }
+        let mut next = Vec::with_capacity(picked.len());
+        for &old in &picked {
+            let to = old
+                .checked_add(delta)
+                .filter(|x| (a..b).contains(x))
+                .ok_or("关键帧将超出图层范围，未移动")?;
+            if all.contains(&to) && !picked.contains(&to) {
+                return Err("目标帧已有关键帧，未覆盖".into());
+            }
+            next.push([old, to]);
+        }
+        result.push(next);
+    }
+    Ok(json!({"moves": result}))
+}
+
 pub fn dispatch(op: &str, r: &Value) -> Result<Value, String> {
     match op {
+        "cut.batch" => edit_plan::batch(r),
+        "cut.roll" => edit_plan::roll(r),
+        "cut.pack" => edit_plan::pack(r),
+        "cut.speed" => edit_plan::speed(r),
+        "cut.arrange" => edit_plan::arrange(r),
+        "cut.curve" => edit_plan::curve(r),
+        "cut.align" => edit_plan::align(r),
+        "cut.range" => preview(r),
+        "cut.navigate" => navigate(r),
+        "cut.keys" => move_keys(r),
         "cut.trim" => trim(r),
         "cut.ripple" => ripple(r),
         "cut.snap" => {
@@ -159,6 +266,50 @@ pub fn dispatch(op: &str, r: &Value) -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn out_frame_included_and_reversed_marks_stay_valid() {
+        for (action, frame) in [("in", 9), ("out", 0)] {
+            assert_eq!(
+                preview(&json!({"total":10,"action":action,"frame":frame,"start":2,"end":7}))
+                    .unwrap(),
+                json!({"start":frame,"end":frame+1})
+            );
+        }
+        assert_eq!(
+            preview(&json!({"total":1,"action":"out","frame":0})).unwrap(),
+            json!({"start":0,"end":1})
+        );
+        assert!(preview(&json!({"total":5,"action":"fit","start":7,"end":8})).is_err());
+        assert_eq!(
+            preview(&json!({"total":5,"action":"fit","start":2,"end":9})).unwrap()["end"],
+            5
+        );
+    }
+    #[test]
+    fn seek_skips_duplicates_and_exclusive_end() {
+        let mut r = json!({"total":9,"points":[9,8,4,2,4,-1,3],"frame":4,"dir":-1});
+        assert_eq!(navigate(&r).unwrap()["frame"], 3);
+        r["dir"] = json!(1);
+        assert_eq!(navigate(&r).unwrap()["frame"], 8);
+        r["frame"] = json!(8);
+        assert!(navigate(&r).unwrap()["frame"].is_null());
+    }
+    #[test]
+    fn key_group_moves_are_all_or_nothing() {
+        let tr = json!({"start":3,"end":10,"all":[3,4,8],"picked":[4,3]});
+        let mut r = json!({"delta":1,"tracks":[tr,tr]});
+        assert_eq!(move_keys(&r).unwrap()["moves"][0], json!([[3, 4], [4, 5]]));
+        for d in [-1, 4, 6, i64::MAX] {
+            r["delta"] = json!(d);
+            assert!(move_keys(&r).is_err());
+        }
+        r["delta"] = json!(1);
+        r["tracks"][1]["locked"] = json!(true);
+        assert!(move_keys(&r).is_err());
+        r["tracks"][1]["locked"] = json!(false);
+        r["tracks"][1]["picked"] = json!([7]);
+        assert!(move_keys(&r).is_err());
+    }
     #[test]
     fn both_edges_and_clamped_source() {
         let mut idx = SnapIndex::default();

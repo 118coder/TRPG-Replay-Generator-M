@@ -223,10 +223,11 @@
       contentEl.appendChild(dropHintEl);
     }
     bind();
+    review.init();reviewTools.bind();
     MW.on('compiled', onCompiled);
-    MW.on('edit-source',()=>{selectedClip=null;sequenceScope=null;clipClipboard=null;});
+    MW.on('edit-source',()=>{previousHit=null;selectedClip=null;sequenceScope=null;clipClipboard=null;});
     let lastSelection=null;
-    MW.on('project',()=>{selectedClip=null;timelineActive=false;clipClipboard=null;lastSelection=null;manualPan=false;markListSig='';});
+    MW.on('project',()=>{previousHit=null;selectedClip=null;timelineActive=false;clipClipboard=null;lastSelection=null;manualPan=false;markListSig='';});
     MW.on('markers',()=>{if(MW.S.mode==='pro')render();});
     MW.on('playing',()=>{manualPan=false;});
     // 播放时主动翻看别处，直到下次播放或明确定位才继续跟随。
@@ -256,11 +257,26 @@
       if (selectedClip && e.target?.closest?.('#scriptList,#scriptEditor')) sections.clear();
     }, true);
     document.addEventListener('keydown', (e) => {
-      if (MW.S.mode !== 'pro' || e.defaultPrevented || e.isComposing) return;
+      if (MW.S.mode !== 'pro' || MW.Home?.active || MW.Composer?.active || e.defaultPrevented || e.isComposing || e.keyCode===229) return;
       const tag = (e.target && e.target.tagName || '').toLowerCase();
       if (['input', 'textarea', 'select'].includes(tag) || (e.target && e.target.isContentEditable)) return;
       if (e.target && e.target.closest && e.target.closest('#modalRoot.open,#cmdkRoot')) return;
       const mod = e.ctrlKey || e.metaKey, k = String(e.key).toLowerCase();
+      if (document.querySelector('#modalRoot.open,#cmdkRoot .cmdk-panel,#ctxRoot .ctx-menu,#nativeDialogRoot .native-dialog,#mwRelink[open],[data-modal-overlay],dialog[open]')) return;
+      if (document.querySelector('#tlClipPop:not([hidden])')) {
+        if (k==='escape') { e.preventDefault();e.stopPropagation();clipEditorCtrl.close(); }
+        return;
+      }
+      if (e.repeat && ((!mod && ['c','m'].includes(k)) || (mod && ['k','x','v'].includes(k)))) {
+        e.preventDefault(); e.stopPropagation(); return;
+      }
+      if (!mod && !e.altKey && !e.shiftKey && k==='/') {
+        e.preventDefault();e.stopPropagation();const jump=MW.$('#tlJump');jump.focus();jump.select();return;
+      }
+      if(multi.active&&['Escape','Delete','Backspace'].includes(e.key)){
+        e.preventDefault();e.stopPropagation();if(!e.repeat){if(k==='escape')multi.reset();else multi.erase();}return;
+      }
+      if (!dragging && review.key(e)) return;
       // 打标：M 在播放头打标；Shift+M 下一处；Ctrl+Shift+M 上一处（循环）。
       if (mod && e.shiftKey && !e.altKey && k === 'm') { e.preventDefault(); e.stopPropagation(); jumpMarker(-1); return; }
       if (!mod && !e.altKey && e.shiftKey && k === 'm') { e.preventDefault(); e.stopPropagation(); jumpMarker(1); return; }
@@ -356,14 +372,17 @@
     if(!MW.S.ui.snap || !pxPerFrame()){hideSnapLine();return f;}
     const req={frame:Math.round(f),span:Math.round(span||0),radius:6/pxPerFrame()};
     if(!dragging?.indexed){
-      const tl=MW.S.tl, points=[0,MW.S.time];
+      const tl=MW.S.tl, types=reviewTools.snap,points=[];
+      if(types.head)points.push(MW.S.time);if(types.edge)points.push(0,tl.totalFrames);
       for(const group of [tl?.segments,tl?.cues,tl?.chapters]) for(const item of group||[]){
+        if(!(group===tl.segments?types.dialog:group===tl.cues?types.cue:types.marker))continue;
         if(item.line===dragging?.line && !dragging?.independent && dragging?.kind!=='sfx')continue;
         points.push(item.start,item.end??(item.start+item.frames));
       }
-      for(const m of markersOf())points.push(m.frame);
+      if(types.marker)for(const m of markersOf())points.push(m.frame);
       for(const el of lanesEl.querySelectorAll('.clip[data-start][data-frames]')){
-        if(el===dragging?.clip)continue;
+        const id=el.closest('[data-lane]')?.dataset.lane;
+        if(el===dragging?.clip||el.classList.contains('tl-screened')||el.closest('[hidden]')||!(id==='voice'||id==='sfx'||id==='music'?types.audio:id==='dialog'||id?.startsWith('layer:Bb')?types.dialog:types.cue))continue;
         const start=+el.dataset.start;points.push(start,start+(+el.dataset.frames));
       }
       req.points=points;
@@ -460,6 +479,7 @@
     });
     markersOf().forEach((m) => { ticks += markerFlagHTML(m, tl); });
     rulerEl.innerHTML = ticks;
+    review.paint();
     refreshTicks=rulerWindow(scrollEl,rulerEl.firstElementChild,tl.totalFrames/tl.fps,step,zoom,(s,i)=>{
       const major=i%2===0;
       return `<div class="tick ${major?'major':''}" style="left:${s*zoom}px">${major?`<span>${fmtTick(s)}</span>`:''}</div>`;
@@ -483,7 +503,7 @@
       if(el.dataset.lane==='adjust'&&isAdjustEmpty())continue;
       refreshLane(el,true);
     }
-    refreshTicks(snapshot);markSelected();markCutSelection();tick();
+    audioTools.layout();reviewTools.filter();refreshTicks(snapshot);markSelected();markCutSelection();tick();
   }
   function refreshLane(el,batch=false){
     if(!el)return;
@@ -505,6 +525,7 @@
         ||Object.keys(b.weather).some(k=>a.weather[k]!==b.weather[k]))refreshLane(lanesEl.querySelector('[data-lane="adjust"]'));
   }
   function onCompiled(change){
+    previousHit=null;
     if(MW.S.mode!=='pro'||!lanesEl)return;
     if(MW.S.tl?.sequences?.length)return render();
     if(change?.kind==='appearance'&&lanesEl._content)return refreshLook(change);
@@ -584,6 +605,7 @@
     if(scope)for(const clip of lanesEl.querySelectorAll('.clip[data-line]')){
       const n=+clip.dataset.line;clip.hidden=!clip.hasAttribute('data-sequence')&&(n<scope.firstLine||n>scope.lastLine);
     }else for(const clip of lanesEl.querySelectorAll('.clip[hidden]'))clip.hidden=false;
+    audioTools.layout();reviewTools.filter();
     if(followOnOpen&&scrollEl.clientWidth){followOnOpen=false;scrollToSelection();}
     refreshTicks();markSelected();markCutSelection();
     tick();
@@ -692,7 +714,7 @@
             const boxIdx = claimBox(rawName);
             const drag = boxIdx >= 0 ? ` data-sfx="${boxIdx}" data-sfx-name="${esc(boxes[boxIdx].nameRaw)}" data-sfx-base="${s.start}" data-sfx-delay="0" data-sfx-max="${Math.max(0, (MW.stmtOfLine(s.line)?.frames ?? s.frames ?? 1) - 1)}"` : '';
             const seconds = soundSeconds(name);
-            out.push(`<div class="clip sfx" data-line="${s.line}"${drag} style="left:${frameToX(s.start)}px;width:${Math.max(6, zoom * (seconds || .28))}px" title="音效 ${esc(name)} · ${esc(fmtTime(s.start, fps))}${esc(soundLength(seconds))} · 可左右拖动调整时间"><span class="cl-label">${esc(name)}</span></div>`);
+            out.push(`<div class="clip sfx" data-start="${s.start}" data-frames="${Math.max(1,Math.round((seconds||.28)*fps))}" data-line="${s.line}"${drag} style="left:${frameToX(s.start)}px;width:${Math.max(6, zoom * (seconds || .28))}px" title="音效 ${esc(name)} · ${esc(fmtTime(s.start, fps))}${esc(soundLength(seconds))} · 可左右拖动调整时间"><span class="cl-label">${esc(name)}</span></div>`);
           }
         }
       }
@@ -725,6 +747,13 @@
     getSelectedClip: () => selectedClip, setSelectedClip: s => { selectedClip = s; },
     armTimeline: () => { timelineActive = true; }, setClipboard: data => { clipClipboard = data; }, mark: () => { markSelected(); markCutSelection(); },
   });
+  const audioTools=MW.Features.Timeline.soundTools({sections,lanes:()=>lanesEl,showTip,frameToX,xToFrame,render,locate,TrackState,changeSoundBox,
+    showAction,showTokens,showTime,setShowTime,atBefore,atTokens,atDuration,replaceVideoInParam,replaceVideoSrc,resolveLibraryTargetLine,choose:(...args)=>MW.Features.Timeline.choose(...args)});
+  const multi=MW.Features.Timeline.selectionSet({sections,TrackState,independentClip,independentSpan:clipWritebackCtrl.independentSpan,atBefore,
+    filtered:()=>!!MW.$('#tlReview')?.classList.contains('tl-only-missing')||MW.S.tl.sequences?.some(s=>s.id===sequenceScope),
+    offscreen:(lane,collect)=>{if(clipWindow)renderLane(lane,MW.S.tl.segments,collect);},atTokens,atDuration,render,xToFrame,frameToX,
+    soundBoxes,removeSoundBox,appendSoundBox,dialogSegmentAtFrame,lanes:()=>lanesEl,selectedEl:findSelectedClipEl,
+    enabled:()=>MW.S.mode==='pro'&&toolRailCtrl.getTool()!=='razor'&&!dragging&&!scrollEl.classList.contains('is-panning')});
   // 同一时刻重叠的声音可能互相挡住。从同句大节或声音右键可精确改选，不动播放头。
   function soundChoices(s, anchor) {
     const area = sections.sound(s) ? '' : `[data-line="${Number(s.line)}"]`;
@@ -895,12 +924,26 @@
   }
 
   /* ---------------- 交互 ---------------- */
-  function locate(frame){
-    MW.pause();MW.seekFrame(clamp(Math.round(frame),0,Math.max(0,totalFrames()-1)));
+  const reviewTools=MW.Features.Timeline.reviewTools({locate,render,sections,lanes:()=>lanesEl,lineLabel,soundBoxes,audioTools});
+  const review=MW.Features.Timeline.createReviewRange({frameToX,locate,extraMenu:reviewTools.menu,getSpan(){
+    if(!sections.valid(selectedClip))return null;
+    if(!sections.whole(selectedClip))return selectedTimeSpan();
+    const st=MW.stmtOfLine(selectedClip.line);
+    return st?.frames>0 ? {start:st.start,end:st.start+st.frames} : null;
+  }});
+  function locate(frame,select=true){
+    MW.pause();MW.seekFrame(clamp(Math.round(frame),0,Math.max(0,totalFrames()-1)),{select});
     scrollEl.scrollLeft=Math.max(0,frameToX(MW.S.time)-scrollEl.clientWidth*.38);refreshTicks?.();refreshWindow();
   }
+  let previousHit=null;
   function jump(q,reverse=false){
     const tl=MW.S.tl;if(!tl||!q)return;
+    const relative=/^([+-](?:\d+(?:\.\d+)?|\.\d+))\s*([fs])$/i.exec(q);
+    if(relative){
+      const frames=relative[2].toLowerCase()==='f',value=Number(relative[1]);
+      if(!Number.isFinite(value)||(frames&&!Number.isInteger(value)))return MW.toast('帧偏移须为整数，秒数可带小数','warn');
+      return locate(Math.round(MW.S.time)+Math.round(value*(frames?1:tl.fps)));
+    }
     if(/^#\d+$/.test(q)){
       const n=+q.slice(1),st=MW.stmtOfLine(n);if(!st)return MW.toast('行号超出剧本','warn');
       locate(st.start);MW.selectLine(n,{seek:false});return;
@@ -930,10 +973,15 @@
       if(label.toLowerCase().includes(term))matches.push(s);
     }
     matches.sort((a,b)=>a.start-b.start);
-    const hit=reverse?(matches.findLast(s=>s.start<MW.S.time)||matches.at(-1)):(matches.find(s=>s.start>MW.S.time)||matches[0]);
-    if(!hit)return MW.toast('没有找到这段文字','warn');
+    if(!matches.length)return MW.toast('没有找到这段文字','warn');
+    const last=previousHit;
+    const again=last?.tl===tl && last.term===term && last.frame===MW.S.time && last.line===MW.S.selection.line && matches.length===last.count;
+    const index=again?(last.index+(reverse?-1:1)+matches.length)%matches.length:
+      (reverse?matches.findLastIndex(s=>s.start<MW.S.time):matches.findIndex(s=>s.start>MW.S.time));
+    const hit=matches[index<0?(reverse?matches.length-1:0):index];
     locate(hit.start);
     if(hit.line)MW.selectLine(hit.line,{seek:false});
+    previousHit={tl,term,index:matches.indexOf(hit),frame:MW.S.time,line:MW.S.selection.line,count:matches.length};
     if(hit.marker)return MW.toast(`已跳到标记「${hit.marker.name}」· ${fmtTime(hit.start,tl.fps)}`,'ok',1400);
     MW.toast(`第 ${matches.indexOf(hit)+1} / ${matches.length} 处 · 行 ${hit.line}`,'ok',1200);
   }
@@ -981,7 +1029,7 @@
   }
 
   /** 把素材箱里的图片 / 视频 / 音频放到自定义轨道上。 */
-  async function dropOnCustomTrack(pick, frame, trackN) {
+  async function dropOnCustomTrack(pick, frame, trackN, plan) {
     const LD = MW.LibraryDrop, fps = (MW.S.tl && MW.S.tl.fps) || 30;
     const kind = pick && pick.kind;
     if (!['video', 'bg', 'cast', 'bgm', 'sfx'].includes(kind)) { MW.toast('自定义轨道支持放入图片、视频、音频', 'warn'); return false; }
@@ -1007,7 +1055,7 @@
       }
       if (!made || !made.line) throw new Error('没有生成素材行');
       const atLine = `<at>:time=(${off},${off + hold}),track=${trackN}`;
-      await insertDroppedScript([atLine, made.line], beforeLine, { label: '拖入' + (LD.assetLabel ? LD.assetLabel(pick) : '素材'), duration: hold });
+      await insertDroppedScript([atLine, made.line], beforeLine, { plan, label: '拖入' + (LD.assetLabel ? LD.assetLabel(pick) : '素材'), duration: hold });
       expandedNodes.set('root', true);
       MW.seekFrame(frame, { select: false });
       MW.toast(`已放到自定义轨道 · ${(hold / fps).toFixed(1)} 秒`, 'ok');
@@ -1019,6 +1067,7 @@
   }
 
   function bind() {
+    audioTools.bind();multi.bind();
     lanesEl.addEventListener('click',e=>{const b=e.target.closest('[data-global-line]');if(!b)return;if(suppressClipClick){suppressClipClick=false;return;}MW.Sequences.globalEditor(+b.dataset.globalLine);});
     MW.$('#tlFilter').onchange=render;
     const layerModeSel=MW.$('#tlLayerMode');
@@ -1035,57 +1084,29 @@
     // 层级父行：点击右侧分组行/根行空白处展开或收起（片段本身不触发）
     lanesEl.addEventListener('click',(e)=>{
       const g=e.target.closest('[data-group-toggle]');
-      if(!g||e.target.closest('.clip')||e.target.closest('[data-global-line]')||e.target.closest('[data-sequence]'))return;
+      if(!g||e.target.closest('.clip,.tl-gap')||e.target.closest('[data-global-line]')||e.target.closest('[data-sequence]'))return;
       toggleExpand(g.dataset.groupToggle);
     });
     lanesEl.addEventListener('keydown',(e)=>{
       if(e.key!=='Enter'&&e.key!==' ')return;
       const g=e.target.closest('.tl-group-row[data-group-toggle]');
-      if(!g)return;
+      if(!g||e.target.closest('.tl-gap'))return;
       e.preventDefault();e.stopPropagation();
       toggleExpand(g.dataset.groupToggle);
     });
     // 素材箱 → 时间轴拖入
     // 提示和松手共用同一落点。遮罩、片段子元素和折叠分组都不能把自定义轨道误判成主轨。
-    function assetTarget(e, pick) {
-      const rect = contentEl.getBoundingClientRect();
-      const frame = clamp(xToFrame(e.clientX - rect.left), 0, Math.max(0, totalFrames()));
-      const row = e.target.closest?.('.tl-lane') || document.elementsFromPoint(e.clientX, e.clientY)
-        .find(el => el.matches('.tl-lane') && lanesEl.contains(el)) || [...lanesEl.querySelectorAll('.tl-lane:not([hidden])')].find(el => {
-          const r = el.getBoundingClientRect(); return r.top <= e.clientY && e.clientY < r.bottom;
-        });
-      const lane = row?.dataset.lane || '';
-      if (lane.startsWith('trk:')) return { frame, lane, locked: TrackState.isLocked(Number(lane.slice(4))) };
-      const kind = pick?.kind, group = kind && inferDropGroup(kind);
-      const preferred = {bg:'bg',bgm:'music',sfx:'sfx',video:'video',cast:'layer:AmS1',bubble:'layer:BbS1'}[kind];
-      const visible = preferred && lanesEl.querySelector(`.tl-lane[data-lane="${preferred}"]:not([hidden])`);
-      return { frame, lane: visible ? preferred : group ? 'group:' + group : lane };
-    }
-    const onAssetDragOver = (e) => {
-      const LD = MW.LibraryDrop;
-      if (!LD || !LD.isAssetDrag(e)) return;
-      e.preventDefault();
-      const {frame, lane, locked} = assetTarget(e, LD.readAssetDrag(e));
-      if (e.dataTransfer) e.dataTransfer.dropEffect = locked ? 'none' : 'copy';
-      if (locked) clearDropHint(); else showDropHint(frame, lane);
+    MW.Features.Timeline.dropGuide({scroll:scrollEl,content:contentEl,lanes:lanesEl,frameToX,xToFrame,expandedNodes,TrackState,render,clearDropHint,
+      showDropHint,dropLibraryAsset,laneItems:multi.laneItems,filtered:multi.filtered,inferDropGroup,soundSeconds,dialogSegmentAtFrame,removeSoundBox,appendSoundBox,atBefore});
+    const jumpBox=MW.$('#tlJump');
+    jumpBox.oninput=()=>{previousHit=null;};
+    jumpBox.onkeydown=e=>{
+      e.stopPropagation();if(e.isComposing||e.keyCode===229)return;
+      if(e.key==='Escape'){
+        e.preventDefault();previousHit=null;
+        if(jumpBox.value)jumpBox.value='';else jumpBox.blur();
+      }else if(e.key==='Enter'){e.preventDefault();jump(jumpBox.value.trim(),e.shiftKey);}
     };
-    const onAssetDrop = (e) => {
-      const LD = MW.LibraryDrop;
-      if (!LD || !LD.isAssetDrag(e)) return;
-      e.preventDefault(); e.stopPropagation();
-      const pick = LD.readAssetDrag(e);
-      const {frame, lane, locked} = assetTarget(e, pick);
-      clearDropHint();
-      if (!pick) return;
-      if (locked) return MW.toast('目标轨道已锁定，请先解锁', 'warn');
-      MW.pause();
-      dropLibraryAsset(pick, frame, lane).catch((err) => MW.toast(err.message || '拖入素材失败', 'warn'));
-    };
-    scrollEl.addEventListener('dragover', onAssetDragOver);
-    scrollEl.addEventListener('dragenter', onAssetDragOver);
-    scrollEl.addEventListener('dragleave', (e) => { if (!scrollEl.contains(e.relatedTarget)) clearDropHint(); });
-    scrollEl.addEventListener('drop', onAssetDrop);
-    MW.$('#tlJump').onkeydown=e=>{e.stopPropagation();if(e.isComposing||e.keyCode===229)return;if(e.key==='Escape'){e.preventDefault();e.target.blur();return;}if(e.key==='Enter')jump(e.target.value.trim(),e.shiftKey);};
     MW.$('#tlMarkBtn').onclick=()=>addMarkerAt(MW.S.time);
     MW.$('#tlFocus').onclick=()=>{
       const span=selectedTimeSpan(), st=MW.stmtOfLine(MW.S.selection.line);
@@ -1302,9 +1323,9 @@
         track: clip.dataset.track != null ? Number(clip.dataset.track) : null,
         cue, trackNew: null, vertical: false, frameNew: null, copy: !!e.altKey,
         sfxToken, sfxDelay: Number(clip.dataset.sfxDelay) || 0, sfxBase: Number(clip.dataset.sfxBase) || 0,
-        sfxTargetLine: line, sfxNewDelay: null, sfxTargetFrame: null,
+        sfxTargetLine: line, sfxNewDelay: null, sfxTargetFrame: null,rolling:!!trim&&e.shiftKey&&sections.whole(selectedClip),
       };
-      clip.setPointerCapture(e.pointerId);
+      audioTools.options(dragging,e);clip.setPointerCapture(e.pointerId);
     });
     lanesEl.addEventListener('pointermove', (e) => {
       if (!dragging) {
@@ -1360,6 +1381,13 @@
         showTip(dragging.clip,`全局片段起点 ${newStart} 帧`);
         return;
       }
+      if(dragging.operation)return audioTools.drag(dragging,dx);
+      if(dragging.rolling){
+        const d=dragging;try{
+          const p=multi.roll(d,d.origStart+(d.trimSide==='left'?0:d.origFrames)+xToFrame(dx));
+          showTip(d.clip,`滚动 · ${p.left} + ${p.right} = ${p.left+p.right} 帧`);multi.showPreview(d,p.cut);
+        }catch(err){d.roll=null;showTip(d.clip,err.message);}return;
+      }
       const c = dragging.independent;
       if (c) {
         const move = dragging.kind !== 'trim', left = dragging.trimSide === 'left';
@@ -1373,7 +1401,7 @@
         dragging.clip.style.left = frameToX(start) + 'px';
         dragging.clip.style.width = Math.max(5, frameToX(end - start)) + 'px';
         showTip(dragging.clip, move && !voice && c.frames === c.span ? '先裁短小节，再在原范围内移动' :
-          '起点 ' + fmtDurationFrames(start) + ' · ' + fmtDurationFrames(end - start));
+          '起点 ' + fmtDurationFrames(start) + ' · ' + fmtDurationFrames(end - start)+(voice?audioTools.overlap(dragging,start,end-start):''));
         return;
       }
       if (dragging.kind === 'trim') {
@@ -1388,14 +1416,14 @@
           dragging.clip.style.left = newLeft + 'px';
           dragging.clip.style.width = newW + 'px';
           dragging.frames = Math.max(1, endF - snapped);
-          dragging.trimStart = snapped;
+          dragging.trimStart = snapped;multi.showPreview(dragging,snapped);
           showTip(dragging.clip, '起点 ' + fmtDurationFrames(snapped) + ' · ' + fmtDurationFrames(dragging.frames));
         } else {
           const rawEnd = Math.max(dragging.origStart + 1, Math.round((dragging.origLeftPx + Math.max(8, dragging.startW + dx)) / ppf));
           const snappedEnd = Math.max(dragging.origStart + 1, bypassSnap ? rawEnd : snapFrames(rawEnd));
           const w = Math.max(8, (snappedEnd - dragging.origStart) * ppf);
           dragging.clip.style.width = w + 'px';
-          dragging.frames = Math.max(1, snappedEnd - dragging.origStart);
+          dragging.frames = Math.max(1, snappedEnd - dragging.origStart);multi.showPreview(dragging,snappedEnd);
           showTip(dragging.clip, fmtDurationFrames(dragging.frames));
         }
         return;
@@ -1421,7 +1449,7 @@
         dragging.sfxTargetFrame = placed;
         dragging.clip.style.transform = `translateX(${(placed - origAbs) * ppf}px)`;
         const where = targetLine !== dragging.line ? ` · 第 ${targetLine} 句` : '';
-        showTip(dragging.clip, `音效 ${fmtTime(placed, MW.S.tl.fps)}${where} · 延迟 ${newDelay}f`);
+        showTip(dragging.clip, `音效 ${fmtTime(placed, MW.S.tl.fps)}${where} · 延迟 ${newDelay}f${audioTools.overlap(dragging,placed,dragging.origFrames)}`);
         return;
       }
       if (dragging.kind !== 'clip' || (dragging.cue && !['video', 'image', 'audio'].includes(dragging.cue.kind))) return;
@@ -1447,6 +1475,7 @@
       dragging.frameNew = delta;
     });
     const cancelTimelineDrag = () => {
+      multi.hidePreview();
       if (!dragging) return;
       if (dragging.clip) {
         dragging.clip.style.transform = '';
@@ -1464,7 +1493,9 @@
     });
     lanesEl.addEventListener('pointerup', async (e) => {
       if (!dragging) return;
-      const d = dragging; dragging = null;
+      const d = dragging; dragging = null;multi.hidePreview();
+      if(d.operation){hideTip();hideSnapLine();return audioTools.commit(d);}
+      if(d.rolling){hideTip();hideSnapLine();lanesEl._content=null;try{await multi.commitRoll(d);}finally{render();}return;}
       hideTip();
       hideSnapLine();
       if (!d.moved) return;
@@ -1589,7 +1620,7 @@
         return;
       }
       if (d.vertical && d.trackNew != null && d.trackNew !== d.track && !TrackState.isLocked(d.trackNew)) { setLineTrack(targetLine, d.trackNew); return; }
-      if (!d.vertical && d.frameNew) { moveLineStart(targetLine, d.frameNew); return; }
+      if (!d.vertical && d.frameNew) { try{await moveLineStart(targetLine, d.frameNew);}catch(err){MW.toast(err.message,'warn');render();} return; }
       render();
     });
 
@@ -1632,7 +1663,7 @@
       const isVideo = isVideoLine(rawLine);
       const pick = MW.S.ui && MW.S.ui.libPick;
       const clipLane = selectedClip ? selectedClip.lane : '';
-      const replaceable = pick && MW.canReplaceTimelineClip ? MW.canReplaceTimelineClip(line, pick, clipLane) : false;
+      const replaceable = !!pick && (MW.canReplaceTimelineClip(line,pick,clipLane) || !!selectedClip.box&&clipLane==='sfx'&&pick.kind==='sfx'&&!!pick.name);
       if (locked) {
         MW.showContext(x, y, [
           { label: `轨道 ${track} 已锁定`, icon: 'lock', action: () => {} },
@@ -1644,10 +1675,11 @@
         ? (replaceable ? `从素材箱中替换（${pick.name || pick.path || ''}）` : '从素材箱中替换（素材类型不匹配）')
         : '从素材箱中替换（先在素材箱选中素材）';
       const replaceItem = { label:replaceLabel, icon:'swap', disabled:!replaceable,
-        action:()=>replaceable && replaceTimelineClipFromLibrary(line,pick,clipLane) };
-      const section = selectedClip;
+        action:()=>replaceable&&audioTools.replace(section,pick,()=>replaceTimelineClipFromLibrary(line,pick,clipLane)).catch(err=>MW.toast(err.message,'warn')) };
+      const section = selectedClip,extras=[...audioTools.menu(section),...reviewTools.references(section)];
       if (!sections.lineEdit(section)) {
         MW.showContext(x, y, [
+          ...extras,
           {label: '编辑' + sections.label(section), icon:'pencil-line', kbd:'双击', action:()=>openClipEditor(line,clip)},
           section.lane==='voice' ? {label:'录音与人声剪辑…',icon:'audio-lines',action:()=>sections.openVoice(line)} : null,
           section.lane==='voice' && MW.getOv(line).voiceClip ? {label:'配音回到原位并恢复全长',icon:'undo',action:()=>sections.resetVoice(section)} : null,
@@ -1664,6 +1696,7 @@
       MW.showContext(x, y, [
         line > 0 ? { label: '快捷编辑片段…', icon: 'pencil-line', kbd: '双击', action: () => openClipEditor(line, clip) } : null,
         soundChoices(section,clip),
+        ...extras,
         MW.dialogParts(MW.getLine(line)) ? {label:'录音与人声剪辑…',icon:'audio-lines',action:()=>sections.openVoice(line)} : null,
         replaceItem,
         isVideo ? { label: '超级键 · 抠像与循环播放', icon: 'film', action: () => MW.Dialogs.openSuperKey?.(line) } : null,
@@ -1775,6 +1808,9 @@
       gutterEl.querySelectorAll('.lane-label').forEach((l) => l.classList.remove('trk-drop-before', 'trk-drop-after'));
     };
     window.addEventListener('pointercancel', cancelCustomDrag);
+    window.addEventListener('blur',()=>{
+      cancelTimelineDrag();cancelCustomDrag();endPan();clearDropHint();
+    });
     window.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
       if (dragging) { e.preventDefault(); e.stopPropagation(); cancelTimelineDrag(); }
@@ -2037,6 +2073,7 @@
     init, render, tick, setZoom, fit, enterSequence, layoutChanged, rulerWindow, openAddVideo, trimLine, moveLineStart, setLineTrack,
     TrackState,
     splitSelectedClip, deleteSelectedClip, addEditAtPlayhead, duplicateSelection,
+    finishReview: review.finish,prReport:reviewTools.prReport,
     rippleDelete: () => sections.ripple(),
     resetSection: () => sections.reset(),
     selectedSection(line) { return MW.S.mode === 'pro' && selectedClip?.line === line ? sections.label(selectedClip) : ''; },

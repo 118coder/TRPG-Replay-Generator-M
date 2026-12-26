@@ -11,13 +11,14 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-BASE = '443c1b3e0e0610b3b0eb8e38095b7d2dbc12a16d'
+BASE = '006d45d2a589874cf97120bbc98c11de92b6ecf5'
 
 HELPERS = r'''async () => {
   try { MW.Dialogs.close(); } catch {}
   await MW.replaceProject(() => MW.api.sample());
   await MW.setMode('pro');
   const { S, Stage } = MW, sample = structuredClone(S.doc);
+  if(sample.portraits?.['小白']?.default!=='bai-normal'||sample.portraits?.['小黑']?.default!=='hei-normal')throw Error('基准主角不匹配');
   const check = (ok, why) => { if (!ok) throw Error(why); };
   const wait = ms => new Promise(r => setTimeout(r, ms));
   const raf = () => new Promise(r => requestAnimationFrame(r));
@@ -398,7 +399,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--old', required=True)
     ap.add_argument('--new', required=True)
-    ap.add_argument('--previous-release', action='store_true', help='Also support comparing two builds that both use batched WASM')
+    ap.add_argument('--previous-release', action='store_true', help='Compare against the approved round 86 release instead of round 90')
     ap.add_argument('--out', type=Path, required=True)
     args = ap.parse_args()
     report = dict(baseline='8aec235788ab382d8aa6364bbedb568deb3aa58a' if args.previous_release else BASE, commit=os.environ.get('GITHUB_SHA'), os=platform.platform(), results={})
@@ -412,7 +413,6 @@ def main():
         browser = pw.chromium.launch(channel='msedge', headless=True)
         report['edge'] = browser.version
         for version, url in [('old', args.old), ('new', args.new)]:
-            is_new = version == 'new' or args.previous_release
             page = browser.new_page(viewport=dict(width=1440, height=900), device_scale_factor=1)
             errors = []
             page.on('pageerror', lambda error: errors.append(str(error)[:450]))
@@ -422,7 +422,7 @@ def main():
             page.wait_for_selector('#coordsBtn')
             row = report['results'][version] = {}
             row['setup'] = page.evaluate(HELPERS)
-            assert row['setup']['batch'] == is_new, row['setup']
+            assert row['setup']['batch'] is True, row['setup']
 
             def measure(label, fn, data=None):
                 try:
@@ -436,9 +436,8 @@ def main():
                 save()
 
             for n, roles in [(300, 110), (1000, 310)]:
-                measure(f'wire{n}', WIRE, dict(n=n, roles=roles, delta=is_new))
-                if is_new:
-                    measure(f'full{n}', WIRE, dict(n=n, roles=roles, delta=False))
+                measure(f'wire{n}', WIRE, dict(n=n, roles=roles, delta=True))
+                measure(f'full{n}', WIRE, dict(n=n, roles=roles, delta=False))
             for layers, keys in [(10, 2), (16, 16), (24, 60), (32, 120)]:
                 measure(f'wasm{layers}x{keys}', SAMPLE, [layers, keys])
             for scenario in ['static', 'reveal', 'motion', 'transition']:
@@ -449,9 +448,8 @@ def main():
                 measure(kind, INPUT, dict(kind=kind, n=300, roles=110))
             measure('mixedLength', INPUT, dict(kind='length', n=300, roles=110, withScenes=True))
             measure('length1000', INPUT, dict(kind='length', n=1000, roles=310))
-            if is_new:
-                measure('integrity', INTEGRITY)
-                measure('pending', PENDING)
+            measure('integrity', INTEGRITY)
+            measure('pending', PENDING)
             if errors:
                 failures.append(f'{version} page errors: {errors[:5]}')
             page.close()

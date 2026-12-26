@@ -1,6 +1,10 @@
 use std::{env, fs, io::Write, path::{Path, PathBuf}};
 
+#[path = "../crates/kernel/src/builtin_cast.rs"]
+mod builtin_cast;
+
 fn main() {
+    println!("cargo:rerun-if-changed=../crates/kernel/src/builtin_cast.rs");
     tauri_build::build();
     println!("cargo:rerun-if-changed=../frontend");
     println!("cargo:rerun-if-changed=resources");
@@ -23,6 +27,9 @@ fn main() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../frontend");
     let mut files: Vec<(String, PathBuf)> = Vec::new();
     collect(&root, &root, &mut files);
+    let portraits: Vec<_> = files.iter().filter_map(|(k, _)| k.strip_prefix("assets/portraits/")).collect();
+    assert!(portraits.len() == builtin_cast::MAIN_CAST.iter().map(|r| r.variants.len()).sum::<usize>()
+        && portraits.iter().all(|p| builtin_cast::is_portrait_file(p)), "内置立绘仅允许小白、小黑的标准差分");
     files.sort_by(|a, b| a.0.cmp(&b.0));
     let mut hash: u64 = 0xcbf29ce484222325;
     let mut total: usize = 0;

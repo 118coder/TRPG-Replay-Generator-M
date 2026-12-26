@@ -811,7 +811,7 @@
           <select id="tlFilter" aria-label="时间轴轨道筛选" class="btn small ghost"><option value="">全部轨道</option><option value="main,dialog,voice">对白配音</option><option value="cast,location,bg">角色与常驻</option><option value="event,video,global.video,global.marker">演出视频</option><option value="audio,voice,global.music,global.subtitle">声音字幕</option></select>
           <select id="tlLayerMode" aria-label="图层轨道显示方式" class="btn small ghost" title="图层轨道：全部 / 隐藏常驻辅助层 / 只看某一层" hidden><option value="all">全部图层</option><option value="hide">隐藏辅助层</option></select>
           <button class="btn small ghost" id="tlMarkBtn" title="在播放头打标记（M）；双击标尺也能打标；Shift+M 下一处">打标</button>
-          <input id="tlJump" type="text" autocomplete="off" placeholder="时间 / 行 / 标记 / 搜索" aria-label="定位时间、行、标记或对白" title="输入 02:15、00:02:15:12、#48、150f、标记名称或台词、角色、地点、待配音。Enter 下一处，Shift + Enter 上一处">
+          <input id="tlJump" type="text" autocomplete="off" placeholder="时间 / 行 / 标记 / 搜索" aria-label="定位时间、行、标记或对白" title="按 / 搜索。输入 +12f、-1.5s 相对定位，或 02:15、00:02:15:12、#48、150f、标记名称或台词、角色、地点、待配音。Enter 下一处，Shift + Enter 上一处">
           <button class="btn small ghost" id="tlFocus" title="将选中片段放大到窗口">选段</button>
           <div class="tl-tools">
             <button class="icon-btn" id="snapBtn" data-tip="吸附" aria-label="吸附"><svg><use href="#i-pin"/></svg></button>
@@ -832,6 +832,7 @@
             <div id="tlViewport" aria-hidden="true"></div>
             <input id="tlOverview" aria-label="拖动定位全片，Shift 拖动框选放大，双击适应全片" type="range" min="0" max="1" value="0">
           </div>
+          <button type="button" id="tlReview" class="btn small ghost" aria-haspopup="menu" title="预览范围 · I / O 定点 · X 取选段">范围</button>
           <button type="button" id="tlSection" class="btn small ghost" title="点主轨选大节，点下方轨道只选一个小节" disabled>点选片段</button>
           <button id="tlBack" title="恢复框选前的时间轴视野" disabled>返回视野</button>
         </div>
@@ -982,10 +983,15 @@
 <script src="js/features/timeline/selection.js"></script>
 <script src="js/features/timeline/clip-writeback.js"></script>
 <script src="js/features/timeline/clip-sections.js"></script>
+<script src="js/features/timeline/selection-set.js"></script>
+<script src="js/features/timeline/drop-guide.js"></script>
+<script src="js/features/timeline/sound-tools.js"></script>
+<script src="js/features/timeline/review-tools.js"></script>
 <script src="js/features/timeline/voice-studio.js"></script>
 <script src="js/features/timeline/clip-split.js"></script>
 <script src="js/features/timeline/timeline-drop.js"></script>
 <script src="js/features/timeline/clip-clipboard.js"></script>
+<script src="js/features/timeline/review-range.js"></script>
 <script src="js/timeline.js"></script>
 <script src="js/features/editor/sound-chips.js"></script>
 <script src="js/editor.js"></script>
@@ -1092,6 +1098,9 @@
 <script src="js/features/composer/template-preview-modal.js"></script>
 <script src="js/features/composer/layer-groups.js"></script>
 <script src="js/features/composer/fx-console.js"></script>
+<script src="js/features/composer/key-selection.js"></script>
+<script src="js/features/composer/key-workbench.js"></script>
+<script src="js/features/composer/stage-workbench.js"></script>
 <script src="js/composer.js"></script>
 <script src="js/workbench.js"></script>
 <script src="js/reel.js"></script>

@@ -132,13 +132,13 @@
       try{
         const buf=await readVoice(c);
         if(!jobs.has(job))return;
-        const age=(MW.S.time-start)/fps;
-        if(!MW.S.playing||!MW.S.sound||age<0||MW.S.time>=end)return stopJob(job);
+        const age=((MW.S.comparisonFrame??MW.S.time)-start)/fps;
+        if((!MW.S.playing&&MW.S.comparisonFrame==null)||!MW.S.sound||age<0||(MW.S.comparisonFrame??MW.S.time)>=end)return stopJob(job);
         const sourceIn=(c.clip?.sourceIn||0)/fps;
         queueAudio(job,c,buf,age+sourceIn,(end-start)/fps+sourceIn,playingRate());
       }catch(e){if(jobs.has(job)){stopJob(job);MW.toast(e.message,'warn');}}
     }
-    async function auditionVoice(c,seconds){
+    async function auditionVoice(c,seconds,opts={}){
       cancelSpeak();stopAudition();unlock();
       const ac=getAc();
       if(!ac||!MW.S.volume)throw Error('请先调高预览音量');
@@ -146,7 +146,10 @@
       try{
         const clips=Array.isArray(c)?c:[c],buffers=await Promise.all(clips.map(readVoice));
         if(audition!==job)return;
-        for(const [i,clip] of clips.entries())queueAudio(job,clip,buffers[i],0,Math.min(seconds,12),1);
+        for(const [i,clip] of clips.entries()){
+          const from=opts.clip?(clip.clip?.sourceIn||0)/MW.S.tl.fps:0;
+          queueAudio(job,clip,buffers[i],from,from+(opts.clip?seconds:Math.min(seconds,12)),1);
+        }
       }catch(e){if(audition===job){stopAudition();throw e;}}
     }
     MW.on('project',()=>{decoded.clear();stopAudition();});

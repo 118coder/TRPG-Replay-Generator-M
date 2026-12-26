@@ -56,7 +56,18 @@ pub(crate) fn handle(
                         return Err("版本冲突：请先重开当前工程".into());
                     }
                 }
-                let mut result = relink::run(app, &mut doc, options, true)?;
+                let mut scoped = options.clone();
+                if !req["onlyPaths"].is_null() {
+                    if options["apply"] == true || !options["choices"].is_null() || !options["directories"].is_null() {
+                        return Err("仅定位引用时不能扫描、替换或写入素材".into());
+                    }
+                    let paths = req["onlyPaths"].as_array().ok_or("需要本次检测的素材列表")?;
+                    if paths.len() > 20000 || paths.iter().any(|v| !v.is_string()) {
+                        return Err("需要本次检测的素材列表".into());
+                    }
+                    scoped["_locations"] = req["onlyPaths"].clone();
+                }
+                let mut result = relink::run(app, &mut doc, &scoped, true)?;
                 result["revision"] = json!(mcp::revision(&doc));
                 Ok(result)
             })();

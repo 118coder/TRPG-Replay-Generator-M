@@ -76,15 +76,22 @@
       return { anchorStart, offset: Math.max(0, want - anchorStart), want };
     }
     async function insertDroppedScript(linesToInsert, beforeLine, opts = {}) {
+      const {plan}=opts;plan?.guard();
       const added = linesToInsert.length;
-      const targetLine = beforeLine + (opts.contentOffset != null ? opts.contentOffset : added - 1);
-      await MW.mutateScript((arr) => { arr.splice(beforeLine - 1, 0, ...linesToInsert); }, opts.label || '拖入素材', {
+      const removed=[...(plan?.remove||[])],before=n=>removed.filter(x=>x<n).length;
+      const relocate=n=>plan?.remove.has(n)?0:n-before(n)+(n>=beforeLine?added:0);
+      const targetLine = beforeLine - before(beforeLine) + (opts.contentOffset != null ? opts.contentOffset : added - 1);
+      await MW.mutateScript((arr) => {
+        const lines=plan?plan.lines.filter((_,i)=>!plan.remove.has(i+1)):arr;
+        lines.splice(beforeLine-1-before(beforeLine),0,...linesToInsert);return lines;
+      }, opts.label || '拖入素材', {
         select: targetLine,
-        relocate: (n) => (n >= beforeLine ? n + added : n),
+        relocate,
         afterApply: () => {
           const doc = MW.S.doc; if (!doc) return;
           const ovs = (doc.overrides = doc.overrides || { lines: {} });
           ovs.lines = ovs.lines || {};
+          for(const [n,t] of plan?.shift||[])MW.ensureOv(relocate(n)).editStart=t;
           const prev = ovs.lines[String(targetLine)] || {};
           if (opts.duration) ovs.lines[String(targetLine)] = { ...prev, duration: opts.duration };
           if (opts.placedVariant) ovs.lines[String(targetLine)].placedVariant = opts.placedVariant;
@@ -98,7 +105,7 @@
       return targetLine;
     }
 
-    async function dropLibraryAsset(pick, frame, laneHint) {
+    async function dropLibraryAsset(pick, frame, laneHint, plan) {
       const LD = MW.LibraryDrop;
       if (!LD || !pick) return false;
       const fps = (MW.S.tl && MW.S.tl.fps) || 30;
@@ -107,7 +114,7 @@
       if (cm) {
         if (TrackState.isLocked(Number(cm[1]))) { MW.toast('目标轨道已锁定', 'warn'); return false; }
         const ct = TrackState.get(Number(cm[1]));
-        if (ct.custom || pick.kind === 'sfx' || pick.kind === 'video') return dropOnCustomTrack(pick, frame, Number(cm[1]));
+        if (ct.custom || pick.kind === 'sfx' || pick.kind === 'video') return dropOnCustomTrack(pick, frame, Number(cm[1]),plan);
       }
       const res = LD.lineForPick(pick, { fps, startFrame: frame, lane: targetLane || null });
       if (!res) return false;
@@ -122,7 +129,7 @@
           if (off) params.at = String(off);
           const made = await MW.api.perfRender('video.bg', params);
           if (!made || !made.line) throw new Error('没有生成视频行');
-          await insertDroppedScript([made.line], beforeLine, { label: '拖入视频', duration: res.durationFrames, expand: 'special' });
+          await insertDroppedScript([made.line], beforeLine, { plan, label: '拖入视频', duration: res.durationFrames, expand: 'special' });
           MW.toast(`已拖入视频 · ${(res.durationFrames / fps).toFixed(1)} 秒`, 'ok');
           return true;
         } catch (e) {
@@ -149,11 +156,13 @@
         if (st) { base = st.start; span = Math.max(1, st.frames || span); }
         const delay = clamp(Math.round(frame - base), 0, Math.max(0, span - 1));
         const placed = base + delay;
-        const raw = lines[targetLine - 1] || '';
+        if(TrackState.isLocked(st?.track||0))throw Error('台词轨道已锁定');
+        const raw = (plan?.lines||lines)[targetLine - 1] || '';
         const next = LD.appendSfxToLine(raw, res.sfx.name, delay);
         if (!next) { MW.toast('无法把音效挂到这一行', 'warn'); return false; }
         if (next === raw) { MW.toast('这一行同一位置已经有这个音效', 'ok', 1500); return true; }
-        await MW.replaceLine(targetLine, next, '拖入音效');
+        if(plan){plan.guard();plan.lines[targetLine-1]=next;await MW.mutateScript(()=>plan.lines,'拖入音效',{relocate:n=>n});}
+        else await MW.replaceLine(targetLine, next, '拖入音效');
         expandedNodes.set('root', true); expandedNodes.set('sfx', true);
         MW.seekFrame(frame, { select: false });
         MW.toast(`已把音效放在 ${fmtTime(placed, fps)}${delay > 0 ? `（第 ${targetLine} 句 +${delay} 帧）` : `（第 ${targetLine} 句）`}`, 'ok');
@@ -167,7 +176,7 @@
       const expand = inferDropGroup(res.kind);
       const placedVariant = pick.kind === 'cast' && pick.subtype && pick.subtype !== 'default'
         ? {name:pick.name, subtype:pick.subtype, animation:res.animation} : null;
-      await insertDroppedScript([atLine, res.text], beforeLine, { placedVariant, label: '拖入' + LD.assetLabel(pick), duration: hold, expand });
+      await insertDroppedScript([atLine, res.text], beforeLine, { plan,placedVariant, label: '拖入' + LD.assetLabel(pick), duration: hold, expand });
       MW.seekFrame(frame, { select: false });
       MW.toast(`已拖入${LD.assetLabel(pick)} · ${(hold / fps).toFixed(1)} 秒片段`, 'ok');
       return true;

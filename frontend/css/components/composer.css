@@ -733,3 +733,36 @@ body.cm-scrubbing,body.cm-scrubbing #cmTracks,body.cm-scrubbing #cmTracks *{curs
 #composer .cm-fx-empty-cta button{background:var(--bg-sunken);border:1px solid var(--line-2);border-radius:var(--r-1);color:var(--accent-ink);font-size:11px}
 #composer .cm-fx-empty-cta button:hover{background:var(--accent-soft);border-color:var(--accent-line)}
 }
+
+@layer components {
+#composer #cmTlCount:not([hidden]){flex:none;color:var(--fg-2);font-size:var(--fs-1);font-variant-numeric:tabular-nums;white-space:nowrap}
+}
+
+@layer components {
+.cm-drag-readout,.cm-key-marquee {position:fixed;pointer-events:none;z-index:var(--z-toast);border:1px solid var(--accent-line);background:var(--bg-raised);border-radius:var(--r-1);color:var(--fg-1)}
+.cm-drag-readout {padding:5px 9px;max-width:min(85vw,420px);font-size:var(--fs-1);font-variant-numeric:tabular-nums}
+.cm-drag-readout.blocked{color:var(--danger);border-color:var(--danger)}
+.cm-key-marquee {background:color-mix(in srgb,var(--accent) 14%,transparent);border-color:var(--accent)}
+#composer .cm-prop-row[hidden]{display:none}
+#composer .cm-prop-alone .cm-prop-name{color:var(--accent-ink);text-decoration:underline}
+#composer .cm-prop-track{cursor:crosshair}
+}
+@layer components {
+#cmGraphPane [data-g-filter][aria-pressed=true]{background:var(--accent-soft);color:var(--accent-ink)}
+#cmGraphPane .cm-g-handle[data-g-arm]{pointer-events:all;cursor:crosshair;touch-action:none}
+#cmGraphPane .cm-g-handle-line,#cmGraphPane .cm-g-needle{pointer-events:none}
+}
+
+@layer components {
+#cmMultiBound,#cmViewState,.cm-relation {position:absolute;z-index:5;background:var(--bg-raised);color:var(--accent-ink);border:1px solid var(--accent-line);padding:4px 8px;font-size:var(--fs-1)}
+#cmMultiBound {box-sizing:border-box;pointer-events:none;background:transparent;outline:1px dashed var(--accent);white-space:nowrap;text-shadow:1px 1px var(--bg-raised)}
+#cmViewState {left:12px;top:12px;max-width:85%;overflow:hidden;text-overflow:ellipsis}
+#cmIssue:not([hidden]){max-width:26ch;overflow:hidden;text-overflow:ellipsis;color:var(--danger)}
+.cm-relation {inset:10% 20% auto;max-height:70%;overflow:auto;white-space:pre-line;pointer-events:none;opacity:.87}
+#composer .cm-align-strip{flex-wrap:wrap}
+#composer .cm-align-strip select{width:auto;min-width:5em}
+.cm-review-dialog{width:min(440px,84vw);color:var(--fg-1);background:var(--bg-raised);border:1px solid var(--accent-line);border-radius:var(--r-2);padding:20px}
+.cm-review-dialog::backdrop{background:color-mix(in srgb,var(--bg-raised) 55%,transparent)}
+.cm-review-dialog p{white-space:pre-line;overflow-wrap:anywhere;line-height:1.7;max-height:50vh;overflow:auto}
+.cm-review-dialog form>div{display:flex;justify-content:flex-end;gap:10px}
+}

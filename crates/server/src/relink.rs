@@ -153,11 +153,16 @@ pub(super) fn register(app: &App, doc: &ProjectDoc) {
         }
     }
 }
-fn missing(app: &App, doc: &ProjectDoc) -> (usize, Vec<Link>, usize) {
+fn missing(app: &App, doc: &ProjectDoc, only: &BTreeSet<&str>) -> (usize, Vec<Link>, usize) {
     let mut checked = 0;
     let mut skipped = 0;
     let mut rows = vec![];
     for item in references(doc, current(app).as_deref()) {
+        // Desktop relinks use IDs from the immediately preceding, revision-checked
+        // preview. Skip filesystem probes for every untouched asset.
+        if !only.is_empty() && !only.contains(item.id().as_str()) {
+            continue;
+        }
         let path = item.value.as_str();
         if path.is_empty()
             || path.eq_ignore_ascii_case("none")
@@ -234,7 +239,18 @@ pub(super) fn run(
         }
         dirs.push(dir);
     }
-    let (checked, items, unsupported) = missing(app, doc);
+    let only = if desktop && dirs.is_empty() && a["ifRevision"].is_string() {
+        a["choices"].as_array().into_iter().flatten().filter_map(|x| x["id"].as_str()).collect()
+    } else {
+        BTreeSet::new()
+    };
+    let (checked, items, unsupported) = if let Some(paths) = a["_locations"].as_array().filter(|_| desktop) {
+        let set: BTreeSet<_> = paths.iter().filter_map(Value::as_str).collect();
+        let entries = references(doc, root.as_deref()).filter(|x| set.contains(x.value.as_str())).collect();
+        (0, entries, 0)
+    } else {
+        missing(app, doc, &only)
+    };
     let mut origins: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for i in &items {
         origins

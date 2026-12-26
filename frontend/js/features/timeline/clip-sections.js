@@ -23,8 +23,9 @@
       const s = { line, lane, cue, raw, track: Number(d.track || 0) };
       if (whole(s)) return s;
       const start = Number(d.start ?? xToFrame(parseFloat(el.style.left) || 0));
-      s.start = start;
-      s.frames = +d.frames || Math.max(1, xToFrame(parseFloat(el.style.width) || 0));
+      const event=cue==null?null:MW.S.tl.cues?.[cue];
+      s.start = event?.start??start;
+      s.frames = event?.frames || +d.frames || Math.max(1, xToFrame(parseFloat(el.style.width) || 0));
       if (sound(s)) {
         const boxes = soundBoxes(raw);
         s.generated = el.hasAttribute('data-generated');
@@ -218,6 +219,6 @@
     function openVoice(line) {
       MW.Features.Timeline.openVoiceStudio(line,{soundBoxes,changeSoundBox:ctx.changeSoundBox,writeAudio,locked});
     }
-    return { openVoice,label, whole, sound, identify, lineEdit, valid, editable, clear, parent, ripple, remove, copy, paste, selectSound, offset, reset, resetVoice };
+    return { openVoice,writeAudio,label, whole, sound, identify, lineEdit, valid, editable, clear, parent, ripple, remove, copy, paste, selectSound, offset, reset, resetVoice };
   };
 })();

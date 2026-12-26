@@ -1145,6 +1145,7 @@ pub fn revision() -> String {
     for bytes in [
         include_str!("rules.rs"),
         include_str!("cut_rules.rs"),
+        include_str!("edit_plan.rs"),
         include_str!("richtext.rs"),
         include_str!("layout.rs"),
         include_str!("model.rs"),

@@ -48,6 +48,8 @@
       const copyAnchor = block ? block.start : (st.advances && st.frames > 0 ? st.start : anchorStart);
       const offset = Math.max(0, wantStart - copyAnchor);
       const ovSrc = MW.clone ? MW.clone(MW.getOv(line)) : JSON.parse(JSON.stringify(MW.getOv(line) || {}));
+      if(!block&&ovSrc.editStart!=null)ovSrc.editStart=wantStart;
+      if(ovSrc.voiceClip)ovSrc.voiceClip.start=Math.max(0,ovSrc.voiceClip.start+wantStart-st.start);
       const dur = Math.max(1, timedShow ? (cur ? cur.dur : (st.frames || 1)) : (Number(ovSrc.duration) || st.frames || Math.max(1, st.end - st.start)));
       let copyRaw = MW.copyScriptLine(raw);
       if (timedShow && cur) copyRaw = setShowTime(copyRaw, offset, dur);
@@ -89,7 +91,7 @@
       const span = lineTimeSpan(line) || selectedTimeSpan();
       const ov = MW.clone ? MW.clone(MW.getOv(line)) : JSON.parse(JSON.stringify(MW.getOv(line) || {}));
       setClipboard({
-        raw, ov,
+        raw, ov, origin:span?.start??MW.stmtOfLine(line)?.start,
         frames: span ? Math.max(1, span.end - span.start) : 30,
         track: span && span.stmt ? (span.stmt.track || 0) : (span && span.cue ? (span.cue.track || 0) : 0),
         lane: selectedClip.lane || '',
@@ -128,6 +130,9 @@
         relocate: (n) => n > insertAt ? n + 2 : n,
         afterApply: () => {
           const ov = MW.clone ? MW.clone(data.ov) : JSON.parse(JSON.stringify(data.ov || {}));
+          if(block)delete ov.editStart;
+          else if(ov.editStart!=null||main&&MW.getOv(main.line).editStart!=null)ov.editStart=target;
+          if(ov.voiceClip)ov.voiceClip.start=Math.max(0,ov.voiceClip.start+target-(data.origin??target));
           if (ov.fade) ov.fade = { ...ov.fade };
           delete ov.id;
           if (ov.fade) delete ov.fade.id;

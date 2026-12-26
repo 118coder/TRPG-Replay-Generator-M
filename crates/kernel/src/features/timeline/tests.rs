@@ -2686,6 +2686,21 @@
     }
 
     #[test]
+    fn professional_placement_does_not_retime_an_unselected_sentence() {
+        let mut p = project_of("[小白]:一\n[小白]:二\n[小白]:三");
+        let before = compile(&p, &mut Diagnostics::default());
+        for n in [0, 1] {
+            p.overrides.lines.entry((n + 1).to_string()).or_default().edit_start =
+                Some(before.stmts[n].start + 3);
+        }
+        let after = compile(&p, &mut Diagnostics::default());
+        for n in [0, 1] {
+            assert_eq!(after.stmts[n].start, before.stmts[n].start + 3);
+        }
+        assert_eq!(after.stmts[2].start, before.stmts[2].start);
+    }
+
+    #[test]
     fn delete_only_bubble_or_music_preserves_voice_sfx_and_next_line() {
         let mut p = project_of("<BGM>:A\n[小白]:第一句{'@/voice.wav';*2}{提示;4}\n<BGM>:B\n[小白]:第二句");
         p.characters.rows[0].fields.insert("Bubble".into(), "对白".into());

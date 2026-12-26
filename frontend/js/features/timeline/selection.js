@@ -25,7 +25,7 @@
       if (!line || !lane) return null;
       // 同一句的第二个音效也必须精确命中。小节不可见时绝不能退回主轨。
       const matches = [...lanesEl.querySelectorAll(`.clip[data-line="${line}"]`)].filter(el =>
-        !el.hidden && !el.closest('.tl-lane[hidden]') && el.closest('.tl-lane')?.dataset.lane === lane &&
+        !el.hidden && !el.classList.contains('tl-screened') && !el.closest('.tl-lane[hidden]') && el.closest('.tl-lane')?.dataset.lane === lane &&
         (selectedClip.cue == null || el.dataset.cue === String(selectedClip.cue)) &&
         (lane !== 'sfx' || Number(el.dataset.sfx ?? -1) === selectedClip.token));
       if (matches.length < 2) return matches[0] || null;
@@ -81,7 +81,7 @@
       if (!line) return;
       let el = findSelectedClipEl();
       if (!el) {
-        const clips = [...lanesEl.querySelectorAll('.clip[data-line]')].filter(c => Number(c.dataset.line) === line && !c.hidden && !c.hasAttribute('data-sequence'));
+        const clips = [...lanesEl.querySelectorAll('.clip[data-line]')].filter(c => Number(c.dataset.line) === line && !c.hidden && !c.classList.contains('tl-screened') && !c.hasAttribute('data-sequence'));
         el = clips.find(c => (c.closest('.tl-lane')?.dataset.lane || '') === 'main') || clips[0];
       }
       if (!el) return scrollToTime(true);

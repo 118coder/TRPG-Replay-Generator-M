@@ -112,24 +112,25 @@ jobs:
       - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
         with:
           name: runtime-${{ github.sha }}
-      # 比对同一台 Windows 上的两个 release。历史包过期后，从同一不可变提交重建。
-      - name: 取第二轮稳定成品
+      # Both immutable baselines use the approved protagonists. Do not fetch earlier art.
+      - name: 取第九十轮同素材源码
+        if: matrix.group == 'bench'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: 006d45d2a589874cf97120bbc98c11de92b6ecf5
+          path: baseline
+      - name: 取同提交的开发运行文件
         id: stable
         if: matrix.group == 'bench'
         continue-on-error: true
         uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
         with:
-          name: MoWorkshop-Windows-443c1b3e0e0610b3b0eb8e38095b7d2dbc12a16d
+          name: runtime-006d45d2a589874cf97120bbc98c11de92b6ecf5
           github-token: ${{ github.token }}
-          run-id: 50308276778
+          run-id: 51998811859
           path: baseline
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        if: matrix.group == 'bench' && steps.stable.outcome != 'success'
-        with:
-          persist-credentials: false
-          ref: 443c1b3e0e0610b3b0eb8e38095b7d2dbc12a16d
-          path: baseline
-      - name: 历史包已过期时从原提交重建基准
+      - name: 工件过期时从同一提交重建第九十轮
         if: matrix.group == 'bench' && steps.stable.outcome != 'success'
         working-directory: baseline
         run: |
@@ -138,7 +139,7 @@ jobs:
           python -B tools/build_rules.py --online --target-dir target
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cargo build --release --locked -p moworkshop-server
-      - name: 另取第八十六轮成品做同素材回归（不替代历史对拍）
+      - name: 另取第八十六轮做独立同素材回归
         id: previous
         continue-on-error: true
         if: matrix.group == 'bench'

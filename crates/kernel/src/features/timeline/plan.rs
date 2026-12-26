@@ -446,6 +446,11 @@ fn plan_pass(
                 ),
             }
         };
+        // Keep the clock of unselected sentences and relative anchors intact. In a
+        // performance block time belongs to the block, not to this outer placement.
+        let scripted = start;
+        let placed = ov.edit_start.filter(|&t| !in_block && frames > 0 && t.saturating_add(frames) <= 2_160_000);
+        let start = placed.unwrap_or(start);
         // 轨道：主线是 0；并行的指令放到第一条空着的轨道上（也可以用 track= 指定）
         let track = match at.track {
             Some(t) => {
@@ -494,15 +499,15 @@ fn plan_pass(
                 );
             }
         } else if advances {
-            cursor = start + frames;
-            anchor = start;
+            cursor = scripted + frames;
+            anchor = scripted;
         }
         max_track = max_track.max(track);
         st.start = start;
         st.end = start + frames;
         st.frames = frames;
         st.track = track;
-        st.fixed = at.start.is_some();
+        st.fixed = at.start.is_some() || placed.is_some();
         st.advances = advances;
         last_start = start;
         stmts.push(st);

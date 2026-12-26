@@ -162,6 +162,117 @@ fn time_frames(samples: usize, fps: u64) -> u64 {
     (samples as u64 * fps).div_ceil(48000)
 }
 
+fn process_take(pcm: &mut Vec<i16>, r: &Value, fps: u64) -> Result<(), String> {
+    if let Some(frames) = r.get("fitFrames") {
+        let n = frames
+            .as_u64()
+            .filter(|v| *v >= 1 && *v <= fps * 180)
+            .ok_or("目标片长过长")?;
+        let len = (n * 48000 / fps) as usize;
+        let rate = pcm.len() as f64 / len as f64;
+        if !(0.24..=4.1).contains(&rate) {
+            return Err("录音时长不足或变速超出范围".into());
+        }
+        if r["pitch"] == "follow" {
+            let old = std::mem::take(pcm);
+            *pcm = (0..len)
+                .map(|i| {
+                    let p = i as f64 * rate;
+                    let a = p.floor() as usize;
+                    let b = (a + 1).min(old.len() - 1);
+                    (old[a] as f64 + (old[b] as f64 - old[a] as f64) * p.fract()).round() as i16
+                })
+                .collect();
+        } else if (rate - 1.).abs() > 0.0001 {
+            let ffmpeg = krender::find_ffmpeg().ok_or("保持音高变速需要 FFmpeg，或选择音高跟随")?;
+            let step = rate.cbrt();
+            let filter = format!("atempo={step:.9},atempo={step:.9},atempo={step:.9}");
+            let mut child = krender::media_command(&ffmpeg)
+                .args([
+                    "-nostdin",
+                    "-v",
+                    "error",
+                    "-protocol_whitelist",
+                    "pipe",
+                    "-f",
+                    "wav",
+                    "-i",
+                    "pipe:0",
+                    "-af",
+                    &filter,
+                    "-ac",
+                    "1",
+                    "-ar",
+                    "48000",
+                    "-f",
+                    "s16le",
+                    "pipe:1",
+                ])
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null())
+                .spawn()
+                .map_err(|e| e.to_string())?;
+            let mut stdin = child.stdin.take().ok_or("没有音频输入")?;
+            let bytes = wav(pcm);
+            let writer = std::thread::spawn(move || stdin.write_all(&bytes));
+            let out = child.wait_with_output().map_err(|e| e.to_string())?;
+            let _ = writer.join();
+            if !out.status.success() || out.stdout.is_empty() {
+                return Err("保持音高变速失败，请检查录音长度".into());
+            }
+            *pcm = out
+                .stdout
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .copied()
+                .map(i16::from_le_bytes)
+                .collect();
+        }
+        pcm.resize(len, 0);
+    }
+    let fade = |k: &str| -> Result<usize, String> {
+        let v = r
+            .get(k)
+            .map_or(Some(0), Value::as_u64)
+            .filter(|v| *v <= 180_000)
+            .ok_or("淡入淡出时间无效")?;
+        Ok((v as usize * MS).min(pcm.len()))
+    };
+    let (a, b) = (fade("fadeInMs")?, fade("fadeOutMs")?);
+    let n = pcm.len();
+    if a + b > n + MS {
+        return Err("淡入与淡出合计超过片长".into());
+    }
+    if a + b > 0 {
+        for (i, sample) in pcm.iter_mut().enumerate() {
+            let mut gain = 1.;
+            if i < a {
+                gain = i as f64 / a as f64;
+            }
+            if n - i <= b {
+                gain *= (n - i - 1) as f64 / b as f64;
+            }
+            *sample = (*sample as f64 * gain).round() as i16;
+        }
+    }
+    Ok(())
+}
+#[test]
+fn independent_audio_handles() {
+    let mut p = vec![1000; 48000];
+    process_take(
+        &mut p,
+        &json!({"fitFrames":15,"pitch":"follow","fadeInMs":10,"fadeOutMs":20}),
+        30,
+    )
+    .unwrap();
+    assert_eq!(p.len(), 24000);
+    assert_eq!((p[0], p[500], p[23999]), (0, 1000, 0));
+    assert!(process_take(&mut p, &json!({"fadeOutMs":500,"fadeInMs":200}), 30).is_err());
+}
+
 pub(super) fn run(app: &App, r: &Value) -> Result<Value, String> {
     let db = r["threshold"].as_i64().unwrap_or(-42).clamp(-65, -20) as i32;
     let fps = r["fps"].as_u64().unwrap_or(30).clamp(1, 240);
@@ -189,7 +300,7 @@ pub(super) fn run(app: &App, r: &Value) -> Result<Value, String> {
         }
         return Ok(
             json!({"ok":true,"duration":duration,"fromMs":a,"toMs":b,"peaks":peaks(&pcm),
-            "onsetMs":islands(&pcm,db).first().map(|v|ms(v.0))}),
+            "onsetMs":islands(&pcm,db).first().map(|v|ms(v.0)),"clipOnsetMs":islands(&pcm[a as usize*MS..(b as usize*MS).min(pcm.len())],db).first().map(|v|ms(v.0))}),
         );
     }
     if !matches!(r["action"].as_str(), Some("preview" | "apply")) {
@@ -245,6 +356,7 @@ pub(super) fn run(app: &App, r: &Value) -> Result<Value, String> {
             pcm.extend_from_slice(&input[a..b]);
         }
     }
+    process_take(&mut pcm, r, fps)?;
     let line_start = r["lineStart"].as_u64().unwrap_or_default().min(2_160_000);
     let mut start = r["start"].as_u64().unwrap_or(line_start);
     let first = islands(&pcm, db).first().map(|x| x.0);
@@ -272,7 +384,7 @@ pub(super) fn run(app: &App, r: &Value) -> Result<Value, String> {
         audio_ops::hex_lower(&audio_ops::sha256(&wave)),
         clip.frames
     );
-    let mut result = json!({"ok":true,"clip":clip,"ms":ms(pcm.len()),"removedMs":ms(before-pcm.len()),"peaks":peaks(&pcm),"receipt":receipt,"onsetMs":first.map(ms)});
+    let mut result = json!({"ok":true,"clip":clip,"ms":ms(pcm.len()),"removedMs":ms(before.saturating_sub(pcm.len())),"peaks":peaks(&pcm),"receipt":receipt,"onsetMs":first.map(ms)});
     if r["action"] == "preview" {
         result["audio"] = json!(STANDARD.encode(wave));
         return Ok(result);
@@ -294,6 +406,12 @@ pub(super) fn run(app: &App, r: &Value) -> Result<Value, String> {
         align: r["align"] == true,
         trim: r["trim"] == true,
         threshold: db,
+        handles: r.get("fitFrames").map(|_| VoiceHandles {
+            fit_frames: clip.frames,
+            fade_in_ms: r["fadeInMs"].as_u64().unwrap_or(0),
+            fade_out_ms: r["fadeOutMs"].as_u64().unwrap_or(0),
+            follow_pitch: r["pitch"] == "follow",
+        }),
         parts: spans
             .into_iter()
             .map(|(i, a, b)| VoicePart {

@@ -225,6 +225,13 @@ pub(crate) fn route_get(raw_path: &str, app: &App) -> (u16, &'static str, Vec<u8
         Some(p)
             if p.starts_with(canonical(&app.frontend).unwrap_or_else(|| app.frontend.clone())) =>
         {
+            // Only the packaged portrait namespace is reserved. External project
+            // media continue through their own registered asset roots.
+            if let Some(dir) = canonical(&app.frontend.join("assets/portraits")) {
+                if p.starts_with(&dir) && !p.strip_prefix(dir).ok().and_then(Path::to_str).is_some_and(kproject::is_portrait_file) {
+                    return (404, "text/plain; charset=utf-8", b"404 Not Found".to_vec());
+                }
+            }
             serve_file(&p)
         }
         _ => (404, "text/plain; charset=utf-8", b"404 Not Found".to_vec()),
