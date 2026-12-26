@@ -3172,6 +3172,8 @@
   root.addEventListener('change',async e=>{
     if(e.target.closest('#cmRack'))return;
     if(suppressChange)return;
+    // 筛选框失焦也会触发 change；它不代表模型改动，不能记撤销或重绘时间轴吞掉下一次点击。
+    if(['cmTlFilter','cmSearch','cmTplSearch','cmBinSearch'].includes(e.target.id))return;
     const el=e.target,d=el.dataset,l=current(),val=el.value;
     const number=Scrub?Scrub.parseNumber(val,el,0):clamp(+val,el.min===''?-Infinity:+el.min,el.max===''?Infinity:+el.max);
     if(el.id==='cmAlignRef'){desk.reference=val;return;}
