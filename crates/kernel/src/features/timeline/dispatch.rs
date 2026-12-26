@@ -342,11 +342,19 @@ impl<'a> Sweep<'a> {
                                     }
                                     let media =
                                         self.media_index.get(single.as_str()).copied();
-                                    let (mut geom, key) = layout::sprite_geom(
+                                    let (mut geom, mut key) = layout::sprite_geom(
                                         self.project,
                                         single,
                                         slot.unwrap_or(0),
                                     );
+                                    let mut expression = "default".to_string();
+                                    if let Some(v) = ov.placed_variant.as_ref().filter(|v| v.animation == *single) {
+                                        if let Some(art) = self.project.portraits.get(&v.name)
+                                            .and_then(|map| map.get(&v.subtype)).filter(|k| !k.is_empty()) {
+                                            key.clone_from(art);
+                                            expression.clone_from(&v.subtype);
+                                        }
+                                    }
                                     if let Some((mx, my)) = self.moved.get(single) {
                                         geom.x = *mx;
                                         geom.y = *my;
@@ -416,7 +424,7 @@ impl<'a> Sweep<'a> {
                                             brightness: 100.0,
                                             primary: false,
                                             portrait: key,
-                                            expression: "default".into(),
+                                            expression,
                                             anchor: geom.anchor,
                                             color: layout::color_for(single),
                                             mirror: false,

@@ -26,7 +26,12 @@ def sync_editor(page):
     assert any('AI 写入第一句' in s for s in page.evaluate('()=>MW.S.tl.segments.map(s=>s.raw||s.dialogue?.text||" ")'))
     page.evaluate('()=>MW.undo()')
     idle(page, 350)
-    assert mcp(page, 'get_project')['doc']['rgl'] == before['doc']['rgl']
+    undone = mcp(page, 'get_project')
+    assert undone['doc']['rgl'] == before['doc']['rgl']
+    # 版本由内容决定。上次已确认的内容撤销后，要允许 AI 再次写回同一内容。
+    mcp(page, 'replace_line', line=8, text='[小白]:AI 写入第一句', ifRevision=undone['revision'])
+    page.wait_for_function("()=>MW.getLine(8).includes('AI 写入第一句')")
+    idle(page)
     page.evaluate("()=>MW.replaceLine(8,'[小白]:手动调整','人工')")
     idle(page)
     latest = mcp(page, 'get_project')
@@ -39,7 +44,18 @@ def sync_editor(page):
     stale = page.request.post('/api/mcp', data={'jsonrpc':'2.0','id':2,'method':'tools/call','params':{
         'name':'moworkshop_replace_line','arguments':{'line':8,'text':'# 旧版本','ifRevision':before['revision']}}}).json()
     assert stale.get('error') or stale['result']['isError'], 'overwrote a newer project'
-    print('PASS 前台工程双向同步、撤销、修改立绘映射、原窗口保存、拒绝过期版本')
+    # 模拟多人同时修改。锁住前台接收，直到本地写完，明确选择保留手动版。
+    page.evaluate("""()=>{window.realConfirm=MW.native.confirm;window.r87Conflict=false;
+      MW.native.confirm=async(msg,title)=>{window.r87Conflict=title==='MCP 编辑冲突';return false;};
+      document.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));}""")
+    mcp(page, 'replace_line', line=8, text='[小白]:AI 并行编辑', ifRevision=mcp(page,'state')['revision'])
+    page.evaluate("""async()=>{await MW.replaceLine(8,'[小白]:保留手动调整','人工');
+      window.dispatchEvent(new PointerEvent('pointerup'));}""")
+    page.wait_for_function('()=>window.r87Conflict')
+    idle(page)
+    page.evaluate('()=>{MW.native.confirm=window.realConfirm;}')
+    assert '保留手动调整' in mcp(page, 'get_project')['doc']['rgl']
+    print('PASS 前台工程双向同步、撤销重写、立绘映射、原窗口保存、拒绝过期版本与并发冲突保留手动版')
 
 
 def independent_tracks(page):
@@ -50,6 +66,15 @@ def independent_tracks(page):
       await MW.compileNow();MW.S.ui.timelineMode='pro';MW.Timeline.setZoom(120);MW.Timeline.render();
     }""")
     idle(page)
+    assert page.evaluate("""()=>{
+      MW.S.ui.libTab='cast';MW.Panels.renderLibrary();
+      const tile=document.querySelector('#libBody .cast-var[data-char="小白"][data-sub="开心"]');
+      if(!tile)return false;
+      const dt=new DataTransfer();
+      for(const t of ['dragstart','dragend'])tile.dispatchEvent(new DragEvent(t,{bubbles:true,cancelable:true,dataTransfer:dt}));
+      const pick=JSON.parse(dt.getData('application/x-mw-asset'));
+      return tile.draggable&&pick.subtype===tile.dataset.sub&&pick.animation===MW.charInfo(tile.dataset.char,tile.dataset.sub).animation;
+    }"""), '角色差分拖动未携带本人表情'
     fps = page.evaluate('()=>MW.S.tl.fps')
     ppf = page.evaluate('()=>MW.Timeline.zoom/MW.S.tl.fps')
     original = page.evaluate('()=>[MW.S.doc.rgl,MW.S.tl.stmts.map(s=>[s.start,s.frames]),MW.S.tl.audio]')
@@ -84,7 +109,17 @@ def independent_tracks(page):
     assert clip == {'start':start+17,'sourceIn':5,'frames':fps*2-11}, clip
     assert page.evaluate('()=>[MW.S.doc.rgl,MW.S.tl.stmts.map(s=>[s.start,s.frames])]') == original[:2]
     assert page.evaluate('()=>MW.S.tl.audio[0].clip') == clip
-    print('PASS 实际拖气泡裁剪和恢复，语音移动、左右裁边，保留逐句时长与原文')
+    page.evaluate("""()=>{
+      MW.S.ui.libTab='cast';MW.Panels.renderLibrary();
+      const tile=document.querySelector('#libBody .cast-var[data-char="小白"][data-sub="开心"]');
+      const lane=document.querySelector('#tlLanes [data-group="persistent-sprite"]');
+      const dt=new DataTransfer(), x=document.querySelector('#tlContent').getBoundingClientRect().left+4;
+      const fire=(el,type)=>el.dispatchEvent(new DragEvent(type,{bubbles:true,cancelable:true,clientX:x,
+        clientY:lane.getBoundingClientRect().top+4,dataTransfer:dt}));
+      fire(tile,'dragstart');fire(lane,'dragover');fire(lane,'drop');fire(tile,'dragend');
+    }""")
+    page.wait_for_function("()=>MW.S.tl.segments.some(s=>s.scene.sprites.some(p=>p.persistent && p.portrait==='bai-happy'))")
+    print('PASS 实际拖气泡裁剪和恢复、差分拖动、语音移动、左右裁边，保留逐句时长与原文')
 
 
 def stage(page):

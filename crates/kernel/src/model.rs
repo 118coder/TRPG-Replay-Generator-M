@@ -541,6 +541,17 @@ pub struct LineOverride {
     pub visual_trims: BTreeMap<String, VisualTrim>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub voice_clip: Option<VoiceClip>,
+    /// 拖入角色差分时，多个表情可能共用同一个 Animation，单独保留差分身份。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub placed_variant: Option<PlacedVariant>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct PlacedVariant {
+    pub name: String,
+    pub subtype: String,
+    pub animation: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]

@@ -941,7 +941,9 @@
         Object.assign(params, asset.keyParams || {});
         made = await MW.api.perfRender('video.bg', params);
       } else if (kind === 'bg' || kind === 'cast') {
-        const nm = String((kind === 'cast' ? pick.animation : pick.name) || '').trim();
+        const variant = kind === 'cast' && pick.subtype && pick.subtype !== 'default'
+          ? MW.S.doc.portraits?.[pick.name]?.[pick.subtype] : '';
+        const nm = String((kind === 'cast' ? variant || pick.animation : pick.name) || '').trim();
         if (!nm || /^(?:black|white|empty|none|transparent)$/i.test(nm)) { MW.toast('请选择一张图片素材', 'warn'); return false; }
         made = await MW.api.perfRender('layer.image', { src: nm, dur: String(hold), x: '960', y: '540', scale: '1', alpha: '100' });
       } else {

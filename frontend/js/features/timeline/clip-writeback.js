@@ -21,11 +21,11 @@
     // 画面裁剪范围按真实片段记录，不能借用整句 duration（否则连声音一起截断）。
     function independentClip(el) {
       const lane=el?.closest('[data-lane]')?.dataset.lane;
-      if(!el||!(lane==='voice'||lane==='bg'||/^layer:(?:AmS?\d+|Bb(?:S\d+)?)$/.test(lane)))return null;
+      if(!el||!(lane==='voice'||lane==='bg'||lane==='persistent-image'||/^layer:(?:AmS?\d+|Bb(?:S\d+)?)$/.test(lane)))return null;
       const line=Number(el.dataset.line), start=Math.max(0,ctx.xToFrame(parseFloat(el.style.left)||0));
       const frames=Number(el.dataset.frames)||Math.max(1,ctx.xToFrame(parseFloat(el.style.width)||0));
       if(lane==='voice')return {lane,line,start,frames,pending:!el.dataset.voice,sourceIn:MW.getOv(line).voiceClip?.sourceIn||0};
-      const key=lane==='bg'?'bg':lane.slice(6);
+      const key=lane==='bg'?'bg':lane==='persistent-image'?'props':lane.slice(6);
       // 左裁到下一条切片时，仍找回原先的锚点，允许再向左拉回。
       for(const [id,ov] of Object.entries(MW.S.doc.overrides?.lines||{})){
         const saved=ov.visualTrims?.[key];if(!saved)continue;

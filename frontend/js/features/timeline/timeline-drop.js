@@ -87,6 +87,7 @@
           ovs.lines = ovs.lines || {};
           const prev = ovs.lines[String(targetLine)] || {};
           if (opts.duration) ovs.lines[String(targetLine)] = { ...prev, duration: opts.duration };
+          if (opts.placedVariant) ovs.lines[String(targetLine)].placedVariant = opts.placedVariant;
           MW.S.ui.dirty = true;
           if (opts.duration) MW.emit('overrides', { line: targetLine });
           if (opts.expand) { expandedNodes.set('root', true); expandedNodes.set(opts.expand, true); }
@@ -164,7 +165,9 @@
       // 始终写 time=(偏移,结束)，即使偏移为 0 也固定起点，避免被内核当成主时间线推进而拱动后面的台词。
       const atLine = `<at>:time=(${off},${off + hold})${cm ? ',track=' + cm[1] : ''}`;
       const expand = inferDropGroup(res.kind);
-      await insertDroppedScript([atLine, res.text], beforeLine, { label: '拖入' + LD.assetLabel(pick), duration: hold, expand });
+      const placedVariant = pick.kind === 'cast' && pick.subtype && pick.subtype !== 'default'
+        ? {name:pick.name, subtype:pick.subtype, animation:res.animation} : null;
+      await insertDroppedScript([atLine, res.text], beforeLine, { placedVariant, label: '拖入' + LD.assetLabel(pick), duration: hold, expand });
       MW.seekFrame(frame, { select: false });
       MW.toast(`已拖入${LD.assetLabel(pick)} · ${(hold / fps).toFixed(1)} 秒片段`, 'ok');
       return true;

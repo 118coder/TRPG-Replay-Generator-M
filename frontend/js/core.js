@@ -349,7 +349,11 @@
     const adjusted=S.ui.previewDoc?doc:timingInput(doc);
     const editor=editorStamp(doc,previewOptions);
     const [r,preview]=await Promise.all([request('/api/compile',{doc:MW.SoundMagic.compatible(doc,true),...MW.Preferences.rules(),editor,preview:adjusted===doc&&!S.ui.previewDoc?previewOptions:undefined},30000),adjusted!==doc&&exportRaw(MW.SoundMagic.compatible(adjusted),'json')]);
-    if(editor?.key&&editor.key===live?.key)live.claim=false;
+    if(editor?.key&&editor.key===live?.key){
+      live.claim=false;
+      // 确认只属于这次回写。撤销后 AI 可以再次写入完全相同的内容（版本指纹也相同）。
+      if(live.ack===editor.ack)live.ack=null;
+    }
     if(preview){r.timeline=JSON.parse(preview.content).timeline;r.summary.stats=r.timeline.stats;}
     return r;
   }

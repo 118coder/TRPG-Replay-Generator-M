@@ -172,9 +172,17 @@
       if (lane === 'prop') return segs.filter((s) => (s.scene.props || []).length).map((s) => clipHTML(s, { cls: 'title', trim: false, label: s.scene.props.map((p) => p.name).join('、') })).join('');
       if (lane === 'persistent-image') {
         // 内核暂无独立的常驻图片类型，先映射 <fx:prop.show> 道具/图片；没有内容时显示空态。
-        return segs.filter((s) => (s.scene.props || []).length).map((s) => {
+        const runs = [];
+        for (const s of segs) {
+          if (!s.frames || !s.scene.props?.length) continue;
+          const label = s.scene.props.map(p => p.name).join('、'), last = runs.at(-1);
+          if (last && last.line === s.line && last.end === s.start && last.label === label) {
+            last.end = s.end; last.frames += s.frames;
+          } else runs.push({ line:s.line, start:s.start, end:s.end, frames:s.frames, label });
+        }
+        return runs.map(s => {
           const target = previousLineMatching(s.line, /^<fx:prop[.]show/i) || s.line;
-          return clipHTML(s, { cls: 'title', trim: true, label: s.scene.props.map((p) => p.name).join('、') }).replace(/^<div class="clip/, `<div data-drag-line="${target}" class="clip`);
+          return clipHTML(s, { cls: 'title', trim: true, label:s.label }).replace(/^<div class="clip/, `<div data-drag-line="${target}" class="clip`);
         }).join('');
       }
       if (lane === 'clue') return '';

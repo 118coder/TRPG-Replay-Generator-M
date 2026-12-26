@@ -218,7 +218,7 @@ pub(super) fn trim_visual_layers(segments: &mut Vec<Segment>, stmts: &[StmtTime]
             if v.span > 2_160_000 || v.from >= v.to || v.to > v.span || v.offset > 2_160_000 { continue; }
             let at = st.start.saturating_add(v.offset);
             // 后续缩短整句时，旧的裁剪区间不能越过新句尾，误隐藏下一句同槽角色。
-            let own_line = layer == "Bb" || (layer.starts_with("Am") && !layer.starts_with("AmS"));
+            let own_line = layer == "Bb" || layer == "props" || (layer.starts_with("Am") && !layer.starts_with("AmS"));
             let span = if own_line { v.span.min(st.frames.saturating_sub(v.offset)) } else { v.span };
             for (lo, hi) in [(0, v.from.min(span)), (v.to, span)] {
                 if lo >= hi { continue; }
@@ -252,6 +252,7 @@ pub(super) fn trim_visual_layers(segments: &mut Vec<Segment>, stmts: &[StmtTime]
             if part.transition.frames > 0 { part.trans_from = source.filter(|n| n + 1 != part.index); }
             let visible = |key: &str| hidden.get(key).copied().unwrap_or(0) <= 0;
             if !visible("bg") { part.scene.background = None; }
+            if !visible("props") { part.scene.props.clear(); }
             part.scene.sprites.retain(|s| visible(&s.layer));
             part.scene.bubbles.retain(|b| visible(&b.layer));
             segments.push(part);
