@@ -806,7 +806,7 @@
     $('#cmHead').innerHTML=`<div class="cm-mode" role="group" aria-label="演出台页面">${nav}</div>
       <input id="cmTitle" maxlength="72" aria-label="模板名称" value="${esc(doc.name)}" title="修改模板名称"><span class="cm-state" data-state="${clean?(selectedTemplate?'saved':instance?'linked':'draft'):'dirty'}" title="${clean?(instance?'当前演出独立编辑，点击应用后才更新原剧本':'草稿已保存或未修改'):'当前草稿有未保存修改'}">${clean?(selectedTemplate?'已保存':instance?'剧本实例':'草稿'):'有修改'}</span>
       <button id="cmIssue" type="button" hidden></button><label class="cm-duration">${icon('clock')}<input id="cmDuration" type="number" step="0.1" min="0.1" max="600" value="${displayTime(doc.n)}" title="调整时长，可选择整体缩放、延长末尾或固定碰撞点">秒</label>
-      <span class="grow"></span>${layout.group('cmCreateMore','新建与工具',btn('new','新建演出','plus')+btn('recipes','组合模板','sparkle')+btn('dialogue','多人互动','duet'))}${btn('save',selectedTemplate?'更新模板':'保存模板','save','','保存全部容器、候场素材和动作')}${selectedTemplate?btn('saveAs','另存为'):''}
+      <span class="grow"></span>${layout.group('cmCreateMore','新建与工具',btn('new','新建演出','plus')+btn('recipes','组合模板','sparkle')+btn('dialogue','多人互动','duet')+btn('battleLog',doc.layers.some(l=>l.extra?.battleLog)?'编辑战斗日志':'战斗剧本 · 试用','film'))}${btn('save',selectedTemplate?'更新模板':'保存模板','save','','保存全部容器、候场素材和动作')}${selectedTemplate?btn('saveAs','另存为'):''}
       ${instance?btn('update',`应用修改到剧本`,'check','primary'):''}${btn('apply',instance?'插入副本':'应用到剧本','send',instance?'':'primary',`只插入上场内容，放在第 ${S.selection.line||1} 行之后。候场内容请另存模板`)} `;
     MW.$('#undoBtn').disabled=!undoStack.length;MW.$('#redoBtn').disabled=!redoStack.length;paintLink();
     if(encoded==null)desk.diagnose('校验未通过');
@@ -1032,7 +1032,8 @@
     </details>`;
   }
   function inspector(){
-    const box=$('#cmControls'),l=current(),prevBody=box.querySelector('.cm-insp-body'),top=box.dataset.id===String(l?.id)&&box.dataset.tab===inspTab?prevBody?.scrollTop||0:0;
+    const box=$('#cmControls'),l=current(),prevBody=box.querySelector('.cm-insp-body'),top=box.dataset.tab===inspTab&&box.dataset.source===doc.docId?prevBody?.scrollTop||0:0;
+    box.dataset.source=doc.docId;
     box.dataset.tab=inspTab;
     if(!l){delete box.dataset.id;box.innerHTML=`<div class="cm-tabs"><button type="button" class="on">特效控件</button></div><div class="cm-insp-body"><p class="cm-fx-empty">先在时间轴选择图层。</p>${btn('goPresets','浏览效果预设')}</div>`;return;}
     box.dataset.id=l.id;
@@ -1065,7 +1066,8 @@
     }else if(l.type==='组合'){
       source=isNull?'<p class="cm-adjust-note">空对象（Null Object）：只作为父级变换控制点，不直接绘制画面；把其他图层的「父级」设为它即可联动位置/旋转/缩放。</p>'
         :`<div class="cm-line">${btn('inside:'+l.id,'进入组合')}${btn('soloGroup:'+l.id,desk.solo?'退出独显':'临时独显')}${btn('ungroup','解散组合')}</div><p>子层保留各自的动画，组合整体使用下方变换。解散时移除组合自身的动画。</p>`;
-    }else if(l.type==='文字')source=`<label>文字<input data-l="src" value="${esc(l.src)}" placeholder="使用 ^ 换行"></label>${def?.sample?`<p>${esc(def.doc)} 用 ^ 换行。</p>`:''}`;
+    }else if(l.extra?.battleLog)source=`<p>${l.extra.battleLog.moves.length} 次行动 · 变换关键帧控制整个镜头</p>${btn('openBattle','编辑战斗日志','film','cm-wide')}`;
+    else if(l.type==='文字')source=`<label>文字<input data-l="src" value="${esc(l.src)}" placeholder="使用 ^ 换行"></label>${def?.sample?`<p>${esc(def.doc)} 用 ^ 换行。</p>`:''}`;
     else if(isSolid)source=`<label>纯色颜色<input type="color" data-solid-color value="${esc(l.src)}"></label><p class="cm-adjust-note">纯色图层：整屏填充当前颜色，可像普通图层一样裁剪区间、加关键帧、设父级或混合模式。</p>`;
     else source=`<label>素材<select data-l="src" id="cmSource">${opts(choices,l.src)}</select></label><div class="cm-line">${btn('upload',video?'替换视频':'替换图片','upload')}</div>${video?`<div class="cm-line">${btn('fitVideo','匹配视频时长','clock')}${btn('fill','铺到结尾')}</div>`:''}`;
     const bindings=slotBindings(l);
@@ -1926,6 +1928,47 @@
       render();MW.toast('素材已替换，关键帧保持不变','ok');
     });
   }
+  function editBattle(createNew){
+    const board=createNew?null:current()?.extra?.battleLog?current():doc.layers.find(l=>l.extra?.battleLog);
+    if(board?.lock)throw Error('请先解锁战棋场景层');
+    stop();const owner=S.doc,script=owner.rgl,source=doc,sourceState=draftText(doc),origin=instance;
+    const original=board?source:null,update=!!(original&&origin),line=S.selection.line;
+    const currentOwner=()=>active&&S.doc===owner&&owner.rgl===script&&doc===source&&instance===origin&&draftText(doc)===sourceState&&S.selection.line===line;
+    MW.Features.Composer.openBattle({fps:doc.fps,original,board,update,compare:desk.compare,
+      async commit(result,post){
+        const {doc:next,board:track,plan}=result;
+        if(!plan.items.length)throw Error('先记录一次行动。');
+        if(!currentOwner())throw Error('打开日志后原稿有变化，未覆盖原稿。请重新打开。');
+        checkedLine(next);checkedLine(E.project(next));
+        if(!original&&MW.Composer.unsaved){
+          if(!await desk.compare('切换到战斗演出？','当前草稿还没保存。换稿后可在演出台撤销恢复，也可以取消，先保存模板。','切换草稿'))return false;
+          if(!currentOwner())throw Error('当前剧本已变化，未覆盖原稿。');
+        }
+        if(post){
+          if(track.off||track.hidden||!MW.Containers.enabled(track,next))throw Error('战棋层未上场或被隐藏，请先在演出台打开它。');
+          let idx=clamp(line||1,0,MW.lines().length);const lines=MW.lines();
+          while(idx>0&&/^(?:#e\b|<at>)/.test(lines[idx-1].trim()))idx--;
+          const at=update?MW.locateRef(origin.ref):idx+1;
+          if(update&&(!at||MW.getLine(at)!==origin.raw||origin.warning))throw Error('剧本原行有变化，已停止写入。');
+          if(!await desk.compare('转到专业模式前核对',`${update?'更新':'新建'}第 ${at} 行 · ${plan.items.length} 次行动 · ${next.n} 帧\n${update?'只替换原来的演出行':'插入一段可编辑演出，其他剧本内容顺延'}。`,'确认并前往'))return false;
+          if(!currentOwner())throw Error('当前剧本已变化，未覆盖原稿。');
+        }
+        layout.reset();
+        if(original){remember();doc=next;}
+        else {replace(next);savedState='';}
+        head=track.a;selected=track.id;selectedIds=new Set([track.id]);page='edit';compScope=track.parent||0;
+        expanded.add(track.id);transformClosed.delete(track.id);tlCat='all';tlFilter='';inspTab='props';group='效果预设';
+        render();keepDraft();
+        if(post){
+          await apply(update);if(pendingWrite)await pendingWrite;
+          const at=instance&&MW.locateRef(instance.ref);
+          if(S.doc!==owner||!at||instance.warning||MW.getLine(at)!==instance.raw)throw Error('已保留演出台草稿，剧本原行不可用。');
+          await MW.setMode('pro');if(S.doc===owner)MW.selectLine(at,{seek:true});
+        }else MW.toast('已放入演出台，点「应用到剧本」才写入剧本。','ok');
+        return true;
+      }
+    });
+  }
   async function action(a){
     // 只按第一个冒号切分：后面的参数里允许再带冒号（如 sysSpeaker:编号:座位）。
     const cut=a.indexOf(':'),cmd=cut<0?a:a.slice(0,cut),arg=cut<0?'':a.slice(cut+1),i=+arg,l=doc.layers.find(x=>x.id===i)||current();
@@ -2314,6 +2357,8 @@
       MW.toast(`第 ${hits[0].t} 帧已应用「${EASE_LABELS[ease]||ease}」`,'ok',1300);return;
     }
     if(cmd==='soloGroup'||cmd==='soloExit'){desk.toggle(cmd==='soloGroup'&&l?.type==='组合'?l.id:0);return;}
+    if(['openBattle','battleNew','battleLog'].includes(cmd))return editBattle(cmd==='battleNew');
+    if(cmd==='focusPreview'){layout.focus(!layout.focused);return;}
     if(cmd==='goProps'){
       if(layout.focused)layout.focus(false);
       const owner=current();if(!owner)return;

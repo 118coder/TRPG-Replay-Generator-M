@@ -1,7 +1,7 @@
 /* 引导模式：一个离线目录，四组真实操作。离开时一起释放所有事件、计时器和高亮。 */
 (function (MW) {
   'use strict';
-  const {S,esc,GuideLessons:lessons}=MW;
+  const {esc,GuideLessons:lessons}=MW;
   const $=s=>document.querySelector(s),seen='mw.guide.completed.v1';
   let busy=false,active=null;
   function finished(){
@@ -115,7 +115,7 @@
     }
     function hint(text){const el=$('#guideFeedback');if(!el)return;el.hidden=!text;if(el.textContent!==text)el.textContent=text;}
     function tick(){
-      if(owner!==S.doc||!MW.Atelier.practicing){destroy();return;}
+      if(!MW.Atelier.ownsLesson(owner)){destroy();return;}
       const s=step();if(!s)return place(null);
       if(attempt&&s.done()){index++;show();return;}
       const el=$(s.target);
@@ -145,7 +145,10 @@
     for(const type of ['input','change'])window.addEventListener(type,e=>{
       if(!inTarget(e)||e.isComposing)return;
       attemptStep();
-      if(type==='change'&&step()?.example&&!step().done())hint('还差一点，看看高亮框里的内容，也可以点「填入示例」。');
+      if(type==='change'&&step()?.example){
+        const entered=step();
+        setTimeout(()=>{if(active?.owner===owner&&step()===entered&&!entered.done())hint('还差一点，看看高亮框里的内容，也可以点「填入示例」。');},250);
+      }
     },opts);
     window.addEventListener('keydown',e=>{
       if(e.isComposing||e.keyCode===229)return;
@@ -154,7 +157,7 @@
         block(e);const items=[target,...tip.querySelectorAll('button')].filter(el=>el&&!el.disabled&&el.tabIndex>=0);
         items[(items.indexOf(document.activeElement)+(e.shiftKey?-1:1)+items.length)%items.length]?.focus({preventScroll:true});return;
       }
-      if(step()?.key===e.key&&!e.repeat&&!e.ctrlKey&&!e.altKey&&!e.shiftKey&&target){attemptStep();return;}
+      if(step()?.key===e.key&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.shiftKey&&target){attemptStep();return;}
       if(inTip(e)&&e.target.closest('button')&&['Enter',' '].includes(e.key)){block(e);e.target.closest('button').click();return;}
       if(inTarget(e)&&e.target.matches('input,textarea')&&!e.altKey&&(!(e.ctrlKey||e.metaKey)||'acvxyz'.includes(e.key.toLowerCase())))return;
       if(inTarget(e)&&e.key==='Enter'&&!step()?.key){block(e);target.click();return;}

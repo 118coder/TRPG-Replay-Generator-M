@@ -36,7 +36,7 @@ def fingerprint():
 
 
 def tree():
-    paths = list(sources()) + [ROOT / 'frontend/index.html']
+    paths = list(sources()) + [ROOT / 'frontend/index.html', ROOT / 'frontend/movie.html']
     for d in ('js', 'css', 'skins'):
         paths.extend(p for p in (ROOT / 'frontend' / d).rglob('*') if p.suffix in ('.css', '.js', '.html', '.json'))
     return {p: p.stat().st_mtime_ns for p in paths if p.is_file()}

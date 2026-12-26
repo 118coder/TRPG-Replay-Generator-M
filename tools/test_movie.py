@@ -217,6 +217,20 @@ with tempfile.TemporaryDirectory(dir=base,prefix='movie-ci-') as name:
     image=rgb(render(doc=scene,generate=True,format='png',start=9,width=320)['path'])
     assert abs(image[912]-centers[-1])<=5,(image[912],centers)
     print('组合容器曝光动画，MP4 与 PNG 中心采样一致',centers,flush=True)
+    # 战棋与编辑器共用内核和场景绘制，冷启动命中帧也应等到人物素材就绪。
+    battle=dict(version=1,hud=True,cast=[dict(id=1,name='小白',src='bai-normal',hp=100,x=-2,z=1),
+        dict(id=2,name='小黑',src='hei-normal',hp=100,x=2,z=-1)],skills=[dict(id=1,name='星环',style='pulse',frames=[])],
+        moves=[dict(id=1,round=1,actor=1,skill=1,target=2,ms=1800,amount=24,shot='orbit')])
+    board={'类型':'场景','编号':1,'素材':'black','关键帧':[[0,960,540,100,0,100,'平滑']],'battleLog':battle}
+    scene={'config':{'frameRate':10},'rgl':'<compose>:name=战棋,time=(0,18),data='+json.dumps({'版本':2,'帧率':10,'图层':[board]},ensure_ascii=False,separators=(',',':'))}
+    frames=rgb(render(doc=scene,generate=True,start=0,end=18,width=320,audio=False,crf=10)['path'])
+    image=rgb(render(doc=scene,generate=True,format='png',start=8,width=320)['path'])
+    hit=frames[8*1728:9*1728]
+    assert len(frames)==18*1728 and len(image)==1728 and len(set(image))>90
+    assert len(set(frames[i:i+1728] for i in range(0,len(frames),1728)))>=12
+    diff=lambda a,b:sum(abs(x-y) for x,y in zip(a,b))/len(a)
+    assert diff(hit,image)<6 and diff(hit,frames[:1728])>diff(hit,image)+2,(diff(hit,image),diff(hit,frames[:1728]))
+    print('战棋透视、环绕镜头与命中：18 帧 MP4 和冷启动 PNG 通过，平均色差',diff(hit,image),flush=True)
     # 两份剧本共享音乐、视频和全局字幕。选段在第一条剧本内部开始，在第二条剧本内部结束。
     def meta(tag,**data):return '# mw-'+tag+':'+json.dumps(data,ensure_ascii=False,separators=(',',':'))
     track=[meta('global',id='bg',kind='music',start=0,frames=20,value='@/tone.wav',volume=85,fadeIn=5,fadeOut=5),

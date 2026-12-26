@@ -504,6 +504,12 @@ pub fn decode(line: &str) -> R {
         {
             return Err(err("模板图层或关键帧不完整"));
         }
+        if let Some(log) = o.get("battleLog") {
+            if typ != "场景" {
+                return Err(err("战斗日志需要绑定场景层"));
+            }
+            crate::battle_plan::validate(log)?;
+        }
         let a = frame(o.get("入点"), len);
         let b = finite(o.get("出点"), len, a + 1., len).round();
         if version == 1 && (typ == "组合" || o.get("所属组合").is_some()) {
@@ -1145,6 +1151,8 @@ pub fn revision() -> String {
     for bytes in [
         include_str!("rules.rs"),
         include_str!("cut_rules.rs"),
+        include_str!("battle_plan.rs"),
+        include_str!("builtin_cast.rs"),
         include_str!("edit_plan.rs"),
         include_str!("richtext.rs"),
         include_str!("layout.rs"),
@@ -1187,6 +1195,7 @@ pub fn echo_alpha(mode: usize, cut: usize, formula: usize, total: usize, dur: us
 pub fn dispatch(r: &Value) -> R {
     let op = text(r, "op", "");
     match op {
+        op if op.starts_with("battle.") => crate::battle_plan::dispatch(op, r),
         op if op.starts_with("cut.") => crate::cut_rules::dispatch(op,r),
         "catalog" => Ok(
             json!({"abi":1,"batchSamples":true,"echoFormulas":crate::formulas::NAMES,"alphaModes":ALPHA.iter().map(|x| x.0).collect::<Vec<_>>(),"cuts":CUT.iter().map(|x| x.0).collect::<Vec<_>>(),"revision":revision(),"easings":EASING_NAMES,"types":TYPES,"curves":{"平滑":"inout","匀速":"linear","加速":"in","减速":"out","急停":"snap","弹跳":"bounce-out","保持":"hold"},"blends":{"正常":"source-over","滤色":"screen","叠加":"overlay","相加":"lighter","正片叠底":"multiply"}}),

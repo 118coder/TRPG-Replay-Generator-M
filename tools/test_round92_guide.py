@@ -42,10 +42,12 @@ def guide(page,url):
     assert ev("()=>MW.S.tl.segments.find(s=>s.line===1).scene.sprites.map(p=>p.name).sort().join(',')")== ','.join(sorted(['小白','小黑']))
     click('.dock-tab[data-dock=script]');step('done');back()
     print('PASS 一句两个实际角色、实际编译',flush=True)
+    zoom=ev('()=>MW.Timeline.zoom')
     begin('audio');click('#tlModeSeg [data-tl=pro]');step(2)
     voice='#tlLanes [data-lane=voice] .clip[data-line="1"]';click(voice);step(3);snapshot(page,'guide-voice')
     page.keyboard.press('Delete');step(4);assert ev('()=>!MW.S.tl.audio.some(a=>a.voice)&&MW.S.tl.audio.length===1')
     click('#undoBtn');step('done');assert find(voice).count()==1;back()
+    assert ev('()=>MW.Timeline.zoom')==zoom
     print('PASS 只删配音、音效保留、一次撤销',flush=True)
     begin('position');find('#avgInspector .pos-sec').wait_for();snapshot(page,'guide-avg')
     click('#avgInspector .pos-cell[data-pos-dist=near][data-pos-key=cright]');step(2)

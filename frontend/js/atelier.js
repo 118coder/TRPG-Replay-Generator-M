@@ -53,7 +53,7 @@
       MW.Perf.exit();if(inEdit)MW.Composer.exit();
       const norm=window.MWEcho?.state;
       const workspace=MW.Composer.suspend();
-      practice={doc:owner,source:S.source,episodes:S.episodes,localBundle:S.localBundle,mediaSource:S.mediaSource,
+      practice={token:Symbol('练习'),doc:owner,source:S.source,episodes:S.episodes,localBundle:S.localBundle,mediaSource:S.mediaSource,
         tl:S.tl,summary:S.summary,diags:S.diags,selection:{...S.selection},time:S.time,mode,inEdit,page,wasHome:!!MW.Home?.active,
         url:location.href,title:document.title,zoom:MW.Timeline.zoom,stored:['mw.mode','mw.tlZoom'].map(k=>[k,localStorage.getItem(k)]),
         ui:{...S.ui},undo:S.undo,redo:S.redo,workspace,lesson,collapsed:$('#scriptDock')?.classList.contains('collapsed'),
@@ -74,7 +74,8 @@
         MW.selectLine(lesson.line||1,{seek:true});
         await lesson.prepare?.();
       }
-      return copy;
+      // 撤销或重做会换掉 S.doc，练习的身份必须独立于剧本对象。
+      return practice.token;
     }catch(error){if(practice)await restorePractice();throw error;}
     finally{switching=false;}
   }
@@ -84,6 +85,7 @@
     if(S.mode==='avg')MW.AVG?.exit();
     if(MW.Composer.active)MW.Composer.exit();MW.Perf.exit();
     // 不得先清 practice 标志，否则 suspend 会把范例写成原稿的演出台草稿。
+    if(p.zoom!==MW.Timeline.zoom&&S.tl)MW.Timeline.setZoom(p.zoom);
     MW.Composer.suspend();S._seq++;
     const {doc,source,localBundle,mediaSource,episodes,time,undo,redo,tl,summary,diags}=p;
     Object.assign(S,{doc,source,localBundle,mediaSource,episodes,time,undo,redo,tl,summary,diags});
@@ -100,7 +102,7 @@
       MW.Stage.prepare();MW.Stage.invalidate();
     }
     if(p.lesson?.mode==='pro'){
-      if(S.doc){MW.Editor.setMode(p.ui.dock);if(p.zoom!==MW.Timeline.zoom)MW.Timeline.setZoom(p.zoom);}
+      if(S.doc)MW.Editor.setMode(p.ui.dock);
       MW.setDockCollapsed(p.collapsed);
     }
     for(const [k,v] of p.stored)if(v==null)localStorage.removeItem(k);else localStorage.setItem(k,v);
@@ -108,7 +110,7 @@
     document.title=p.title;MW.emit('history');MW.emit('save-state');MW.Atelier.drawer();
   }
   async function endLesson(owner){
-    if(!practice?.lesson||switching||owner!==S.doc)return false;
+    if(!practice?.lesson||switching||owner!==practice.token)return false;
     switching=true;
     try{await restorePractice();return true;}finally{switching=false;}
   }
@@ -236,5 +238,5 @@
   $('#swNew').onclick=start;
   $('#swSave').onclick=()=>{if(practice)return finish();if(MW.Composer?.active)return MW.Composer.run('save');MW.saveProject();};
   for(const e of ['mode','doc','selection','compiled'])MW.on(e,()=>{locator();drawer();});
-  MW.Atelier={start,focusPurpose,practiceStart,endLesson,finish,get practicing(){return !!practice;},matrix,bindMatrix,compat,toastUndo,drawer,locator,locate,pref,save,svg};
+  MW.Atelier={start,focusPurpose,practiceStart,endLesson,finish,get practicing(){return !!practice;},ownsLesson:token=>!!practice?.lesson&&token===practice.token,matrix,bindMatrix,compat,toastUndo,drawer,locator,locate,pref,save,svg};
 })(window.MW);
