@@ -541,6 +541,9 @@ pub struct LineOverride {
     pub visual_trims: BTreeMap<String, VisualTrim>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub voice_clip: Option<VoiceClip>,
+    /// 删除配音后，不让自动朗读或节奏音重新填满这一句。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub suppress_voice_fallback: Option<bool>,
     /// 拖入角色差分时，多个表情可能共用同一个 Animation，单独保留差分身份。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub placed_variant: Option<PlacedVariant>,

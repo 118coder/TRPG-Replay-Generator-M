@@ -2686,6 +2686,29 @@
     }
 
     #[test]
+    fn delete_only_bubble_or_music_preserves_voice_sfx_and_next_line() {
+        let mut p = project_of("<BGM>:A\n[小白]:第一句{'@/voice.wav';*2}{提示;4}\n<BGM>:B\n[小白]:第二句");
+        p.characters.rows[0].fields.insert("Bubble".into(), "对白".into());
+        let before = compile(&p, &mut Diagnostics::default());
+        let span = before.stmts[1].frames;
+        let ov = p.overrides.lines.entry("2".into()).or_default();
+        for key in ["Bb", "music"] {
+            ov.visual_trims.insert(key.into(), VisualTrim { offset: 0, span, from: 0, to: 0 });
+        }
+        let tl = compile(&p, &mut Diagnostics::default());
+        let first = &tl.segments[tl.stmts[1].slice];
+        let next = &tl.segments[tl.stmts[3].slice];
+        assert_eq!(tl.stmts[3].start, before.stmts[3].start);
+        assert_eq!(first.scene.music, None);
+        assert!(first.scene.bubbles.is_empty());
+        assert!(!next.scene.bubbles.is_empty());
+        assert_eq!(next.scene.music.as_deref(), Some("B"));
+        assert_eq!(tl.audio.iter().filter(|e| e.kind == "bgm").map(|e| e.name.as_str()).collect::<Vec<_>>(), ["B"]);
+        assert_eq!(tl.audio.iter().filter(|e| e.kind != "bgm").count(), 2);
+        assert!(tl.audio.iter().any(|e| e.voice));
+    }
+
+    #[test]
     fn trim_picture_and_move_voice_without_rescheduling_dialogue() {
         let mut p = project_of("[小白]:第一句{'@/voice.wav';*2}\n[小白]:第二句");
         p.characters.rows[0].fields.insert("Animation".into(), "小白".into());

@@ -818,9 +818,10 @@
     else if (tab === 'fx') body.innerHTML = fxHTML(line, raw, p, seg);
     else if (tab === 'audio') body.innerHTML = audioInspHTML(line, p, seg);
     else body.innerHTML = moreHTML(line, raw, p, seg);
+    const section = MW.Timeline?.selectedSection?.(line);
     $('#inspFoot').innerHTML = `<button class="btn small ghost" data-act="reset">重置调整</button>
       <button class="btn small ghost" data-act="duplicate">复制</button>
-      <button class="btn small ghost danger" data-act="delete" style="margin-left:auto">删除</button>`;
+      <button class="btn small ghost danger" data-act="delete" style="margin-left:auto">${section ? (section.startsWith('大节') ? '删整段' : '删小节') : '删除'}</button>`;
     const bub = (seg && seg.scene.bubbles && seg.scene.bubbles[0]) || null;
     const quote = body.querySelector('[data-role="dlgtext"]');
     if (quote && seg && bub) quote.dataset.bubble = bub.media;
@@ -1246,7 +1247,11 @@
       return MW.Timeline.trimLine(line,frames);
     }
     if (act === 'reset') { if (line) MW.resetOv(line); }
-    else if (act === 'delete') { if (line) MW.deleteLine(line); }
+    else if (act === 'delete') {
+      if (MW.Timeline?.selectedSection?.(line)) return MW.Timeline.deleteSelectedClip();
+      if (line) MW.deleteLine(line);
+    }
+    else if (act === 'duplicate' && MW.Timeline?.selectedSection?.(line)) return MW.Timeline.duplicateSelection();
     else if (act === 'duplicate' || act === 'copy-line') { if (line) MW.duplicateLine(line); }
     else if (act === 'hide') { if (line) MW.setOv(line, { hidden: !MW.getOv(line).hidden }, { label: '隐藏/显示' }); }
     else if (act === 'open-code') { MW.Editor.setMode('code'); }

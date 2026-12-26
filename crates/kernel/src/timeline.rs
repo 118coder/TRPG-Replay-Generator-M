@@ -519,6 +519,24 @@ pub fn compile(project: &Project, diag: &mut Diagnostics) -> Timeline {
     let placements = std::mem::take(&mut sw.placements);
     apply_placement_transitions(&mut sw.segments, &placements, &real, total, sw.diag);
     let mut audio = std::mem::take(&mut sw.global_audio);
+    // 音乐小节的裁剪与删除也要反映在 PR 使用的全片声音表里。
+    // 只重建被剪过的工程，保留未编辑工程的原始 BGM 队列语义。
+    if project.overrides.lines.values().any(|ov| ov.visual_trims.contains_key("music")) {
+        audio.retain(|e| e.kind != "bgm");
+        let mut previous = None;
+        for seg in sw.segments.iter_mut().filter(|s| s.frames > 0) {
+            seg.audio.retain(|e| e.kind != "bgm");
+            if seg.scene.music == previous { continue; }
+            previous.clone_from(&seg.scene.music);
+            let event = AudioEvent {
+                name: previous.clone().unwrap_or_else(|| "stop".into()),
+                kind: "bgm".into(), frame: seg.start, line: seg.line,
+                delay: 0, voice: false, asterisk: None, clip: None,
+            };
+            seg.audio.push(event.clone());
+            audio.push(event);
+        }
+    }
     audio.sort_by_key(|e| (e.frame, e.line));
 
     let dialogue_count = sw

@@ -157,7 +157,7 @@
     }
     async function splitSelectedClip() {
       const selectedClip = getSelectedClip();
-      if (selectedClip?.lane === 'voice') return MW.toast('配音请拖边裁剪；删除或切分整句请选主轨', 'warn');
+      if (selectedClip && !ctx.lineEdit(selectedClip)) return MW.toast('小节请拖边裁剪，切分整段请选主轨大节', 'warn');
       if (!selectedClip) return MW.toast('请先在时间轴选中一个片段', 'warn');
       const line = Number(selectedClip.line), span = selectedTimeSpan();
       if (!span) return MW.toast('当前片段没有可裁切的时长', 'warn');
@@ -168,21 +168,7 @@
       if (spec.locked) return MW.toast('轨道已锁定，无法裁切', 'warn');
       await applySplitSpecs([spec], cut);
     }
-    function deleteSelectedClip() {
-      const selectedClip = getSelectedClip();
-      if (selectedClip?.lane === 'voice') return MW.toast('配音请拖边裁剪；删除或切分整句请选主轨', 'warn');
-      if (!selectedClip) return MW.toast('请先在时间轴选中一个片段', 'warn');
-      const line = Number(selectedClip.line);
-      if (!line || line < 1 || line > MW.lines().length) return MW.toast('这个片段没有可删除的剧本行', 'warn');
-      const st = MW.stmtOfLine(line);
-      if (st && TrackState.isLocked(st.track)) return MW.toast('轨道已锁定，无法删除片段', 'warn');
-      const raw = MW.getLine(line).trim();
-      if (!raw || raw.startsWith('#')) return MW.toast('请先选中一个可删除的片段', 'warn');
-      setSelectedClip(null);
-      setTimelineActive(false);
-      MW.deleteLine(line);
-      MW.toast('已删除选中片段 · Ctrl+Z 可撤销', 'ok');
-    }
+    function deleteSelectedClip() { return ctx.remove(); }
 
     return { lineTimeSpan, splittableLinesAt, splitSpecForLine, applySplitSpecs, splitSelectedClip, deleteSelectedClip };
   }

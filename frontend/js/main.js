@@ -861,6 +861,7 @@
     else if (e.key === '4') MW.setMode('stage');
     else if (e.key === 'Delete' || e.key === 'Backspace') {
       if (normal) return;
+      if (MW.Timeline?.ownsDelete?.()) { e.preventDefault(); return; }
       // 素材库 / 时间轴 / 舞台 / 弹窗里的 Delete 有自己的语义，别当成「删剧本行」
       if (e.target && e.target.closest && e.target.closest('#libBody,#tlScroll,#stageShell,#modalRoot')) return;
       if (MW.S.selection.line) {

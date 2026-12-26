@@ -215,7 +215,8 @@ pub(super) fn trim_visual_layers(segments: &mut Vec<Segment>, stmts: &[StmtTime]
         if ov.visual_trims.is_empty() { continue; }
         let Some(st) = line.parse::<usize>().ok().and_then(|n| n.checked_sub(1)).and_then(|i| stmts.get(i)) else { continue };
         for (layer, v) in &ov.visual_trims {
-            if v.span > 2_160_000 || v.from >= v.to || v.to > v.span || v.offset > 2_160_000 { continue; }
+            // [0, 0) 表示删除整个小节；其他空/倒置范围仍按无效输入忽略。
+            if v.span == 0 || v.span > 2_160_000 || (v.from >= v.to && v.from != 0) || v.to > v.span || v.offset > 2_160_000 { continue; }
             let at = st.start.saturating_add(v.offset);
             // 后续缩短整句时，旧的裁剪区间不能越过新句尾，误隐藏下一句同槽角色。
             let own_line = layer == "Bb" || layer == "props" || (layer.starts_with("Am") && !layer.starts_with("AmS"));
@@ -253,6 +254,23 @@ pub(super) fn trim_visual_layers(segments: &mut Vec<Segment>, stmts: &[StmtTime]
             let visible = |key: &str| hidden.get(key).copied().unwrap_or(0) <= 0;
             if !visible("bg") { part.scene.background = None; }
             if !visible("props") { part.scene.props.clear(); }
+            if !visible("music") { part.scene.music = None; }
+            if !visible("replay") {
+                part.scene.hp.clear();
+                part.scene.dice = None;
+            }
+            if !visible("adjust") {
+                let scene = &mut part.scene;
+                scene.grade = "none".into();
+                scene.lens = Default::default();
+                scene.lens_params.clear();
+                scene.fx_params.clear();
+                scene.vignette = 0.0;
+                scene.dim = 0.0;
+                scene.flash = 0.0;
+                scene.glitch = 0.0;
+                scene.shake = 0.0;
+            }
             part.scene.sprites.retain(|s| visible(&s.layer));
             part.scene.bubbles.retain(|b| visible(&b.layer));
             segments.push(part);

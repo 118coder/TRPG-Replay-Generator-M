@@ -32,7 +32,7 @@
       const detach = MW.getOv(seg.line).offset ? '<span class="detach-mark"></span>' : '';
       // 缩略图太多会拖慢渲染；句数多的时候只画色块（原来这里引用了外层不存在的 segs，放大到 >80 会 ReferenceError）
       const thumb = opts.thumb && w > 64 && getZoom() > 80 && (((MW.S.tl && MW.S.tl.segments) || []).length < 220);
-      return `<div class="${cls}" data-line="${seg.line}" data-frames="${seg.frames}"${opts.voice ? ' data-voice="1"' : ''} style="left:${x}px;width:${w}px;${colorVar}" title="${esc(label)} · ${esc(fmtTime(seg.start, MW.S.tl.fps))}">
+      return `<div class="${cls}" data-line="${seg.line}" data-start="${seg.start}" data-frames="${seg.frames}"${opts.voice ? ' data-voice="1"' : ''} style="left:${x}px;width:${w}px;${colorVar}" title="${esc(label)} · ${esc(fmtTime(seg.start, MW.S.tl.fps))}">
       ${thumb ? `<canvas width="160" height="90"></canvas>` : ''}
       <span class="cl-label">${esc(label)}</span>${detach}
       ${opts.trim !== false ? trimHandleHTML() : ''}
@@ -140,7 +140,7 @@
         }
         return runs.map(r => {
           const target = lane === 'location' ? previousLineMatching(r.line, /^<bubble>(?:<[^>]+>)?\s*:/i) : lane === 'cast' ? previousLineMatching(r.line, /^<animation>(?:<[^>]+>)?\s*:/i) : r.line;
-          return clipHTML(r, { cls: lane === 'cast' ? 'fx' : 'title', trim: lane !== 'replay' }).replace(/^<div class="clip/, `<div data-drag-line="${target || r.line}" class="clip`);
+          return clipHTML(r, { cls: lane === 'cast' ? 'fx' : 'title', trim: true }).replace(/^<div class="clip/, `<div data-drag-line="${target || r.line}" class="clip`);
         }).join('');
       }
       if (lane === 'voice') {
@@ -153,7 +153,8 @@
           const start = recorded?.clip?.start ?? ((s.stmtStart ?? s.start) + (recorded?.delay || 0));
           const frames = recorded?.clip?.frames || Math.max(1, seconds ? Math.round(seconds * fps) : (s.stmtEnd || s.end) - start);
           const label = who + ' · ' + (recorded?.magic?.beat?.name || recorded?.magic?.fx?.name || (pending ? '待配音' : seconds ? seconds + ' 秒' : '原声'));
-          clips.push(clipHTML({ ...s, start, end:start+frames, frames }, { cls: pending ? 'fx' : 'music', trim: !!recorded, voice: !!recorded, label }));
+          const tag = recorded?.magic?.beat ? 'data-generated' : `data-voice-name="${esc(recorded?.name || '*')}"`;
+          clips.push(clipHTML({ ...s, start, end:start+frames, frames }, { cls: pending ? 'fx' : 'music', trim: !!recorded, voice: !!recorded, label }).replace('<div ', () => `<div ${tag} `));
         }
         return clips.join('');
       }
@@ -236,7 +237,7 @@
           else runs.push({ ...seg, key: st.key, label: st.label });
         }
         adjustEmpty = runs.length === 0;
-        return runs.map((r) => clipHTML(r, { cls: 'fx', trim: false })).join('');
+        return runs.map((r) => clipHTML(r, { cls: 'fx', trim: true })).join('');
       }
       if (lane === 'fx') {
         return segs.filter((s) => s.kind === 'extension' && ['fx', 'camera', 'weather'].includes((s.raw.match(/^<(\w+)>/) || [])[1])).map((s) => clipHTML(s, { cls: 'fx', trim: false })).join('');

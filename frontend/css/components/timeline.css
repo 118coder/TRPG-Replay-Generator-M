@@ -161,6 +161,12 @@ body[data-mode="pro"] .tl-head::-webkit-scrollbar { display: none; }
   box-shadow: 0 0 0 2px var(--accent), 0 0 0 4px var(--focus);
 }
 
+/* 选中大节仅用细边标出子项。只有实际编辑目标使用实线外框。 */
+#timelineWrap .clip.tl-linked:not(.selected) { outline: 1px dashed var(--accent); outline-offset: -2px; }
+#timelineWrap .clip.tl-cut-sel { z-index: 3; outline: 2px solid var(--accent); outline-offset: -2px; }
+#timelineWrap #tlSection { flex: 0 1 auto; max-width: 12em; min-width: 4em; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+#timelineWrap #tlSection:not(:disabled) { color: var(--accent-ink); background: var(--accent-soft); }
+#timelineWrap #tlSection[data-whole] { color: var(--fg-1); background: var(--hover); }
 .clip .cl-tag {
   font-family: var(--font-mono);
   font-size: var(--fs-1);
