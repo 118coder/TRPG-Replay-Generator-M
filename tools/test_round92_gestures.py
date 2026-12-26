@@ -56,7 +56,8 @@ def gestures(page,url):
     run_cmd('select:'+str(a));f=ev('()=>MW.Composer.head');drag(tile,el('#cmCanvas'),.67,.66,lambda:None)
     assert ev('()=>MW.Composer.layer.a')==f,'拖到预览不应借用时间轴横坐标'
     run_cmd('undo');el('#cmTlFilter').fill('搜索不到');head=ev('()=>MW.Composer.head');unchanged=order()
-    el('#cmTracks [data-cm=clearTlFilter]').click();assert not el('#cmTlFilter').input_value() and row(a).is_visible()
+    el('#cmTracks [data-cm=clearTlFilter]').click();wait("()=>!document.querySelector('#cmTlFilter').value&&!!document.querySelector('#cmTracks .cm-layer-row')")
+    assert row(a).is_visible(),[(x.get_attribute('data-row'),x.is_visible())for x in el('#cmTracks .cm-layer-row').all()]
     assert head==ev('()=>MW.Composer.head') and unchanged==order()
     el('#cmTlFilter').fill('搜索不到');tile.click();assert not el('#cmTlFilter').input_value() and row(ev('()=>MW.Composer.layer.id')).is_visible()
     print('PASS 素材箱拖放画布与时间轴分开计算，新增不被旧筛选吞掉',flush=True)

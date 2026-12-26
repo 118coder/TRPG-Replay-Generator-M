@@ -1299,6 +1299,8 @@
       const d=sc.querySelector(`.cm-prop-dot[data-owner="${oid}"][data-token="${tok}"][data-prop-key="${tk}"]`);
       if(d){d.classList.add('picked');d.setAttribute('aria-pressed','true');}
     }
+    const clearFilter=sc.querySelector('.cm-no-matches button');
+    if(clearFilter)clearFilter.onclick=e=>{e.preventDefault();e.stopPropagation();run('clearTlFilter');};
     keyBench.applySolo();motion.beats();sc.scrollLeft=x;sc.scrollTop=y;
     const zEl=$('#cmZoom');if(zEl)zEl.textContent=zoom+'×';
     const zs=$('#cmZoomSlider');if(zs&&document.activeElement!==zs)zs.value=String(Math.log2(clamp(zoom,1,64)));
