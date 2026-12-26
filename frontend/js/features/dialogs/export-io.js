@@ -94,7 +94,13 @@
         const w = Math.max(1, Math.round(Number(a.width) || 1));
         const h = Math.max(1, Math.round(Number(a.height) || 1));
         let dataUrl = '';
-        try { dataUrl = MW.Stage?.renderBubbleTextPng?.(a.bubble || {}, w, h) || ''; } catch (e) { dataUrl = ''; }
+        if(a.bubble?.solidBackground){
+          const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
+          const ctx=canvas.getContext('2d');ctx.fillStyle=a.bubble.solidBackground;ctx.fillRect(0,0,w,h);
+          dataUrl=canvas.toDataURL('image/png');
+        } else {
+          try { dataUrl = MW.Stage?.renderBubbleTextPng?.(a.bubble || {}, w, h) || ''; } catch (e) { dataUrl = ''; }
+        }
         if (!dataUrl && strict) throw Error('气泡文字图生成失败：'+a.file);
         if (!dataUrl) {
           try {

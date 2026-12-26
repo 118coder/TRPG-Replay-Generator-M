@@ -131,6 +131,31 @@ def handoff(page,voice):
     print('PASS PR XML / SRT、章节与转义、缺素材拦截、收集和重链')
 
 
+def background_collection(page,directory):
+    reset(page)
+    page.evaluate(r'''async()=>{
+      MW.S.doc.rgl='<background>:white\n[小白.default]:白场';MW.S.doc.overrides.lines={};
+      await MW.compileNow();MW.Dialogs.openExport('xml');
+      document.querySelector('#expXmlOpts [data-exp-track-act="none"]').click();
+      document.querySelector('[data-exp-track="bg"]').click();
+      document.querySelector('#expPrCollect').checked=true;
+    }''')
+    before=set(directory.glob('PR交接/*/*.xml'))
+    page.locator('#expPrCheck').click()
+    page.wait_for_function('()=>document.querySelector("#expPct").textContent==="100%"')
+    assert '缺失或未授权 0 项' in page.locator('#expLog').inner_text(),page.locator('#expLog').inner_text()
+    assert set(directory.glob('PR交接/*/*.xml'))==before
+    page.locator('#expRun').click()
+    page.wait_for_function('()=>document.querySelector("#expStep").textContent==="交接完成"')
+    after=set(directory.glob('PR交接/*/*.xml'))-before
+    assert len(after)==1
+    xml=after.pop();pngs=list(xml.parent.glob('Text/*.png'))
+    assert len(pngs)==1 and pngs[0].read_bytes().startswith(b'\x89PNG')
+    assert '/Text/' in ElementTree.parse(xml).findtext('.//pathurl')
+    page.locator('#modalRoot .modal-close').click()
+    print('PASS 只检查不写盘、内置白场实际生成 PNG、收集目录与 XML 链接')
+
+
 def live(page,directory):
     reset(page)
     page.evaluate('()=>{MW.S.ui.dirty=true; MW.S.doc.rgl+="!";window.liveKeep=1;}')
@@ -169,6 +194,7 @@ def main():
                     ripple(page)
                     voice=record(page)
                     handoff(page,voice)
+                    background_collection(page,d)
                     microphone(page)
                     live(page,d)
                     assert not errors,errors

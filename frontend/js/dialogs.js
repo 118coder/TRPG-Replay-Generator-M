@@ -891,15 +891,15 @@
                   }
                 : undefined;
               const r = await MW.api.exportDoc(MW.S.doc, format, compat, forceSplit, format === 'xml' ? selectedTracks : undefined, xmlExtra);
-              if(format==='xml'){
+              // 独立导出允许离线占位，由 PR 稍后重链。只有明确要求收集/检查才访问磁盘。
+              if(format==='xml' && (onlyCheck||collect)){
                 const report=await MW.api.prHandoff({action:'check',xml:r.content});
-                const detail=[report.files+' 份素材 · '+report.textCount+' 张文字图 · '+report.markers+' 个标记',
+                const detail=[report.files+' 份素材 · '+report.textCount+' 张生成图 · '+report.markers+' 个标记',
                   '缺失或未授权 '+report.missing.length+' 项，重名 '+report.duplicates.length+' 项',
                   ...report.missing.map(x=>'找不到：'+x),...report.duplicates.map(x=>'重名：'+x)].join('\n');
                 set(onlyCheck?100:45,'素材检查',detail);
                 if(onlyCheck)return;
                 if(report.missing.length && collect){set(100,'未收集 · 请先补齐缺失素材');return;}
-                if(report.missing.length && !await MW.native.confirm('有 '+report.missing.length+' 份素材不在可用目录。仍要导出可能离线的 XML 吗？','素材检查'))return;
               }
               const outputs = [r];
               if (fmt === 'xml' && box.querySelector('#expXmlSrt')?.checked) {

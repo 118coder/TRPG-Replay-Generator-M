@@ -260,6 +260,7 @@ fn premiere_xml_inner(
         for (ps, pe) in segment_pieces(seg, &breakpoints, force_split_clip) {
             let bg_state = seg.scene.background.as_ref().filter(|bg| {
                 !bg.name.is_empty() && bg.name != "black" && bg.name != "NA"
+                    && !matches!(bg.key.to_ascii_lowercase().as_str(),"empty"|"transparent"|"none")
             });
             bg_samples.push((ps, pe, bg_state.cloned()));
         }
@@ -285,7 +286,27 @@ fn premiere_xml_inner(
                     resolve_media_file(project, &bg)
                 }
             });
-        let url = pr_pathurl(root, &raw_file);
+        // 内置纯色没有磁盘来源，复用生成图通道，不能要求用户去找名为 white 的文件。
+        let solid = match bg_key.to_ascii_lowercase().as_str() {
+            "white" => Some("#ffffff"),
+            "greenscreen" => Some("#00b140"),
+            "notetext" => Some("#76b900"),
+            _ => None,
+        };
+        let url = if let Some(color) = solid {
+            text_tokens.entry(format!("solid:{color}")).or_insert_with(|| {
+                let file = format!("auto_TX_{next_text_asset}.png");
+                next_text_asset += 1;
+                let token = format!("mw-text://{file}");
+                text_assets.push(PremiereTextAsset {
+                    file, token: token.clone(), width: canvas_w, height: canvas_h,
+                    bubble: serde_json::json!({"solidBackground":color}),
+                });
+                token
+            }).clone()
+        } else {
+            pr_pathurl(root, &raw_file)
+        };
         let fid = file_id_for(&format!("bg:{}:{}", bg, url));
         let cid = next_clip_id("BG_clip");
         let (origin_w, origin_h) =
