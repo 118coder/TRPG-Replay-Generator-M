@@ -1636,13 +1636,18 @@
         ]);
         return;
       }
+      const replaceLabel = pick
+        ? (replaceable ? `从素材箱中替换（${pick.name || pick.path || ''}）` : '从素材箱中替换（素材类型不匹配）')
+        : '从素材箱中替换（先在素材箱选中素材）';
+      const replaceItem = { label:replaceLabel, icon:'swap', disabled:!replaceable,
+        action:()=>replaceable && replaceTimelineClipFromLibrary(line,pick,clipLane) };
       const section = selectedClip;
       if (!sections.lineEdit(section)) {
         MW.showContext(x, y, [
           {label: '编辑' + sections.label(section), icon:'pencil-line', kbd:'双击', action:()=>openClipEditor(line,clip)},
           section.lane==='voice' && MW.getOv(line).voiceClip ? {label:'配音回到原位并恢复全长',icon:'undo',action:()=>sections.resetVoice(section)} : null,
           sections.sound(section) && section.box ? {label:'复制这个声音',icon:'copy',kbd:'Ctrl+C',action:()=>sections.copy(section)} : null,
-          replaceable ? { label:'用选中素材替换',icon:'swap',action:()=>replaceTimelineClipFromLibrary(line,pick,clipLane) } : null,
+          replaceable ? replaceItem : null,
           { label: '定位剧本位置', icon:'crosshair', action:()=>{MW.selectLine(locateLine,{seek:true});MW.locateScriptLine?.(locateLine);} },
           soundChoices(section,clip),
           {label:'选中所在大节（整段）',icon:'layers',action:()=>sections.parent(section)},
@@ -1651,13 +1656,10 @@
         ].filter(Boolean));
         return;
       }
-      const replaceLabel = pick
-        ? (replaceable ? `从素材箱中替换（${pick.name || pick.path || ''}）` : '从素材箱中替换（素材类型不匹配）')
-        : '从素材箱中替换（先在素材箱选中素材）';
       MW.showContext(x, y, [
         line > 0 ? { label: '快捷编辑片段…', icon: 'pencil-line', kbd: '双击', action: () => openClipEditor(line, clip) } : null,
         soundChoices(section,clip),
-        { label: replaceLabel, icon: 'swap', disabled: !replaceable, action: () => replaceable && replaceTimelineClipFromLibrary(line, pick, clipLane) },
+        replaceItem,
         isVideo ? { label: '超级键 · 抠像与循环播放', icon: 'film', action: () => MW.Dialogs.openSuperKey?.(line) } : null,
         line > 0 ? { label: '定位剧本位置', icon: 'crosshair', action: () => { MW.selectLine(line, { seek: true }); MW.locateScriptLine?.(line); } } : null,
         { label: '在检查器里细调', icon: 'settings', action: () => { MW.S.ui.inspTab = 'content'; MW.emit('insp-tab'); } },
