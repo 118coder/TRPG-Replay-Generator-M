@@ -223,10 +223,11 @@
       contentEl.appendChild(dropHintEl);
     }
     bind();
+    review.init();
     MW.on('compiled', onCompiled);
-    MW.on('edit-source',()=>{selectedClip=null;sequenceScope=null;clipClipboard=null;});
+    MW.on('edit-source',()=>{previousHit=null;selectedClip=null;sequenceScope=null;clipClipboard=null;});
     let lastSelection=null;
-    MW.on('project',()=>{selectedClip=null;timelineActive=false;clipClipboard=null;lastSelection=null;manualPan=false;markListSig='';});
+    MW.on('project',()=>{previousHit=null;selectedClip=null;timelineActive=false;clipClipboard=null;lastSelection=null;manualPan=false;markListSig='';});
     MW.on('markers',()=>{if(MW.S.mode==='pro')render();});
     MW.on('playing',()=>{manualPan=false;});
     // 播放时主动翻看别处，直到下次播放或明确定位才继续跟随。
@@ -256,11 +257,19 @@
       if (selectedClip && e.target?.closest?.('#scriptList,#scriptEditor')) sections.clear();
     }, true);
     document.addEventListener('keydown', (e) => {
-      if (MW.S.mode !== 'pro' || e.defaultPrevented || e.isComposing) return;
+      if (MW.S.mode !== 'pro' || MW.Home?.active || MW.Composer?.active || e.defaultPrevented || e.isComposing || e.keyCode===229) return;
       const tag = (e.target && e.target.tagName || '').toLowerCase();
       if (['input', 'textarea', 'select'].includes(tag) || (e.target && e.target.isContentEditable)) return;
       if (e.target && e.target.closest && e.target.closest('#modalRoot.open,#cmdkRoot')) return;
       const mod = e.ctrlKey || e.metaKey, k = String(e.key).toLowerCase();
+      if (document.querySelector('#modalRoot.open,#cmdkRoot .cmdk-panel,#ctxRoot .ctx-menu,#nativeDialogRoot .native-dialog,#mwRelink[open],[data-modal-overlay],dialog[open],#tlClipPop.open')) return;
+      if (e.repeat && ((!mod && ['c','m'].includes(k)) || (mod && ['k','x','v'].includes(k)))) {
+        e.preventDefault(); e.stopPropagation(); return;
+      }
+      if (!mod && !e.altKey && !e.shiftKey && k==='/') {
+        e.preventDefault();e.stopPropagation();const jump=MW.$('#tlJump');jump.focus();jump.select();return;
+      }
+      if (!dragging && review.key(e)) return;
       // 打标：M 在播放头打标；Shift+M 下一处；Ctrl+Shift+M 上一处（循环）。
       if (mod && e.shiftKey && !e.altKey && k === 'm') { e.preventDefault(); e.stopPropagation(); jumpMarker(-1); return; }
       if (!mod && !e.altKey && e.shiftKey && k === 'm') { e.preventDefault(); e.stopPropagation(); jumpMarker(1); return; }
@@ -460,6 +469,7 @@
     });
     markersOf().forEach((m) => { ticks += markerFlagHTML(m, tl); });
     rulerEl.innerHTML = ticks;
+    review.paint();
     refreshTicks=rulerWindow(scrollEl,rulerEl.firstElementChild,tl.totalFrames/tl.fps,step,zoom,(s,i)=>{
       const major=i%2===0;
       return `<div class="tick ${major?'major':''}" style="left:${s*zoom}px">${major?`<span>${fmtTick(s)}</span>`:''}</div>`;
@@ -505,6 +515,7 @@
         ||Object.keys(b.weather).some(k=>a.weather[k]!==b.weather[k]))refreshLane(lanesEl.querySelector('[data-lane="adjust"]'));
   }
   function onCompiled(change){
+    previousHit=null;
     if(MW.S.mode!=='pro'||!lanesEl)return;
     if(MW.S.tl?.sequences?.length)return render();
     if(change?.kind==='appearance'&&lanesEl._content)return refreshLook(change);
@@ -895,12 +906,25 @@
   }
 
   /* ---------------- 交互 ---------------- */
-  function locate(frame){
-    MW.pause();MW.seekFrame(clamp(Math.round(frame),0,Math.max(0,totalFrames()-1)));
+  const review=MW.Features.Timeline.createReviewRange({frameToX,locate,getSpan(){
+    if(!sections.valid(selectedClip))return null;
+    if(!sections.whole(selectedClip))return selectedTimeSpan();
+    const st=MW.stmtOfLine(selectedClip.line);
+    return st?.frames>0 ? {start:st.start,end:st.start+st.frames} : null;
+  }});
+  function locate(frame,select=true){
+    MW.pause();MW.seekFrame(clamp(Math.round(frame),0,Math.max(0,totalFrames()-1)),{select});
     scrollEl.scrollLeft=Math.max(0,frameToX(MW.S.time)-scrollEl.clientWidth*.38);refreshTicks?.();refreshWindow();
   }
+  let previousHit=null;
   function jump(q,reverse=false){
     const tl=MW.S.tl;if(!tl||!q)return;
+    const relative=/^([+-](?:\d+(?:\.\d+)?|\.\d+))\s*([fs])$/i.exec(q);
+    if(relative){
+      const frames=relative[2].toLowerCase()==='f',value=Number(relative[1]);
+      if(!Number.isFinite(value)||(frames&&!Number.isInteger(value)))return MW.toast('帧偏移须为整数，秒数可带小数','warn');
+      return locate(Math.round(MW.S.time)+Math.round(value*(frames?1:tl.fps)));
+    }
     if(/^#\d+$/.test(q)){
       const n=+q.slice(1),st=MW.stmtOfLine(n);if(!st)return MW.toast('行号超出剧本','warn');
       locate(st.start);MW.selectLine(n,{seek:false});return;
@@ -930,10 +954,15 @@
       if(label.toLowerCase().includes(term))matches.push(s);
     }
     matches.sort((a,b)=>a.start-b.start);
-    const hit=reverse?(matches.findLast(s=>s.start<MW.S.time)||matches.at(-1)):(matches.find(s=>s.start>MW.S.time)||matches[0]);
-    if(!hit)return MW.toast('没有找到这段文字','warn');
+    if(!matches.length)return MW.toast('没有找到这段文字','warn');
+    const last=previousHit;
+    const again=last?.tl===tl && last.term===term && last.frame===MW.S.time && last.line===MW.S.selection.line && matches.length===last.count;
+    const index=again?(last.index+(reverse?-1:1)+matches.length)%matches.length:
+      (reverse?matches.findLastIndex(s=>s.start<MW.S.time):matches.findIndex(s=>s.start>MW.S.time));
+    const hit=matches[index<0?(reverse?matches.length-1:0):index];
     locate(hit.start);
     if(hit.line)MW.selectLine(hit.line,{seek:false});
+    previousHit={tl,term,index:matches.indexOf(hit),frame:MW.S.time,line:MW.S.selection.line,count:matches.length};
     if(hit.marker)return MW.toast(`已跳到标记「${hit.marker.name}」· ${fmtTime(hit.start,tl.fps)}`,'ok',1400);
     MW.toast(`第 ${matches.indexOf(hit)+1} / ${matches.length} 处 · 行 ${hit.line}`,'ok',1200);
   }
@@ -1085,7 +1114,15 @@
     scrollEl.addEventListener('dragenter', onAssetDragOver);
     scrollEl.addEventListener('dragleave', (e) => { if (!scrollEl.contains(e.relatedTarget)) clearDropHint(); });
     scrollEl.addEventListener('drop', onAssetDrop);
-    MW.$('#tlJump').onkeydown=e=>{e.stopPropagation();if(e.isComposing||e.keyCode===229)return;if(e.key==='Escape'){e.preventDefault();e.target.blur();return;}if(e.key==='Enter')jump(e.target.value.trim(),e.shiftKey);};
+    const jumpBox=MW.$('#tlJump');
+    jumpBox.oninput=()=>{previousHit=null;};
+    jumpBox.onkeydown=e=>{
+      e.stopPropagation();if(e.isComposing||e.keyCode===229)return;
+      if(e.key==='Escape'){
+        e.preventDefault();previousHit=null;
+        if(jumpBox.value)jumpBox.value='';else jumpBox.blur();
+      }else if(e.key==='Enter'){e.preventDefault();jump(jumpBox.value.trim(),e.shiftKey);}
+    };
     MW.$('#tlMarkBtn').onclick=()=>addMarkerAt(MW.S.time);
     MW.$('#tlFocus').onclick=()=>{
       const span=selectedTimeSpan(), st=MW.stmtOfLine(MW.S.selection.line);
@@ -1775,6 +1812,9 @@
       gutterEl.querySelectorAll('.lane-label').forEach((l) => l.classList.remove('trk-drop-before', 'trk-drop-after'));
     };
     window.addEventListener('pointercancel', cancelCustomDrag);
+    window.addEventListener('blur',()=>{
+      cancelTimelineDrag();cancelCustomDrag();endPan();clearDropHint();
+    });
     window.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
       if (dragging) { e.preventDefault(); e.stopPropagation(); cancelTimelineDrag(); }
@@ -2037,6 +2077,7 @@
     init, render, tick, setZoom, fit, enterSequence, layoutChanged, rulerWindow, openAddVideo, trimLine, moveLineStart, setLineTrack,
     TrackState,
     splitSelectedClip, deleteSelectedClip, addEditAtPlayhead, duplicateSelection,
+    finishReview: review.finish,
     rippleDelete: () => sections.ripple(),
     resetSection: () => sections.reset(),
     selectedSection(line) { return MW.S.mode === 'pro' && selectedClip?.line === line ? sections.label(selectedClip) : ''; },

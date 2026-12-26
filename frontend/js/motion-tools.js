@@ -6,7 +6,7 @@
   const hint=msg=>MW.toast(msg,'warn'),sec=(n,d)=>+(n/d.fps).toFixed(2)+' 秒';
   const steps=['勾选角色','移动播放头','拖一下角色'];
   const descriptions={平滑:'轻起轻落，适合人物入场',匀速:'一直同速，适合横移',加速:'先慢后快，适合冲刺',减速:'先快后慢，适合刹车',急停:'快速到位，适合撞击',弹跳:'触底后弹起，适合落地',保持:'定住，到下一帧瞬间切换'};
-  function create({root,doc,head,current,onStage,seek,stop,play,run,render,timeline,mark,remember,setHead,cast,flush,acceptRemote}){
+  function create({root,doc,head,current,onStage,seek,stop,play,run,render,timeline,mark,remember,snapshot,commitSnapshot,setHead,cast,flush,acceptRemote}){
     const $=s=>root.querySelector(s);
     let tutor=null,ghost=H.pref('ghost',true),fineTimer,fineBar,selection=null,marquee=false,gesture=null;
     function fresh(d){
@@ -165,7 +165,13 @@
     function range(){
       let low=-Infinity,high=Infinity;const points=[],updates=[];
       for(const {l,keys,whole} of selection.items){
-        if(whole){const a=l.a,b=l.b;low=Math.max(low,-a);high=Math.min(high,doc().n-b);points.push(a);updates.push(dt=>{l.a=a+dt;l.b=b+dt;});for(const k of l.flipKeys||[]){const t=k.t;updates.push(dt=>k.t=t+dt);}}
+        if(whole){
+          const a=l.a,b=l.b;low=Math.max(low,-a);high=Math.min(high,doc().n-b);points.push(a);
+          updates.push(dt=>{l.a=a+dt;l.b=b+dt;});
+          const shift=k=>{const t=k.t;updates.push(dt=>k.t=t+dt);};
+          for(const k of l.flipKeys||[])shift(k);
+          MW.Features.Scene.PropTracks?.eachTrack(l,track=>track.keys.forEach(shift));
+        }
         for(const k of keys){
           const base=k.t;
           if(!whole){
@@ -197,14 +203,18 @@
       if(a.box){Object.assign(a.box.style,{left:Math.min(a.x,e.clientX)+'px',top:Math.min(a.y,e.clientY)+'px',width:Math.abs(a.x-e.clientX)+'px',height:Math.abs(a.y-e.clientY)+'px'});return;}
       const dt=snap(Math.round((e.clientX-a.x)*doc().n/a.rect.width),a.points,a.rect,e.altKey);
       if(!dt&&!a.moved)return;
-      if(!a.moved){a.moved=true;remember();}
+      if(!a.moved){a.moved=true;a.before=snapshot();}
       const v=a.shift(dt);a.offset=v;timeline();
     });
     function endGroup(e){
       const a=gesture;if(!a||e?.pointerId!=null&&a.id!==e.pointerId)return;
       gesture=null;const cancel=e?.type!=='pointerup'||a.d!==doc();
       if(a.box){const r=a.box.getBoundingClientRect();a.box.remove();if(!cancel)collect(r);return;}
-      if(a.moved){if(cancel)a.shift(0);flush();render();}
+      if(a.moved){
+        if(cancel||!a.offset)a.shift(0);
+        else {commitSnapshot(a.before);flush();}
+        render();
+      }
     }
     for(const ev of ['pointerup','pointercancel','blur'])window.addEventListener(ev,endGroup);
     function nudge(dir){
@@ -334,7 +344,7 @@
     }
     function beatsToggle(){const b=$('[data-cm="ghost"]');b.classList.toggle('on',ghost);b.setAttribute('aria-pressed',String(ghost));}
     function cancel(){clearFine();endGroup();clearGroup();}
-    return {fresh,used,coaching,rackGuide,learn,scrubbed,annotation,marker,beats,beginGroup,fine,clearFine,delta,resize,conflict,command,cancel,get moving(){return !!gesture?.moved;}};
+    return {fresh,used,coaching,rackGuide,learn,scrubbed,annotation,marker,beats,beginGroup,fine,clearFine,delta,resize,conflict,command,cancel,get dragging(){return !!gesture;},get moving(){return !!gesture?.moved;}};
   }
   MW.MotionTools={create};
 })(window.MW);

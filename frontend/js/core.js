@@ -1293,6 +1293,7 @@
     MW.emit('tick');
   };
   MW.seekFrame = (f, opts = {}) => {
+    if(S.playing)MW.emit('seeking');
     const total = S.tl ? S.tl.totalFrames : 0;
     S.time = clamp(Math.round(f), 0, Math.max(0, total - 1));
     if (opts.select !== false) {
