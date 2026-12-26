@@ -1,5 +1,4 @@
 """Isolated browser regression. Never reads a real project or a physical microphone."""
-import base64
 import io
 import json
 import os
@@ -83,11 +82,37 @@ def record(page):
     return info[0]['voiceMontage']['output']
 
 
+def microphone(page):
+    reset(page)
+    script=raw(page)
+    # Test signal supplied by the browser, not the user's physical microphone. Real MediaRecorder and FFmpeg.
+    page.evaluate('''async()=>{
+      const ctx=window.vsTestContext=new AudioContext();await ctx.resume();
+      const dest=ctx.createMediaStreamDestination(),pulse=ctx.createOscillator();
+      pulse.connect(dest);pulse.start();window.vsTestStream=dest.stream;
+      Object.defineProperty(navigator.mediaDevices,'getUserMedia',{configurable:true,value:async()=>dest.stream});
+    }''')
+    page.locator(MAIN).click()
+    page.locator('#tlVoiceStudio').click()
+    page.locator('#vsRecord').click()
+    page.wait_for_function('()=>document.querySelector("#vsRecord").textContent.includes("停止")')
+    page.wait_for_timeout(1050)
+    page.locator('#vsRecord').click()
+    page.wait_for_selector('.vs-part canvas')
+    assert page.evaluate('()=>window.vsTestStream.getTracks().every(t=>t.readyState==="ended")')
+    page.locator('#vsPreview').click()
+    page.wait_for_function('()=>!document.querySelector("#vsApply").disabled')
+    page.locator('#modalRoot .modal-close').click()
+    page.evaluate('()=>window.vsTestContext.close()')
+    assert raw(page)==script
+    print('PASS 模拟麦克风输入、浏览器实际录制、FFmpeg 解码、关闭麦克风和取消不改稿')
+
+
 def handoff(page,voice):
     reset(page)
     data=page.evaluate(r'''async path=>{
       const doc=MW.clone(MW.S.doc);
-      doc.rgl="#s第一章\n[小白.default]:一{'"+path+"';*2}\n#e";
+      doc.rgl="#s 第一章\n[小白.default]:一{'"+path+"';*2}\n#e";
       doc.overrides.lines={2:{duration:120}};
       const r=await MW.api.exportDoc(doc,'xml',false,false,['voice']);
       const check=await MW.api.prHandoff({action:'check',xml:r.content});
@@ -99,7 +124,7 @@ def handoff(page,voice):
     dest=Path(data['result']['path'])
     root=ElementTree.parse(dest)
     markers=[(m.findtext('name'),int(m.findtext('in'))) for m in root.findall('./project/children/sequence/marker')]
-    assert ('A & B <位置>',90) in markers and any(t==0 for _,t in markers),markers
+    assert ('A & B <位置>',90) in markers and ('第一章',0) in markers,markers
     assert dest.with_suffix('.srt').read_text()=='subtitles'
     files=list((dest.parent/'Media').iterdir());assert len(files)==1 and files[0].read_bytes()==Path(voice).read_bytes()
     assert '/Media/' in root.findtext('.//pathurl')
@@ -144,6 +169,7 @@ def main():
                     ripple(page)
                     voice=record(page)
                     handoff(page,voice)
+                    microphone(page)
                     live(page,d)
                     assert not errors,errors
                 except Exception:

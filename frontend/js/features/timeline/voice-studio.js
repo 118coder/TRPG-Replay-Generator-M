@@ -69,7 +69,7 @@
       const cursor=cursors.get(part)??Math.round((part.fromMs+part.toMs)/2);
       ctx.clearRect(0,0,c.width,c.height);ctx.fillStyle=getComputedStyle(row).color;
       const w=c.width/peaks.length;
-      peaks.forEach((p,n)=>{const x=n*w,h=Math.max(1,p/32768*c.height);ctx.globalAlpha=x>=part.fromMs*scale&&x<=part.toMs*scale?.85:.20;ctx.fillRect(x,(c.height-h)/2,w*.8,h);});
+      peaks.forEach((p,n)=>{const x=n*w,h=Math.max(1,p/32768*c.height);ctx.globalAlpha=x>=part.fromMs*scale&&x<=part.toMs*scale ? .85 : .20;ctx.fillRect(x,(c.height-h)/2,w*.8,h);});
       ctx.globalAlpha=1;ctx.fillRect(cursor*scale,0,2,c.height);
       row.querySelector('[data-cursor]').textContent='切点 '+cursor+' 毫秒';
     }
@@ -103,6 +103,7 @@
       draw();
     }
     function payload(){
+      if(parts.some(p=>!Number.isSafeInteger(p.fromMs)||!Number.isSafeInteger(p.toMs)||p.fromMs<0||p.toMs>p.source.info.duration||p.toMs-p.fromMs<10))throw Error('请检查各段的入点和出点，至少保留 10 毫秒。');
       const unique=[...new Set(parts.map(p=>p.source))];
       if(unique.reduce((n,x)=>n+(x.src.data?.length||0),0)>96*1024*1024)throw Error('录音文件合计太大，请分句处理');
       return {fps,lineStart:st.start,start:ov.voiceClip?.start??voices[0]?.frame??st.start,

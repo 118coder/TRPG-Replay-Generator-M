@@ -277,7 +277,7 @@
     return '';
   }
   // 演出台的「示例画面」只是临时换上来看的：这时候绝不能把示例当成用户的工程存盘或导出
-  const WRITE_API = /^\/api\/(project\/(save|pack|delete)|rgpj\/save|export|import|rename|remap|fix|video-to-mp4|movie|encode|frame-manifest|perf\/rename-video|perf\/delete-video|perf\/video-key|media\/file-rename|media\/file-delete)\b/;
+  const WRITE_API = /^\/api\/(voice\/edit|pr\/handoff|project\/(save|pack|delete)|rgpj\/save|export|import|rename|remap|fix|video-to-mp4|movie|encode|frame-manifest|perf\/rename-video|perf\/delete-video|perf\/video-key|media\/file-rename|media\/file-delete)\b/;
   const http = MW.Infra.createHttp({
     baseURL,
     guard(path) {

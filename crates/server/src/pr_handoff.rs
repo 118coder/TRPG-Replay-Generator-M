@@ -97,10 +97,10 @@ pub(super) fn run(app: &App, req: &Value) -> Result<Value, String> {
             continue;
         }
         if let Some(token) = url.strip_prefix("mw-text://") {
-            if !token
+            if token
                 .strip_prefix("auto_TX_")
                 .and_then(|x| x.strip_suffix(".png"))
-                .is_some_and(|x| x.parse::<u32>().is_ok())
+                .is_none_or(|x| x.parse::<u32>().is_err())
             {
                 return Err("无效的文字图编号".into());
             }
@@ -145,7 +145,7 @@ pub(super) fn run(app: &App, req: &Value) -> Result<Value, String> {
     let dir = app.projects.join("PR交接");
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let root = canonical(&app.projects).ok_or("工程库不可用")?;
-    if !canonical(&dir).is_some_and(|p| p.parent() == Some(&root)) {
+    if canonical(&dir).is_none_or(|p| p.parent() != Some(&root)) {
         return Err("交接目录不在工程库中".into());
     }
     let stem = safe_name(
@@ -219,6 +219,54 @@ pub(super) fn run(app: &App, req: &Value) -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn collect_keeps_distinct_same_names_and_refuses_missing_files() {
+        let root = std::env::temp_dir().join(format!(
+            "mw-pr-check-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let first = root.join("a/同 名.wav");
+        let second = root.join("b/同 名.wav");
+        for (file, data) in [(&first, b"one"), (&second, b"two")] {
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, data).unwrap();
+        }
+        let app = App {
+            frontend: root.clone(),
+            projects: root.clone(),
+            last: Default::default(),
+            preview: Default::default(),
+            asset_roots: Mutex::new(vec![root.clone()]),
+            source_files: Default::default(),
+            search_roots: Vec::new(),
+            current_root: Mutex::new(Some(root.clone())),
+            rgpj: Mutex::new(None),
+            started: Instant::now(),
+        };
+        let xml = format!(
+            "<xmeml version=\"4\"><pathurl>{}</pathurl><pathurl>{}</pathurl></xmeml>",
+            kexport::premiere_media_url(&first.to_string_lossy()),
+            kexport::premiere_media_url(&second.to_string_lossy())
+        );
+        let req = json!({"xml":xml,"action":"collect","name":"同名测试.xml"});
+        let report = run(&app, &req).unwrap();
+        assert_eq!(report["duplicates"], json!(["同 名.wav"]));
+        let media = Path::new(report["path"].as_str().unwrap())
+            .parent()
+            .unwrap()
+            .join("Media");
+        assert_eq!(fs::read_dir(&media).unwrap().count(), 2);
+        assert_eq!(fs::read(media.join("0001-同-名.wav")).unwrap(), b"one");
+        assert_eq!(fs::read(media.join("0002-同-名.wav")).unwrap(), b"two");
+        fs::remove_file(second).unwrap();
+        assert!(run(&app, &req).is_err());
+        assert_eq!(fs::read_dir(root.join("PR交接")).unwrap().count(), 1);
+        fs::remove_dir_all(root).unwrap();
+    }
     #[test]
     fn only_generated_path_fields_are_rewritten() {
         let token = "mw-text://auto_TX_1.png";

@@ -59,8 +59,11 @@ fn decode(data: Vec<u8>) -> Result<Vec<i16>, String> {
         }
         output
             .stdout
-            .chunks_exact(2)
-            .map(|x| i16::from_le_bytes([x[0], x[1]]))
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .copied()
+            .map(i16::from_le_bytes)
             .collect()
     };
     if !(10 * MS..=MAX).contains(&pcm.len()) {

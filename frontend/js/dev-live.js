@@ -28,7 +28,13 @@
     if(!s.ready||!s.doc||MW.Home?.active){sessionStorage.removeItem(key);return;}
     // Tab-only checkpoint, never overwrite project files. Do not discard edits on quota failure.
     const {doc,mode,time,selection,source,mediaSource,episodes,localBundle}=s;
-    sessionStorage.setItem(key,JSON.stringify({doc,mode,time,line:selection.line,source,mediaSource,episodes,localBundle,when:Date.now()}));
+    const saved={doc,mode,time,line:selection.line,source,mediaSource,episodes,localBundle,when:Date.now()};
+    // Keep native undo history for small projects. Do not copy a giant project 60 times.
+    const minimal=JSON.stringify(saved);
+    if(minimal.length*(s.undo.length+s.redo.length+1)<1500000){
+      try{sessionStorage.setItem(key,JSON.stringify({...saved,undo:s.undo,redo:s.redo}));return;}catch{}
+    }
+    sessionStorage.setItem(key,minimal);
   }
   const saved=JSON.parse(sessionStorage.getItem(key)||'null');
   if(saved && Date.now()-saved.when<120000){
@@ -39,6 +45,7 @@
       return {...r,...saved};
     };
     MW.DevPosition=async()=>{
+      if(saved.undo){MW.S.undo=saved.undo;MW.S.redo=saved.redo;MW.emit('history');}
       await MW.setMode(saved.mode);
       MW.selectLine(saved.line,{seek:false});MW.seekFrame(saved.time,{select:false});
       sessionStorage.removeItem(key);MW.toast('已更新 · 回到原来的位置','ok',1200);
@@ -52,6 +59,7 @@
       if(next.css!==current.css)css(next);
       if(next.failed&&!current.failed)MW.toast('编译失败，继续使用原版本。请看开发窗口。','warn');
       current.failed=next.failed;
+      if(next.building)return;
       if(next.generation || current.page!==next.page || current.session!==next.session){
         if(busy() || document.hidden){
           if(!notified){MW.toast('有代码更新 · 保存并结束当前操作后自动刷新','warn',3600);notified=true;}

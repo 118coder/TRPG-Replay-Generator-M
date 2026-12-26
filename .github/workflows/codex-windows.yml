@@ -44,6 +44,9 @@ jobs:
           python -B tools/build_rules.py --online --target-dir target
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cargo build --locked --release -p moworkshop-server -p moworkshop-cli
+      - name: 开发入口隔离冒烟 · 真实 Rust 重编译和切换
+        if: startsWith(github.ref_name, 'codex/dev-')
+        run: python -B tools/test_live_dev.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: runtime-${{ github.sha }}
@@ -170,7 +173,7 @@ jobs:
             python -m pip install --disable-pip-version-check numpy pandas pygame pillow requests cryptography
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
-          if ('${{ matrix.group }}' -eq 'cli' -and !(Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+          if ('${{ matrix.group }}' -in @('cli','stage') -and !(Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
             choco install ffmpeg -y --no-progress
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }

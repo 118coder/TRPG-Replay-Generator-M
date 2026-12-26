@@ -7,8 +7,6 @@ from pathlib import Path
 import shutil
 import socket
 import subprocess
-import sys
-import tempfile
 import threading
 import time
 import urllib.request
@@ -24,6 +22,7 @@ WASM = 'moworkshop-rules.wasm'
 def sources():
     for directory in ('crates/kernel/src', 'crates/server/src', 'crates/rules-wasm/src'):
         yield from (ROOT / directory).rglob('*.rs')
+    yield ROOT/'crates/server/src/voice_catalog.tsv'
     yield from (ROOT / 'crates').glob('*/Cargo.toml')
     yield ROOT / 'Cargo.toml'
     yield ROOT / 'Cargo.lock'
@@ -141,7 +140,7 @@ def main():
             try:
                 with urllib.request.urlopen(url+'/__live',timeout=1) as r:
                     if json.load(r).get('session')==json.loads(status.read_text())['session']:
-                        open_ui(); return
+                        print('实时开发已在运行，请切回现有窗口。'); return
             except (OSError,KeyError,ValueError): pass
             raise RuntimeError('端口已占用；请关闭占用程序或指定 --port。') from None
     if not all((LIVE/n).is_file() for n in (SERVER,WASM)):
@@ -171,20 +170,24 @@ def main():
                     key = 'css' if all(p.suffix=='.css' for p in ui) else 'page'
                     publish(**{key:state[key]+1},styles=[p.relative_to(ROOT/'frontend').as_posix() for p in ui])
                 if delta-ui:
+                    if state['failed'] or state['generation']: pending.update(sources())
                     pending.update(delta-ui)
                     publish(generation=0,building=True,failed=False)
             if worker and not worker.is_alive():
                 worker = None
                 if done.get('error'):
-                    pending.clear()
-                    publish(failed=True,building=False)
+                    if build_token==fingerprint():
+                        pending.clear()
+                        publish(failed=True,building=False)
+                    else: pending.update(sources())
                 elif not done.get('stale') and done['token']==fingerprint():
                     pending.clear()
                     publish(generation=time.time_ns()//1000,building=False,failed=False)
             if pending and not worker and time.monotonic()-last>.35:
                 done = {}
                 publish(building=True,failed=False,generation=0)
-                worker = threading.Thread(target=build,args=(set(sources()) if state.get('failed') else pending.copy(),fingerprint(),done))
+                build_token=fingerprint()
+                worker = threading.Thread(target=build,args=(pending.copy(),build_token,done))
                 worker.start()
             if state['generation'] and ready.exists() and ready.read_text().strip()==str(state['generation']):
                 if fingerprint()!=done['token']:

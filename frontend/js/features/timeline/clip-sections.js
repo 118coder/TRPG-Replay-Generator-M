@@ -93,12 +93,13 @@
       if(!editable(s))return;
       const line=s.line, doc=MW.S.doc, selected=MW.stmtOfLine(line), rows=MW.S.tl.stmts;
       const next=rows.find(x=>x.line>line && x.frames && x.advances);
+      const tracks=TrackState.read();
       const voices=Object.entries(doc.overrides?.lines||{}).filter(([,v])=>v.voiceClip)
         .map(([n,v])=>({line:+n,start:v.voiceClip.start}));
       let plan;
       try {
         plan=MW.Rules.call('cut.ripple',{selected,frame:MW.S.time,voices,markers:doc.overrides?.markers||[],
-          locked:rows.some(x=>x.frames&&x.line>=line&&TrackState.isLocked(x.track)),
+          locked:rows.some(x=>x.frames&&x.line>=line&&tracks[x.track]?.lock),
           pinned:!!next?.fixed || !!next && next.start!==selected.end});
       }catch(e){return warn(e.message);}
       const at=ctx.atBefore(MW.lines(),line), remove=new Set([line]);
