@@ -30,7 +30,7 @@ if __package__:
     from .builtin_portraits import PORTRAITS, RETIRED, verify
 else:
     from builtin_portraits import PORTRAITS, RETIRED, verify
-FILES += list(PORTRAITS) + ['tools/builtin_portraits.py']
+FILES += list(PORTRAITS) + ['tools/builtin_portraits.py', 'tools/test_round92_layout.py']
 BUILTIN = ['src-tauri/icons/icon.ico']
 TEXT_SUFFIXES = {'.rs', '.toml', '.md', '.txt', '.js', '.mjs', '.css', '.html', '.json', '.svg', '.yml', '.yaml'}
 BINARY = {'tools/fixtures/ascent-test.ttf', 'frontend/assets/impact.webm', 'frontend/assets/moworkshop-rules.wasm', 'src-tauri/icons/icon.ico', 'src-tauri/icons/icon-moworkshop.ico', 'frontend/assets/moworkshop-echo-m.png', 'frontend/assets/echo/icons/save.png', 'frontend/assets/echo/icons/setting.png', 'frontend/assets/echo/icons/template.png', 'frontend/assets/echo/icons/import.png', 'frontend/assets/echo/icons/export.png', 'frontend/assets/echo/icons/close.png', 'frontend/assets/echo/icons/script.png', 'frontend/assets/echo/icons/display.png', 'frontend/assets/echo/icons/project.png', 'frontend/assets/echo/icons/open.png'} | set(PORTRAITS)
