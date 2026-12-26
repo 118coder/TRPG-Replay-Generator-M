@@ -199,14 +199,20 @@ def main():
                         shutil.copyfile(LIVE/name,LIVE/(name+'.prev'))
                         (LIVE/(name+'.next')).replace(LIVE/name)
                         replaced.append(name)
-                    publish(generation=0,page=state['page']+1)
+                    # Do not let a client acknowledge the new page before the process and its
+                    # content fingerprint are committed. A health request can beat start().
+                    publish(generation=0,building=True)
                     process = start()
-                    stamp.write_text(done['token'])
+                    staged_stamp=stamp.with_suffix('.next')
+                    staged_stamp.write_text(done['token'])
+                    staged_stamp.replace(stamp)
+                    publish(page=state['page']+1,building=False)
                     print('Rust 服务已切换',flush=True)
                 except Exception as e:
                     stop(process)
                     for name in replaced: (LIVE/(name+'.prev')).replace(LIVE/name)
-                    publish(generation=0,failed=True)
+                    stamp.unlink(missing_ok=True)
+                    publish(generation=0,building=False,failed=True)
                     process = start()
                     print('切换失败，已退回上一版本：',e,flush=True)
                 finally:
@@ -215,7 +221,7 @@ def main():
     finally:
         stop(process)
         if worker: worker.join()
-        for filename in (status,ready,LIVE/(SERVER+'.next'),LIVE/(WASM+'.next')): filename.unlink(missing_ok=True)
+        for filename in (status,ready,stamp.with_suffix('.next'),LIVE/(SERVER+'.next'),LIVE/(WASM+'.next')): filename.unlink(missing_ok=True)
         if CACHE.exists() and CACHE.resolve()==ROOT.resolve()/'.build-tmp'/'mw-live-cargo':
             shutil.rmtree(CACHE)
 

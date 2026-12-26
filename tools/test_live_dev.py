@@ -67,6 +67,7 @@ def main():
             with urllib.request.urlopen(request,timeout=5) as r:assert json.load(r)['ok']
             info=wait(lambda x:x['page']>1 and not x['generation'],30)
             assert not info['failed']
+            assert not info['building']
             assert (dev.LIVE/'sources.sha256').read_text()==dev.fingerprint()
             print('PASS actual offline Rust rebuild, keep old service until ready, desktop packaging not needed')
         finally:
