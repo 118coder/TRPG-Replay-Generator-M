@@ -7,7 +7,7 @@
       const [layerId,token,time]=id.split('|'), layer=doc.layers.find(l=>l.id===+layerId);
       const parsed=parse(token), prop=parsed?.prop, param=parsed?.paramKey;
       const track=layer&&parsed&&tracks.entryOf(layer,prop,param);
-      if(!track||!root.querySelector(`.cm-prop-row[data-prop-row="${CSS.escape(layerId+':'+token)}"]`)){
+      if(!track||!root.querySelector(`.cm-prop-row:not([hidden])[data-prop-row="${CSS.escape(layerId+':'+token)}"]`)){
         throw Error('选中的属性已折叠、被筛掉或有变化，请重新选点');
       }
       if(!groups.has(track))groups.set(track,{track,layer,prop,param,token,picked:[]});

@@ -1,6 +1,9 @@
 //! Frame-domain rules shared by the native service and the browser's Rust/WASM kernel.
 use serde_json::{json, Value};
 
+#[path = "edit_plan.rs"]
+mod edit_plan;
+
 const LIMIT: i64 = 2_160_000;
 fn n(v: &Value, key: &str) -> i64 {
     v[key].as_i64().unwrap_or_default().clamp(-LIMIT, LIMIT)
@@ -239,6 +242,9 @@ fn move_keys(r: &Value) -> Result<Value, String> {
 
 pub fn dispatch(op: &str, r: &Value) -> Result<Value, String> {
     match op {
+        "cut.arrange" => edit_plan::arrange(r),
+        "cut.curve" => edit_plan::curve(r),
+        "cut.align" => edit_plan::align(r),
         "cut.range" => preview(r),
         "cut.navigate" => navigate(r),
         "cut.keys" => move_keys(r),

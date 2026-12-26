@@ -2915,6 +2915,7 @@ def test_builtin_story_presets_and_templates(page):
     binds = ev("()=>MW.Composer.doc.layers.map(l=>[l.type,l.extra&&l.extra['素材绑定']])")
     assert ['场景', 'background'] in binds and ['角色', 'current_diff'] in binds, binds
     page.locator('#composer [data-cm="apply"]').click()
+    page.locator('.cm-review-dialog [data-review-ok]').click()
     page.wait_for_function("()=>MW.lines().some(l=>l.startsWith('<compose>') && l.includes('立绘右跌'))", timeout=12000)
     page.wait_for_timeout(500)
     idle(page)

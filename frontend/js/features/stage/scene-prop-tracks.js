@@ -68,6 +68,9 @@
     const span = b.t - a.t;
     if (span <= 0) return b.v;
     const p = (t - a.t) / span;
+    if(rule && (Number.isFinite(a.slopeOut)||Number.isFinite(b.slopeIn))){
+      return rule('cut.curve',{a:a.v,b:b.v,frames:span,p,out:a.slopeOut,in:b.slopeIn,linear:a.e==='匀速'});
+    }
     const f = ease(rule, a.e || '平滑', p);
     return a.v + (b.v - a.v) * f;
   }

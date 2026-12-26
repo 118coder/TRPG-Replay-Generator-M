@@ -209,12 +209,14 @@ def test_comp_tabs_timeline_and_fx(page):
     page.locator(f'#cmTracks [data-row-blend="{role_id}"]').select_option(target_blend)
     page.wait_for_function("([id,v])=>MW.Composer.doc.layers.find(l=>l.id===id)?.blend===v", arg=[role_id, target_blend])
     page.evaluate("(id)=>MW.Composer.run('select:'+id)", role_id)
-    page.evaluate("()=>MW.Composer.run('wrap')")
+    page.evaluate("()=>{MW.Composer.run('wrap')}")
+    page.locator('.cm-review-dialog [data-review-ok]').click()
     group_id = page.evaluate("()=>MW.Composer.doc.layers.find(l=>l.type==='组合')?.id")
     assert group_id
     page.evaluate("(id)=>MW.Composer.run('select:'+id)", role_id)
     page.wait_for_selector(f'#cmTracks [data-row-parent="{role_id}"]')
     page.locator(f'#cmTracks [data-row-parent="{role_id}"]').select_option(str(group_id))
+    page.locator('.cm-review-dialog [data-review-ok]').click()
     page.wait_for_function("([id,g])=>MW.Composer.doc.layers.find(l=>l.id===id)?.parent===g", arg=[role_id, group_id])
 
     # 双击图层名重命名（桩 prompt）

@@ -40,7 +40,18 @@
     let open = false;
     let activeToken = 'p:x';
     let mode = 'speed'; // 'speed' | 'value'
-    let dragState = null;
+    let dragState = null, filterIds=[],explicit=false;
+    const neutral=()=>{filterIds=[];explicit=false;};
+    function onlyOptions(doc){
+      const entries=[];
+      for(const ref of filterIds){
+        const [id,kind,field]=ref.split('|'),owner=doc.layers.find(l=>l.id===+id);
+        if(!owner)continue;
+        const d=propOptionsFor(owner).find(o=>o.owner===owner&&(kind==='p'?o.prop===field:o.paramKey===field));
+        if(d)entries.push({...d,token:`${id}|${kind}|${field}`,label:`${owner.name} · ${d.label}`});
+      }
+      return entries;
+    }
 
     function propOptionsFor(layer) {
       const list = BASE_PROPS.map((p) => ({ ...p, owner: layer }));
@@ -75,7 +86,7 @@
       // 兼容旧代码只传 'x'/'y'
       hit = options.find((o) => o.prop === activeToken);
       if (hit) { activeToken = hit.token; return hit; }
-      activeToken = 'p:x';
+      activeToken = options[0]?.token||'p:x';
       return options[0] || { ...BASE_PROPS[0], owner: layer };
     }
 
@@ -162,8 +173,9 @@
         pane.innerHTML = '<div class="cm-graph-empty">请先选择一个图层以查看速度 / 值曲线。</div>';
         return;
       }
-      const options = propOptionsFor(layer);
-      const desc = autoPickProp(layer, options);
+      let options=onlyOptions(doc);
+      if(!options.length){if(filterIds.length)neutral();options=propOptionsFor(layer);}
+      const desc=filterIds.length||explicit ? resolveDesc(layer,options):autoPickProp(layer, options);
       const data = sampleSeries(doc, desc);
       const W = 860, H = 196, PAD_L = 8, PAD_R = 10, PAD_T = 18, PAD_B = 22;
       const plotW = W - PAD_L - PAD_R, usableH = H - PAD_T - PAD_B;
@@ -189,18 +201,19 @@
       const markers = data.keys.map((k, idx) => {
         const x = xOf(k.t);
         const y = mode === 'value' ? yValue(k.v) : (H - PAD_B);
-        const inf = EASE_INFLUENCE[k.e] || [0.33, 0.67];
-        const isLin = k.e === '匀速';
-        // 只有 >=2 个关键帧时才绘制缓动切线手柄，避免单关键帧拖出一根无意义横线
-        const showHandle = hasMotion && !isLin && idx < data.keys.length - 1;
-        const hx = Math.min(W - 8, x + 22 + inf[1] * 26);
-        const handle = showHandle
-          ? `<line x1="${x.toFixed(1)}" y1="${y.toFixed(1)}" x2="${hx.toFixed(1)}" y2="${y.toFixed(1)}" class="cm-g-handle-line"/><circle cx="${hx.toFixed(1)}" cy="${y.toFixed(1)}" r="3.5" class="cm-g-handle"/>`
-          : '';
+        const isLin=k.e==='匀速';
+        const handle=mode!=='value'||!hasMotion?'':[-1,1].map(side=>{
+          const other=data.keys[idx+side];if(!other)return '';
+          const span=Math.abs(other.t-k.t),dt=side*Math.min(span*.36,Math.max(.01,(data.n-1)*42/plotW));
+          const name=side<0?'slopeIn':'slopeOut';
+          const slope=k.ref[name]??((side<0?other.e:k.e)==='匀速'?(other.v-k.v)/(other.t-k.t):0);
+          const hx=xOf(k.t+dt),hy=Math.max(6,Math.min(H-6,yValue(k.v+dt*slope)));
+          return `<line x1="${x}" y1="${y}" x2="${hx}" y2="${hy}" class="cm-g-handle-line"/><circle cx="${hx}" cy="${hy}" r="4.5" class="cm-g-handle" data-g-arm="${name}" data-arm-time="${k.t}" data-arm-dt="${dt}"><title>拖动调整速度 · 按 Alt 仅调整这一侧</title></circle>`;
+        }).join('');
         const tip = mode === 'value'
           ? `第 ${k.t} 帧 · ${fmtNum(k.v)}${desc.unit} · ${esc(k.e)}（上下拖动改数值，右键改缓动）`
           : `第 ${k.t} 帧 · ${esc(k.e)}（点击定位，右键改缓动）`;
-        return `${handle}<rect x="${(x - 4.5).toFixed(1)}" y="${(y - 4.5).toFixed(1)}" width="9" height="9" class="cm-g-kf${isLin ? ' lin' : ' ease'}${mode === 'value' ? ' is-val' : ''}" data-g-kf="${k.t}" data-g-owner="${desc.owner.id}" data-g-token="${esc(desc.token)}" title="${tip}"/>`;
+        return `${handle}<rect x="${(x - 4.5).toFixed(1)}" y="${(y - 4.5).toFixed(1)}" width="9" height="9" class="cm-g-kf${isLin ? ' lin' : ' ease'}${mode === 'value' ? ' is-val' : ''}" data-g-kf="${k.t}" data-g-owner="${desc.owner.id}" data-g-token="${esc(desc.kind==='prop'?'p:'+desc.prop:'k:'+desc.paramKey)}" title="${tip}"/>`;
       }).join('');
 
       const activeKey = data.keys.find((k) => k.t === head) || [...data.keys].reverse().find((k) => k.t <= head) || data.keys[0];
@@ -214,10 +227,11 @@
       const nx = xOf(head);
 
       const propOpts = options.map((o) => `<option value="${esc(o.token)}"${o.token === desc.token ? ' selected' : ''}>${esc(o.label)}${o.unit ? ` (${o.unit}${mode === 'speed' ? '/s' : ''})` : ''}</option>`).join('');
-      const metaRight = mode === 'value' ? '值图：可上下拖动关键帧 · 右键改缓动' : `峰值 ${yTop}${desc.unit}/s · 右键改缓动`;
+      const metaRight = mode === 'value' ? '拖动圆柄调速度 · Alt 单侧' : `峰值 ${yTop}${desc.unit}/s · 右键改缓动`;
 
       pane.innerHTML = `<div class="cm-graph-head">
           <b>图形编辑器 · ${esc(layer.name)}</b>
+          <button type="button" data-g-filter aria-pressed="${!!filterIds.length}">${filterIds.length?'显示全部':'仅选中'}</button>
           <select id="cmGraphProp" aria-label="曲线属性">${propOpts}</select>
           <span class="cm-graph-modes" role="group" aria-label="曲线模式">
             <button type="button" class="${mode === 'speed' ? 'on' : ''}" data-g-mode="speed">速度图</button>
@@ -243,69 +257,85 @@
           </svg>
         </div>`;
 
+      pane.querySelector('[data-g-filter]').onclick=()=>{
+        if(filterIds.length)neutral();else{
+          const ids=ctx.selectedKeys?.();if(!ids?.size)return MW.toast('请先在轨道里选择属性点','warn');
+          filter(ids);
+        }
+        ctx.onRefresh?.();
+      };
       const propSel = pane.querySelector('#cmGraphProp');
-      if (propSel) propSel.onchange = () => { activeToken = propSel.value; if (ctx.onRefresh) ctx.onRefresh(); };
+      if (propSel) propSel.onchange = () => { activeToken = propSel.value;explicit=true; if (ctx.onRefresh) ctx.onRefresh(); };
       pane.querySelectorAll('[data-g-mode]').forEach((b) => {
         b.onclick = () => { mode = b.dataset.gMode; if (ctx.onRefresh) ctx.onRefresh(); };
       });
-      pane.querySelectorAll('[data-g-kf]').forEach((el) => {
-        el.onclick = () => {
-          if (dragState?.moved) return;
-          const t = +el.dataset.gKf;
-          if (ctx.onSeek) ctx.onSeek(t);
+      pane.querySelectorAll('[data-g-kf],[data-g-arm]').forEach(el=>{
+        const arm=el.dataset.gArm,t=+(el.dataset.gKf??el.dataset.armTime);
+        if(!arm)el.onclick=()=>{if(!dragState?.moved)ctx.onSeek?.(t);};
+        if(mode!=='value'||desc.owner.lock)return;
+        el.onpointerdown=ev=>{
+          if(ev.button||dragState)return;
+          ev.preventDefault();ev.stopPropagation();ctx.stop?.();
+          const owner=desc.owner,point=data.keys.find(k=>k.t===t),rect=pane.querySelector('svg').getBoundingClientRect();
+          if(!point||!rect.width||!rect.height)return;
+          const base=structuredClone(owner),d=dragState={id:ev.pointerId,moved:false};
+          const unitsPerPx=(data.maxV-data.minV)*H/(usableH*rect.height),framesPerPx=(data.n-1)*W/(plotW*rect.width);
+          const origin=+el.dataset.armDt||0;
+          const side=arm==='slopeIn'?-1:1,opposite=side<0?'slopeOut':'slopeIn';
+          const prev=data.keys[data.keys.indexOf(point)-1],next=data.keys[data.keys.indexOf(point)+1],near=side<0?prev:next;
+          const startSlope=arm?(point.ref[arm]??((side<0?near.e:point.e)==='匀速'?(near.v-point.v)/(near.t-t):0)):0;
+          function restore(){for(const field of Object.keys(owner))if(!(field in base))delete owner[field];Object.assign(owner,structuredClone(base));}
+          const ctl=new AbortController();
+          function end(e){
+            if(e?.pointerId!=null&&e.pointerId!==d.id)return;
+            ctl.abort();dragState=null;d.tip?.remove();if(!d.moved)return;
+            const keep=e?.type==='pointerup'?structuredClone(owner):null;restore();
+            if(keep&&JSON.stringify(keep)!==JSON.stringify(base)){
+              ctx.remember?.();Object.assign(owner,keep);
+            }
+            ctx.onChange?.();
+          }
+          d.cancel=()=>end();
+          function move(e){
+            if(e.pointerId!==d.id)return;
+            const dx=e.clientX-ev.clientX,dy=ev.clientY-e.clientY;
+            if(!d.moved&&Math.hypot(dx,dy)<3)return;
+            d.moved=true;
+            const dt=arm?side*Math.max(.1,side*(origin+dx*framesPerPx)):t-(prev?.t??t);
+            let speed;
+            if(arm){
+              if(!point.isTrack)ctx.seed?.(desc,t);
+              const key=PT.entryOf(owner,desc.prop,desc.paramKey)?.keys.find(k=>k.t===t);
+              if(!key){end();return;}
+              const slope=(origin*startSlope+dy*unitsPerPx)/dt;
+              key[arm]=slope;
+              if(!e.altKey)key[opposite]=slope;
+              else if(Number.isFinite(point.initialOther))key[opposite]=point.initialOther;
+              else delete key[opposite];
+              if(side>0&&key.e==='保持')key.e='平滑';
+              if(side<0){const prevKey=PT.entryOf(owner,desc.prop,desc.paramKey)?.keys.find(k=>k.t===near.t);if(prevKey?.e==='保持')prevKey.e='平滑';}
+              speed=slope*data.fps;
+            }else{
+              const nv=Math.round((point.v+dy*unitsPerPx)*100)/100;
+              if(point.isTrack)point.ref.v=nv;
+              else if(desc.kind==='prop')point.ref[desc.prop]=nv;
+              else (point.ref.v??={})[desc.paramKey]=nv;
+              speed=dt?(nv-prev.v)/dt*data.fps:next?(next.v-nv)/(next.t-t)*data.fps:0;
+            }
+            if(!d.tip){d.tip=document.createElement('div');d.tip.className='cm-drag-readout';document.body.append(d.tip);}
+            d.tip.textContent=`${arm?(e.altKey?'单侧':'联动'):'改值'} · ${fmtNum(speed)} ${desc.unit}/秒 · Δt ${fmtNum(dt)} 帧`;
+            d.tip.style.left=Math.max(6,Math.min(innerWidth-d.tip.offsetWidth-10,e.clientX+10))+'px';d.tip.style.top=Math.max(5,e.clientY-38)+'px';
+            render(pane,doc,layer,head);ctx.onPreview?.();
+          }
+          point.initialOther=point.ref[opposite];
+          window.addEventListener('pointermove',move,{signal:ctl.signal});
+          for(const type of ['pointerup','pointercancel','blur'])window.addEventListener(type,end,{signal:ctl.signal});
         };
-        if (mode === 'value' && !desc.owner.lock) {
-          el.onpointerdown = (ev) => {
-            if (ev.button !== 0) return;
-            ev.preventDefault();
-            ev.stopPropagation();
-            const svg = pane.querySelector('svg');
-            const sr = svg.getBoundingClientRect();
-            const t = +el.dataset.gKf;
-            const kObj = data.keys.find((x) => x.t === t);
-            if (!kObj) return;
-            dragState = {
-              id: ev.pointerId,
-              y0: ev.clientY,
-              v0: kObj.v,
-              minV: data.minV,
-              maxV: data.maxV,
-              pxH: Math.max(40, sr.height * (usableH / H)),
-              desc,
-              kObj,
-              moved: false,
-            };
-            const onMove = (me) => {
-              const d = dragState;
-              if (!d || me.pointerId !== d.id) return;
-              const dy = d.y0 - me.clientY;
-              if (!d.moved && Math.abs(dy) < 3) return;
-              if (!d.moved) { d.moved = true; ctx.remember?.(); }
-              const nv = Math.round((d.v0 + (dy / d.pxH) * (d.maxV - d.minV)) * 100) / 100;
-              if (d.kObj.isTrack) {
-                d.kObj.ref.v = nv;
-              } else if (d.desc.kind === 'prop') {
-                d.kObj.ref[d.desc.prop] = nv;
-              } else if (d.kObj.ref.v) {
-                d.kObj.ref.v[d.desc.paramKey] = nv;
-              }
-              render(pane, doc, layer, head);
-              ctx.onPreview?.();
-            };
-            const onUp = () => {
-              const moved = dragState?.moved;
-              window.removeEventListener('pointermove', onMove);
-              window.removeEventListener('pointerup', onUp);
-              window.removeEventListener('pointercancel', onUp);
-              setTimeout(() => { dragState = null; }, 0);
-              if (moved) ctx.onChange?.();
-            };
-            window.addEventListener('pointermove', onMove);
-            window.addEventListener('pointerup', onUp);
-            window.addEventListener('pointercancel', onUp);
-          };
-        }
       });
+    }
+    function filter(ids){
+      filterIds=[...new Set([...ids].map(id=>{const [owner,tok]=id.split('|');return owner+'|'+tok.replace(':','|');}))];
+      explicit=!!filterIds.length;if(explicit)activeToken=filterIds[0];
     }
 
     function syncNeedle(pane, doc, head) {
@@ -320,8 +350,10 @@
     }
 
     return {
+      filter,dragging:()=>!!dragState,cancel:()=>dragState?.cancel(),
+      reset(){dragState?.cancel();open=false;neutral();},
       isOpen: () => open,
-      toggle(v) { open = v === undefined ? !open : !!v; return open; },
+      toggle(v) { open = v === undefined ? !open : !!v; if(!open)neutral(); return open; },
       prop: () => activeToken,
       setProp(p) { activeToken = String(p || 'p:x').includes(':') ? String(p) : 'p:' + p; },
       mode: () => mode,

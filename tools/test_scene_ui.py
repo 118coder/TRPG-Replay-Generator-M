@@ -249,6 +249,7 @@ with tempfile.TemporaryDirectory(prefix='scene-ui-', dir=ROOT / '.build-tmp') as
             assert version == 2
             # 更新剧本实例，关闭并重新打开，验证 v2 翻转轨道确实序列化到剧本文本。
             page.locator('#composer [data-cm=apply]').click()
+            page.locator('.cm-review-dialog [data-review-ok]').click()
             page.wait_for_function("() => MW.Composer.linkedLine > 0")
             stored = page.evaluate("() => MW.lines().find(x=>x.trim().startsWith('<compose>:'))")
             assert stored
@@ -283,6 +284,8 @@ with tempfile.TemporaryDirectory(prefix='scene-ui-', dir=ROOT / '.build-tmp') as
                     if props_tab.count() and props_tab.get_attribute('aria-selected') != 'true':
                         props_tab.click()
                 page.locator(f'#composer [data-cm="{cmd}"]').first.click()
+                if cmd in ('wrap', 'apply', 'update'):
+                    page.locator('.cm-review-dialog [data-review-ok]').click()
             def change(selector,value):
                 el=page.locator('#composer '+selector)
                 el.fill(str(value));el.press('Tab')
