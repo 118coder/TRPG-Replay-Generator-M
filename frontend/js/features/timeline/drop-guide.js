@@ -11,7 +11,7 @@
       for(const el of lanes.querySelectorAll('.tl-affected'))el.classList.remove('tl-affected');
     }
     function restore(){
-      clearTimeout(timer);hover='';
+      clearTimeout(timer);timer=0;hover='';
       if(!auto)return;
       if(auto.value==null)expandedNodes.delete(auto.key);else expandedNodes.set(auto.key,auto.value);
       auto=null;render();
@@ -21,11 +21,19 @@
       if(auto&&row){let parent=row;while(parent&&!parent.dataset.group)parent=parent.previousElementSibling;if(parent?.dataset.group===auto.key||auto.key==='root')return;}
       if(key===hover)return;restore();hover=key;
       if(!key||row?.getAttribute('aria-expanded')!=='false')return;
-      timer=setTimeout(()=>{if(!point||key!==hover)return;auto={key,value:expandedNodes.get(key)};expandedNodes.set(key,true);render();paint(point);},420);
+      timer=setTimeout(()=>{
+        timer=0;if(!point||key!==hover)return;
+        auto={key,value:expandedNodes.get(key),x:point.x,y:point.y};
+        expandedNodes.set(key,true);render();paint(point);
+      },420);
     }
+    // A collapsed group near the viewport edge competes with auto-scroll. Keep
+    // its header under a stationary pointer through the expand/reflow cycle.
+    function anchored(p){return !!auto&&Math.hypot(auto.x-p.x,auto.y-p.y)<4;}
     function resolve(p){
       const {x,y,pick}=p,frame=MW.clamp(xToFrame(x-content.getBoundingClientRect().left),0,MW.S.tl.totalFrames);
-      const row=p.row?.isConnected?p.row:document.elementsFromPoint(x,y).find(el=>el.matches('.tl-lane')&&lanes.contains(el));
+      const anchor=anchored(p)&&lanes.querySelector(`.tl-lane[data-group="${CSS.escape(auto.key)}"]`);
+      const row=anchor||(p.row?.isConnected?p.row:document.elementsFromPoint(x,y).find(el=>el.matches('.tl-lane')&&lanes.contains(el)));
       const id=row?.dataset.lane||'',group=ctx.inferDropGroup(pick.kind),pref=wanted[pick.kind];
       const custom=id.startsWith('trk:'),track=custom?Number(id.slice(4)):0;
       const sameLayer=(pick.kind==='cast'&&id.startsWith('layer:AmS'))||(pick.kind==='bubble'&&id.startsWith('layer:BbS'));
@@ -77,7 +85,7 @@
       if(!point)return;
       const r=scroll.getBoundingClientRect(),speed=(v,a,b)=>Math.round(18*(Math.max(0,1-(b-v)/48)**2-Math.max(0,1-(v-a)/48)**2));
       const prev=scroll.scrollLeft+':'+scroll.scrollTop;
-      if(point.x>=r.left&&point.x<=r.right&&point.y>=r.top&&point.y<=r.bottom){
+      if(!timer&&!anchored(point)&&point.x>=r.left&&point.x<=r.right&&point.y>=r.top&&point.y<=r.bottom){
         scroll.scrollBy(speed(point.x,r.left,r.right),speed(point.y,r.top,r.bottom));
         if(prev!==scroll.scrollLeft+':'+scroll.scrollTop){point.row=null;paint(point);}
       }

@@ -51,7 +51,7 @@ def verify(root):
         data = file.read_bytes()
         if hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest() in RETIRED:
             raise SystemExit('发现退役图片，停止构建：'+file.name)
-    print('PASS 小白、小黑 12 张立绘：文件名与 SHA-256 一致，前端没有退役原图')
+    print('PASS Xiao Bai / Xiao Hei: 12 approved portraits, names and SHA-256 verified; no retired originals in frontend')
 
 
 if __name__ == '__main__':

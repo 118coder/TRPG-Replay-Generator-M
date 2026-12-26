@@ -106,6 +106,7 @@ def guide(page):
     group.evaluate("""el=>{const dt=new DataTransfer();dt.setData('application/x-mw-asset',JSON.stringify({kind:'video',name:'impact.webm',path:'@builtin/impact.webm'}));
       const b=el.getBoundingClientRect();el.dispatchEvent(new DragEvent('dragover',{bubbles:true,cancelable:true,dataTransfer:dt,clientX:b.left+80,clientY:b.top+b.height/2}));}""")
     page.wait_for_function("()=>document.querySelector('#tlLanes [data-group=special]').getAttribute('aria-expanded')==='true'")
+    idle(page,240);assert group.get_attribute('aria-expanded')=='true'
     page.evaluate("()=>document.dispatchEvent(new Event('dragend'))");assert group.get_attribute('aria-expanded')=='false'
     page.evaluate("()=>{MW.S.ui.timelineMode='pro';MW.Timeline.setZoom(640);MW.Timeline.render();const el=document.querySelector('#tlScroll');el.scrollLeft=0}")
     idle(page);page.evaluate("()=>{const el=document.querySelector('#tlScroll'),r=el.getBoundingClientRect();el.scrollLeft=0;drag91('video','video','dragover',{clientX:r.right-10,clientY:r.top+r.height/2})}")
