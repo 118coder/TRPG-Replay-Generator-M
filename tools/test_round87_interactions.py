@@ -47,10 +47,10 @@ def sync_editor(page):
     # 模拟多人同时修改。锁住前台接收，直到本地写完，明确选择保留手动版。
     page.evaluate("""()=>{window.realConfirm=MW.native.confirm;window.r87Conflict=false;
       MW.native.confirm=async(msg,title)=>{window.r87Conflict=title==='MCP 编辑冲突';return false;};
-      document.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));}""")
+      document.body.dispatchEvent(new PointerEvent('pointerdown',{pointerId:92,bubbles:true,buttons:1}));}""")
     mcp(page, 'replace_line', line=8, text='[小白]:AI 并行编辑', ifRevision=mcp(page,'state')['revision'])
     page.evaluate("""async()=>{await MW.replaceLine(8,'[小白]:保留手动调整','人工');
-      window.dispatchEvent(new PointerEvent('pointerup'));}""")
+      document.body.dispatchEvent(new PointerEvent('pointerup',{pointerId:92,bubbles:true}));}""")
     page.wait_for_function('()=>window.r87Conflict')
     idle(page)
     page.evaluate('()=>{MW.native.confirm=window.realConfirm;}')
@@ -182,7 +182,7 @@ def main():
                 page = browser.new_page(base_url=url, viewport={'width': 1500, 'height': 940})
                 page.set_default_timeout(16000)
                 errors = []
-                page.on('pageerror', lambda e: errors.append(str(e)))
+                page.on('pageerror', lambda e: errors.append(e.stack or str(e)))
                 page.add_init_script("localStorage.setItem('mw.tourDone','1')")
                 page.goto(url + '?mode=pro', wait_until='domcontentloaded')
                 page.wait_for_function('()=>!!(window.MW?.S.ready && MW.S.doc && MW.S.tl?.segments?.length)')
