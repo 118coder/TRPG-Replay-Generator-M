@@ -153,6 +153,35 @@ pub fn export_premiere_xml_with_tracks_and_assets(
     (xml, text_assets)
 }
 
+// PR 同一条音轨不能同时承载两段重叠的声音。每类声音独立排轨，优先复用
+// 最早空出来的轨道（首尾相接不算重叠）。不改起点、素材入点或长度。
+fn append_audio_lanes(out: &mut Vec<String>, mut clips: Vec<(u64, u64, String)>) {
+    use std::cmp::Reverse;
+    use std::collections::BinaryHeap;
+    if clips.is_empty() {
+        out.push(wrap_audio_track(&[]));
+        return;
+    }
+    clips.sort_by_key(|c| c.0);
+    let mut lanes: Vec<Vec<String>> = Vec::new();
+    let mut ends: BinaryHeap<Reverse<(u64, usize)>> = BinaryHeap::new();
+    for (start, end, xml) in clips {
+        let lane = match ends.peek().copied() {
+            Some(Reverse((free, index))) if free <= start => {
+                ends.pop();
+                index
+            }
+            _ => {
+                lanes.push(Vec::new());
+                lanes.len() - 1
+            }
+        };
+        lanes[lane].push(xml);
+        ends.push(Reverse((end, lane)));
+    }
+    out.extend(lanes.iter().map(|clips| wrap_audio_track(clips)));
+}
+
 fn premiere_xml_inner(
     project: &Project,
     timeline: &Timeline,
@@ -832,8 +861,8 @@ fn premiere_xml_inner(
         .iter()
         .any(|e| e.kind.eq_ignore_ascii_case("se") || e.kind.eq_ignore_ascii_case("voice"));
     if has_sfx_events {
-        let mut seen_audio: std::collections::BTreeSet<(u64, String, bool)> =
-            std::collections::BTreeSet::new();
+        // Timeline.audio 是原始事件表。两条不同语句可在同一帧引用同一素材，
+        // 不可按文件名和时间合并。旧场景切片去重由 timeline_audio_events 处理。
         for ev in audio_events.iter().filter(|e| {
             e.kind.eq_ignore_ascii_case("se") || e.kind.eq_ignore_ascii_case("voice")
         }) {
@@ -878,9 +907,6 @@ fn premiere_xml_inner(
                 ev.voice
             };
             let start = ev.frame;
-            if !seen_audio.insert((start, raw_ref.to_string(), is_voice)) {
-                continue;
-            }
             let fallback_dur = timeline
                 .stmts
                 .iter()
@@ -920,17 +946,17 @@ fn premiere_xml_inner(
                 let fid = file_id_for(&format!("voice:{}:{}", raw_ref, url));
                 let cid = next_clip_id("Voice_clip");
                 let label = media_label_color(project, lookup_name, "Violet");
-                voice_clips.push(xml_audio_clip_from(
+                voice_clips.push((start, end, xml_audio_clip_from(
                     &cid, &fid, &clip_name, &url, fps, start, end, &label, source_in,
-                ));
+                )));
                 }
             } else if tracks.se {
                 let fid = file_id_for(&format!("se:{}:{}", raw_ref, url));
                 let cid = next_clip_id("SE_clip");
                 let label = media_label_color(project, lookup_name, "Yellow");
-                se_clips.push(xml_audio_clip_from(
+                se_clips.push((start, end, xml_audio_clip_from(
                     &cid, &fid, &clip_name, &url, fps, start, end, &label, source_in,
-                ));
+                )));
             }
         }
     } else {
@@ -1034,26 +1060,26 @@ fn premiere_xml_inner(
                 let fid = file_id_for(&format!("voice:{}:{}", raw_ref, url));
                 let cid = next_clip_id("Voice_clip");
                 let label = media_label_color(project, lookup_name, "Violet");
-                voice_clips.push(xml_audio_clip(
+                voice_clips.push((start, end, xml_audio_clip(
                     &cid, &fid, &clip_name, &url, fps, start, end, &label,
-                ));
+                )));
                 }
             } else if tracks.se {
                 let fid = file_id_for(&format!("se:{}:{}", raw_ref, url));
                 let cid = next_clip_id("SE_clip");
                 let label = media_label_color(project, lookup_name, "Yellow");
-                se_clips.push(xml_audio_clip(
+                se_clips.push((start, end, xml_audio_clip(
                     &cid, &fid, &clip_name, &url, fps, start, end, &label,
-                ));
+                )));
             }
         }
     }
     }
     if tracks.se {
-        audio_tracks.push(wrap_audio_track(&se_clips));
+        append_audio_lanes(&mut audio_tracks, se_clips);
     }
     if tracks.voice {
-        audio_tracks.push(wrap_audio_track(&voice_clips));
+        append_audio_lanes(&mut audio_tracks, voice_clips);
     }
 
     format!(

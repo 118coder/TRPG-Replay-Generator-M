@@ -60,7 +60,8 @@
     function standalone(s) {
       if (!s || s.cue == null) return false;
       const c = MW.S.tl?.cues?.[s.cue];
-      return c?.line === s.line && c.id !== 'line.fade' && /^\s*<[^>]+>/.test(MW.getLine(s.line)) &&
+      return c?.line === s.line && c.id !== 'line.fade' &&
+        (!MW.stmtOfLine(s.line)?.advances || ['image','audio','video'].includes(c.kind)) && /^\s*<[^>]+>/.test(MW.getLine(s.line)) &&
         MW.S.tl.cues.filter(x => x.line === s.line).length === 1;
     }
     const lineEdit = s => whole(s) || standalone(s);
@@ -137,7 +138,7 @@
       if (!st || t < st.start || t >= st.start + st.frames) return warn('请把播放头放在一句台词内');
       if (locked(line)) return warn('目标轨道已锁定');
       const raw = MW.getLine(line), voice = data.media === 'voice';
-      if (voice && (seg.audio?.some(e=>e.voice) || /\{\*[^{}]*\}/.test(raw) || MW.Sound.tracks(seg).some(c=>c.voice))) return warn('这句已有配音，未覆盖。请先移除或另选一句');
+      if (voice && (seg.audio?.some(e=>e.voice) || soundBoxes(raw).some(b=>b.name.startsWith('*')) || MW.Sound.tracks(seg).some(c=>c.voice))) return warn('这句已有配音，未覆盖。请先移除或另选一句');
       const next = voice ? raw.trimEnd()+data.token.full+raw.slice(raw.trimEnd().length) : appendSoundBox(raw, data.token.nameRaw, t-st.start);
       if (!next) return warn('这里不能放入声音');
       const patch = voice ? {voiceClip:data.pending ? null : {start:t,frames:data.frames,sourceIn:data.sourceIn}, suppressVoiceFallback:null} : {};
@@ -169,9 +170,21 @@
         render();
       }
     }
-    function resetVoice(s) {
-      if (s.lane === 'voice' && editable(s)) return MW.setOv(s.line,{voiceClip:null},{label:'配音回到原位'});
+    function reset(s = getSelectedClip()) {
+      if (!editable(s)) return;
+      if (whole(s)) return MW.resetOv(s.line);
+      if (s.lane === 'voice') return resetVoice(s);
+      if (s.lane === 'sfx') return offset(s, MW.stmtOfLine(s.line).start - s.start);
+      const c = independentClip(findSelectedClipEl());
+      if (!c?.key || locked(c.line)) return warn('没有可单独还原的裁剪');
+      const trims = {...MW.getOv(c.line).visualTrims};
+      if (!trims[c.key]) return warn('这个小节还没有裁剪');
+      delete trims[c.key];
+      return MW.setOv(c.line, {visualTrims:Object.keys(trims).length ? trims : null}, {label:'还原'+label(s)});
     }
-    return { label, whole, sound, identify, lineEdit, valid, editable, clear, parent, remove, copy, paste, selectSound, offset, resetVoice };
+    function resetVoice(s) {
+      if (s.lane === 'voice' && editable(s) && MW.getOv(s.line).voiceClip) return MW.setOv(s.line,{voiceClip:null},{label:'配音回到原位'});
+    }
+    return { label, whole, sound, identify, lineEdit, valid, editable, clear, parent, remove, copy, paste, selectSound, offset, reset, resetVoice };
   };
 })();

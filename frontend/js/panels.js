@@ -819,7 +819,7 @@
     else if (tab === 'audio') body.innerHTML = audioInspHTML(line, p, seg);
     else body.innerHTML = moreHTML(line, raw, p, seg);
     const section = MW.Timeline?.selectedSection?.(line);
-    $('#inspFoot').innerHTML = `<button class="btn small ghost" data-act="reset">重置调整</button>
+    $('#inspFoot').innerHTML = `<button class="btn small ghost" data-act="reset">${section?.startsWith('小节') ? '还原小节' : '重置调整'}</button>
       <button class="btn small ghost" data-act="duplicate">复制</button>
       <button class="btn small ghost danger" data-act="delete" style="margin-left:auto">${section ? (section.startsWith('大节') ? '删整段' : '删小节') : '删除'}</button>`;
     const bub = (seg && seg.scene.bubbles && seg.scene.bubbles[0]) || null;
@@ -1246,7 +1246,10 @@
       if (!c || frames<1 || frames>=c.frames) return MW.toast('先点视频片段中间，选好保留到哪里','warn');
       return MW.Timeline.trimLine(line,frames);
     }
-    if (act === 'reset') { if (line) MW.resetOv(line); }
+    if (act === 'reset') {
+      if (MW.Timeline?.selectedSection?.(line)) return MW.Timeline.resetSection();
+      if (line) MW.resetOv(line);
+    }
     else if (act === 'delete') {
       if (MW.Timeline?.selectedSection?.(line)) return MW.Timeline.deleteSelectedClip();
       if (line) MW.deleteLine(line);

@@ -39,7 +39,8 @@
       const activeLanes = new Set();
       if (lanesEl) for (const el of lanesEl.querySelectorAll('.clip')) {
         const same = Number(el.dataset.line) === line;
-        const on = selectedClip ? el === target : same && el.closest('.tl-lane')?.dataset.lane === 'main';
+        const on = el === target;
+        el.classList.toggle('tl-current', !selectedClip && same && el.closest('.tl-lane')?.dataset.lane === 'main');
         el.classList.toggle('selected', on);
         el.classList.toggle('tl-linked', !!whole && same && !on);
         if (on) activeLanes.add(el.closest('.tl-lane')?.dataset.lane);
@@ -52,6 +53,8 @@
       const btn = MW.$('#tlSection');
       if (btn) {
         btn.disabled = !target;
+        const reset = MW.$('#inspFoot [data-act=reset]');
+        if (reset) reset.textContent = selectedClip && !ctx.isWhole(selectedClip) ? '还原小节' : '重置调整';
         const del = MW.$('#inspFoot [data-act=delete]');
         if (del) del.textContent = selectedClip ? (ctx.isWhole(selectedClip) ? '删整段' : '删小节') : '删除';
         btn.toggleAttribute('data-whole', !!whole);

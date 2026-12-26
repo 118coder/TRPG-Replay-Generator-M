@@ -236,9 +236,10 @@
   };
   function arrange(seg,original,rule=rules().get(seg.line)){
     // 专业轨删除的是声音，不是台词。没有新配音时也不要自动补读。
-    if (seg.dialogue && MW.S.doc?.overrides?.lines?.[seg.line]?.suppressVoiceFallback && !original.some(c=>c.voice)) {
-      original.noSpeech = true;
-      return original;
+    if (seg.dialogue && MW.S?.doc?.overrides?.lines?.[seg.line]?.suppressVoiceFallback && !original.some(c=>c.voice)) {
+      const silent = original.slice();
+      silent.noSpeech = true;
+      return silent;
     }
     if(!rule||!seg.dialogue)return original;
     const {beat,ordinal}=rule,fx=rule.fx?.name!=='原声'&&rule.fx?.mix?rule.fx:null;

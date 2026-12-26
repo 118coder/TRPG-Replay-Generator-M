@@ -710,7 +710,7 @@
             <label><input type="checkbox" data-exp-track="se" checked>音效 <code>SE</code></label>
             <label><input type="checkbox" data-exp-track="voice" checked>配音 <code>Voice</code></label>
           </div>
-          <div class="form-note">只导出勾选的轨道；不勾选的轨道不会出现在 XML 里。</div>
+          <div class="form-note">只导出勾选的轨道。重叠的配音、音效会自动分轨，不挪时间。</div>
           <label class="exp-track-force"><input type="checkbox" id="expForceSplit" ${MW.Preferences?.current?.forceSplitClip?'checked':''}> 强制在所有断句小节处切分 XML 图层 (force_split_clip)</label>
           <label class="exp-track-force"><input type="checkbox" id="expXmlSrt"> 同时导出字幕 SRT（同名字幕文件）</label>
         </section><div id="expOptions" style="margin-top:12px">

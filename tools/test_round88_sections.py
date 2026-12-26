@@ -1,5 +1,6 @@
 """在隔离工程真实点选和按键；步骤失败与页面异常均使回归失败。不合成语音。"""
 import tempfile
+from xml.etree import ElementTree
 from playwright.sync_api import sync_playwright
 from test_round62_stage_station_ae_entry import ROOT, start_server, fresh, idle
 
@@ -8,7 +9,7 @@ VOICE = '#tlLanes [data-lane="voice"] .clip[data-line="1"]'
 SFX = '#tlLanes [data-lane="sfx"] .clip[data-line="1"][data-sfx="2"]'
 BUBBLE = '#tlLanes [data-lane="layer:Bb"] .clip[data-line="1"]'
 MAIN = '#tlLanes [data-lane="main"] .clip[data-line="1"]'
-A = "[小白.default]:测试第一句{'@/voice.wav';*2}{提示;4}{提示;40}"
+A = "[小白.default]:测试第一句，正文{提示}保留{'@/voice.wav';*2}{提示;4}{提示;40}"
 B = '[小白.default]:测试第二句'
 
 
@@ -99,6 +100,9 @@ def picture_delete(page):
     page.locator(BUBBLE).click()
     hit(page,'Control+k')
     assert raw(page) == A+'\n'+B
+    if not page.locator('#inspector').is_visible():
+        page.locator('[data-wb-tab="settings"]').click()
+    assert page.locator('#inspFoot [data-act="delete"]').inner_text() == '删小节'
     page.locator('#inspFoot [data-act="delete"]').click()
     idle(page)
     assert not page.locator(BUBBLE).count() and raw(page) == A+'\n'+B
@@ -123,6 +127,44 @@ def clipboard(page):
     hit(page,'Control+v')
     assert raw(page) == text
     print('PASS 剪切音效、跨句粘贴语音到播放头，保护已有配音')
+
+
+def collapsed_audio(page):
+    setup(page)
+    page.evaluate("()=>{MW.S.ui.timelineMode='normal';MW.Timeline.render()}")
+    page.locator(MAIN).click(button='right')
+    page.locator('#ctxRoot .ctx-item').filter(has_text='选择声音小节').first.hover()
+    page.locator('#ctxRoot .ctx-item').filter(has_text='· 40 帧').first.click()
+    assert page.locator(SFX + '.selected').is_visible()
+    hit(page,'Delete')
+    assert raw(page) == A.replace('{提示;40}','')+'\n'+B
+    print('PASS 从主轨菜单找到折叠声音，自动展开并只删除指定小节')
+
+
+def pr_handoff(page):
+    setup(page)
+    # 同一素材在不同句、同一时刻出现，两条语音都要保留。第三条刚好接在后面。
+    data = page.evaluate(r"""async()=>{
+      const d=MW.clone(MW.S.doc);
+      d.rgl="[小白.default]:一{'@/same.wav';*1}\n[小白.default]:二{'@/same.wav';*1}\n[小白.default]:三{'@/last.wav';*1}";
+      d.overrides.lines={};
+      for(const [line,start,sourceIn] of [[1,12,2],[2,12,9],[3,30,0]])
+        d.overrides.lines[line]={voiceClip:{start,frames:18,sourceIn}};
+      return (await MW.api.exportDoc(d,'xml',false,false,['voice'])).content;
+    }""")
+    root = ElementTree.fromstring(data)
+    tracks = root.findall('./project/children/sequence/media/audio/track')
+    assert len(tracks) == 2, len(tracks)
+    intervals = []
+    for tr in tracks:
+        last = 0
+        for c in tr.findall('clipitem'):
+            cut = tuple(int(c.findtext(k)) for k in ('start','end','in','out'))
+            assert cut[0] >= last, cut
+            last = cut[1]
+            intervals.append(cut)
+    assert sorted(intervals) == [(12,30,2,20),(12,30,9,27),(30,48,0,18)], intervals
+    print('PASS PR XML 同素材重叠配音自动分轨、相接复用、起止和源入出点一致')
 
 
 def whole_section(page):
@@ -160,7 +202,7 @@ def main():
                 if page.locator('#modalRoot.open').count():
                     page.locator('#modalRoot button').last.click()
                 failures = []
-                for test in (audio_delete, sound_edit, picture_delete, clipboard, whole_section):
+                for test in (audio_delete, sound_edit, picture_delete, clipboard, whole_section, collapsed_audio, pr_handoff):
                     try:
                         test(page)
                     except Exception as exc:

@@ -146,6 +146,24 @@
     }
 
     #[test]
+    fn premiere_overlapping_voices_split_tracks_and_touching_clips_reuse_them() {
+        let mut p = project_of("[A]:甲{'@/same.wav';*1}\n[A]:乙{'@/same.wav';*1}\n[A]:丙{'@/last.wav';*1}");
+        for (n, start, source_in) in [(1, 12, 2), (2, 12, 9), (3, 30, 0)] {
+            p.overrides.lines.entry(n.to_string()).or_default().voice_clip =
+                Some(VoiceClip { start, frames: 18, source_in });
+        }
+        let tl = crate::timeline::compile(&p, &mut Diagnostics::default());
+        let tracks = PremiereTracks::from_keys(&["voice".into()]).unwrap();
+        let xml = export_premiere_xml_with_tracks(&p, &tl, None, false, &tracks);
+        let lanes = xml.split("<track TL.SQTrackAudio").skip(1).collect::<Vec<_>>();
+        assert_eq!(lanes.len(), 2);
+        assert_eq!(xml.matches("Voice_clip_").count(), 3);
+        assert!(lanes.iter().all(|t| t.matches("<start>12</start>").count() == 1));
+        assert!(xml.contains("<in>9</in>") && xml.contains("<out>27</out>"));
+        assert!(xml.contains("<start>30</start>") && xml.contains("<end>48</end>"));
+    }
+
+    #[test]
     fn premiere_xml_multi_track_and_force_split() {
         let mut p = project_of(
             "#s 第一章\n<background>:BG_Street\n[KP]:第一句{'@/voice/v1.wav';*20}\n[KP]:第二句\n",

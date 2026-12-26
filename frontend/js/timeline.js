@@ -82,7 +82,7 @@
     const rule=seg.dialogue?MW.SoundMagic.rules().get(seg.line):null;
     if(cached?.raw===raw&&cached.rule===rule)return cached;
     const tracks=rule||seg.audio?.length||seg.scene?.sfx?.length?MW.Sound.tracks(seg):[],recorded=tracks.find(t=>t.voice);
-    const pending=!tracks.noSpeech&&!recorded&&seg.dialogue&&/\{\*[^{}]*\}/.test(raw);
+    const pending=!tracks.noSpeech&&!recorded&&seg.dialogue&&raw.includes('{*')&&soundBoxes(raw).some(b=>b.name.startsWith('*'));
     const result={raw,tracks,recorded,pending,rule};audioCache.set(seg,result);return result;
   }
   /* ---------------- 台词行内音效框 `{名字}` / `{名字;延迟帧}` ---------------- */
@@ -106,39 +106,37 @@
   const soundLength = (seconds) => (seconds ? ` · 长 ${MW.Features.Editor.formatSoundSeconds ? MW.Features.Editor.formatSoundSeconds(seconds) : seconds.toFixed(1) + 's'}` : '');
   const isVoiceSound = (box) => { const nm = cleanSoundName(box.name); return box.star || /^@?voice[:/]/i.test(nm) || nm.startsWith('@/voice') || nm.startsWith('@/convert') || nm.includes('/') || nm.includes('\\'); };
   function soundBoxes(raw) {
-    const out = [];
-    String(raw || '').replace(/\{([^{}]*)\}/g, (full, inner, index) => {
-      const parts = String(inner).split(';');
-      const nameRaw = String(parts[0] || '').trim();
-      const tail = String(parts[1] || '').trim();
-      out.push({ index, nameRaw, name: cleanSoundName(nameRaw), tail, delay: /^\d+$/.test(tail) ? Number(tail) : 0, star: tail.startsWith('*'), full });
-      return full;
-    });
-    return out;
+    // 与内核 strip_sounds 一样从末尾向前读；正文里同名的 {括号} 不是声音。
+    const line = String(raw || ''), boxes = [];
+    let end = line.trimEnd().length;
+    while (end && line[end-1] === '}') {
+      const index = line.lastIndexOf('{',end-1);
+      if (index < 0) break;
+      const full = line.slice(index,end), inner = full.slice(1,-1);
+      const [name, time = ''] = inner.split(';'), nameRaw = name.trim(), tail = time.trim();
+      const star = tail.startsWith('*');
+      if (inner.includes('}') || (tail && (star ? tail.length === 1 || !Number.isFinite(Number(tail.slice(1))) : !/^\d+$/.test(tail)))) break;
+      boxes.push({index,full,nameRaw,name:cleanSoundName(nameRaw),star});
+      end = index;
+      while (end && /\s/.test(line[end-1])) end--;
+    }
+    return boxes.reverse();
+  }
+  function changeSoundBox(raw, tokenIndex, replace) {
+    const box = soundBoxes(raw)[tokenIndex];
+    if (!box) return raw;
+    return raw.slice(0,box.index) + replace(box) + raw.slice(box.index+box.full.length);
   }
   function updateSoundBoxDelay(raw, tokenIndex, delay) {
-    let i = -1;
-    return String(raw || '').replace(/\{([^{}]*)\}/g, (full, inner) => {
-      i++;
-      if (i !== tokenIndex) return full;
-      const parts = String(inner).split(';');
-      const name = parts[0] || '';
-      const tail = delay > 0 ? ';' + Math.round(delay) : '';
-      return '{' + name + tail + '}';
-    });
+    return changeSoundBox(raw,tokenIndex,b => '{'+b.nameRaw+(delay>0?';'+Math.round(delay):'')+'}');
   }
   function removeSoundBox(raw, tokenIndex) {
-    let i = -1;
-    return String(raw || '').replace(/\{([^{}]*)\}/g, (full) => { i++; return i === tokenIndex ? '' : full; });
+    return changeSoundBox(raw,tokenIndex,()=> '');
   }
   function appendSoundBox(raw, name, delay) {
-    const line = String(raw || '');
-    const ws = line.match(/\s*$/)[0];
-    const body = line.slice(0, line.length - ws.length);
-    const m = body.match(/^(\[[^\]]+\](?:<[^>]*>)?:)([\s\S]*?)((?:<[^>]+>)*(?:\{[^{}]*\})*)$/);
-    if (!m || !name || /[\r\n]/.test(name)) return null;
-    const token = '{' + name + (delay > 0 ? ';' + Math.round(delay) : '') + '}';
-    return m[1] + m[2] + m[3] + token + ws;
+    const body = raw.trimEnd();
+    if (!MW.dialogParts(body) || !name || /[{}\r\n]/.test(name)) return null;
+    return body + '{' + name + (delay > 0 ? ';' + Math.round(delay) : '') + '}' + raw.slice(body.length);
   }
   function dialogSegmentAtFrame(frame) {
     const segs = ((MW.S.tl && MW.S.tl.segments) || []).filter((s) => s && s.dialogue && s.frames > 0);
@@ -663,7 +661,7 @@
         const claimBox = (name) => {
           const want = cleanSoundName(name);
           let idx = boxes.findIndex((b, i) => !usedBoxes.has(i) && !isVoiceSound(b) && b.name === want);
-          if (idx < 0) idx = boxes.findIndex((b, i) => !usedBoxes.has(i) && b.name === want);
+          if (idx < 0) idx = boxes.findIndex((b, i) => !usedBoxes.has(i) && !b.star && b.name === want);
           if (idx >= 0) usedBoxes.add(idx);
           return idx;
         };
@@ -723,6 +721,30 @@
     getSelectedClip: () => selectedClip, setSelectedClip: s => { selectedClip = s; },
     armTimeline: () => { timelineActive = true; }, setClipboard: data => { clipClipboard = data; }, mark: () => { markSelected(); markCutSelection(); },
   });
+  // 同一时刻重叠的声音可能互相挡住。从同句大节或声音右键可精确改选，不动播放头。
+  function soundChoices(s, anchor) {
+    const area = sections.sound(s) ? '' : `[data-line="${Number(s.line)}"]`;
+    const candidates = lanesEl.querySelectorAll(`[data-lane="sfx"] .clip${area},[data-lane="voice"] .clip${area}`);
+    const items = [];
+    for (const el of candidates) {
+      if (el.hidden) continue;
+      const other = +el.dataset.line !== s.line;
+      if (other && (!sections.sound(s) || el.parentElement !== anchor.parentElement ||
+        +el.dataset.start >= s.start+s.frames || +el.dataset.start + +el.dataset.frames <= s.start)) continue;
+      const sound = sections.identify(el), text = el.querySelector('.cl-label')?.textContent || '声音';
+      items.push({ label:`${items.length+1}. 第 ${sound.line} 行 · ${text.slice(0,18)} · ${sound.start} 帧`, checked:el === anchor,
+        action:()=>{
+          if (!el.isConnected || sound.raw !== MW.getLine(sound.line)) return MW.toast('片段已变化，请重新选择','warn');
+          if (el.closest('[data-lane][hidden]')) {
+            expandedNodes.set('root',true); expandedNodes.set('sfx',true); render();
+          }
+          selectedClip=sound; timelineActive=true;
+          MW.selectLine(sound.line,{seek:false});
+          findSelectedClipEl()?.scrollIntoView({block:'nearest',inline:'nearest'});
+        }});
+    }
+    return items.length > (sections.sound(s) ? 1 : 0) ? { label:'选择声音小节', icon:'music', children:items } : null;
+  }
   function duplicateSelection() {
     if (selectedClip && !sections.lineEdit(selectedClip)) return sections.copy(selectedClip);
     const line = Number(selectedClip?.line || MW.S.selection?.line || 0);
@@ -1347,7 +1369,8 @@
         dragging.frames = end - start;
         dragging.clip.style.left = frameToX(start) + 'px';
         dragging.clip.style.width = Math.max(5, frameToX(end - start)) + 'px';
-        showTip(dragging.clip, '起点 ' + fmtDurationFrames(start) + ' · ' + fmtDurationFrames(end - start));
+        showTip(dragging.clip, move && !voice && c.frames === c.span ? '先裁短小节，再在原范围内移动' :
+          '起点 ' + fmtDurationFrames(start) + ' · ' + fmtDurationFrames(end - start));
         return;
       }
       if (dragging.kind === 'trim') {
@@ -1621,6 +1644,7 @@
           sections.sound(section) && section.box ? {label:'复制这个声音',icon:'copy',kbd:'Ctrl+C',action:()=>sections.copy(section)} : null,
           replaceable ? { label:'用选中素材替换',icon:'swap',action:()=>replaceTimelineClipFromLibrary(line,pick,clipLane) } : null,
           { label: '定位剧本位置', icon:'crosshair', action:()=>{MW.selectLine(locateLine,{seek:true});MW.locateScriptLine?.(locateLine);} },
+          soundChoices(section,clip),
           {label:'选中所在大节（整段）',icon:'layers',action:()=>sections.parent(section)},
           {sep:true},
           {label:'只删除这个小节',icon:'trash',kbd:'Delete',danger:true,action:()=>sections.remove(section)},
@@ -1632,6 +1656,7 @@
         : '从素材箱中替换（先在素材箱选中素材）';
       MW.showContext(x, y, [
         line > 0 ? { label: '快捷编辑片段…', icon: 'pencil-line', kbd: '双击', action: () => openClipEditor(line, clip) } : null,
+        soundChoices(section,clip),
         { label: replaceLabel, icon: 'swap', disabled: !replaceable, action: () => replaceable && replaceTimelineClipFromLibrary(line, pick, clipLane) },
         isVideo ? { label: '超级键 · 抠像与循环播放', icon: 'film', action: () => MW.Dialogs.openSuperKey?.(line) } : null,
         line > 0 ? { label: '定位剧本位置', icon: 'crosshair', action: () => { MW.selectLine(line, { seek: true }); MW.locateScriptLine?.(line); } } : null,
@@ -2003,6 +2028,7 @@
     init, render, tick, setZoom, fit, enterSequence, layoutChanged, rulerWindow, openAddVideo, trimLine, moveLineStart, setLineTrack,
     TrackState,
     splitSelectedClip, deleteSelectedClip, addEditAtPlayhead, duplicateSelection,
+    resetSection: () => sections.reset(),
     selectedSection(line) { return MW.S.mode === 'pro' && selectedClip?.line === line ? sections.label(selectedClip) : ''; },
     ownsDelete: () => MW.S.mode === 'pro' && (timelineActive || !!selectedClip),
     markers: markersOf, addMarkerAt, jumpToMarker, jumpMarker, editMarker, updateMarker, removeMarker,
