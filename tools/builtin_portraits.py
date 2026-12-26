@@ -40,8 +40,14 @@ def verify(root):
         if file.resolve() != file or not file.is_file() or hashlib.sha256(file.read_bytes()).hexdigest() != digest:
             raise SystemExit('内置立绘文件与已核对版本不符：'+name)
     for file in (root/'frontend').rglob('*'):
-        if file.suffix.lower() != '.png' or not file.is_file():
+        if file.is_symlink():
+            raise SystemExit('前端打包目录不可包含符号链接：'+file.name)
+        if not file.is_file():
             continue
+        # PNG content, not the extension, determines what must be checked.
+        with file.open('rb') as stream:
+            if stream.read(8) != b'\x89PNG\r\n\x1a\n':
+                continue
         data = file.read_bytes()
         if hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest() in RETIRED:
             raise SystemExit('发现退役图片，停止构建：'+file.name)

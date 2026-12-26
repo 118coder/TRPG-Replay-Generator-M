@@ -166,7 +166,7 @@
       const btn=document.createElement('button');btn.type='button';btn.className='btn small';btn.textContent='结束独听';btn.id='tlStopSolo';btn.onclick=silence;
       MW.$('#tlReview').after(btn);solo={btn};
       try{await MW.Sound.auditionVoice(voice,s.frames/fps(),{clip:true});if(id===token)solo.timeout=setTimeout(silence,100+s.frames*1000/fps());}
-      catch(err){silence();throw err;}
+      catch(err){if(id===token)silence();throw err;}
     }
     async function compare(s){
       const guard=fresh(s),info=await inspect(pathOf(s.box.name),MW.getOv(s.line).voiceClip);guard();

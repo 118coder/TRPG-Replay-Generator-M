@@ -918,7 +918,8 @@
   align-items: center;
   gap: 8px;
   padding: 8px 12px;
-  pointer-events: auto;
+  /* 提示正文不挡住剪辑操作；关闭按钮和链接仍由 feedback.css 单独接收点击。 */
+  pointer-events: none;
   max-width: min(460px, calc(100vw - 32px));
 }
 

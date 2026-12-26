@@ -55,6 +55,19 @@ def multi(page):
     page.evaluate('()=>{MW.ensureOv(2).editStart=66;return MW.compileNow()}');idle(page)
     first.evaluate("""el=>{const r=el.getBoundingClientRect();el.parentElement.dispatchEvent(new MouseEvent('dblclick',{bubbles:true,clientX:r.right+8,clientY:r.top+3}))}""")
     assert '6 帧' in page.locator('.tl-gap').inner_text()
+    page.locator('.tl-gap').click();idle(page)
+    assert spans()==[[0,60],[60,72],[126,40]],spans()
+    hit(page,'Control+z');assert spans()[1][0]==66
+    page.evaluate(r"""async()=>{const s=MW.S;s.doc.rgl=Array(202).fill('[小黑.default]:测试').join('\n');
+      s.doc.overrides.lines=Object.fromEntries(Array.from({length:202},(_,i)=>[i+1,{duration:60,...(i?{editStart:i*60+12}:{})}]));
+      await MW.compileNow();MW.seekFrame(0);MW.Timeline.setZoom(120);MW.Timeline.render();}""");idle(page)
+    first.scroll_into_view_if_needed();r=first.bounding_box()
+    assert page.locator('#tlLanes [data-lane="main"] .clip').count()<202
+    page.mouse.dblclick(r['x']+r['width']+20,r['y']+r['height']/2)
+    assert '12 帧' in page.locator('.tl-gap').inner_text()
+    page.locator('.tl-gap').click();idle(page)
+    assert spans()==[[i*60,60] for i in range(202)],spans()[-3:]
+    hit(page,'Control+z');assert spans()[-1][0]==201*60+12
     print('PASS P32/34/35/36/47 框选、整体移动与越界、空隙、滚动剪辑和双帧预览')
     setup(page);old=raw(page)
     page.locator(VOICE).click();page.locator(SFX).click(modifiers=['Shift'])
@@ -121,7 +134,10 @@ def audio(page,path):
     menu(page,VOICE,'Alt 拖边');drag(page,VOICE+' .trim-r',-4,'Alt');page.wait_for_function('()=>MW.getOv(1).voiceClip.frames<24')
     assert page.evaluate('()=>MW.getOv(1).voiceMontage.handles.followPitch')
     page.keyboard.down('Control');page.locator(VOICE).hover();page.wait_for_selector('.tl-wave-lens');page.keyboard.up('Control');assert not page.locator('.tl-wave-lens').count()
+    page.evaluate("()=>{MW.toast('提示不能盖住剪辑','ok');MW.toast('仍然可以关闭','warn')}")
+    assert page.evaluate("()=>[...document.querySelectorAll('.toast-root .toast')].every(el=>getComputedStyle(el).pointerEvents==='none')&&getComputedStyle(document.querySelector('.toast-x')).pointerEvents==='auto'")
     old=raw(page);menu(page,VOICE,'只听这条');assert page.locator('#tlStopSolo').count();page.locator('#tlStopSolo').click();assert raw(page)==old
+    assert not page.locator('#tlStopSolo').count()
     page.evaluate('()=>{MW.native.prompt=prompt91}');print('PASS P31/37–42 分轨、滑移、变速、毫秒淡入、复位、波形、独听和起音对齐')
 
 

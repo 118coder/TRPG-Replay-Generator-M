@@ -1603,9 +1603,16 @@
     item:i=>cat?.items?.[i],preset:id=>aeFxPanel?.getPreset(id),insert:insertEffect,applyPreset,
     ready:()=>active&&doc&&page==='edit'&&!playing&&!drag,active:()=>active,
     position(l,values){const at=head;try{keyframe(l,values,here(l));}finally{head=at;}},
-    locate(l,t,expand=false){tlFilter='';tlCat='all';showShy=true;showFxRows=true;
-      if(expand){expanded.add(l.id);transformClosed.delete(l.id);inspTab='props';}
-      if(page!=='edit'){page='edit';render();}select(l,t);}
+    locate(l,t,expand=false,token=''){tlFilter='';tlCat='all';showShy=true;showFxRows=true;
+      if(expand){expanded.add(l.id);transformClosed.delete(l.id);inspTab='props';keyBench.clearSolo();aeGraph?.toggle(false);}
+      if(page!=='edit'){page='edit';render();}select(l,t);
+      if(expand){
+        const row=token&&root.querySelector(`[data-prop-row="${CSS.escape(l.id+':'+token)}"]`);
+        const target=row||root.querySelector(`[data-row="${CSS.escape(String(l.id))}"]`);
+        target?.scrollIntoView({block:'nearest',inline:'nearest'});
+        const dot=target?.querySelector(`[data-prop-key="${t}"],[data-key="${t}"],[data-flip-key="${t}"]`);
+        (dot||row?.querySelector('.cm-prop-val'))?.focus({preventScroll:false});
+      }}
   });
   const keyBench=MW.Features.Composer.createKeyWorkbench({root,E,PT,tools:propsTools,doc:()=>doc,
     selection:()=>selectedPropKeys,setSelection:ids=>{selectedPropKeys=ids;},head:now,redraw:render,

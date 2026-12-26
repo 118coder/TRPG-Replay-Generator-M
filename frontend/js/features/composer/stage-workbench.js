@@ -167,17 +167,17 @@
         seen.add(l.id);
       }
       for(const l of d.layers){
-        const fail=(field,t=l.a)=>({l,field,t:Number.isFinite(t)?t:0});
+        const fail=(field,t=l.a,token='')=>({l,field,t:Number.isFinite(t)?t:0,token});
         if(!E.types.includes(l.type))return fail('图层类型');
         if(!Array.isArray(l.keys)||!l.keys.length||l.keys.length>4096)return fail('变换关键帧数量');
         if(!(l.a>=0&&l.b<=d.n&&l.b>l.a))return fail('图层入出点');
         const sets=[['变换',l.keys],['翻转',l.flipKeys||[]]];
-        PT.eachTrack(l,(tr,prop,key)=>sets.push([prop||key,tr.keys||[]]));
-        for(const [field,keys] of sets){
+        PT.eachTrack(l,(tr,prop,key)=>sets.push([prop||key,tr.keys||[],prop?'p:'+prop:'k:'+key]));
+        for(const [field,keys,token] of sets){
           const used=new Set();for(const k of keys){
-            if(!Number.isInteger(k?.t)||k.t<l.a||k.t>=l.b||used.has(k.t))return fail(field+' · 时间冲突或越界',k?.t);
+            if(!Number.isInteger(k?.t)||k.t<l.a||k.t>=l.b||used.has(k.t))return fail(field+' · 时间冲突或越界',k?.t,token);
             used.add(k.t);
-            for(const [key,value] of Object.entries(k))if(typeof value==='number'&&!Number.isFinite(value))return fail(field+' · '+key,k.t);
+            for(const [key,value] of Object.entries(k))if(typeof value==='number'&&!Number.isFinite(value))return fail(field+' · '+key,k.t,token||(['x','y','s','r','o'].includes(key)?'p:'+key:''));
           }
         }
       }
@@ -190,7 +190,7 @@
       const d=doc(),problem=issue(d);const el=$('#cmIssue');if(!el)return;
       const {l,field,t}=problem||{l:current(),field:reason||'未发现异常',t:head()};
       el.hidden=false;el.title=el.textContent=l?`定位：${l.name} · ${field} · ${t} 帧`:`检查：${field}`;
-      el.onclick=()=>{if(doc()===d&&l){ctx.locate(l,t,true);MW.toast(`${l.name} · ${field} · ${t} 帧`,'warn',4200);}};
+      el.onclick=()=>{if(doc()===d&&l){ctx.locate(l,t,true,problem?.token);MW.toast(`${l.name} · ${field} · ${t} 帧`,'warn',4200);}};
     }
     function ranges(anchor){
       const r=anchor.getBoundingClientRect(),d=doc(),area=ops.getWorkArea(d)||{in:0,out:d.n};

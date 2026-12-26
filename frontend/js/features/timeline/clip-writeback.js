@@ -21,10 +21,14 @@
     // 画面裁剪范围按真实片段记录，不能借用整句 duration（否则连声音一起截断）。
     function independentClip(el) {
       const lane=el?.closest('[data-lane]')?.dataset.lane;
-      if(!el||!(lane==='voice'||['bg','music','adjust','replay','persistent-image'].includes(lane)||/^layer:(?:Am(?:S\d*|\d+)|Bb(?:S\d*)?)$/.test(lane)))return null;
+      if(!el)return null;
       const line=Number(el.dataset.line), start=Number(el.dataset.start??Math.max(0,ctx.xToFrame(parseFloat(el.style.left)||0)));
       const frames=Number(el.dataset.frames)||Math.max(1,ctx.xToFrame(parseFloat(el.style.width)||0));
-      if(lane==='voice')return {lane,line,start,frames,pending:!el.dataset.voice,sourceIn:MW.getOv(line).voiceClip?.sourceIn||0};
+      return independentSpan(lane,line,start,frames,!!el.dataset.voice);
+    }
+    function independentSpan(lane,line,start,frames,recorded){
+      if(!(lane==='voice'||['bg','music','adjust','replay','persistent-image'].includes(lane)||/^layer:(?:Am(?:S\d*|\d+)|Bb(?:S\d*)?)$/.test(lane)))return null;
+      if(lane==='voice')return {lane,line,start,frames,pending:!recorded,sourceIn:MW.getOv(line).voiceClip?.sourceIn||0};
       const key=lane==='persistent-image'?'props':lane.startsWith('layer:')?lane.slice(6):lane;
       // 左裁到下一条切片时，仍找回原先的锚点，允许再向左拉回。
       for(const [id,ov] of Object.entries(MW.S.doc.overrides?.lines||{})){
@@ -240,7 +244,7 @@
       MW.toast(`片段移到 ${(want / fps).toFixed(2)} 秒`, 'ok', 1800);
     }
 
-    return { timing, setLineTrack, trimLine, trimClipLeft, moveLineStart, independentClip, editIndependent };
+    return { timing, setLineTrack, trimLine, trimClipLeft, moveLineStart, independentClip, independentSpan, editIndependent };
   }
 
   MW.Features.Timeline.createClipWriteback = createClipWriteback;

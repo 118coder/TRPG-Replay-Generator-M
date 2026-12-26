@@ -5,7 +5,6 @@
     const {scroll,content,lanes,frameToX,xToFrame,expandedNodes,TrackState,render,clearDropHint,showDropHint,dropLibraryAsset}=ctx;
     const LD=MW.LibraryDrop, q=(id)=>lanes.querySelector(`.tl-lane[data-lane="${CSS.escape(id)}"]`);
     let auto=null,timer=0,loop=0,point=null,band=null,note=null,hover='';
-    const elements=lane=>[...lane?.querySelectorAll('.clip[data-line]:not([hidden])')||[]];
     const wanted={bg:'bg',bgm:'music',sfx:'sfx',video:'video',cast:'layer:AmS1',bubble:'layer:BbS1'};
     function cleanup(){
       clearDropHint();band?.remove();note?.remove();band=note=null;
@@ -48,8 +47,9 @@
       if(mode!=='place'&&!reason){
         const target=custom?row:preferred;
         if(!target)reason='请先展开并选择具体轨道';
-        for(const el of elements(target)){
-          const x=ctx.item(el),end=x.start+x.frames;
+        if(ctx.filtered())reason='请先退出筛选或返回总览，再插入或覆盖';
+        for(const x of reason?[]:ctx.laneItems(target)){
+          const end=x.start+x.frames;
           if(end<=frame||mode==='overwrite'&&x.start>=frame+frames)continue;
           if(x.locked)reason='影响范围内有锁定片段';
           affected.push(x);
@@ -68,7 +68,7 @@
       if(reason){note.textContent=reason;note.classList.add('is-error');return t;}
       showDropHint(frame,lane);band=document.createElement('div');band.className='tl-drop-band';
       Object.assign(band.style,{left:frameToX(frame)+'px',width:Math.max(2,frameToX(frames))+'px'});host.append(band);
-      for(const {el} of affected)el.classList.add('tl-affected');
+      for(const {el} of affected)el?.classList.add('tl-affected');
       const label=mode==='place'?'放置 · Shift 插入 / Alt 覆盖':`${mode==='insert'?'插入':'覆盖'} · 影响 ${affected.length} 节`;
       const unknown=p.pick.kind==='sfx'&&!t.custom&&!ctx.soundSeconds(p.pick.name);
       note.textContent=`${label} · 第 ${frame} 帧 · ${unknown?'待测长度':frames+' 帧'}`;return t;

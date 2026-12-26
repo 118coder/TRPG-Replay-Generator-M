@@ -749,7 +749,9 @@
   });
   const audioTools=MW.Features.Timeline.soundTools({sections,lanes:()=>lanesEl,showTip,frameToX,xToFrame,render,locate,TrackState,changeSoundBox,
     showAction,showTokens,showTime,setShowTime,atBefore,atTokens,atDuration,replaceVideoInParam,replaceVideoSrc,resolveLibraryTargetLine,choose:(...args)=>MW.Features.Timeline.choose(...args)});
-  const multi=MW.Features.Timeline.selectionSet({sections,TrackState,independentClip,atBefore,atTokens,atDuration,render,xToFrame,frameToX,
+  const multi=MW.Features.Timeline.selectionSet({sections,TrackState,independentClip,independentSpan:clipWritebackCtrl.independentSpan,atBefore,
+    filtered:()=>!!MW.$('#tlReview')?.classList.contains('tl-only-missing')||MW.S.tl.sequences?.some(s=>s.id===sequenceScope),
+    offscreen:(lane,collect)=>{if(clipWindow)renderLane(lane,MW.S.tl.segments,collect);},atTokens,atDuration,render,xToFrame,frameToX,
     soundBoxes,removeSoundBox,appendSoundBox,dialogSegmentAtFrame,lanes:()=>lanesEl,selectedEl:findSelectedClipEl,
     enabled:()=>MW.S.mode==='pro'&&toolRailCtrl.getTool()!=='razor'&&!dragging&&!scrollEl.classList.contains('is-panning')});
   // 同一时刻重叠的声音可能互相挡住。从同句大节或声音右键可精确改选，不动播放头。
@@ -1082,20 +1084,20 @@
     // 层级父行：点击右侧分组行/根行空白处展开或收起（片段本身不触发）
     lanesEl.addEventListener('click',(e)=>{
       const g=e.target.closest('[data-group-toggle]');
-      if(!g||e.target.closest('.clip')||e.target.closest('[data-global-line]')||e.target.closest('[data-sequence]'))return;
+      if(!g||e.target.closest('.clip,.tl-gap')||e.target.closest('[data-global-line]')||e.target.closest('[data-sequence]'))return;
       toggleExpand(g.dataset.groupToggle);
     });
     lanesEl.addEventListener('keydown',(e)=>{
       if(e.key!=='Enter'&&e.key!==' ')return;
       const g=e.target.closest('.tl-group-row[data-group-toggle]');
-      if(!g)return;
+      if(!g||e.target.closest('.tl-gap'))return;
       e.preventDefault();e.stopPropagation();
       toggleExpand(g.dataset.groupToggle);
     });
     // 素材箱 → 时间轴拖入
     // 提示和松手共用同一落点。遮罩、片段子元素和折叠分组都不能把自定义轨道误判成主轨。
     MW.Features.Timeline.dropGuide({scroll:scrollEl,content:contentEl,lanes:lanesEl,frameToX,xToFrame,expandedNodes,TrackState,render,clearDropHint,
-      showDropHint,dropLibraryAsset,item:multi.item,inferDropGroup,soundSeconds,dialogSegmentAtFrame,removeSoundBox,appendSoundBox,atBefore});
+      showDropHint,dropLibraryAsset,laneItems:multi.laneItems,filtered:multi.filtered,inferDropGroup,soundSeconds,dialogSegmentAtFrame,removeSoundBox,appendSoundBox,atBefore});
     const jumpBox=MW.$('#tlJump');
     jumpBox.oninput=()=>{previousHit=null;};
     jumpBox.onkeydown=e=>{

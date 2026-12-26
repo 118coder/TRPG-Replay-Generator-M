@@ -40,6 +40,11 @@ def stage(page):
         el.dispatch_event('contextmenu',{'bubbles':True,'clientX':600,'clientY':500});page.evaluate('x=>cmd91(x)',name)
     keys=lambda:page.evaluate("()=>MW.Features.Scene.PropTracks.entryOf(MW.Composer.layer,'x',null).keys")
     times=lambda:[k['t'] for k in keys()]
+    # Duplicate property times must point at the actual property, not just its owner.
+    page.evaluate("()=>{const c=MW.Composer,k=MW.Features.Scene.PropTracks.entryOf(c.layer,'x',null).keys;k[1].t=k[0].t;c.reflow()}")
+    page.locator('#cmIssue').click()
+    assert selected()==c and head()==10 and page.evaluate("()=>document.activeElement.dataset.token==='p:x'")
+    page.evaluate("()=>{const c=MW.Composer;MW.Features.Scene.PropTracks.entryOf(c.layer,'x',null).keys[1].t=16;c.reflow();document.activeElement.blur()}")
     dot(10).scroll_into_view_if_needed()
     dot(10).evaluate("""el=>{const r=el.getBoundingClientRect(),s=el.parentElement.querySelector('[data-prop-key="16"]').getBoundingClientRect();
       for(const [obj,type,x,y] of [[el.parentElement,'pointerdown',r.left-4,r.top],[window,'pointermove',s.right+2,s.bottom],[window,'pointerup',s.right+2,s.bottom]])

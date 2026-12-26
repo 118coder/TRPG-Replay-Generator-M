@@ -6,14 +6,27 @@
     const {sections,TrackState,independentClip,atBefore,atTokens,atDuration,render,xToFrame,frameToX,soundBoxes,removeSoundBox,appendSoundBox}=ctx;
     const warn=err=>MW.toast(err?.message||String(err),'warn');
     const visible=el=>el.isConnected&&!el.hidden&&!el.closest('[hidden]')&&el.getClientRects().length;
-    const laneOf=el=>el.closest('[data-lane]')?.dataset.lane;
     const all=()=>[...ctx.lanes().querySelectorAll('.clip[data-line]:not([data-sequence])')].filter(visible);
     let group=[],gesture=null,marker=null,preview=null,lastPair='';
     function item(el){
-      const s=sections.identify(el),st=MW.stmtOfLine(s.line),c=independentClip(el),cue=MW.S.tl.cues?.[s.cue];
+      return record(el,sections.identify(el),independentClip(el));
+    }
+    function record(el,s,c){
+      const st=MW.stmtOfLine(s.line),cue=MW.S.tl.cues?.[s.cue];
       const start=sections.whole(s)?st?.start:cue?.start??s.start,frames=sections.whole(s)?st?.frames:cue?.frames??s.frames;
-      const locked=TrackState.isLocked(s.track)||TrackState.isLocked(st?.track||0)||!!(c&&TrackState.isLocked(MW.stmtOfLine(c.line)?.track||0));
+      const locked=isLocked(s,c,st);
       return {el,s,c,st,start,frames,locked,raw:s.raw,lo:c?.origin,hi:c?.key?c.origin+c.span:undefined};
+    }
+    function isLocked(s,c,st){return TrackState.isLocked(s.track)||TrackState.isLocked(st?.track||0)||!!(c&&TrackState.isLocked(MW.stmtOfLine(c.line)?.track||0));}
+    function laneItems(row){
+      if(!row)return [];
+      const lane=row.dataset.lane,list=[...row.querySelectorAll('.clip[data-line]:not([hidden]):not(.tl-screened)')].map(item);
+      ctx.offscreen(lane,(v,cue,opts)=>{
+        const {line,start}=v,frames=v.frames||Math.max(1,v.end-start||1);
+        const s={lane,line,start,frames,cue,raw:MW.getLine(line),track:v.track||0};
+        list.push(record(null,s,ctx.independentSpan(lane,line,start,frames,opts.voice)));
+      });
+      return list;
     }
     function summary(list){
       const count=new Map();for(const x of list){const label=sections.label(x.s).replace(/^[大小]节 · /,'')+(x.s.lane.startsWith('trk:')?' '+x.s.track:'')+(x.locked?'（已锁定，保留）':'');count.set(label,(count.get(label)||0)+1);}
@@ -22,12 +35,12 @@
     function select(next){for(const x of group)x.el.classList.remove('tl-batch');group=next;for(const x of group)x.el.classList.add('tl-batch');}
     function unghost(){for(const {el} of group)el.style.transform='';}
     function reset(){gesture?.box?.remove();gesture?.text?.remove();gesture=null;unghost();select([]);marker?.remove();marker=null;hidePreview();}
-    function current(list){return list.every(x=>visible(x.el)&&x.raw===MW.getLine(x.s.line)&&item(x.el).locked===x.locked&&x.st===MW.stmtOfLine(x.s.line));}
+    function current(list){return list.every(x=>(!x.el||visible(x.el))&&x.raw===MW.getLine(x.s.line)&&isLocked(x.s,x.c,x.st)===x.locked&&x.st===MW.stmtOfLine(x.s.line));}
     function unique(list){
       const whole=new Set(list.filter(x=>sections.whole(x.s)).map(x=>x.s.line)),seen=new Set();
       return list.filter(x=>{
         const {s}=x;if(!sections.whole(s)&&whole.has(s.line))return false;
-        const id=[s.line,s.lane,s.cue,s.token,x.start].join('/');if(seen.has(id))return false;seen.add(id);return true;
+        const id=s.cue!=null?'cue:'+s.cue:[s.line,s.lane,s.token,x.start].join('/');if(seen.has(id))return false;seen.add(id);return true;
       });
     }
     function audioPatch(ov,st){if(!ov.duration)ov.duration=st.frames;delete ov.voiceClip;delete ov.voiceMontage;delete ov.audioEdit;ov.suppressVoiceFallback=true;}
@@ -90,7 +103,7 @@
       const moving=el&&group.some(x=>x.el===el)&&!e.target.closest('.trim');
       if(!moving){select([]);if(el||!row?.dataset.lane||e.target.closest('.clip'))return;}
       e.preventDefault();e.stopImmediatePropagation();document.activeElement?.blur();MW.pause();sections.clear();
-      gesture={x:e.clientX,y:e.clientY,id:e.pointerId,moving,all:moving?group:all().map(item)};
+      gesture={x:e.clientX,y:e.clientY,id:e.pointerId,moving,row,all:moving?group:all().map(item)};
       try{ctx.lanes().setPointerCapture(e.pointerId);}catch{}
     }
     function overlay(cls){const el=document.createElement('div');el.className=cls;document.body.append(el);return el;}
@@ -114,19 +127,26 @@
       const g=gesture;if(!g||e.pointerId!==g.id)return;
       gesture=null;g.box?.remove();g.text?.remove();unghost();
       if(e.type!=='pointerup'){reset();return;}
+      if(!g.moving&&!g.box&&g.row){
+        const last=tap;tap={row:g.row,x:e.clientX,y:e.clientY,at:e.timeStamp};
+        if(last?.row===g.row&&e.timeStamp-last.at<450&&Math.hypot(last.x-e.clientX,last.y-e.clientY)<5){gap(e,g.row);tap=null;}
+      }
       if(g.moving&&g.delta){try{mutate(group,g.delta).catch(warn);}catch(err){warn(err);}}
     }
-    function gap(e){
-      const lane=e.target.closest('.tl-lane[data-lane]');if(!lane||e.target.closest('.clip'))return;
-      marker?.remove();marker=null;const f=xToFrame(e.clientX-lane.getBoundingClientRect().left),items=[...lane.querySelectorAll('.clip[data-line]')].filter(visible).map(item);
-      const a=Math.max(-1,...items.filter(x=>x.start+x.frames<=f).map(x=>x.start+x.frames));
-      const b=Math.min(Infinity,...items.filter(x=>x.start>f).map(x=>x.start));
+    // Pointer capture sends the browser's dblclick to the enclosing lanes element.
+    let tap=null;
+    function gap(e,captured){
+      const lane=captured||e.target.closest('.tl-lane[data-lane]');if(!lane||e.target.closest('.clip,.tl-gap'))return;
+      if(ctx.filtered())return MW.toast('请先退出筛选或返回总览，再收拢整条轨道','warn');
+      marker?.remove();marker=null;const f=xToFrame(e.clientX-lane.getBoundingClientRect().left),items=laneItems(lane);
+      let a=-1,b=Infinity;
+      for(const x of items){if(x.start+x.frames<=f)a=Math.max(a,x.start+x.frames);if(x.start>f)b=Math.min(b,x.start);}
       if(!Number.isFinite(b)||a<0||b<=a||items.some(x=>x.start<=f&&x.start+x.frames>f))return;
       let size=b-a;const rest=items.filter(x=>x.start>=b);
-      for(const x of rest){if(x.locked||x.st?.block!=null||!sections.lineEdit(x.s)&&!x.c)size=0;else size=Math.min(size,x.start-(x.lo||0),MW.getOv(x.s.line).voiceClip?.start??size);}
+      for(const x of rest){if(x.locked||x.c?.pending||x.st?.block!=null||!sections.lineEdit(x.s)&&!x.c)size=0;else size=Math.min(size,x.start-(x.lo||0),MW.getOv(x.s.line).voiceClip?.start??size);}
       marker=document.createElement('button');marker.className='tl-gap';marker.type='button';marker.style.left=frameToX(a)+'px';marker.style.width=frameToX(b-a)+'px';
       marker.textContent=`收拢 ${size} 帧`;marker.title=`空隙 ${b-a} 帧 · 安全收拢 ${size} 帧`;marker.disabled=!size;lane.append(marker);
-      MW.toast(marker.title,'ok');marker.onclick=()=>{try{mutate(rest,-size).catch(warn);}catch(err){warn(err);}};
+      MW.toast(marker.title,'ok');marker.onclick=()=>{try{if(ctx.filtered())throw Error('请退出筛选后重新选择空隙');mutate(rest,-size).catch(warn);}catch(err){warn(err);}};
     }
     function roll(d,target){
       const lane=d.clip.closest('.tl-lane'),left=d.trimSide==='left',pos=d.origStart+(left?0:d.origFrames);
@@ -165,6 +185,6 @@
       window.addEventListener('blur',reset);for(const name of ['compiled','mode','project','edit-source'])MW.on(name,reset);
       document.addEventListener('pointerdown',e=>{if(!lanes.contains(e.target)&&!e.target.closest('dialog,#nativeDialogRoot,#ctxRoot'))reset();},true);
     }
-    return {bind,item,reset,erase,roll,commitRoll,showPreview,hidePreview,get active(){return !!gesture||group.length>0;}};
+    return {bind,item,laneItems,filtered:ctx.filtered,reset,erase,roll,commitRoll,showPreview,hidePreview,get active(){return !!gesture||group.length>0;}};
   };
 })(window.MW);
