@@ -49,9 +49,11 @@ def guide(page,url):
     click('#undoBtn');step('done');assert find(voice).count()==1;back()
     assert ev('()=>MW.Timeline.zoom')==zoom
     print('PASS 只删配音、音效保留、一次撤销',flush=True)
+    ev("()=>{localStorage.setItem('mw.avgView','json');localStorage.setItem('mw.avgLayout','basic')}")
     begin('position');find('#avgInspector .pos-sec').wait_for();snapshot(page,'guide-avg')
     click('#avgInspector .pos-cell[data-pos-dist=near][data-pos-key=cright]');step(2)
     click('#avgInspector [data-pos-reset]');step('done');back()
+    assert ev("()=>[localStorage.getItem('mw.avgView'),localStorage.getItem('mw.avgLayout')]")==['json','basic']
     assert len(find('#guideTopics button').filter(has_text='已完成').all())==4
     click('#guidePractice');wait('()=>MW.Atelier.practicing&&!!MW.Composer.doc&&!MW.S.ui.compileBusy');idle(page)
     click('#swExercise');click('#swDiscard');wait('()=>MW.Home.active&&!MW.Atelier.practicing')
@@ -60,12 +62,13 @@ def guide(page,url):
     # Standalone onboarding can also be invoked with an unsaved project. Keep its identity and independent workspace.
     page.goto(url+'?mode=pro',wait_until='domcontentloaded');wait('()=>MW.S.tl?.segments?.length>0');idle(page)
     ev("""async()=>{
-      MW.Dialogs.close();await MW.setMode('stage');await MW.Composer.run('hubQuick:duet');
+      MW.Dialogs.close();MW.selectLine(8,{seek:true});await MW.setMode('stage');await MW.Composer.run('hubQuick:duet');
       MW.S.ui.dirty=true;window.beforeGuide={doc:MW.S.doc,raw:MW.S.doc.rgl,history:MW.S.undo,draft:MW.SceneEngine.encode(MW.Composer.doc),ws:MW.EditWorkspace.ensure()};
       await MW.Atelier.practiceStart();
     }""")
     click('#swExercise');click('#swDiscard');wait("()=>!MW.Atelier.practicing&&MW.Composer.active&&document.body.dataset.cmPage==='edit'");idle(page)
     assert ev("""()=>{const b=window.beforeGuide;return b.doc===MW.S.doc&&b.raw===MW.S.doc.rgl&&b.history===MW.S.undo&&MW.S.ui.dirty&&b.ws===MW.EditWorkspace.state()&&b.draft===MW.SceneEngine.encode(MW.Composer.doc)}""")
+    assert ev("()=>MW.ModeMemory.get('pro')?.line===8")
     print('PASS 原稿、撤销、独立编排、演出草稿恢复',flush=True)
 
 

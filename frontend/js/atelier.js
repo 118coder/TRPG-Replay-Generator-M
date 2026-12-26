@@ -38,7 +38,7 @@
   }
   let practice, switching=false;
   // 练习只使用内置副本。保留原工程对象（含 WeakMap 里的独立编排和行锚），不把练习当成新工程保存。
-  async function practiceStart(lesson=null){
+  async function practiceStart(lesson=null,stillOpen=()=>true){
     if(practice||switching||S.ui.saving||S.ui.previewDoc)return false;
     const owner=S.doc;
     switching=true;
@@ -46,16 +46,17 @@
       const r=await MW.api.sample();if(!r.doc)throw Error('示例未读到，请重试');
       if(MW.Perf.pending)await MW.Perf.pending;
       if(MW.Composer.pending)await MW.Composer.pending;
+      if(!stillOpen())return false;
       if(owner!==S.doc||S.ui.saving||S.ui.previewDoc)throw Error('当前工程有变化，请重新打开练习');
       document.activeElement?.blur();D.close();MW.pause();
-      const mode=S.mode,inEdit=MW.Composer.active,page=document.body.dataset.cmPage;
+      const mode=S.mode,inEdit=MW.Composer.active,page=document.body.dataset.cmPage,resumePositions=MW.ModeMemory.suspend();
       if(mode==='avg')MW.AVG?.exit();
       MW.Perf.exit();if(inEdit)MW.Composer.exit();
       const norm=window.MWEcho?.state;
       const workspace=MW.Composer.suspend();
-      practice={token:Symbol('练习'),doc:owner,source:S.source,episodes:S.episodes,localBundle:S.localBundle,mediaSource:S.mediaSource,
+      practice={token:Symbol('练习'),resumePositions,doc:owner,source:S.source,episodes:S.episodes,localBundle:S.localBundle,mediaSource:S.mediaSource,
         tl:S.tl,summary:S.summary,diags:S.diags,selection:{...S.selection},time:S.time,mode,inEdit,page,wasHome:!!MW.Home?.active,
-        url:location.href,title:document.title,zoom:MW.Timeline.zoom,stored:['mw.mode','mw.tlZoom'].map(k=>[k,localStorage.getItem(k)]),
+        url:location.href,title:document.title,zoom:MW.Timeline.zoom,stored:['mw.mode','mw.tlZoom','mw.avgFragment','mw.avgView','mw.avgLayout'].map(k=>[k,localStorage.getItem(k)]),
         ui:{...S.ui},undo:S.undo,redo:S.redo,workspace,lesson,collapsed:$('#scriptDock')?.classList.contains('collapsed'),
         avg:structuredClone(S.avg),normal:norm&&{tabs:norm.tabs,active:norm.active,sel:norm.sel,page:norm.page,selDiff:norm.selDiff,lineSel:norm.lineSel}};
       const copy=structuredClone(r.doc);copy.meta.name=lesson?.title||'第一场戏 · 练习稿';
@@ -68,6 +69,7 @@
       MW.emit('project',{});MW.emit('history');MW.emit('save-state');
       await MW.compileNow();if(S.ui.compileError||!S.tl)throw Error(S.ui.compileError||'无法读取练习时间轴');
       MW.Stage.prepare();MW.Stage.invalidate();MW.emit('doc');
+      if(lesson?.mode==='avg')Object.assign(S.avg,{view:'card',layout:'advanced',restoredFragment:true});
       await MW.setMode(lesson?.mode||'stage');
       if(!lesson){await MW.Composer.enter();await MW.Composer.run('battle');await MW.Composer.run('page:edit');}
       else {
@@ -107,7 +109,7 @@
     }
     for(const [k,v] of p.stored)if(v==null)localStorage.removeItem(k);else localStorage.setItem(k,v);
     if(location.href!==p.url)history.replaceState(history.state,'',p.url);
-    document.title=p.title;MW.emit('history');MW.emit('save-state');MW.Atelier.drawer();
+    p.resumePositions();document.title=p.title;MW.emit('history');MW.emit('save-state');MW.Atelier.drawer();
   }
   async function endLesson(owner){
     if(!practice?.lesson||switching||owner!==practice.token)return false;
@@ -238,5 +240,5 @@
   $('#swNew').onclick=start;
   $('#swSave').onclick=()=>{if(practice)return finish();if(MW.Composer?.active)return MW.Composer.run('save');MW.saveProject();};
   for(const e of ['mode','doc','selection','compiled'])MW.on(e,()=>{locator();drawer();});
-  MW.Atelier={start,focusPurpose,practiceStart,endLesson,finish,get practicing(){return !!practice;},ownsLesson:token=>!!practice?.lesson&&token===practice.token,matrix,bindMatrix,compat,toastUndo,drawer,locator,locate,pref,save,svg};
+  MW.Atelier={start,focusPurpose,practiceStart,endLesson,finish,get practicing(){return !!practice;},get inLesson(){return !!practice?.lesson;},ownsLesson:token=>!!practice?.lesson&&token===practice.token,matrix,bindMatrix,compat,toastUndo,drawer,locator,locate,pref,save,svg};
 })(window.MW);

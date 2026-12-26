@@ -14,9 +14,11 @@ def battle(page,url):
     def add(amount,skill=1,shot='push',target=2):
         pick('actor',1);pick('skill',skill);el('#btDamage').fill(str(amount));el('#btShot').select_option(shot);pick('target',target)
     def geometry():
-        assert ev('''()=>['#btPost','#btApply','#btSeek','#btPlay','#btCanvas','#btLog','#btForm'].every(s=>{
+        boxes=ev("""()=>['#btPost','#btApply','#btSeek','#btPlay','#btCanvas','#btLog','#btForm'].map(s=>{
           const b=document.querySelector(s),r=b.getBoundingClientRect();
-          return r.left>=0&&r.top>=0&&r.right<=innerWidth&&r.bottom<=innerHeight&&b.clientWidth>=b.scrollWidth-2&&b.clientHeight>20})''')
+          return [s,r.left,r.top,innerWidth-r.right,innerHeight-r.bottom,b.scrollWidth-b.clientWidth,b.clientHeight]})""")
+        print('controls',boxes,flush=True)
+        assert all(min(box[1:5])>=0 and box[5]<=2 and box[6]>20 for box in boxes),boxes
     def seek(n):
         return ev("""n=>{const s=document.querySelector('#btSeek');s.value=String(n);s.dispatchEvent(new Event('input'));
           const c=document.querySelector('#btCanvas'),tmp=document.createElement('canvas');tmp.width=96;tmp.height=54;tmp.getContext('2d').drawImage(c,0,0,96,54);return tmp.toDataURL();}""", n)
@@ -26,6 +28,8 @@ def battle(page,url):
     page.goto(url+'?mode=pro',wait_until='domcontentloaded');wait('()=>!!window.MW?.S?.tl?.segments?.length')
     raw=ev("""async()=>{MW.Dialogs.close();await MW.setMode('stage');return MW.S.doc.rgl}""")
     click('#cmRack [data-cm=battleNew]');el('#btForm').wait_for();assert el('#btPost').is_disabled()
+    assert ev('()=>{const B=MW.Features.Composer.BattleDocument,b=B.build(B.blank(),30);return b.board.keys.length===1&&MW.SceneEngine.pose(b.board,0).s===100}')
+    assert '图层缺少关键帧' not in el('#toastRoot').inner_text()
     add(25);assert 'HP 75' in row(1).inner_text();cmd('round');add(-10,3,'orbit');assert 'HP 85' in row(2).inner_text()
     cmd('row:1');el('#btDamage').fill('36');click('#btHud');assert el('#btDamage').input_value()=='36'
     click('#btHud');click('#btApply');el('#btReset').wait_for();cmd('edit')

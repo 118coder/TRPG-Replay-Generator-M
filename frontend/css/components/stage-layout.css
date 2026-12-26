@@ -25,7 +25,15 @@ body[data-cm-page=edit] #composer{grid-template-rows:42px 34px var(--cm-tabs-siz
 #composer .cm-more-sheet label{justify-content:space-between;color:var(--fg-2)}
 #composer .cm-player .cm-more-sheet :is(#cmPreviewRes,#cmViewZoomPreset){width:82px;height:25px}
 #composer .cm-more-btn[aria-expanded=true],#composer .cm-more-sheet button:hover{background:var(--accent-soft);color:var(--accent-ink)}
-#composer .cm-more-btn span{font-size:12px;color:var(--fg-2)}
+#composer .cm-more-btn{gap:7px;padding-inline:9px}
+#composer .cm-more-btn span{width:5px;height:5px;flex:none;border-right:1px solid;border-bottom:1px solid;transform:translateY(-1px) rotate(45deg);color:var(--fg-2)}
+#composer .cm-more-btn[aria-expanded=true] span{transform:translateY(1px) rotate(225deg)}
+#composer .cm-fx-drop-pill{max-width:min(96%,510px);overflow:hidden;text-overflow:ellipsis}
+#composer #cmHead .cm-state{text-overflow:ellipsis;white-space:nowrap;flex:none}
+#composer #cmHead .cm-duration{flex:none}
+#composer #cmHead #cmTitle{flex-shrink:1;min-width:70px}
+#composer .cm-hub-card-main small{overflow-wrap:break-word;text-wrap:pretty}
+#composer .cm-hub-card-main .cm-hub-stat{margin-top:auto}
 #composer .cm-player{height:36px;min-height:36px;gap:8px;justify-content:safe center;overflow:auto}
 #composer .cm-player .cm-pl-group{gap:4px}
 #composer .cm-player .cm-pl-group>button{height:25px;min-width:24px;padding-inline:6px}
@@ -77,6 +85,29 @@ body[data-cm-page=edit] #composer.cm-focus-preview :is(#cmControls,#cmLibrary,.c
   #composer .cm-player .cm-pl-group>button{padding-inline:4px}
   #composer .cm-player #cmFrame{width:48px}
   #composer .cm-player #cmPlaySpeed{width:51px}
+}
+@media(max-width:1200px){
+  #composer #cmHead:has([data-cm=update],[data-cm=saveAs]) button{font-size:12px;padding-inline:6px}
+  #composer #cmHead:has([data-cm=update],[data-cm=saveAs]) svg{display:none}
+  #composer #cmHead:has([data-cm=update],[data-cm=saveAs]) #cmTitle{width:11vw}
+  #composer #cmHead:has([data-cm=update]) .cm-state{display:none}
+  #composer #cmHead:has(#cmIssue:not([hidden])) .cm-state{display:none}
+}
+/* 小笔记本上不再把两块大面板上下挤到只剩半张卡；分类仍走原有抽屉。 */
+@media(min-width:850px) and (max-width:1100px){
+  body[data-cm-page=rack] #composer #cmRack{grid-template-rows:minmax(0,1fr);grid-template-columns:minmax(0,1fr) clamp(294px,31vw,340px)}
+  #composer #cmRack .cr-main{grid-area:1/1}
+  #composer #cmRack #crDetails{grid-area:1/2;padding:12px;border-top:0;border-left:1px solid var(--line-1)}
+  #composer #cmRack .cr-filter-row{gap:5px}
+  #composer #cmRack .cr-filter-row .cr-mini-filter span{display:none}
+  #composer #cmRack .cr-filter-row select{padding-inline:5px;max-width:94px}
+  #composer #cmRack .cr-filter-row button{font-size:12px;padding-inline:7px}
+  #composer #cmRack .cr-seg{padding:2px;gap:0}
+  #composer #cmRack .cr-quick-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #composer #cmRack .cr-preview-bar{flex-wrap:wrap}
+  #composer #cmRack:not([data-density=compact]) .cr-cards{grid-template-columns:repeat(auto-fill,minmax(min(100%,155px),1fr));gap:10px}
+  #composer #cmRack .cr-tpl-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,170px),1fr));gap:10px}
+  #composer #cmRack #crGrid{padding:4px 12px 14px;gap:12px}
 }
 @media(max-width:1020px){
   #composer{--cm-menu-w:274px}

@@ -2,10 +2,10 @@
 (function (MW) {
   'use strict';
   function create(root) {
-    let open = null;
+    let open = null, mouseButton=null;
     const query = s => root.querySelector(s);
     function group(id, label, content) {
-      return `<button type="button" class="cm-more-btn" aria-expanded="false" aria-controls="${id}" data-cm-more="${id}">${label}<span aria-hidden="true">⌄</span></button>
+      return `<button type="button" class="cm-more-btn" aria-expanded="false" aria-controls="${id}" data-cm-more="${id}">${label}<span aria-hidden="true"></span></button>
         <div id="${id}" class="cm-more-sheet" role="group" aria-label="${label}" hidden>${content}</div>`;
     }
     function close(focus = false) {
@@ -32,7 +32,9 @@
     const outside = event => {
       if (open && !open.trigger.contains(event.target) && !open.panel.contains(event.target)) close();
     };
-    document.addEventListener('pointerdown',outside,true);
+    document.addEventListener('pointerdown',e=>{
+      mouseButton=e.target.closest?.('#composer button');outside(e);
+    },true);
     document.addEventListener('focusin',outside,true);
     window.addEventListener('blur',()=>close());
     window.addEventListener('resize',()=>close());
@@ -43,6 +45,7 @@
     });
     function key(e) {
       const k=e.key;
+      if(k==='Tab')mouseButton=null;
       if (open && k==='Escape') {e.preventDefault();close(true);return true;}
       if (open && !open.panel.isConnected) close();
       if (e.target.closest?.('[data-cm-more]') && k==='ArrowDown') {
@@ -59,7 +62,7 @@
         return true;
       }
       const bar=e.target.closest?.('#cmMenuBar,.cm-ts-tools,.cm-mode,.cm-tl-pills');
-      if (bar && !e.ctrlKey&&!e.altKey&&!e.metaKey&&!e.shiftKey && ['Home','End','ArrowLeft','ArrowRight'].includes(k)) {
+      if (bar && e.target!==mouseButton && !e.ctrlKey&&!e.altKey&&!e.metaKey&&!e.shiftKey && ['Home','End','ArrowLeft','ArrowRight'].includes(k)) {
         const list=Array.from(bar.querySelectorAll('button:not(:disabled)')).filter(b=>b.offsetWidth);
         const i=k==='Home'?0:k==='End'?list.length-1:(list.indexOf(e.target)+(k==='ArrowRight'?1:-1)+list.length)%list.length;
         list[i]?.focus();e.preventDefault();return true;
@@ -70,7 +73,7 @@
       root.classList.toggle('cm-focus-preview',value);
       const b=query('#cmFocusPreview');
       if (b) {b.setAttribute('aria-pressed',String(value));b.textContent=value?'返回编辑':'放大预览';}
-      if (value && document.body.dataset.drawer==='open') MW.$('#swDrawer').click();
+      // 放大仅临时隐藏抽屉；不能通过点击开关覆盖用户保存的展开状态。
       if (b && b.isConnected) requestAnimationFrame(()=>{if(MW.Composer.active)MW.Composer.reflow();});
     }
     function reset(){close();if(root.classList.contains('cm-focus-preview'))focus(false);}

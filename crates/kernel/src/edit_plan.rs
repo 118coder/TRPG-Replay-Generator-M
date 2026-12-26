@@ -295,9 +295,97 @@ pub(super) fn speed(r: &Value) -> Result<Value, String> {
     }
     Ok(json!({"rate":rate,"frames":len,"start":start}))
 }
+/// The editor supplies visible siblings in front-to-back order. Only those slots
+/// in the render stack will be permuted. Hidden or off-stage rows stay put.
+pub(super) fn reorder(r: &Value) -> Result<Value, String> {
+    let mut order: Vec<u32> =
+        serde_json::from_value(r["order"].clone()).map_err(|_| "找不到图层顺序")?;
+    let selected: Vec<u32> =
+        serde_json::from_value(r["picked"].clone()).map_err(|_| "请先选择图层")?;
+    let locked: BTreeSet<u32> =
+        serde_json::from_value(r["locked"].clone()).map_err(|_| "无法确认图层锁定状态")?;
+    let ids: BTreeSet<_> = order.iter().copied().collect();
+    let picked: BTreeSet<_> = selected.iter().copied().collect();
+    if order.len() > 256
+        || ids.len() != order.len()
+        || ids.contains(&0)
+        || picked.is_empty()
+        || picked.len() != selected.len()
+        || !picked.is_subset(&ids)
+    {
+        return Err("图层已折叠、被筛掉或不在同一个文件夹，请重新选择".into());
+    }
+    if !locked.is_disjoint(&picked) {
+        return Err("选择中包含锁定层，请取消选中或先解锁".into());
+    }
+    let action = r["action"].as_str().ok_or("缺少排序方式")?;
+    match action {
+        "up" | "down" => {
+            // Each contiguous block advances once, even for a disjoint selection.
+            if action == "down" {
+                order.reverse()
+            }
+            for i in 1..order.len() {
+                if picked.contains(&order[i]) && !picked.contains(&order[i - 1]) {
+                    order.swap(i - 1, i);
+                }
+            }
+            if action == "down" {
+                order.reverse()
+            }
+        }
+        "above" | "below" => {
+            let target: u32 = serde_json::from_value(r["target"].clone())
+                .map_err(|_| "请拖到目标图层的上方或下方")?;
+            if picked.contains(&target) {
+                return Ok(json!(order));
+            }
+            let moving: Vec<_> = order
+                .iter()
+                .copied()
+                .filter(|id| picked.contains(id))
+                .collect();
+            order.retain(|id| !picked.contains(id));
+            let at = order
+                .iter()
+                .position(|id| *id == target)
+                .ok_or("请拖到同一文件夹里的图层")?
+                + usize::from(action == "below");
+            order.splice(at..at, moving);
+        }
+        _ => return Err("未知的图层排序方式".into()),
+    }
+    Ok(json!(order))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn stable_layer_order_preserves_groups_and_rejects_partial_edits() {
+        let mut r =
+            json!({"order":[7,5,4,2,1],"picked":[2,5],"locked":[],"action":"above","target":7});
+        assert_eq!(reorder(&r).unwrap(), json!([5, 2, 7, 4, 1]));
+        r["action"] = json!("below");
+        r["target"] = json!(1);
+        assert_eq!(reorder(&r).unwrap(), json!([7, 4, 1, 5, 2]));
+        r["target"] = json!(2);
+        assert_eq!(reorder(&r).unwrap(), r["order"]);
+        r["target"] = json!(9);
+        assert!(reorder(&r).is_err());
+        r["action"] = json!("up");
+        assert_eq!(reorder(&r).unwrap(), json!([5, 7, 2, 4, 1]));
+        r["action"] = json!("down");
+        assert_eq!(reorder(&r).unwrap(), json!([7, 4, 5, 1, 2]));
+        r["picked"] = json!([5, 4]);
+        assert_eq!(reorder(&r).unwrap(), json!([7, 2, 5, 4, 1]));
+        r["locked"] = json!([5]);
+        assert!(reorder(&r).is_err());
+        r["picked"] = json!([7, 9]);
+        assert!(reorder(&r).is_err());
+        r["order"] = json!([7, 5, 7, 9]);
+        assert!(reorder(&r).is_err());
+    }
     #[test]
     fn timeline_plans() {
         let mut v = json!({"clips":[{"start":10,"frames":6},{"start":1,"frames":12},{"start":13,"frames":3}],"delta":-1});

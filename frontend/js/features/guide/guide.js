@@ -57,7 +57,9 @@
     const catalog=$('#guideCatalog');if(catalog)catalog.inert=true;
     let owner;
     try{
-      owner=await MW.Atelier.practiceStart(lesson);
+      const stillOpen=()=>MW.Home.active&&catalog&&$('#modalRoot.open #guideCatalog')===catalog;
+      owner=await MW.Atelier.practiceStart(lesson,stillOpen);
+      if(!owner&&!stillOpen())return;
       if(!owner)throw Error('请等当前操作结束后重试');
       if(lesson)coach(lesson,owner);
     }catch(err){

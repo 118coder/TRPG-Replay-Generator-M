@@ -34,7 +34,7 @@
       doc={schemaVersion:2,docId:E.newId('doc'),name:'战斗演出',n,fps,layers:[board],markers:[],avoid:false};
     }
     board.extra.battleLog=log;
-    if(regenerate&&!sameCamera(board,plan))board.keys=plan.camera.length?plan.camera.map(values=>E.numKey(...values)):[E.numKey(0)];
+    if(regenerate&&(!board.keys.length||!sameCamera(board,plan)))board.keys=plan.camera.length?plan.camera.map(values=>E.numKey(...values)):[E.numKey(0)];
     const time=t=>board.a+Math.round(t*(board.b-board.a-1)/Math.max(1,n-1));
     for(const [i,item] of plan.items.entries()){
       if(doc.markers.length>=300)throw Error('演出标记超过 300 个，请拆分战斗或减少标记。');
