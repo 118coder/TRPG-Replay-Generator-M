@@ -1177,7 +1177,7 @@
           newStart:null,newTrack:+clip.dataset.seqTrack||0};
         return;
       }
-      if (!clip) return;
+      if (!clip || e.button !== 0) return;
       const line = Number(clip.dataset.line);
       if (!line) return;
       e.preventDefault();
@@ -1217,7 +1217,7 @@
       }
       const laneId = clip.closest('.tl-lane')?.dataset.lane || '';
       const trim = laneId === 'sfx' ? null : e.target.closest('.trim');
-      const independent = independentClip(clip);
+      const independent = trim || laneId === 'voice' ? independentClip(clip) : null;
       if (independent?.pending) { MW.toast('请先给这句导入配音', 'warn'); return; }
       const sfxToken = laneId === 'sfx' && clip.dataset.sfx != null ? Number(clip.dataset.sfx) : null;
       const sfxDrag = !trim && sfxToken != null && Number.isFinite(sfxToken);
@@ -1386,7 +1386,7 @@
       if (!dragging) return;
       if (dragging.clip) {
         dragging.clip.style.transform = '';
-        if (dragging.kind === 'trim') {
+        if (dragging.kind === 'trim' || dragging.independent?.lane === 'voice') {
           dragging.clip.style.left = dragging.origLeftPx + 'px';
           dragging.clip.style.width = dragging.origWidthPx + 'px';
         }

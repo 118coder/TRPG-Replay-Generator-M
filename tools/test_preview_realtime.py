@@ -398,9 +398,10 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--old', required=True)
     ap.add_argument('--new', required=True)
+    ap.add_argument('--previous-release', action='store_true', help='Also support comparing two builds that both use batched WASM')
     ap.add_argument('--out', type=Path, required=True)
     args = ap.parse_args()
-    report = dict(baseline=BASE, commit=os.environ.get('GITHUB_SHA'), os=platform.platform(), results={})
+    report = dict(baseline='8aec235788ab382d8aa6364bbedb568deb3aa58a' if args.previous_release else BASE, commit=os.environ.get('GITHUB_SHA'), os=platform.platform(), results={})
     args.out.mkdir(parents=True, exist_ok=True)
     failures = []
 
@@ -411,7 +412,7 @@ def main():
         browser = pw.chromium.launch(channel='msedge', headless=True)
         report['edge'] = browser.version
         for version, url in [('old', args.old), ('new', args.new)]:
-            is_new = version == 'new'
+            is_new = version == 'new' or args.previous_release
             page = browser.new_page(viewport=dict(width=1440, height=900), device_scale_factor=1)
             errors = []
             page.on('pageerror', lambda error: errors.append(str(error)[:450]))

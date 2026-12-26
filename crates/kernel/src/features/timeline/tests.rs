@@ -2708,4 +2708,8 @@
         assert!(!at(24).bubbles.is_empty());
         assert!(!at(span).sprites.is_empty());
         assert!(tl.segments.iter().enumerate().all(|(n, s)| s.index == n));
+        p.overrides.lines.get_mut("1").unwrap().duration = Some(30);
+        let shorter = compile(&p, &mut Diagnostics::default());
+        let next = shorter.segments.iter().find(|s| s.line == 2 && s.frames > 0).unwrap();
+        assert!(!next.scene.sprites.is_empty());
     }

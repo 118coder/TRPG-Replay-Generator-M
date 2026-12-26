@@ -42,6 +42,51 @@ def sync_editor(page):
     print('PASS 前台工程双向同步、撤销、修改立绘映射、原窗口保存、拒绝过期版本')
 
 
+def independent_tracks(page):
+    fresh(page)
+    page.evaluate(r"""async()=>{
+      MW.S.doc.rgl="[小白.default]:第一句{'@/voice.wav';*2}\n[小白.default]:第二句";
+      MW.S.doc.overrides.lines={'1':{duration:100},'2':{duration:100}};
+      await MW.compileNow();MW.S.ui.timelineMode='pro';MW.Timeline.setZoom(120);MW.Timeline.render();
+    }""")
+    idle(page)
+    fps = page.evaluate('()=>MW.S.tl.fps')
+    ppf = page.evaluate('()=>MW.Timeline.zoom/MW.S.tl.fps')
+    original = page.evaluate('()=>[MW.S.doc.rgl,MW.S.tl.stmts.map(s=>[s.start,s.frames]),MW.S.tl.audio]')
+
+    def move(selector, frames):
+        node = page.locator('#tlLanes ' + selector).first
+        node.scroll_into_view_if_needed()
+        node.hover()
+        rect = node.bounding_box()
+        x, y = rect['x'] + rect['width']/2, rect['y'] + rect['height']/2
+        page.keyboard.down('Control')
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(x + frames*ppf, y, steps=6)
+        page.mouse.up()
+        page.keyboard.up('Control')
+        idle(page, 280)
+
+    bubble = '[data-lane="layer:Bb"] .clip[data-line="1"]'
+    voice = '[data-lane="voice"] .clip[data-voice="1"]'
+    move(bubble + ' .trim-r', -15)
+    after = page.evaluate('()=>[MW.S.doc.rgl,MW.S.tl.stmts.map(s=>[s.start,s.frames]),MW.S.tl.audio]')
+    assert after == original and page.evaluate('()=>MW.getOv(1).visualTrims?.Bb?.to') == 85, after[1]
+    assert page.evaluate('()=>MW.S.tl.segments.some(s=>s.start===85 && !s.scene.bubbles.some(b=>b.layer==="Bb"))')
+    move(bubble + ' .trim-r', 15)
+    assert page.evaluate('()=>!MW.getOv(1).visualTrims?.Bb')
+    start = original[2][0]['frame']
+    move(voice, 12)
+    move(voice + ' .trim-l', 5)
+    move(voice + ' .trim-r', -6)
+    clip = page.evaluate('()=>MW.getOv(1).voiceClip')
+    assert clip == {'start':start+17,'sourceIn':5,'frames':fps*2-11}, clip
+    assert page.evaluate('()=>[MW.S.doc.rgl,MW.S.tl.stmts.map(s=>[s.start,s.frames])]') == original[:2]
+    assert page.evaluate('()=>MW.S.tl.audio[0].clip') == clip
+    print('PASS 实际拖气泡裁剪和恢复，语音移动、左右裁边，保留逐句时长与原文')
+
+
 def stage(page):
     fresh(page)
     page.evaluate("async()=>{await MW.setMode('stage');await MW.Composer.enter();await MW.Composer.run('page:edit');}")
@@ -58,11 +103,19 @@ def stage(page):
         await c.run('remove');return !c.doc.layers.some(l=>l.id===id) && !document.querySelector(`#cmTracks [data-row="${id}"]`)}""")
     rows = page.locator('#cmTracks .cm-layer-row:visible')
     src = rows.nth(0).locator('[data-layer-drag]').first
-    dst = rows.nth(1).locator('[data-layer-drag]').first
+    dst = rows.nth(1).locator('.cm-layer-label').first
     orig = page.evaluate('()=>MW.Composer.doc.layers.map(l=>l.id)')
-    src.drag_to(dst, target_position={'x': 5, 'y': 15})
+    # 序号只作为拖动把手，接收端是整行（序号本身高度可能不足 15px）。
+    src.hover()
+    box = dst.bounding_box()
+    x, y = box['x']+box['width']*.4, box['y']+box['height']*.8
+    page.mouse.down()
+    page.mouse.move(x, y, steps=10)
+    page.mouse.move(x+1, y)
+    page.mouse.up()
     assert orig != page.evaluate('()=>MW.Composer.doc.layers.map(l=>l.id)'), '图层排序未生效'
     page.evaluate("()=>{const el=document.querySelector('#cmFrame');el.value='12';el.dispatchEvent(new Event('change',{bubbles:true}))}")
+    assert page.evaluate('()=>MW.Composer.head') == 12
     for selector in ('.cm-dot', '.cm-clip'):
         node = page.locator('#cmTracks .cm-layer-row:visible .cm-track ' + selector).first
         node.scroll_into_view_if_needed()
@@ -73,7 +126,14 @@ def stage(page):
         assert page.evaluate('()=>MW.Composer.head') == head, selector
     page.evaluate("async()=>{await MW.setMode('pro')}")
     page.wait_for_function("()=>MW.S.mode==='pro'&&!MW.Composer.active")
-    print('PASS 新建与立即显示、空对象删除、图层排序、时间轴拖动、退出演出台')
+    page.evaluate("""async()=>{await MW.setMode('stage');await MW.Composer.enter();
+      await MW.Composer.run('page:edit');await MW.Composer.run('nullObject');
+      const c=MW.Composer;c.doc.layers.push(structuredClone(c.layer));await MW.setMode('pro');}""")
+    assert page.evaluate("()=>MW.S.mode==='pro'&&!MW.Composer.active")
+    assert page.evaluate("()=>{try{MW.Composer.persistDraft();return false;}catch{return true;}}")
+    assert page.evaluate("""async()=>{await MW.setMode('stage');await MW.Composer.enter();const c=MW.Composer;
+      c.undo(); c.persistDraft();await MW.setMode('pro');return !c.active;}""")
+    print('PASS 新建与立即显示、空对象删除、图层排序、时间轴拖动、损坏草稿可退出可撤销且不会写坏工程')
 
 
 def main():
@@ -93,9 +153,15 @@ def main():
                 page.wait_for_function('()=>!!(window.MW?.S.ready && MW.S.doc && MW.S.tl?.segments?.length)')
                 if page.locator('#modalRoot.open').count():
                     page.locator('#modalRoot button').last.click()
-                sync_editor(page)
-                stage(page)
-                assert not errors, errors
+                failures = []
+                for test in (sync_editor, independent_tracks, stage):
+                    try:
+                        test(page)
+                    except Exception as exc:
+                        import traceback
+                        traceback.print_exc()
+                        failures.append((test.__name__,str(exc)[:380]))
+                assert not failures and not errors, (failures, errors)
                 browser.close()
         finally:
             proc.terminate()

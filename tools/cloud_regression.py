@@ -108,6 +108,12 @@ def main():
         assert old_server.is_file() and (baseline/'frontend/assets/moworkshop-rules.wasm').is_file()
         with launch() as url, launch(old_server, baseline/'frontend', 'baseline-projects') as old:
             check(*PY, 'tools/test_preview_realtime.py', '--old', old, '--new', url, '--out', REPORT, timeout=800)
+        # 不跳过也不改动历史对拍断言。另取上轮真实包，以同一套 72 帧、整包和编辑用例区分新增回归与历史差异。
+        previous = ROOT / 'previous-release'
+        assert (previous / SERVER.name).is_file() and (previous/'frontend/assets/moworkshop-rules.wasm').is_file()
+        with launch() as url, launch(previous / SERVER.name, previous/'frontend', 'previous-projects') as old:
+            check(*PY, 'tools/test_preview_realtime.py', '--old', old, '--new', url, '--previous-release',
+                  '--out', REPORT/'previous-release', timeout=800)
     if not rows or any(r['code'] for r in rows):
         raise SystemExit('Failed: ' + ', '.join(r['test'] for r in rows if r['code']))
 

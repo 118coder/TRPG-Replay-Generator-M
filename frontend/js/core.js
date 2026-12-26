@@ -1079,28 +1079,44 @@
   }
   // 只在编辑器空闲时接收，不能把输入法、未提交的属性框或鼠标拖动截断。
   let editGeneration=0;
-  MW.on('history',()=>{editGeneration++;});
-  document.addEventListener?.('input',()=>{editingUntil=performance.now()+600;},true);
+  // 工程打开后的 history 通知只刷新按钮，不是本地又编辑了一次。
+  MW.on('history',()=>{if(!replacing)editGeneration++;});
+  let editingField=null,composing=false;
+  document.addEventListener?.('compositionstart',()=>{composing=true;},true);
+  document.addEventListener?.('compositionend',()=>{composing=false;},true);
+  document.addEventListener?.('input',e=>{
+    editingUntil=performance.now()+600;
+    if(e.target?.matches?.('input:not([type=range]):not([type=checkbox]):not([type=radio]),[contenteditable=true]'))editingField=e.target;
+  },true);
+  for(const type of ['change','focusout'])document.addEventListener?.(type,e=>{
+    if(e.target===editingField)editingField=null;
+    if(type==='focusout')composing=false;
+  },true);
   document.addEventListener?.('pointerdown',()=>{pointerBusy=true;},true);
   for(const type of ['pointerup','pointercancel','dragend','drop','blur'])window.addEventListener?.(type,()=>{pointerBusy=false;},true);
   function receiveReady(){
     return !replacing&&!pointerBusy&&performance.now()>=editingUntil&&!S.playing&&!S.ui.compileBusy&&!S.ui.saving&&
       !S.ui.previewDoc&&!MW.Atelier?.practicing&&!MW.Composer?.pending&&!MW.Perf?.pending&&
-      !document.querySelector('#modalRoot.open,.val-inline-input')&&!document.activeElement?.matches('input:focus:not([type=range]):user-invalid');
+      !document.querySelector('#modalRoot.open,.val-inline-input')&&!composing&&(!editingField||editingField!==document.activeElement);
   }
   async function pullEditor(){
     const link=live,owner=S.doc,seq=S._seq;
-    if(!link||link.claim||!owner||polling||!receiveReady())return;
+    if(!link||link.claim||!owner||polling)return;
+    // 长时间播放或编辑时仅续期，不下载工程或打断输入。
+    const heartbeat=!receiveReady();
+    if(heartbeat&&performance.now()-(link.seen||0)<30000)return;
     polling=true;
     try{
-      const msg=await request('/api/editor/sync',{key:link.key},8000);
+      const msg=await request('/api/editor/sync',{key:link.key,heartbeat},8000);
+      link.seen=performance.now();
       if(link!==live||owner!==S.doc||seq!==S._seq||!receiveReady())return;
       if(!msg.attached){link.claim=true;return;}
       if(!msg.revision||!msg.project||!Array.isArray(msg.fields))return;
       if(msg.revision===link.ack){await compileNow();return;}
       const fields=msg.fields.filter(k=>['meta','config','rgl','media','chars','portraits','overrides'].includes(k));
       if(!fields.length)return;
-      if(seq!==msg.seq||editGeneration!==link.sent){
+      const followUp=msg.seq===link.appliedBase&&seq===link.appliedSeq;
+      if((seq!==msg.seq&&!followUp)||editGeneration!==link.sent){
         const useRemote=await MW.native.confirm('你和外部 AI 同时改了这份工程。确认采用 AI 修改（可撤销），取消则保留你的版本并让 AI 重新读取。','MCP 编辑冲突');
         if(link!==live||owner!==S.doc||seq!==S._seq)return;
         if(!useRemote){link.ack=msg.revision;await compileNow();return;}
@@ -1113,7 +1129,8 @@
       S.ui.libPick=null;S.ui.selectedClip=null;
       S.selection.line=Math.min(S.selection.line||0,owner.rgl.split('\n').length);
       MW.emit('doc',{mcp:true,willCompile:true});MW.emit('save-state');
-      await compileNow();
+      const compiled=compileNow();link.appliedBase=msg.seq;link.appliedSeq=S._seq;
+      await compiled;
       if(link!==live||owner!==S.doc)return;
       MW.Stage?.prepare?.();MW.Stage?.invalidate?.();
       MW.toast('已同步外部 AI 的修改，可撤销','ok',1800);

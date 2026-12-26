@@ -2027,6 +2027,12 @@
       stop();remember();aeOps.clearKeys(target,here(target));render();MW.toast(`已清除「${target.name}」多余关键帧（保留当前帧）`,'ok',1500);return;
     }
     if(cmd==='toggleFxRows'){showFxRows=!showFxRows;timeline();sync();return;}
+    // 新建独立图层和选中图层是否存在、是否锁定无关，统一走素材箱的创建路径。
+    if(['adjustLayer','solidLayer','nullObject'].includes(cmd)){
+      const type={adjustLayer:'调整图层',solidLayer:'纯色图层',nullObject:'空对象'}[cmd];
+      inspTab=cmd==='adjustLayer'?'fx':'props';
+      return insertAtPlacement(type,{targetId:0,zone:'above',frame:now()});
+    }
     if(cmd==='binContainer'&&doc){insertAtPlacement(arg,{targetId:selected||0,zone:'above',frame:now()});return;}
     if(cmd==='pickLayerAsset'&&doc){
       const target=doc.layers.find(x=>x.id===+arg)||current();
@@ -2403,30 +2409,6 @@
     if(cmd==='copy'&&doc.layers.length>=256)throw Error('图层已满');
     stop();remember();
     switch(cmd){
-      case 'adjustLayer':{
-        const adj=make(doc,'效果','',0,doc.n,'adjust.layer','调整图层');
-        adj.fx='adjust.layer';adj.target=0;adj.name='调整图层';
-        adj.p={};
-        adj.keys=[E.numKey(0)];
-        selected=adj.id;inspTab='fx';render();
-        MW.toast('已添加空白调整图层：从右侧「效果和预设」拖入或点 + 添加效果','ok',2200);return;
-      }
-      case 'solidLayer':{
-        const solid=make(doc,'场景','#ffffff',0,doc.n,'',nextSolidName());
-        solid.extra={...(solid.extra||{}),isSolid:true};
-        solid.keys=[E.numKey(0,960,540,100,0,100)];
-        // 纯色图层默认放到最上层，方便当遮罩/压场底色；可在时间轴自由拖动排序。
-        doc.layers.splice(doc.layers.indexOf(solid),1);doc.layers.push(solid);
-        selected=solid.id;inspTab='props';render();
-        MW.toast('已创建纯色图层，可在左侧「图层属性」修改颜色','ok',2200);return;
-      }
-      case 'nullObject':{
-        const nul=make(doc,'组合','',0,doc.n,'',nextNullName());
-        nul.extra={...(nul.extra||{}),nullObject:true};
-        nul.keys=[E.numKey(0,960,540,100,0,100)];
-        selected=nul.id;inspTab='props';render();
-        MW.toast('已创建空对象：把其他图层的父级设成它即可联动','ok',2200);return;
-      }
       case 'animate':{
         if(PT&&PT.has(l,null,arg)){propsTools().freeze({kind:'param',owner:l,paramKey:arg},here(l));break;}
         const k=E.pose(l,here(l));
@@ -2752,7 +2734,7 @@
     try{e.dataTransfer.dropEffect=e.dataTransfer.effectAllowed==='move'?'move':'copy';}catch(_){}
     if(binDragActive&&mediaBin&&z.closest('#cmTracks,.cm-bottom')){
       const row=e.target.closest('.cm-layer-row');
-      const tr=row?.querySelector('.cm-track')||e.target.closest('.cm-track');
+      const tr=row?.querySelector('.cm-track')||e.target.closest('.cm-track')||$('#cmTracks .cm-ruler .cm-track');
       const info=mediaBin.dropPlacement(row,e.clientY,tr,e.clientX,doc.n);
       if(row){
         row.classList.add('cm-drop-'+info.zone);
@@ -2768,7 +2750,7 @@
     const z=dropTarget(e);if(!z)return;
     let raw='';try{raw=e.dataTransfer.getData('text/plain')||'';}catch(_){}
     const row=e.target.closest('.cm-layer-row');
-    const tr=row?.querySelector('.cm-track')||e.target.closest('.cm-track');
+    const tr=row?.querySelector('.cm-track')||e.target.closest('.cm-track')||$('#cmTracks .cm-ruler .cm-track');
     const wasBin=binDragActive;binDragActive=false;fxDragMeta=null;removeDragGhost();clearDropHints();
     if(raw.startsWith('mw-slot:')){
       e.preventDefault();const id=+raw.slice(8),l=doc.layers.find(x=>x.id===id);

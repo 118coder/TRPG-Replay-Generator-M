@@ -111,10 +111,11 @@
           node.buffer=magic.render(ac,c.magic||{},buf,cursor,count);
           node.playbackRate.value=speed;
           const mediaGain=mediaGainFor(c);
-          if(Math.abs(mediaGain-1)>1e-4){const g=ac.createGain();g.gain.value=mediaGain;node.connect(g).connect(master);job.nodes.add(g);}
+          const gain=Math.abs(mediaGain-1)>1e-4?ac.createGain():null;
+          if(gain){gain.gain.value=mediaGain;node.connect(gain).connect(master);job.nodes.add(gain);}
           else node.connect(master);
           job.nodes.add(node);
-          node.onended=()=>{job.nodes.delete(node);if(!job.nodes.size&&cursor>=end)jobs.delete(job);};
+          node.onended=()=>{job.nodes.delete(node);if(gain){gain.disconnect();job.nodes.delete(gain);}if(!job.nodes.size&&cursor>=end)jobs.delete(job);};
           node.start(at+(cursor-first)/rate/speed);cursor+=count;
         }
         if(cursor<end){

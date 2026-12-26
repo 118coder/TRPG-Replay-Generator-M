@@ -48,6 +48,7 @@
         return;
       }
       const from=clamp(start-c.origin,0,c.span-1),to=clamp(start+frames-c.origin,from+1,c.span);
+      if(c.origin+from===c.start&&to-from===c.frames)return;
       const visualTrims={...MW.getOv(c.line).visualTrims};
       if(!from&&to===c.span)delete visualTrims[c.key];
       else visualTrims[c.key]={offset:Math.max(0,c.origin-st.start),span:c.span,from,to};

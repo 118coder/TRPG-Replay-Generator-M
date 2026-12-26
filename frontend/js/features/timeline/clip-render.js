@@ -120,7 +120,9 @@
           const info = layerContent(seg.scene, key);
           if (!info) continue;
           const { label, state } = info, last = runs.at(-1);
-          if (last && last.label === label && last.end === seg.start && last.state === state) { last.end = seg.end; last.frames += seg.frames; }
+          // 连续两句同一角色也要能分别裁边。常驻层才跨句合并。
+          const persistent = key.startsWith('AmS') || key.startsWith('BbS');
+          if (last && (persistent || last.line === seg.line) && last.label === label && last.end === seg.start && last.state === state) { last.end = seg.end; last.frames += seg.frames; }
           else runs.push({ line: seg.line, start: seg.start, end: seg.end, frames: seg.frames, label, state });
         }
         return runs.map(r => clipHTML(r, { cls: 'fx', trim: true })).join('');

@@ -35,7 +35,7 @@
       if (!clipPopEl || !clipPopEl.contains(document.activeElement)) prevFocus = document.activeElement;
       const fps = (MW.S.tl && MW.S.tl.fps) || 30;
       const target = anchorEl || findSelectedClipEl();
-      const clip = Number(target?.dataset.line) === line ? deps.independentClip?.(target) : null;
+      const clip = Number(target?.dataset?.line) === line ? deps.independentClip?.(target) : null;
       if (clip?.pending) { MW.toast('请先给这句导入配音', 'warn'); return false; }
       const start = clip?.start ?? st.start;
       const locked = TrackState.isLocked(st.track);

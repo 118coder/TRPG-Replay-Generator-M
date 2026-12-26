@@ -82,6 +82,7 @@ pub(super) fn editor_sync(req: &Value, app: &App) -> Value {
         return json!({"ok":true,"attached":false});
     }
     e.seen = Instant::now();
+    if req["heartbeat"] == true { return json!({"ok":true,"attached":true}); }
     let Some(rev) = &e.pending else { return json!({"ok":true,"attached":true}) };
     let mut result = json!({"ok":true,"attached":true,"revision":rev,"seq":e.seq,"fields":e.fields});
     result["project"] = json!(&s.doc);
