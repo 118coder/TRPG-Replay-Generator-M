@@ -53,6 +53,15 @@ def review(page):
         document.body.dispatchEvent(new KeyboardEvent('keydown',{...opts,bubbles:true,cancelable:true}));
     }""")
     assert raw(page)==script and not band.count() and page.evaluate('()=>MW.Timeline.markers().length')==1
+    page.evaluate("""()=>{MW.S.doc.overrides.markers=['甲','乙'].map((name,i)=>({id:String(i+1),name:'同一刻'+name,frame:16}));}""")
+    press('/');box.fill('同一刻')
+    for key,who in [('Enter','甲'),('Enter','乙'),('Shift+Enter','甲')]:
+        press(key);assert time()==16 and '同一刻'+who in page.locator('#toastRoot .toast').last.inner_text()
+    press('Escape');press('Escape')
+    press('F1');table=page.locator('#modalRoot.open .kv-table').inner_text()
+    assert '复看范围或选段一次' in table and '微调所选属性点' in table and 'Ctrl+←' in table
+    page.locator('#modalRoot .modal-close').click()
+    print('PASS 同帧搜索正反向导航、两种模式的快捷键帮助')
     print('PASS 大节预览、反向设点、缩放、含末帧单次复看、手动定位解锁、音效切口、相对定位及浮层保护')
     setup(page);script=raw(page)
     node=page.locator(SFX);node.click()
@@ -60,6 +69,16 @@ def review(page):
     press('x');press('Shift+i');assert time()==start,(time(),start)
     press('Shift+o');assert time()==start+length-1,(time(),start,length)
     assert raw(page)==script
+    node.hover();box=node.bounding_box();page.mouse.down()
+    page.mouse.move(box['x']+box['width']/2+44,box['y']+box['height']/2,steps=5)
+    assert node.evaluate('e=>!!e.style.transform'),'音效未进入拖动预览'
+    page.evaluate("()=>window.dispatchEvent(new Event('blur'))");page.mouse.up()
+    assert raw(page)==script and not node.evaluate('e=>!!e.style.transform')
+    node.dblclick();page.wait_for_selector('#tlClipPop:not([hidden])')
+    page.locator('#tlClipPop [data-cp-act="apply"]').focus();press('Delete');press('Control+k')
+    assert raw(page)==script and page.locator('#tlClipPop').is_visible()
+    press('Escape');assert not page.locator('#tlClipPop').is_visible()
+    print('PASS 音效拖动预览失焦即撤销、片段浮窗不穿透删除和切片')
     fresh(page);assert not band.count()
     print('PASS 同名音效精确取小节、换工程清范围、剧本不变')
 
@@ -97,6 +116,14 @@ def stage(page):
     press('Escape');assert q.evaluate('e=>e!==document.activeElement')
     press('Shift+Home');assert head()==4,head()
     press('Shift+End');assert head()==28,head()
+    page.evaluate("""ids=>{
+      const c=MW.Composer;
+      ids.forEach((id,i)=>{const layer=c.doc.layers.find(l=>l.id===id);MW.SceneEngine.setFlipKey(layer,i?6:3,true,false);});
+      c.reflow();
+    }""",[a,b])
+    press('Home');press('k');assert head()==3,head()
+    press('k');assert head()==6,head()
+    press('j');assert head()==3,head()
     print('PASS 搜索循环、保持时间、可见行 Ctrl+A / Shift 连选、移除主选择、隐藏层防误删和工作区')
     label(c).click()
     page.evaluate("""async()=>{

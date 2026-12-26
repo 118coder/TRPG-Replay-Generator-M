@@ -286,9 +286,10 @@
       { id: 'timeline.reviewCut', title:'上一个 / 下一个剪辑点', category:'时间轴', scope:'pro', keys:['Ctrl+ArrowLeft','Ctrl+ArrowRight'] },
       { id: 'timeline.find', title:'时间轴定位和搜索', category:'时间轴', scope:'pro', keys:['/'] },
       { id: 'stage.findLayer', title:'搜索图层 · 回车切换匹配', category:'演出台', scope:'stage', keys:['/'] },
+      { id: 'stage.keyEdges', title:'前一个 / 后一个关键帧（含翻转和多选层）', category:'演出台', scope:'stage', keys:['J','K'] },
       { id: 'stage.workEdges', title:'工作区首帧 / 尾帧', category:'演出台', scope:'stage', keys:['Shift+Home','Shift+End'] },
       { id: 'stage.layerCut', title:'跳到相邻图层切口', category:'演出台', scope:'stage', keys:['Ctrl+ArrowLeft','Ctrl+ArrowRight'] },
-      { id: 'stage.moveKeys', title:'微调所选属性点 · 加 Shift 移动 10 帧', category:'演出台', scope:'stage', keys:['Alt+ArrowLeft','Alt+ArrowRight','Alt+Shift+ArrowLeft','Alt+Shift+ArrowRight'] },
+      { id: 'stage.moveKeys', title:'微调所选属性点 · 加 Shift 移动 10 帧', category:'演出台', scope:'stage', keys:['Alt+ArrowLeft','Alt+ArrowRight'] },
       { id: 'timeline.quickJump', title: '快速定位轨道', desc: '搜索并跳转至任意折叠或视口下方轨道', category: '时间轴', scope: 'pro', keys: ['Alt+G'] },
       { id: 'timeline.split', title: '在播放头裁切片段', category: '时间轴', scope: 'pro', keys: ['Ctrl+K'] },
       { id: 'timeline.splitAll', title: '多轨全切', category: '时间轴', scope: 'pro', keys: ['Ctrl+Shift+K'] },
@@ -804,7 +805,7 @@
     const k = String(e.key).toLowerCase();
     if(e.defaultPrevented || e.isComposing || e.keyCode===229 || e.target.closest?.('#modalRoot,#cmdkRoot,#nativeDialogRoot,#ctxRoot,#mwRelink,[data-modal-overlay]'))return;
     // 若任意浮层正处于打开态，也拦截后台全局快捷键，避免误删/误触发
-    if(document.querySelector('#modalRoot.open, #cmdkRoot .cmdk-panel, #nativeDialogRoot .native-dialog, #ctxRoot .ctx-menu, dialog[open], #mwRelink[open], [data-modal-overlay]'))return;
+    if(document.querySelector('#modalRoot.open, #cmdkRoot .cmdk-panel, #nativeDialogRoot .native-dialog, #ctxRoot .ctx-menu, dialog[open], #tlClipPop:not([hidden]), #mwRelink[open], [data-modal-overlay]'))return;
     if (MW.Composer?.active && MW.Composer.key(e,typing)) return;
     if (MW.S.mode==='avg' && MW.AVG.state.debug && (['Delete','Backspace'].includes(e.key) || mod && ['z','y','x','v'].includes(k))) {e.preventDefault();return;}
     if (MW.S.mode==='avg' && e.target.closest?.('#avgBlocks') && (e.key==='Tab' && !e.shiftKey || e.key==='Enter' && !mod && typing) && MW.AVG.handleKey(e))return;

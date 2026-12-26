@@ -1571,8 +1571,10 @@
     addRow('拖动（容器设置）', '拖素材到卡片替换；拖卡片左侧手柄调整图层顺序；拖快捷素材芯片跨容器替换');
     try {
       for (const c of MW.Commands?.list?.() || []) {
-        if (!c.run || !c.keys?.length) continue;
-        addRow(c.keys.map((k) => MW.Commands.formatKey(k)).join(' / '), c.title + (c.category ? ' · ' + c.category : ''));
+        // Mode-specific tools consume keys directly; the help table must not require an executable palette action.
+        if (!c.keys?.length) continue;
+        const keys=c.keys.map(k=>MW.Commands.formatKey(k).replace('ArrowLeft','←').replace('ArrowRight','→').replace('Space','空格'));
+        addRow(keys.join(' / '), c.title + (c.category ? ' · ' + c.category : ''));
       }
     } catch (_) {}
     open({

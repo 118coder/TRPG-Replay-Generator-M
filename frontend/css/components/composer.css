@@ -734,4 +734,6 @@ body.cm-scrubbing,body.cm-scrubbing #cmTracks,body.cm-scrubbing #cmTracks *{curs
 #composer .cm-fx-empty-cta button:hover{background:var(--accent-soft);border-color:var(--accent-line)}
 }
 
+@layer components {
 #composer #cmTlCount:not([hidden]){flex:none;color:var(--fg-2);font-size:var(--fs-1);font-variant-numeric:tabular-nums;white-space:nowrap}
+}

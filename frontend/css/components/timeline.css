@@ -666,7 +666,9 @@ body[data-mode="pro"] .tl-head::-webkit-scrollbar { display: none; }
   }
 }
 
+@layer components {
 /* Review marks belong to the ruler, not the hit-testing surface. */
 #tlReview {flex:0 1 auto;min-width:3.3em;max-width:8em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
 #tlReview[data-range] {background:var(--accent-soft);color:var(--accent-ink)}
 .tl-ruler .tl-review-band {position:absolute;inset-block:0;pointer-events:none;background:color-mix(in srgb,var(--accent) 12%,transparent);border-inline:1px solid var(--accent);border-bottom:3px solid var(--accent)}
+}

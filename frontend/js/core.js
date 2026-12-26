@@ -1287,7 +1287,10 @@
     S.selection.line = line;
     if (opts.seek !== false) {
       const seg = MW.stmtOfLine(line) || MW.segmentOfLine(line);
-      if (seg) S.time = clamp(seg.start,0,Math.max(0,S.tl.totalFrames-1));
+      if (seg) {
+        if(S.playing)MW.emit('seeking');
+        S.time = clamp(seg.start,0,Math.max(0,S.tl.totalFrames-1));
+      }
     }
     MW.emit('selection',{reveal:opts.reveal??(changed&&opts.seek!==false)});
     MW.emit('tick');

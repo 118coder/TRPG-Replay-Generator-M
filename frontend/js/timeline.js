@@ -262,7 +262,11 @@
       if (['input', 'textarea', 'select'].includes(tag) || (e.target && e.target.isContentEditable)) return;
       if (e.target && e.target.closest && e.target.closest('#modalRoot.open,#cmdkRoot')) return;
       const mod = e.ctrlKey || e.metaKey, k = String(e.key).toLowerCase();
-      if (document.querySelector('#modalRoot.open,#cmdkRoot .cmdk-panel,#ctxRoot .ctx-menu,#nativeDialogRoot .native-dialog,#mwRelink[open],[data-modal-overlay],dialog[open],#tlClipPop.open')) return;
+      if (document.querySelector('#modalRoot.open,#cmdkRoot .cmdk-panel,#ctxRoot .ctx-menu,#nativeDialogRoot .native-dialog,#mwRelink[open],[data-modal-overlay],dialog[open]')) return;
+      if (document.querySelector('#tlClipPop:not([hidden])')) {
+        if (k==='escape') { e.preventDefault();e.stopPropagation();clipEditorCtrl.close(); }
+        return;
+      }
       if (e.repeat && ((!mod && ['c','m'].includes(k)) || (mod && ['k','x','v'].includes(k)))) {
         e.preventDefault(); e.stopPropagation(); return;
       }
