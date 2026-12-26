@@ -16,6 +16,8 @@ pub(super) fn build_dialog_audio_events(
     let pause_half = (num_setting(settings, "asterisk_pause", 20.0) / 2.0) as u64;
     let max_delay = frames.saturating_sub(1);
     let mut events = Vec::new();
+    let mut edit = project.overrides.lines.get(&line.to_string())
+        .and_then(|o| o.voice_clip.as_ref()).filter(|v| v.valid());
     for s in sounds {
         let raw = s.name.trim();
         let clean = raw.trim_matches(['\'', '"']).trim();
@@ -62,12 +64,16 @@ pub(super) fn build_dialog_audio_events(
         } else {
             0
         };
+        let voice = s.asterisk.is_some() || kind == "voice";
+        let clip = if voice { edit.take().cloned() } else { None };
+        let frame = clip.as_ref().map_or(stmt_start + delay, |v| v.start);
         events.push(AudioEvent {
             name: s.name.clone(),
             kind: kind.into(),
-            delay,
-            frame: stmt_start + delay,
-            voice: s.asterisk.is_some() || kind == "voice",
+            delay: frame.saturating_sub(stmt_start),
+            frame,
+            voice,
+            clip,
             asterisk: s.asterisk,
             line,
         });

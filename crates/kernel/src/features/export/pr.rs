@@ -901,7 +901,9 @@ fn premiere_xml_inner(
             let dur = audio_duration_frames(root, &raw_file, fps)
                 .unwrap_or(fallback_dur)
                 .max(1);
-            let end = start + dur;
+            let clip = ev.clip.as_ref().filter(|v| v.valid());
+            let source_in = clip.map_or(0, |v| v.source_in);
+            let end = start + clip.map_or(dur, |v| v.frames);
             let clip_name = {
                 let base = basename_of(&raw_file);
                 if base.is_empty() {
@@ -918,16 +920,16 @@ fn premiere_xml_inner(
                 let fid = file_id_for(&format!("voice:{}:{}", raw_ref, url));
                 let cid = next_clip_id("Voice_clip");
                 let label = media_label_color(project, lookup_name, "Violet");
-                voice_clips.push(xml_audio_clip(
-                    &cid, &fid, &clip_name, &url, fps, start, end, &label,
+                voice_clips.push(xml_audio_clip_from(
+                    &cid, &fid, &clip_name, &url, fps, start, end, &label, source_in,
                 ));
                 }
             } else if tracks.se {
                 let fid = file_id_for(&format!("se:{}:{}", raw_ref, url));
                 let cid = next_clip_id("SE_clip");
                 let label = media_label_color(project, lookup_name, "Yellow");
-                se_clips.push(xml_audio_clip(
-                    &cid, &fid, &clip_name, &url, fps, start, end, &label,
+                se_clips.push(xml_audio_clip_from(
+                    &cid, &fid, &clip_name, &url, fps, start, end, &label, source_in,
                 ));
             }
         }

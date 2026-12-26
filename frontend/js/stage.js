@@ -2115,13 +2115,14 @@
       syncCueAudio(S.time);
       const frame=S.time,fps=S.tl?.fps||30,start=seg.stmtStart??seg.start;
       const jumped=lastFrame>=0&&(frame<lastFrame-.1||frame-lastFrame>Math.max(6,fps*.24*playingRate()));
+      Magic.syncDetached(frame,fps,jumped||playbackRate!==playingRate());
       const changed=!current||current.start!==start||current.doc!==S.doc||current.raw!==seg.raw||jumped;
       if(changed||current.tl!==S.tl||current.line!==seg.line){
         // 画面参数触发重编译时，正在播放的声音仍按原位置继续。
         const next=tracks(seg),signature=JSON.stringify([fps,seg.stmtEnd||seg.end,!!next.noSpeech,next]);
         const reset=changed||signature!==current.signature;
         if(reset){
-          stopVoices();delayed=next;
+          stopVoices();delayed=next.filter(c=>!c.clip);
           if(S.tts&&seg.dialogue&&!next.noSpeech&&!scriptSkipsSpeech()&&!next.some(x=>x.voice&&trackURL(x)))speakDialogue(seg.dialogue);
         }
         current={line:seg.line,start,doc:S.doc,raw:seg.raw,tl:S.tl,signature,resumeMagic:!reset&&current.resumeMagic};
@@ -2129,7 +2130,7 @@
       // 逐帧同步会按全局 BGM 计划处理换曲/交叉淡化；同一曲目跳转时复用同一元素并重新对齐。
       if(current.resumeMagic||playbackRate!==playingRate()){
         stopMagic();current.resumeMagic=false;
-        delayed=delayed.filter(c=>!c.magic).concat(tracks(seg).filter(c=>c.magic));
+        delayed=delayed.filter(c=>!c.magic).concat(tracks(seg).filter(c=>c.magic&&!c.clip));
       }
       if(delayed.length)delayed=delayed.filter(c=>{
         const delta=frame-start-c.delay;
@@ -2150,7 +2151,7 @@
         bgmAudio?.pause();
         if(bgmNodes.length)stopSynth();
         for(const it of cueAudios.values()){try{it.a.pause();}catch(e){}}
-        stopMagic();if(current)current.resumeMagic=true;
+        Magic.resetDetached();stopMagic();if(current)current.resumeMagic=true;
         for(const a of voices)a.pause();
         pauseSpeech();
         if(!S.sound)restart();
@@ -2166,7 +2167,7 @@
       onSegment(seg);
     }
     function restart(){
-      current=null;lastFrame=-1;stopVoices();stopBgm();stopCueAudios();
+      current=null;lastFrame=-1;Magic.resetDetached();stopVoices();stopBgm();stopCueAudios();
     }
     MW.on('project', () => { restart(); releaseBgm(); });
     MW.on('doc', () => { if (isSpeaking() && scriptSkipsSpeech()) cancelSpeak(); });

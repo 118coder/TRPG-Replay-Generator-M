@@ -59,7 +59,7 @@ pub(crate) fn import_and_register(app: &App, path: &Path, episode: Option<&str>)
         );
     }
     if let Ok(mut guard) = app.last.lock() {
-        *guard = Some(imported.doc.clone());
+        *guard = crate::mcp::Snapshot::new(Some(imported.doc.clone()));
     }
     let state = RgpjState {
         source_path: imported.source_path.clone(),
@@ -124,7 +124,7 @@ pub(crate) fn register_active_doc(app: &App, doc: &ProjectDoc, root: &Path) {
     }
     add_asset_root(app, &canon);
     if let Ok(mut guard) = app.last.lock() {
-        *guard = Some(doc.clone());
+        *guard = crate::mcp::Snapshot::new(Some(doc.clone()));
     }
     if let Ok(mut guard) = app.rgpj.lock() {
         *guard = None;
@@ -460,7 +460,7 @@ pub(crate) fn open_project_path(app: &App, path: &Path, episode: Option<&str>) -
                 .last
                 .lock()
                 .ok()
-                .and_then(|g| g.clone())
+                .and_then(|g| g.doc.clone())
                 .unwrap_or_default();
             // 直接按路径打开 .rgpj 时同步刷新同名未改动的导入副本，避免项目列表里的旧副本遮住新 scale/pos
             if let Ok(text) = String::from_utf8(bytes.clone()) {

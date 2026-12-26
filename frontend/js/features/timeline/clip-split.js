@@ -157,6 +157,7 @@
     }
     async function splitSelectedClip() {
       const selectedClip = getSelectedClip();
+      if (selectedClip?.lane === 'voice') return MW.toast('配音请拖边裁剪；删除或切分整句请选主轨', 'warn');
       if (!selectedClip) return MW.toast('请先在时间轴选中一个片段', 'warn');
       const line = Number(selectedClip.line), span = selectedTimeSpan();
       if (!span) return MW.toast('当前片段没有可裁切的时长', 'warn');
@@ -169,6 +170,7 @@
     }
     function deleteSelectedClip() {
       const selectedClip = getSelectedClip();
+      if (selectedClip?.lane === 'voice') return MW.toast('配音请拖边裁剪；删除或切分整句请选主轨', 'warn');
       if (!selectedClip) return MW.toast('请先在时间轴选中一个片段', 'warn');
       const line = Number(selectedClip.line);
       if (!line || line < 1 || line > MW.lines().length) return MW.toast('这个片段没有可删除的剧本行', 'warn');

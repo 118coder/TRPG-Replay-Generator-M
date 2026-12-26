@@ -2669,3 +2669,43 @@
         assert_eq!(bg_seg.transition.effect, "fadeblack");
         assert_eq!(bg_seg.trans_from, Some(first_real.index));
     }
+
+    #[test]
+    fn black_target_drops_only_finished_dialogue_layers() {
+        let mut p = project_of("<animation>:常驻\n[小白]:告别\n<background>:black\n<wait>:30");
+        p.characters.rows[0].fields.insert("Animation".into(), "小白".into());
+        p.characters.rows[0].fields.insert("Bubble".into(), "对白".into());
+        let tl = compile(&p, &mut Diagnostics::default());
+        let prev = &tl.segments.iter().find(|s| s.line == 2).unwrap().scene;
+        assert!(prev.sprites.iter().any(|s| !s.persistent));
+        assert!(!prev.bubbles.is_empty());
+        let target = &tl.segments.iter().find(|s| s.line == 4).unwrap().scene;
+        assert!(target.sprites.iter().any(|s| s.persistent));
+        assert!(target.sprites.iter().all(|s| s.persistent));
+        assert!(target.bubbles.iter().all(|b| b.persistent));
+    }
+
+    #[test]
+    fn trim_picture_and_move_voice_without_rescheduling_dialogue() {
+        let mut p = project_of("[小白]:第一句{'@/voice.wav';*2}\n[小白]:第二句");
+        p.characters.rows[0].fields.insert("Animation".into(), "小白".into());
+        p.characters.rows[0].fields.insert("Bubble".into(), "对白".into());
+        let base = compile(&p, &mut Diagnostics::default());
+        let span = base.stmts[0].frames;
+        let layer = base.segments[0].scene.sprites[0].layer.clone();
+        let ov = p.overrides.lines.entry("1".into()).or_default();
+        ov.visual_trims.insert(layer, VisualTrim { offset: 0, span, from: 4, to: 24 });
+        ov.voice_clip = Some(VoiceClip { start: span + 2, frames: 10, source_in: 5 });
+        let tl = compile(&p, &mut Diagnostics::default());
+        assert_eq!(tl.stmts[1].start, base.stmts[1].start);
+        assert_eq!(tl.audio.len(), 1);
+        assert_eq!(tl.audio[0].frame, span + 2);
+        assert_eq!(tl.audio[0].clip.as_ref().unwrap().source_in, 5);
+        let at = |t| &tl.segments.iter().find(|s| s.start <= t && t < s.end).unwrap().scene;
+        assert!(at(0).sprites.is_empty());
+        assert!(!at(4).sprites.is_empty());
+        assert!(at(24).sprites.is_empty());
+        assert!(!at(24).bubbles.is_empty());
+        assert!(!at(span).sprites.is_empty());
+        assert!(tl.segments.iter().enumerate().all(|(n, s)| s.index == n));
+    }

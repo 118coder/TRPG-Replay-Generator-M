@@ -44,7 +44,7 @@
           const vi = sub === 'default' ? info : MW.charInfo(name, sub);
           const label = variantLabel(name, sub);
           const active = picked && (pick.subtype || 'default') === sub;
-          return `<button type="button" class="cast-var${active ? ' active' : ''}" data-act="variant" data-char="${esc(name)}" data-sub="${esc(sub)}" title="${esc(label)}" aria-label="${esc(label)}">
+          return `<button type="button" draggable="true" class="cast-var${active ? ' active' : ''}" data-act="variant" data-char="${esc(name)}" data-sub="${esc(sub)}" title="${esc(label)}" aria-label="${esc(label)}">
             <span class="cast-var-face">${castAvatar(vi, name)}</span>
             <span class="var-dot" title="${esc(label)}">${esc(label)}</span>
           </button>`;

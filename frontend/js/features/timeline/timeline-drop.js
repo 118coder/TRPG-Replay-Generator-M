@@ -34,7 +34,7 @@
       dropHintEl.style.left = frameToX(Math.max(0, frame)) + 'px';
       if (!lanesEl) return;
       lanesEl.querySelectorAll('.tl-lane.tl-drop-target').forEach((el) => el.classList.remove('tl-drop-target'));
-      const lane = laneId ? [...lanesEl.querySelectorAll('.tl-lane[data-lane]')].find((el) => el.dataset.lane === laneId) : null;
+      const lane = laneId ? [...lanesEl.querySelectorAll('.tl-lane')].find((el) => el.dataset.lane === laneId || 'group:' + el.dataset.group === laneId) : null;
       if (lane) lane.classList.add('tl-drop-target');
     }
     function inferDropGroup(kind) {
@@ -104,8 +104,9 @@
       const targetLane = laneHint && laneHint !== 'main' ? laneHint : '';
       const cm = /^trk:(\d+)$/.exec(targetLane);
       if (cm) {
+        if (TrackState.isLocked(Number(cm[1]))) { MW.toast('目标轨道已锁定', 'warn'); return false; }
         const ct = TrackState.get(Number(cm[1]));
-        if (ct.custom) return dropOnCustomTrack(pick, frame, Number(cm[1]));
+        if (ct.custom || pick.kind === 'sfx' || pick.kind === 'video') return dropOnCustomTrack(pick, frame, Number(cm[1]));
       }
       const res = LD.lineForPick(pick, { fps, startFrame: frame, lane: targetLane || null });
       if (!res) return false;
@@ -161,7 +162,7 @@
       const off = startOffsetAt(beforeLine, frame, stmts).offset;
       const hold = Math.max(1, Math.round(res.durationFrames || LD.defaultDurationFrames(fps)));
       // 始终写 time=(偏移,结束)，即使偏移为 0 也固定起点，避免被内核当成主时间线推进而拱动后面的台词。
-      const atLine = `<at>:time=(${off},${off + hold})`;
+      const atLine = `<at>:time=(${off},${off + hold})${cm ? ',track=' + cm[1] : ''}`;
       const expand = inferDropGroup(res.kind);
       await insertDroppedScript([atLine, res.text], beforeLine, { label: '拖入' + LD.assetLabel(pick), duration: hold, expand });
       MW.seekFrame(frame, { select: false });

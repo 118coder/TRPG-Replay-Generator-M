@@ -410,6 +410,14 @@ pub fn compile(project: &Project, diag: &mut Diagnostics) -> Timeline {
         )
         .max()
         .unwrap_or(0);
+    // 仅延长作品末尾，不挪动对白、字幕或下一句。包括只由声音魔术师生成的配音。
+    let total = project.overrides.lines.iter().filter_map(|(line, ov)| {
+        let clip = ov.voice_clip.as_ref().filter(|c| c.valid())?;
+        let i = line.parse::<usize>().ok()?.checked_sub(1)?;
+        let st = plan.stmts.get(i)?;
+        (st.frames > 0 && matches!(project.script.get(i)?.kind, StatementKind::Dialog { .. })
+            && !plan.muted_tracks.contains(&st.track)).then_some(clip.start + clip.frames)
+    }).fold(total, u64::max);
     let max_track = plan.max_track;
 
     let mut sw = Sweep {
@@ -474,6 +482,7 @@ pub fn compile(project: &Project, diag: &mut Diagnostics) -> Timeline {
     }
     sw.drain_ends(u64::MAX);
     sw.cut(total);
+    post::trim_visual_layers(&mut sw.segments, &sw.plan.stmts, &project.overrides);
 
     // 每条指令开始的那一刻落在第几段里（界面按行定位画面用）
     let real: Vec<u32> = sw

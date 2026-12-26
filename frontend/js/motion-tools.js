@@ -198,7 +198,7 @@
       const dt=snap(Math.round((e.clientX-a.x)*doc().n/a.rect.width),a.points,a.rect,e.altKey);
       if(!dt&&!a.moved)return;
       if(!a.moved){a.moved=true;remember();}
-      const v=a.shift(dt);a.offset=v;setHead(E.frame(Math.min(...a.points)+v,doc().n));timeline();
+      const v=a.shift(dt);a.offset=v;timeline();
     });
     function endGroup(e){
       const a=gesture;if(!a||e?.pointerId!=null&&a.id!==e.pointerId)return;

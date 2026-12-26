@@ -34,6 +34,10 @@
       if (!st || !MW.S.doc) return false;
       if (!clipPopEl || !clipPopEl.contains(document.activeElement)) prevFocus = document.activeElement;
       const fps = (MW.S.tl && MW.S.tl.fps) || 30;
+      const target = anchorEl || findSelectedClipEl();
+      const clip = Number(target?.dataset.line) === line ? deps.independentClip?.(target) : null;
+      if (clip?.pending) { MW.toast('请先给这句导入配音', 'warn'); return false; }
+      const start = clip?.start ?? st.start;
       const locked = TrackState.isLocked(st.track);
       if (!clipPopEl) {
         clipPopEl = document.createElement('div');
@@ -59,11 +63,11 @@
         const label = customMap.has(t) ? `${customMap.get(t)}（#${t}）` : `轨道 ${t}`;
         trackOpts.push(`<option value="${t}"${st.track === t ? ' selected' : ''}>${esc(label)}</option>`);
       }
-      const frames = Math.max(1, Math.round(st.frames || 1));
+      const frames = Math.max(1, Math.round(clip?.frames || st.frames || 1));
       const sec = (frames / fps).toFixed(2);
       clipPopEl.innerHTML = `<div class="tl-cp-head"><b>#${line} · ${esc(lineLabel(line, 20))}</b><button type="button" class="tl-cp-close" data-cp-close aria-label="关闭">×</button></div>
         <div class="tl-cp-body">
-          <div class="tl-cp-row"><label>起点时间</label><div class="tl-cp-meta">${esc(fmtTime(st.start, fps))} · 第 ${Math.round(st.start)} 帧</div></div>
+          <div class="tl-cp-row"><label>起点时间</label><div class="tl-cp-meta">${esc(fmtTime(start, fps))} · 第 ${Math.round(start)} 帧</div></div>
           <div class="tl-cp-row"><label for="cpFrames">时长（帧）</label><div class="tl-cp-inline"><input id="cpFrames" type="number" min="1" max="2160000" step="1" value="${frames}"${locked ? ' disabled' : ''}><span class="tl-cp-meta" id="cpSec">${sec}s</span></div></div>
           <div class="tl-cp-row"><label for="cpShift">偏移微调</label><div class="tl-cp-inline"><input id="cpShift" type="number" step="5" value="0" placeholder="±帧"${locked ? ' disabled' : ''}><span class="tl-cp-meta" id="cpShiftOut">帧</span></div></div>
           <div class="tl-cp-row"><label for="cpTrack">所属轨道</label><select id="cpTrack"${locked ? ' disabled' : ''}>${trackOpts.join('')}</select></div>
@@ -73,8 +77,8 @@
           ${locked ? '' : '<button type="button" class="primary" data-cp-act="apply">应用</button>'}
           <button type="button" data-cp-act="script">定位剧本</button>
           <button type="button" data-cp-act="perf">演出台</button>
-          ${locked ? '' : '<button type="button" data-cp-act="dup">复制</button>'}
-          ${locked ? '' : '<button type="button" class="danger" data-cp-act="del">删除</button>'}
+          ${locked || clip?.lane === 'voice' ? '' : '<button type="button" data-cp-act="dup">复制</button>'}
+          ${locked || clip?.lane === 'voice' ? '' : '<button type="button" class="danger" data-cp-act="del">删除</button>'}
         </div>`;
       clipPopEl.hidden = false;
       const anchor = anchorEl || findSelectedClipEl() || $('#timelineWrap');
@@ -91,10 +95,11 @@
       const shInp = clipPopEl.querySelector('#cpShift');
       const shOut = clipPopEl.querySelector('#cpShiftOut');
       const trSel = clipPopEl.querySelector('#cpTrack');
+      if (clip) { trSel.disabled = true; if (clip.lane !== 'voice') shInp.disabled = true; }
       if (fInp) fInp.oninput = () => { const n = Math.max(1, Number(fInp.value) || 1); if (secOut) secOut.textContent = (n / fps).toFixed(2) + 's'; };
       if (shInp) shInp.oninput = () => {
         const d = Math.round(Number(shInp.value) || 0);
-        if (shOut) shOut.textContent = d === 0 ? '帧' : `→ ${fmtTime(Math.max(0, st.start + d), fps)}`;
+        if (shOut) shOut.textContent = d === 0 ? '帧' : `→ ${fmtTime(Math.max(0, start + d), fps)}`;
       };
       const applyAll = async () => {
         if (locked) { close(); return; }
@@ -102,6 +107,7 @@
         const delta = Math.round(Number(shInp.value) || 0);
         const newTrack = Number(trSel.value) || 0;
         close();
+        if (clip) return deps.editIndependent(clip, start + delta, newFrames);
         if (newFrames !== frames) await trimLine(line, newFrames);
         if (delta !== 0) await moveLineStart(line, delta);
         if (newTrack !== (st.track || 0)) await setLineTrack(line, newTrack);

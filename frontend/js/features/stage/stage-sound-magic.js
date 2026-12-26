@@ -23,7 +23,15 @@
     const mediaGainFor = ctx.mediaGainFor;
 
     const magic=MW.SoundMagic, decoded=new Map();
-    const tracks=seg=>magic.arrange(seg,originalTracks(seg));
+    const tracks=seg=>{
+      const list=magic.arrange(seg,originalTracks(seg));
+      const edit=MW.S.doc?.overrides?.lines?.[seg.line]?.voiceClip;
+      const voice=edit&&list.find(c=>c.voice);
+      if(voice&&Number.isSafeInteger(edit.start)&&edit.start>=0&&edit.frames>0&&edit.start+edit.frames<=2160000){
+        voice.clip=edit;
+      }
+      return list;
+    };
     const jobs=new Set();
     let audition=null,decoder;
     function trackURL(c){
@@ -60,10 +68,34 @@
     function stopJob(job){
       if(!job)return;
       for(const t of job.timers||[])clearTimeout(t);jobs.delete(job);
-      for(const node of job.nodes){node.onended=null;node.stop();node.disconnect();}
+      for(const node of job.nodes){node.onended=null;node.stop?.();node.disconnect();}
       job.nodes.clear();
     }
-    function stopMagic(){for(const job of jobs)if(job!==audition)stopJob(job);}
+    function stopMagic(){for(const job of jobs)if(job!==audition&&!job.detached)stopJob(job);}
+    // 独立配音以作品时钟排程。换句不打断；跳播/暂停/换工程/改倍速时才重建。
+    let planFor=null, plan=[], cursor=0;
+    function resetDetached(){
+      for(const job of jobs)if(job.detached)stopJob(job);
+      planFor=null;cursor=0;plan=[];
+    }
+    function syncDetached(frame,fps,reset){
+      const tl=MW.S.tl;
+      if(reset||planFor!==tl){
+        resetDetached();planFor=tl;
+        for(const [line,ov] of Object.entries(MW.S.doc?.overrides?.lines||{})){
+          if(!ov.voiceClip)continue;
+          const st=tl.stmts?.[Number(line)-1],seg=tl.segments?.[st?.slice];
+          if(!seg||seg.line!==+line||!seg.frames)continue;
+          const c=tracks(seg).find(t=>t.clip);
+          if(c)plan.push(c);
+        }
+        plan.sort((a,b)=>a.clip.start-b.clip.start);
+      }
+      while(cursor<plan.length&&plan[cursor].clip.start<=frame){
+        const c=plan[cursor++],{start,frames}=c.clip;
+        if(frame<start+frames)startMagic(c,start,start+frames,fps);
+      }
+    }
     function stopAudition(){stopJob(audition);audition=null;}
     // 短窗口提前排程，正在等待解码的旧请求不允许穿过暂停、跳播或换工程。
     function queueAudio(job,c,buf,age,seconds,speed){
@@ -95,13 +127,14 @@
     }
     async function startMagic(c,start,end,fps){
       if(!ensure())return;
-      const job={nodes:new Set()};jobs.add(job);
+      const job={nodes:new Set(),detached:!!c.clip};jobs.add(job);
       try{
         const buf=await readVoice(c);
         if(!jobs.has(job))return;
         const age=(MW.S.time-start)/fps;
         if(!MW.S.playing||!MW.S.sound||age<0||MW.S.time>=end)return stopJob(job);
-        queueAudio(job,c,buf,age,(end-start)/fps,playingRate());
+        const sourceIn=(c.clip?.sourceIn||0)/fps;
+        queueAudio(job,c,buf,age+sourceIn,(end-start)/fps+sourceIn,playingRate());
       }catch(e){if(jobs.has(job)){stopJob(job);MW.toast(e.message,'warn');}}
     }
     async function auditionVoice(c,seconds){
@@ -118,7 +151,7 @@
     MW.on('project',()=>{decoded.clear();stopAudition();});
     MW.on('asset-loaded',url=>decoded.delete(url));
 
-    return { tracks, trackURL, stopMagic, stopAudition, startMagic, auditionVoice };
+    return { tracks, trackURL, stopMagic, stopAudition, startMagic, auditionVoice, syncDetached, resetDetached };
   }
 
   MW.Features.Stage.createSoundMagic = createSoundMagic;

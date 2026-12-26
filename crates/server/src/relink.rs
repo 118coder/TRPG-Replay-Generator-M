@@ -372,7 +372,7 @@ pub(super) fn run(
 }
 
 pub(super) fn check(app: &App) -> Value {
-    let Some(mut doc) = app.last.lock().ok().and_then(|g| g.clone()) else {
+    let Some(mut doc) = app.last.lock().ok().and_then(|g| g.doc.clone()) else {
         return json!({"ok":true,"checked":0,"missing":[],"skipped":"no-doc"});
     };
     run(app, &mut doc, &json!({}), false)

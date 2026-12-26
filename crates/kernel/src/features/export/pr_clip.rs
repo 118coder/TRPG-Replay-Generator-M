@@ -113,7 +113,16 @@ pub(super) fn xml_audio_clip(
     end: u64,
     label: &str,
 ) -> String {
+    xml_audio_clip_from(clip_id, file_id, name, filepath_url, fps, start, end, label, 0)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn xml_audio_clip_from(
+    clip_id: &str, file_id: &str, name: &str, filepath_url: &str, fps: u64,
+    start: u64, end: u64, label: &str, source_in: u64,
+) -> String {
     let dur = end.saturating_sub(start).max(1);
+    let source_out = source_in.saturating_add(dur);
     let fname = xml_file_display_name(filepath_url, name);
     let path_tag = if filepath_url.is_empty() {
         String::new()
@@ -128,12 +137,12 @@ pub(super) fn xml_audio_clip(
 \t\t\t\t\t\t\t<rate><timebase>{fps}</timebase><ntsc>FALSE</ntsc></rate>\n\
 \t\t\t\t\t\t\t<start>{start}</start>\n\
 \t\t\t\t\t\t\t<end>{end}</end>\n\
-\t\t\t\t\t\t\t<in>0</in>\n\
-\t\t\t\t\t\t\t<out>{dur}</out>\n\
+\t\t\t\t\t\t\t<in>{source_in}</in>\n\
+\t\t\t\t\t\t\t<out>{source_out}</out>\n\
 \t\t\t\t\t\t\t<file id=\"{file_id}\">\n\
 \t\t\t\t\t\t\t\t<name>{fname}</name>{path_tag}\n\
 \t\t\t\t\t\t\t\t<rate><timebase>{fps}</timebase><ntsc>FALSE</ntsc></rate>\n\
-\t\t\t\t\t\t\t\t<media><audio><duration>{dur}</duration><samplecharacteristics><depth>16</depth><samplerate>48000</samplerate></samplecharacteristics><channelcount>2</channelcount></audio></media>\n\
+\t\t\t\t\t\t\t\t<media><audio><duration>{source_out}</duration><samplecharacteristics><depth>16</depth><samplerate>48000</samplerate></samplecharacteristics><channelcount>2</channelcount></audio></media>\n\
 \t\t\t\t\t\t\t</file>\n\
 \t\t\t\t\t\t\t<labels><label2>{label}</label2></labels>\n\
 \t\t\t\t\t\t</clipitem>",

@@ -18,6 +18,42 @@
       getSelectedClip, setSelectedClip, render,
     } = ctx;
 
+    // 画面裁剪范围按真实片段记录，不能借用整句 duration（否则连声音一起截断）。
+    function independentClip(el) {
+      const lane=el?.closest('[data-lane]')?.dataset.lane;
+      if(!el||!(lane==='voice'||lane==='bg'||/^layer:(?:AmS?\d+|Bb(?:S\d+)?)$/.test(lane)))return null;
+      const line=Number(el.dataset.line), start=Math.max(0,ctx.xToFrame(parseFloat(el.style.left)||0));
+      const frames=Number(el.dataset.frames)||Math.max(1,ctx.xToFrame(parseFloat(el.style.width)||0));
+      if(lane==='voice')return {lane,line,start,frames,pending:!el.dataset.voice,sourceIn:MW.getOv(line).voiceClip?.sourceIn||0};
+      const key=lane==='bg'?'bg':lane.slice(6);
+      // 左裁到下一条切片时，仍找回原先的锚点，允许再向左拉回。
+      for(const [id,ov] of Object.entries(MW.S.doc.overrides?.lines||{})){
+        const saved=ov.visualTrims?.[key];if(!saved)continue;
+        const origin=(MW.stmtOfLine(+id)?.start??0)+saved.offset;
+        if(origin+saved.from===start&&origin+saved.to===start+frames)return {lane,line:+id,start,frames,key,origin,span:saved.span};
+      }
+      return {lane,line,start,frames,key,origin:start,span:frames};
+    }
+    async function editIndependent(c,start,frames,left=false){
+      if(!c)return;
+      const st=MW.stmtOfLine(c.line);
+      if(!st||TrackState.isLocked(st.track))return MW.toast('该轨道不可编辑','warn');
+      if(c.pending)return MW.toast('请先导入这句的配音','warn');
+      start=clamp(Math.round(start),0,2159999);frames=clamp(Math.round(frames),1,2160000-start);
+      if(c.lane==='voice'){
+        if(left&&start<c.start-c.sourceIn){frames-=c.start-c.sourceIn-start;start=c.start-c.sourceIn;}
+        const sourceIn=c.sourceIn+(left?start-c.start:0);
+        if(start===c.start&&frames===c.frames)return;
+        await MW.setOv(c.line,{voiceClip:{start,frames,sourceIn}},{label:'调整独立配音'});
+        return;
+      }
+      const from=clamp(start-c.origin,0,c.span-1),to=clamp(start+frames-c.origin,from+1,c.span);
+      const visualTrims={...MW.getOv(c.line).visualTrims};
+      if(!from&&to===c.span)delete visualTrims[c.key];
+      else visualTrims[c.key]={offset:Math.max(0,c.origin-st.start),span:c.span,from,to};
+      await MW.setOv(c.line,{visualTrims:Object.keys(visualTrims).length?visualTrims:null},{label:'独立裁剪画面轨'});
+    }
+
     /* ---------------- 轨道 / 开始时间：都写回剧本 ---------------- */
     /** 把一行演出指令换到某条轨道（0 = 主线）。空轨拖上去就等于新建一条轨道。 */
     // 时间轴与文本共用一条 <at>，保留同一行的其它排程参数。
@@ -190,7 +226,7 @@
       MW.toast(`片段移到 ${(want / fps).toFixed(2)} 秒`, 'ok', 1800);
     }
 
-    return { timing, setLineTrack, trimLine, trimClipLeft, moveLineStart };
+    return { timing, setLineTrack, trimLine, trimClipLeft, moveLineStart, independentClip, editIndependent };
   }
 
   MW.Features.Timeline.createClipWriteback = createClipWriteback;

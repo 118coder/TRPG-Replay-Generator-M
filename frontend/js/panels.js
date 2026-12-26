@@ -316,7 +316,7 @@
 
   /* ---------------- 素材箱拖拽源（仅写入 pick，不触发选中重绘、不改剧本） ---------------- */
   const ASSET_DRAG_MIME = 'application/x-mw-asset';
-  const DRAG_SOURCE_SEL = '.asset-card[data-act="bg"], .cast-card[data-char], .audio-item[data-act="bgm"], .audio-item[data-act="sfx"], .pill[data-act="bubble"]';
+  const DRAG_SOURCE_SEL = '.asset-card[data-act="bg"], .cast-var[data-sub], .cast-card[data-char], .audio-item[data-act="bgm"], .audio-item[data-act="sfx"], .pill[data-act="bubble"]';
   let dragSourceEl = null;
   let dragPickRef = null;
 
@@ -346,7 +346,7 @@
   function libDragPick(el) {
     if (!el) return null;
     if (el.matches('.asset-card[data-act="bg"]')) return { kind: 'bg', name: el.dataset.name };
-    if (el.matches('.cast-card[data-char]')) return castPick(el.dataset.char);
+    if (el.matches('.cast-card[data-char],.cast-var[data-sub]')) return castPick(el.dataset.char, el.dataset.sub);
     if (el.matches('.audio-item[data-act="bgm"]')) return { kind: 'bgm', name: el.dataset.name };
     if (el.matches('.audio-item[data-act="sfx"]')) return { kind: 'sfx', name: el.dataset.name };
     if (el.matches('.pill[data-act="bubble"]')) return { kind: 'bubble', name: el.dataset.name };

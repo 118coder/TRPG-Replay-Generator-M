@@ -32,7 +32,7 @@
       const detach = MW.getOv(seg.line).offset ? '<span class="detach-mark"></span>' : '';
       // 缩略图太多会拖慢渲染；句数多的时候只画色块（原来这里引用了外层不存在的 segs，放大到 >80 会 ReferenceError）
       const thumb = opts.thumb && w > 64 && getZoom() > 80 && (((MW.S.tl && MW.S.tl.segments) || []).length < 220);
-      return `<div class="${cls}" data-line="${seg.line}" style="left:${x}px;width:${w}px;${colorVar}" title="${esc(label)} · ${esc(fmtTime(seg.start, MW.S.tl.fps))}">
+      return `<div class="${cls}" data-line="${seg.line}" data-frames="${seg.frames}"${opts.voice ? ' data-voice="1"' : ''} style="left:${x}px;width:${w}px;${colorVar}" title="${esc(label)} · ${esc(fmtTime(seg.start, MW.S.tl.fps))}">
       ${thumb ? `<canvas width="160" height="90"></canvas>` : ''}
       <span class="cl-label">${esc(label)}</span>${detach}
       ${opts.trim !== false ? trimHandleHTML() : ''}
@@ -148,9 +148,10 @@
           if ((!recorded && !pending) || seen.has(s.line)) continue;
           seen.add(s.line);
           const who = s.dialogue?.speakers?.[0]?.name || '配音', seconds = recorded?.seconds;
-          const frames = seconds ? Math.round(seconds * fps) : MW.stmtOfLine(s.line)?.frames || s.frames;
+          const start = recorded?.clip?.start ?? ((s.stmtStart ?? s.start) + (recorded?.delay || 0));
+          const frames = recorded?.clip?.frames || Math.max(1, seconds ? Math.round(seconds * fps) : (s.stmtEnd || s.end) - start);
           const label = who + ' · ' + (recorded?.magic?.beat?.name || recorded?.magic?.fx?.name || (pending ? '待配音' : seconds ? seconds + ' 秒' : '原声'));
-          clips.push(clipHTML({ ...s, start: s.stmtStart ?? s.start, frames }, { cls: pending ? 'fx' : 'music', trim: true, label }));
+          clips.push(clipHTML({ ...s, start, end:start+frames, frames }, { cls: pending ? 'fx' : 'music', trim: !!recorded, voice: !!recorded, label }));
         }
         return clips.join('');
       }

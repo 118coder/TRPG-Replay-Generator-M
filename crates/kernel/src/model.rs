@@ -536,6 +536,33 @@ pub struct LineOverride {
     pub volume: Option<f64>,
     /// 专业模式：脱离轨道的水平偏移（帧），0 = 未脱离
     pub offset: Option<i64>,
+    /// 只裁切被点中的画面轨，不改变对白、声音或后续语句的时钟。
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub visual_trims: BTreeMap<String, VisualTrim>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub voice_clip: Option<VoiceClip>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct VisualTrim {
+    pub offset: u64, // 原片段相对锚定语句起点
+    pub span: u64,
+    pub from: u64,
+    pub to: u64, // 仅显示原片段内 [from, to)
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct VoiceClip {
+    pub start: u64, // 作品时间轴上的绝对帧，可早于对白
+    pub frames: u64,
+    pub source_in: u64,
+}
+impl VoiceClip {
+    pub fn valid(&self) -> bool {
+        self.frames > 0 && self.start.saturating_add(self.frames) <= 2_160_000 && self.source_in <= 2_160_000
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
@@ -1325,6 +1352,8 @@ pub struct AudioEvent {
     /// 星标时长（秒），仅 `{...;*N}` 形式有值
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asterisk: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clip: Option<VoiceClip>,
     /// 所属剧本行号（1 起）
     pub line: usize,
 }
