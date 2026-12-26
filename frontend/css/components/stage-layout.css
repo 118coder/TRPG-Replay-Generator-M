@@ -1,6 +1,8 @@
 /* 演出台专用。主页/容器/模板不保留空的时间轴行，单合成不重复显示标题栏。 */
 @layer components {
 #composer {--cm-tabs-size:0px;--cm-height:var(--cm-rail);--cm-menu-w:326px;--cm-rail:clamp(196px,31vh,356px)}
+#composer #cmTracks .cm-no-matches{position:sticky;left:0;display:flex;align-items:center;gap:10px;width:max-content;max-width:100%;padding:14px 16px;font-size:13px;color:var(--fg-2)}
+#composer #cmTracks .cm-no-matches button{height:28px;padding-inline:12px;background:var(--accent-soft);color:var(--accent-ink);border:1px solid var(--accent-line);border-radius:var(--r-2)}
 #composer.cm-has-tabs{--cm-tabs-size:30px}
 #composer:not(.cm-has-tabs) #cmTabsBar{display:none}
 body:is([data-cm-page=hub],[data-cm-page=rack],[data-cm-page=templates]) #composer{grid-template-rows:44px var(--cm-tabs-size) minmax(0,1fr)}
@@ -94,7 +96,7 @@ body[data-cm-page=edit] #composer.cm-focus-preview :is(#cmControls,#cmLibrary,.c
   #composer #cmHead:has(#cmIssue:not([hidden])) .cm-state{display:none}
 }
 /* 小笔记本上不再把两块大面板上下挤到只剩半张卡；分类仍走原有抽屉。 */
-@media(min-width:850px) and (max-width:1100px){
+@media(min-width:850px) and (max-width:1099px){
   body[data-cm-page=rack] #composer #cmRack{grid-template-rows:minmax(0,1fr);grid-template-columns:minmax(0,1fr) clamp(294px,31vw,340px)}
   #composer #cmRack .cr-main{grid-area:1/1}
   #composer #cmRack #crDetails{grid-area:1/2;padding:12px;border-top:0;border-left:1px solid var(--line-1)}

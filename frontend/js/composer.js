@@ -85,11 +85,13 @@
   const layerOrder=MW.Features.Composer.layerOrder;
   let sorting=null;
   function placeLayers(picked,primary,action,target){
-    const next=layerOrder.plan(doc,visibleDisplayOrder(),picked,action,target);
+    // 容器页没有时间轴，不能照着上一份演出留下的隐藏 DOM 重排。
+    const visible=page==='edit'?visibleDisplayOrder():doc.layers.map(l=>l.id).reverse();
+    const next=layerOrder.plan(doc,visible,picked,action,target);
     if(!next)return;
     stop();remember();doc.layers=next;selected=primary;selectedIds=new Set(picked);selectedPropKeys.clear();
     render();
-    const sc=$('#cmTracks'),row=sc.querySelector(`[data-row="${primary}"]`);
+    const sc=$('#cmTracks'),row=page==='edit'&&sc?.querySelector(`[data-row="${primary}"]`);
     if(row){
       const bounds=sc.getBoundingClientRect(),r=row.getBoundingClientRect();
       const top=bounds.top+(sc.querySelector('.cm-ruler')?.offsetHeight||0);
@@ -520,7 +522,7 @@
     const old=ref&&working.get(ref), loaded=adapted(raw);
     replace(old?structuredClone(old.doc):loaded,old?.selectedTemplate||'');
     if(old){
-      ({instance,selected,head,savedState}=old);follow();
+      ({instance,selected,head,savedState}=old);selectedIds=new Set(old.selectedIds);follow();
     }else instance=connect(line,raw);
     render();
   }
@@ -534,7 +536,7 @@
     if(writing || !active || !doc || !instance || S.ui.previewDoc)return;
     follow();render();
   });
-  function snapshot(){return {doc:structuredClone(doc),selected,head,instance,selectedTemplate,savedState};}
+  function snapshot(){return {doc:structuredClone(doc),selected,selectedIds:new Set(selectedIds),head,instance,selectedTemplate,savedState};}
   // A drag owns a pending snapshot, not an undo entry. Cancelling preserves redo history.
   function commitSnapshot(before){
     undoStack.push(before);if(undoStack.length>65)undoStack.shift();redoStack=[];
@@ -550,7 +552,7 @@
   function history(back=true){
     const from=back?undoStack:redoStack,to=back?redoStack:undoStack;
     if(!from.length)return;
-    selectedPropKeys.clear();stop();to.push(snapshot());({doc,selected,head,instance,selectedTemplate,savedState}=from.pop());
+    selectedPropKeys.clear();stop();to.push(snapshot());({doc,selected,selectedIds,head,instance,selectedTemplate,savedState}=from.pop());
     if(instance)follow();keepDraft();
     if(back){
       const next=to.at(-1),prior=doc.layers.find(l=>JSON.stringify(l)!==JSON.stringify(next.doc.layers.find(z=>z.id===l.id))),changed=next.doc.layers.find(l=>l.id===prior?.id);
@@ -1239,6 +1241,7 @@
       if(countEl.textContent!==info)countEl.textContent=info;
     }
     const selTip=selectedIds.size>1?` · 已选 ${selectedIds.size}`:'';
+    const noRows=!displayList.length&&(qLow||tlCat!=='all'||!showShy)&&shown.some(l=>parentOf(l)===scope&&!isFoldedFx(l));
     const rulerLabel=scopeBar||`<span class="cm-matrix-head" title="${rows.length} 个图层${selTip} · ${doc.fps} 帧/秒"><span class="cm-mh-gap"></span><span class="cm-mh-ic">显</span><span class="cm-mh-ic">独</span><span class="cm-mh-ic">锁</span><span class="cm-mh-idx">#</span><span class="cm-mh-gap"></span><span class="cm-mh-name">源名称 (${rows.length})${selTip}</span><span class="cm-mh-switches"><span>静</span><span>模式</span><span>父级</span></span></span>`;
     sc.innerHTML=`<div class="cm-sheet" style="width:${zoom*100}%"><div class="cm-row cm-ruler"><div class="cm-label">${rulerLabel}</div><div class="cm-track"><div class="cm-ruler-wa">${waBar}</div><div class="cm-ruler-ticks">${ticks}</div></div><button type="button" id="cmScrubGrip" title="拖动播放头；也可在时间尺或时间轴空白处按住拖动" aria-label="拖动播放头" style="left:${needleLeft}"></button></div>${rgnHTML}
     ${displayList.map(item=>{
@@ -1288,6 +1291,7 @@
       <div class="cm-track" data-id="${l.id}"><div class="cm-clip" data-type="${l.type}"${lblColor} style="left:${100*l.a/doc.n}%;width:${clipPct}%" title="${esc(l.name)} · ${fmtTime(l.a)} 至 ${fmtTime(l.b)}">${clipName}<i data-trim="a"></i><i data-trim="b"></i></div>
       ${(Array.isArray(l.keys)?l.keys:[]).filter(Boolean).map(k=>`<button class="cm-dot${k.e&&k.e!=='匀速'?' ease':''}" data-id="${l.id}" data-key="${k.t}" data-ease="${esc(k.e||'平滑')}" style="left:${timePos(k.t)}%" title="${fmtTime(k.t)} · 第 ${k.t} 帧 · ${k.e}"></button>`).join('')}${(l.flipKeys||[]).map(k=>`<button class="cm-flip-dot" data-id="${l.id}" data-flip-key="${k.t}" style="left:${timePos(k.t)}%" aria-label="第 ${k.t} 帧翻转关键帧" title="第 ${k.t} 帧 · 水平${k.x===null?'沿用':k.x?'开':'关'} · 垂直${k.y===null?'沿用':k.y?'开':'关'}"></button>`).join('')}</div></div>${props}`;
     }).join('')}
+      ${noRows?'<div class="cm-no-matches"><span>没有匹配的图层</span><button type="button" data-cm="clearTlFilter">清除筛选</button></div>':''}
       <div id="cmNeedle" style="left:${needleLeft}"><output id="cmScrubTip" aria-hidden="true"></output></div></div>`;
     if(selectedPropKeys.size&&![...selectedPropKeys].some(key=>key.startsWith(`${selected}|`)))selectedPropKeys.clear();
     for(const key of selectedPropKeys){
@@ -1867,7 +1871,7 @@
     if(!d.moved&&e?.type==='pointerup'&&['move','dot','flipdot','propdot','locked'].includes(d.mode))seek(clamp(d.time,d.l.a,d.l.b-1),false);
     if(d.before){
       if(e?.type!=='pointerup'){
-        ({doc,selected,head,instance,selectedTemplate,savedState}=d.before);
+        ({doc,selected,selectedIds,head,instance,selectedTemplate,savedState}=d.before);
         selectedPropKeys=d.keySelection;render();return;
       }
       const original=d.l?d.before.doc.layers.find(l=>l.id===d.l.id):d.before.doc.extra?.workArea;
@@ -2087,7 +2091,7 @@
     if(cmd==='seekFirst'){seek(0);return;}
     if(cmd==='seekLast'){seek(doc.n-1);return;}
     if(cmd==='tlCat'){tlCat=arg||'all';timeline();sync();return;}
-    if(cmd==='clearTlFilter'){tlFilter='';tlCat='all';const fi=$('#cmTlFilter');if(fi)fi.value='';timeline();sync();return;}
+    if(cmd==='clearTlFilter'){tlFilter='';tlCat='all';showShy=true;timeline();sync();$('#cmTlFilter')?.focus({preventScroll:true});return;}
     if(cmd==='toggleShyView'){showShy=!showShy;timeline();sync();return;}
     if(cmd==='toggleShy'&&doc){
       const t=doc.layers.find(x=>x.id===+arg)||current();if(!t)return;
@@ -2570,7 +2574,7 @@
     if(cmd==='seekLayerStart'){return seek(l.a);}
     if(cmd==='seekLayerEnd'){return seek(l.b-1);}
     if(l.lock&&!['lock','eye','copy'].includes(cmd))throw Error('请先解锁图层');
-    if(cmd==='up'||cmd==='down')return placeLayers(pickedIds(l.id),l.id,cmd);
+    if(cmd==='up'||cmd==='down')return placeLayers(page==='edit'?pickedIds(l.id):[l.id],l.id,cmd);
     if(cmd==='moveToPlayhead'){
       const dur=l.b-l.a,t=clamp(now(),0,doc.n-dur);
       if(t!==l.a){stop();remember();moveLayer(l,t-l.a);}render();return;
@@ -3478,8 +3482,8 @@
     compTabs?.reset();cast.reset();doc=instance=null;selectedIds=new Set();undoStack=[];redoStack=[];selectedTemplate=savedState='';page='edit';rack.reset();return p;
   }
   function resume(p){
-    ({doc,selected,head,instance,selectedTemplate,savedState,undoStack,redoStack,page}=p);
-    if(p.group)({group,inspTab,tlFilter,tlCat,filter,section,zoom,compScope,showShy,selectedIds}=p);
+    ({doc,selected,selectedIds,head,instance,selectedTemplate,savedState,undoStack,redoStack,page}=p);
+    if(p.group)({group,inspTab,tlFilter,tlCat,filter,section,zoom,compScope,showShy}=p);
     const fi=$('#cmTlFilter');if(fi)fi.value=tlFilter;
     rack.reset();
   }

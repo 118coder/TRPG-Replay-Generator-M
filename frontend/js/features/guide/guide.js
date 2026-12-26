@@ -51,13 +51,14 @@
       }
     });
   }
-  async function start(lesson){
+  async function start(lesson,replay=false){
     if(busy||active||!MW.Home.active)return;
     busy=true;
-    const catalog=$('#guideCatalog');if(catalog)catalog.inert=true;
+    const catalog=$('#modalRoot.open #guideCatalog');if(catalog)catalog.inert=true;
     let owner;
     try{
-      const stillOpen=()=>MW.Home.active&&catalog&&$('#modalRoot.open #guideCatalog')===catalog;
+      // 再练一次时目录已经关闭；不要把弹窗里残留的旧节点当成打开的目录。
+      const stillOpen=()=>MW.Home.active&&(replay?!$('#modalRoot.open'):catalog&&$('#modalRoot.open #guideCatalog')===catalog);
       owner=await MW.Atelier.practiceStart(lesson,stillOpen);
       if(!owner&&!stillOpen())return;
       if(!owner)throw Error('请等当前操作结束后重试');
@@ -85,7 +86,7 @@
       if(action==='free'){MW.toast('已转为自由练习。点顶部「结束」可另存或退出。');return;}
       busy=true;
       try{await MW.Atelier.endLesson(owner);}catch(e){MW.toast(e.message,'err');return;}finally{busy=false;}
-      if(action==='again')await start(lesson);else open(lesson.id);
+      if(action==='again')await start(lesson,true);else open(lesson.id);
     }
     function show(){
       const s=step();target=null;attempt=false;scrolled=false;unavailable=0;

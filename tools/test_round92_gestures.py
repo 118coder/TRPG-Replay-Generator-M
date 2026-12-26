@@ -35,7 +35,8 @@ def gestures(page,url):
     assert order()[-5:]==[c,d,other,a,b],order()
     assert ev('()=>MW.Composer.head')==18 and el('#cmTracks .multi-sel').count()==2
     press('Alt+ArrowUp');assert order()[-5:]==[a,c,other,d,b],order()
-    press('Control+z');assert order()[-5:]==[c,d,other,a,b]
+    name(a).click();assert not el('#cmTracks .multi-sel').count()
+    press('Control+z');assert order()[-5:]==[c,d,other,a,b] and el('#cmTracks .multi-sel').count()==2
     press('Control+z');assert order()==before
     name(d).click();name(c).click(modifiers=['Shift'])
     ev('id=>{MW.Composer.doc.layers.find(x=>x.id===id).lock=true;MW.Composer.reflow()}',d)
@@ -54,7 +55,10 @@ def gestures(page,url):
     run_cmd('undo');assert id not in order()
     run_cmd('select:'+str(a));f=ev('()=>MW.Composer.head');drag(tile,el('#cmCanvas'),.67,.66,lambda:None)
     assert ev('()=>MW.Composer.layer.a')==f,'拖到预览不应借用时间轴横坐标'
-    run_cmd('undo');el('#cmTlFilter').fill('搜索不到');tile.click();assert not el('#cmTlFilter').input_value() and row(ev('()=>MW.Composer.layer.id')).is_visible()
+    run_cmd('undo');el('#cmTlFilter').fill('搜索不到');head=ev('()=>MW.Composer.head');unchanged=order()
+    el('#cmTracks [data-cm=clearTlFilter]').click();assert not el('#cmTlFilter').input_value() and row(a).is_visible()
+    assert head==ev('()=>MW.Composer.head') and unchanged==order()
+    el('#cmTlFilter').fill('搜索不到');tile.click();assert not el('#cmTlFilter').input_value() and row(ev('()=>MW.Composer.layer.id')).is_visible()
     print('PASS 素材箱拖放画布与时间轴分开计算，新增不被旧筛选吞掉',flush=True)
     for skin,theme in [('echo','light'),('studio','dark'),('macos','light')]:
         ev('async x=>{await MW.Skin.use(x[0]);MW.Skin.setTheme(x[1])}',[skin,theme])

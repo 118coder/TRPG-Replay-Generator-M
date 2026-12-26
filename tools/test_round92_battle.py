@@ -47,7 +47,8 @@ def battle(page,url):
     tab('skills');cmd('add');el('#btFiles').set_input_files([image('spark10.png','red'),image('spark2.png','lime')]);wait("()=>document.querySelector('#btStyle').value==='frames'")
     tab('act');add(6,4,'wide',3);assert 'HP 94' in row(3).inner_text();cmd('row:3');cmd('up')
     assert ev("()=>Array.from(document.querySelectorAll('[data-bt-row]'),e=>+e.dataset.btRow)")==[1,3,2]
-    click('#btApply');el('#modalRoot').wait_for(state='hidden');wait("()=>!!MW.Composer.layer?.extra?.battleLog&&document.body.dataset.cmPage==='edit'")
+    click('#btApply');el('#modalRoot.open').wait_for(state='hidden');wait("()=>!!MW.Composer.layer?.extra?.battleLog&&document.body.dataset.cmPage==='edit'")
+    assert el('#modalRoot').get_attribute('aria-hidden')=='true' and el('#cmControls [data-cm=openBattle]').is_visible()
     snapshot(page,'battle-stage1024');assert ev('()=>MW.S.doc.rgl')==raw
     details=ev("""()=>{const d=MW.Composer.doc,l=MW.Composer.layer,b=l.extra.battleLog,E=MW.SceneEngine,B=MW.Features.Composer.BattleDocument;
       const source=E.decode(E.encode(d));const changed=structuredClone(b);changed.cast[0].hp++;

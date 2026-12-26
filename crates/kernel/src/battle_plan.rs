@@ -55,7 +55,8 @@ struct Action {
 fn valid_name(name: &str) -> bool {
     !name.trim().is_empty() && name.chars().count() <= 24 && !name.chars().any(char::is_control)
 }
-fn texture(src: &str) -> bool {
+/// Native asset indexing must use exactly the same local texture keys as the renderer.
+pub fn texture(src: &str) -> bool {
     src.strip_prefix("@texture/")
         .and_then(|s| s.strip_suffix(".png"))
         .is_some_and(|s| {
