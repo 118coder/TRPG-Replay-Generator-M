@@ -189,9 +189,132 @@ pub(super) fn align(r: &Value) -> Result<Value, String> {
     }
     Ok(json!(changes))
 }
+const LIMIT: i64 = 2_160_000;
+fn frame(v: &Value) -> Result<i64, String> {
+    v.as_i64()
+        .filter(|n| (0..=LIMIT).contains(n))
+        .ok_or_else(|| "片段时间无效".to_owned())
+}
+fn span(v: &Value) -> Result<(i64, i64), String> {
+    let a = frame(&v["start"])?;
+    let n = frame(&v["frames"])?;
+    if n == 0 || a + n > LIMIT {
+        return Err("片段超出可编辑范围".to_owned());
+    }
+    Ok((a, a + n))
+}
+/// All-or-none movement across independent clocks. The caller applies one history entry.
+pub(super) fn batch(r: &Value) -> Result<Value, String> {
+    let delta = r["delta"]
+        .as_i64()
+        .filter(|n| (-LIMIT..=LIMIT).contains(n))
+        .ok_or("移动量超出范围")?;
+    let clips = r["clips"]
+        .as_array()
+        .filter(|v| !v.is_empty())
+        .ok_or("请先框选片段")?;
+    let mut starts = vec![];
+    for c in clips {
+        if c["locked"] == true {
+            return Err("有轨道锁定，整组未移动".into());
+        }
+        let (a, b) = span(c)?;
+        let lo = if c["lo"].is_null() {
+            0
+        } else {
+            frame(&c["lo"])?
+        };
+        let hi = if c["hi"].is_null() {
+            LIMIT
+        } else {
+            frame(&c["hi"])?
+        };
+        if a + delta < lo || b + delta > hi {
+            return Err("有片段超出素材边界，整组未移动".into());
+        }
+        starts.push(a + delta);
+    }
+    Ok(json!(starts))
+}
+pub(super) fn roll(r: &Value) -> Result<Value, String> {
+    let (a, b) = span(&r["left"])?;
+    let (c, d) = span(&r["right"])?;
+    if b != c || r["left"]["locked"] == true || r["right"]["locked"] == true {
+        return Err("相邻切口不连续或已锁定".into());
+    }
+    let cut = frame(&r["cut"])?.clamp(a + 1, d - 1);
+    Ok(json!({"cut":cut,"left":cut-a,"right":d-cut}))
+}
+/// Interval partition in start order. Return sublanes in original input order.
+pub(super) fn pack(r: &Value) -> Result<Value, String> {
+    use std::cmp::Reverse;
+    use std::collections::BinaryHeap;
+    let clips = r["clips"].as_array().ok_or("缺少音频片段")?;
+    let mut list = Vec::with_capacity(clips.len());
+    for (i, c) in clips.iter().enumerate() {
+        let (a, b) = span(c)?;
+        list.push((a, b, i));
+    }
+    list.sort_unstable();
+    let mut rows = vec![0; list.len()];
+    let mut ends = BinaryHeap::new();
+    let mut free = BinaryHeap::new();
+    let mut count = 0;
+    for (a, b, i) in list {
+        while let Some(&Reverse((e, n))) = ends.peek() {
+            if e > a {
+                break;
+            }
+            ends.pop();
+            free.push(Reverse(n));
+        }
+        let lane = if let Some(Reverse(n)) = free.pop() {
+            n
+        } else {
+            count += 1;
+            count - 1
+        };
+        rows[i] = lane;
+        ends.push(Reverse((b, lane)));
+    }
+    Ok(json!({"rows":rows,"count":count}))
+}
+pub(super) fn speed(r: &Value) -> Result<Value, String> {
+    let (a, b) = span(r)?;
+    let len = frame(&r["framesNew"])?;
+    if len < 1 {
+        return Err("至少保留一帧".into());
+    }
+    let rate = (b - a) as f64 / len as f64;
+    if !(0.25..=4.).contains(&rate) {
+        return Err("变速范围为 0.25× 到 4×".into());
+    }
+    let start = if r["left"] == true { b - len } else { a };
+    if start < 0 || start + len > LIMIT {
+        return Err("变速后超出时间轴".into());
+    }
+    Ok(json!({"rate":rate,"frames":len,"start":start}))
+}
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn timeline_plans() {
+        let mut v = json!({"clips":[{"start":10,"frames":6},{"start":1,"frames":12},{"start":13,"frames":3}],"delta":-1});
+        assert_eq!(batch(&v).unwrap(), json!([9, 0, 12]));
+        v["delta"] = json!(-2);
+        assert!(batch(&v).is_err());
+        v["delta"] = json!(5);
+        v["clips"][0]["locked"] = json!(true);
+        assert!(batch(&v).is_err());
+        assert_eq!(pack(&v).unwrap()["rows"], json!([1, 0, 0]));
+        let q = json!({"left":v["clips"][1],"right":v["clips"][2],"cut":10});
+        assert_eq!(roll(&q).unwrap(), json!({"cut":10,"left":9,"right":6}));
+        assert_eq!(
+            speed(&json!({"start":2,"frames":20,"framesNew":10,"left":true})).unwrap()["start"],
+            12
+        );
+    }
     #[test]
     fn time_edits() {
         let mut r = json!({"action":"space","tracks":[{"start":0,"end":50,"all":[3,4,16,21],"picked":[3,21]}]});

@@ -1,7 +1,7 @@
 /* Preview state belongs to this editor only. Never write marks into the script/undo stack. */
 (function (MW) {
   'use strict';
-  MW.Features.Timeline.createReviewRange = ({ getSpan, frameToX, locate }) => {
+  MW.Features.Timeline.createReviewRange = ({ getSpan, frameToX, locate, extraMenu }) => {
     let range = null, playing = null;
     const total = () => MW.S.tl?.totalFrames || 0;
     const fmt = r => `第 ${r.start}–${r.end-1} 帧 · 共 ${r.end-r.start} 帧`;
@@ -80,6 +80,7 @@
         if(playing)return cancel();
         const box=btn().getBoundingClientRect();
         MW.showContext(box.left,box.bottom,[...(range?[{label:fmt(range),disabled:true},{sep:true}]:[]),
+          ...extraMenu(range||getSpan()),{sep:true},
           ...actions.map(([action,label,kbd])=>({label,kbd,disabled:!range&&['first','last','clear'].includes(action),action:()=>run(action)}))]);
       };
       for(const event of ['edit-source','project','mode'])MW.on(event,reset);

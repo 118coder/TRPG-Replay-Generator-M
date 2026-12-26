@@ -536,6 +536,9 @@ pub struct LineOverride {
     pub volume: Option<f64>,
     /// 专业模式：脱离轨道的水平偏移（帧），0 = 未脱离
     pub offset: Option<i64>,
+    /// Absolute placement in professional editing. This does not move the script's cursor.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub edit_start: Option<u64>,
     /// 只裁切被点中的画面轨，不改变对白、声音或后续语句的时钟。
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub visual_trims: BTreeMap<String, VisualTrim>,
@@ -582,9 +585,20 @@ pub struct VoicePart {
 pub struct VoiceMontage {
     pub output: String,
     pub parts: Vec<VoicePart>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub handles: Option<VoiceHandles>,
     pub trim: bool,
     pub align: bool,
     pub threshold: i32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct VoiceHandles {
+    pub fade_in_ms: u64,
+    pub fade_out_ms: u64,
+    pub fit_frames: u64,
+    pub follow_pitch: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]

@@ -242,6 +242,10 @@ fn move_keys(r: &Value) -> Result<Value, String> {
 
 pub fn dispatch(op: &str, r: &Value) -> Result<Value, String> {
     match op {
+        "cut.batch" => edit_plan::batch(r),
+        "cut.roll" => edit_plan::roll(r),
+        "cut.pack" => edit_plan::pack(r),
+        "cut.speed" => edit_plan::speed(r),
         "cut.arrange" => edit_plan::arrange(r),
         "cut.curve" => edit_plan::curve(r),
         "cut.align" => edit_plan::align(r),

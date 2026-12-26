@@ -56,7 +56,14 @@ pub(crate) fn handle(
                         return Err("版本冲突：请先重开当前工程".into());
                     }
                 }
-                let mut result = relink::run(app, &mut doc, options, true)?;
+                let mut scoped = options.clone();
+                if let Some(paths) = req["onlyPaths"].as_array() {
+                    if paths.len() > 20000 || paths.iter().any(|v| !v.is_string()) {
+                        return Err("需要本次检测的素材列表".into());
+                    }
+                    scoped["_locations"] = req["onlyPaths"].clone();
+                }
+                let mut result = relink::run(app, &mut doc, &scoped, true)?;
                 result["revision"] = json!(mcp::revision(&doc));
                 Ok(result)
             })();

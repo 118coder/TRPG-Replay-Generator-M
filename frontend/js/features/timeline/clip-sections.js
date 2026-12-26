@@ -218,6 +218,6 @@
     function openVoice(line) {
       MW.Features.Timeline.openVoiceStudio(line,{soundBoxes,changeSoundBox:ctx.changeSoundBox,writeAudio,locked});
     }
-    return { openVoice,label, whole, sound, identify, lineEdit, valid, editable, clear, parent, ripple, remove, copy, paste, selectSound, offset, reset, resetVoice };
+    return { openVoice,writeAudio,label, whole, sound, identify, lineEdit, valid, editable, clear, parent, ripple, remove, copy, paste, selectSound, offset, reset, resetVoice };
   };
 })();

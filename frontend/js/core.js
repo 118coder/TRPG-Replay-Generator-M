@@ -417,7 +417,7 @@
     fsPreview: (path) => request('/api/fs/preview', { path }, 30000),
     ffmpeg: (probe = false) => request(probe ? '/api/ffmpeg?probe=1' : '/api/ffmpeg', undefined, 15000),
     media: () => request('/api/media', undefined, 15000),
-    relink: (doc,options) => request('/api/media/relink', {doc,source:S.source?.path||S.mediaSource,options}, 90000),
+    relink: (doc,options,onlyPaths) => request('/api/media/relink', {doc,source:S.source?.path||S.mediaSource,options,onlyPaths}, 90000),
     mediaCheck: () => request('/api/media/check', undefined, 15000),
     mediaScan: (dir, names) => request('/api/media/scan?dir=' + encodeURIComponent(dir) + '&names=' + encodeURIComponent((names || []).join('|')), undefined, 30000),
     projectPack: (doc) => request('/api/project/pack', { doc }, 240000),

@@ -180,6 +180,9 @@
       }
       return null;
     }
+    function check(){
+      if(issue(doc()))diagnose('草稿异常');else if($('#cmIssue'))$('#cmIssue').hidden=true;
+    }
     function diagnose(reason){
       const d=doc(),problem=issue(d);const el=$('#cmIssue');if(!el)return;
       const {l,field,t}=problem||{l:current(),field:reason||'未发现异常',t:head()};
@@ -196,7 +199,7 @@
             if(d!==doc()||!stored)return;ctx.remember();ops.setWorkArea(d,stored.in,stored.out);ctx.seek(stored.in);ctx.render();}}];
       }));
     }
-    return {reset,scopes,display,paint,target,hitMenu,move,align,relation,nameFor,compare,diagnose,ranges,
+    return {reset,check,scopes,display,paint,target,hitMenu,move,align,relation,nameFor,compare,diagnose,ranges,
       toggle(id){solo=solo?0:id;ctx.mark();ctx.inspector();},get solo(){return solo;},
       get reference(){return reference;},set reference(val){reference=val;}};
   };

@@ -90,7 +90,7 @@ def stage(page):
     page.evaluate("()=>{let n=0;MW.native.prompt=async()=>++n===1?'匹配甲':'匹配甲 2'}")
     run('renameLayer:'+str(b));assert page.evaluate('()=>MW.Composer.layer.name')=='匹配甲 2'
     page.evaluate('()=>{MW.Composer.run("wrap")}');page.locator('.cm-review-dialog [data-review-ok]').click()
-    group=selected();assert group not in [a,b,c];before=state();run('solo:'+str(group));run('soloExit');assert before==state()
+    group=selected();assert group not in [a,b,c];before=state();run('soloGroup:'+str(group));run('soloExit');assert before==state()
     run('in');zoom=page.locator('#cmZoom').inner_text();run('openPrecomp:'+str(group));run('scopeUp');assert selected()==group and zoom==page.locator('#cmZoom').inner_text()
     run('compareAreas');page.evaluate("()=>cmd91('记录 A')");run('clearWork');run('compareAreas');page.evaluate("()=>cmd91('切到 A')")
     assert selected()==group and page.evaluate('()=>MW.Composer.doc.extra.workArea.out')==29
