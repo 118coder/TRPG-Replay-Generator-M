@@ -1,0 +1,32 @@
+/* 只作用于首页打开的目录和临时跟练层，编辑器本身不增加常驻控件。 */
+@layer components {
+#modalRoot .mw-guide-dialog{width:min(890px,94vw)}
+#guideCatalog{display:grid;grid-template-columns:minmax(218px,31%) minmax(0,1fr);gap:24px;height:clamp(250px,55vh,530px);min-height:0}
+#guideCatalog aside{display:flex;flex-direction:column;min-height:0;min-width:0;gap:10px}
+#guideSearch{width:100%;flex:none}
+#guideTopics,#guideDetail{overflow:auto;min-height:0;overscroll-behavior:contain;scrollbar-gutter:stable}
+#guideTopics{display:flex;flex-direction:column;gap:4px;padding-right:4px}
+#guideTopics button{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:4px;flex:none;padding:9px 12px;background:transparent;color:var(--fg-1);border:1px solid transparent;border-radius:var(--r-2);cursor:pointer}
+#guideTopics button small{color:var(--fg-3);font-size:11px}
+#guideTopics button b{font-weight:var(--fw-medium);font-size:13px;line-height:1.5}
+#guideTopics button:is(:hover,:focus-visible){background:var(--bg-sunken)}
+#guideTopics button[aria-current=true]{border-color:var(--accent-line);background:var(--accent-soft)}
+#guideTopics button[aria-current=true] :is(b,small){color:var(--accent-ink)}
+#guideDetail{padding:6px 20px 12px 24px;border-left:1px solid var(--line-1);line-height:1.7}
+:is(#guideDetail,#guideTip) .mg-type{font-size:12px;color:var(--accent-ink);font-weight:var(--fw-semibold)}
+:is(#guideDetail,#guideTip) h2{font-size:21px;line-height:1.35;margin:8px 0;color:var(--fg-1)}
+:is(#guideDetail,#guideTip) p{font-size:14px;line-height:1.65;margin:0 0 16px;color:var(--fg-2)}
+#guideDetail ol{padding:16px 0 0 22px;border-top:1px solid var(--line-1);margin:18px 0 0}
+#guideDetail li{padding-left:6px;margin-bottom:12px;font-size:14px;line-height:1.7;color:var(--fg-1)}
+#guideDetail li::marker{color:var(--accent-ink);font-weight:var(--fw-semibold)}
+#guideCoach{--mg-dim:color-mix(in srgb,var(--preview-bg-black) 69%,transparent);position:fixed;inset:0;overflow:hidden;z-index:var(--z-dialog);pointer-events:none}
+#guideCoach.mg-dim{background:var(--mg-dim)}
+#guideRing{position:absolute;box-sizing:border-box;border-radius:var(--r-2);box-shadow:0 0 0 3px var(--accent),0 0 0 210vmax var(--mg-dim)}
+#guideTip{position:absolute;box-sizing:border-box;width:min(360px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:auto;overscroll-behavior:contain;pointer-events:auto;padding:17px 18px 14px;background:var(--bg-surface);color:var(--fg-1);border:1px solid var(--line-2);border-top:3px solid var(--accent);border-radius:var(--r-3);box-shadow:var(--shadow-3)}
+#guideTip h2{font-size:18px}
+#guideTip p{font-size:13px;line-height:1.65;margin-bottom:12px}
+#guideTip #guideFeedback{font-size:12px;color:var(--warn-ink)}
+#guideTip .mg-actions{display:flex;gap:6px;flex-wrap:wrap}
+#guideTip button.btn{font-size:12px;min-height:30px;padding-inline:10px}
+@media(max-width:760px){#guideCatalog{gap:10px;grid-template-columns:190px minmax(0,1fr)}#guideDetail{padding:4px 10px}#guideDetail h2{font-size:18px}}
+}

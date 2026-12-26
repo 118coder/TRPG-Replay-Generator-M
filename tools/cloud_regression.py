@@ -90,7 +90,7 @@ def main():
         with launch() as url:
             check(*PY, 'tools/parity/ui_blink.py', '--base', url)
     elif group == 'ui':
-        tests('round92_layout')
+        tests('round92_layout round92_guide')
         with launch() as url:
             check(*PY, 'tools/ui_test.py', '--base', url)
             check(*PY, 'tools/ui_skin/ui_a11y.py', '--base', url)

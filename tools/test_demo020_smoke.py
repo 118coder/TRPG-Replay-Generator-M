@@ -95,8 +95,12 @@ def test_home_and_defaults(page):
     snap(page, '02-home-echo-dark-1440')
     ev("()=>MW.Skin.setTheme('light')")
 
-    # Click #homeDemo opens practice copy without mutating originals
+    # Home now opens the offline guide first. Only explicit practice starts a disposable copy.
+    assert page.locator('#homeDemo strong').inner_text() == '引导模式'
     page.locator('#homeDemo').click()
+    page.wait_for_selector('#guideSearch')
+    assert ev('()=>MW.Home.active && !MW.Atelier.practicing && !MW.S.doc')
+    page.locator('#guidePractice').click()
     page.wait_for_function("()=>!MW.Home.active && document.body.dataset.practice==='1'", timeout=15000)
     idle(page)
     # Exit practice mode back to sample workspace

@@ -60,7 +60,7 @@ def exercise(page,url):
     loc('[data-cm-more=cmLayerMore]').click();loc('#cmLayerMore [data-cm=up]').wait_for();page.keyboard.press('Escape')
     loc('[data-cm=goPresets]').click();wait("()=>!!document.querySelector('#cmLibrary').offsetWidth && document.activeElement.id==='cmSearch'")
     loc('#swDrawer').click();loc('#cmLibrary').wait_for(state='hidden')
-    loc('[data-cm=goProps]').click();wait("()=>document.querySelector('#cmControls [data-pose=x]')?.offsetWidth")
+    loc('[data-cm=goProps]').click();wait("()=>document.activeElement.dataset.token==='p:x' && document.querySelector('#cmTracks [data-token=\"p:o\"]')")
     size=loc('#cmCanvas').bounding_box();assert size['height']>=225,size
     loc('#cmFocusPreview').click();wait("()=>!document.querySelector('#cmTracks').offsetWidth")
     assert loc('#cmCanvas').bounding_box()['height']>size['height']+80

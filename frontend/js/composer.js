@@ -961,7 +961,7 @@
           </div>
         </details>
       </div>
-      <div class="cm-fx-cards" data-owner="${owner.id}">${cards||(isAdj?'<p class="cm-fx-empty">调整图层暂无效果 · 从右侧「效果和预设」添加或点&nbsp;+</p>':'<div class="cm-steps"><b>还没有添加特效</b><p>移动、缩放和透明度在「图层属性」。要加模糊或发光，从预设拖到图层，参数会出现在这里。</p></div>')}</div>
+      <div class="cm-fx-cards" data-owner="${owner.id}">${cards||(isAdj?'<p class="cm-fx-empty">调整图层暂无效果 · 从右侧「效果和预设」添加或点&nbsp;+</p>':'<div class="cm-steps"><b>还没有添加特效</b><p>位置、缩放和透明度在时间轴的「变换」里。把模糊或发光预设拖到图层后，特效参数会出现在这里。</p></div>')}</div>
     </section>`;
   }
   function slotBindings(l){
@@ -1085,6 +1085,7 @@
         </div>` : '';
     box.innerHTML=tabs+`<div class="cm-insp-body"><div class="cm-insp-title"><b>${icon(ico[l.type]||'box')}${fx?'特效图层':'图层信息'}</b><span class="grow"></span>${!fx&&l.type!=='组合'?btn('park','候场','','','移回容器设置，不丢关键帧'):''}${btn('copy','', 'copy','','复制图层')}${fx?btn('remove','','trash','','移除效果'):''}</div>
       ${l.lock?`<div class="cm-line">图层已锁定 ${btn('lock:'+l.id,'解锁','unlock')}</div>`:''}
+      ${!fx?`<div class="cm-jump-props">${btn('goProps','在时间轴调整变换','','','定位到位置、缩放、旋转、不透明度')}</div>`:''}
       ${alignStrip}
       ${fxMissingNotice(l)}
       <fieldset ${l.lock?'disabled':''}><label>${fx?'效果':'图层'}名称<input data-l="name" value="${esc(l.name)}" maxlength="54"></label>${source}
@@ -2313,8 +2314,20 @@
       MW.toast(`第 ${hits[0].t} 帧已应用「${EASE_LABELS[ease]||ease}」`,'ok',1300);return;
     }
     if(cmd==='soloGroup'||cmd==='soloExit'){desk.toggle(cmd==='soloGroup'&&l?.type==='组合'?l.id:0);return;}
-    if(cmd==='goProps'){if(layout.focused)layout.focus(false);inspTab='props';inspector();const el=$('#cmControls [data-pose="x"],#cmControls [data-param="volume"]');el?.scrollIntoView({block:'center'});el?.focus();return;}
-    if(cmd==='focusPreview'){layout.focus(!layout.focused);return;}
+    if(cmd==='goProps'){
+      if(layout.focused)layout.focus(false);
+      const owner=current();if(!owner)return;
+      inspTab='props';inspector();
+      if(owner.type==='音效'){$('#cmControls [data-param="volume"]')?.focus();return;}
+      // 变换数值只保留时间轴这一份。展开真实属性行，不跳播放头，也不写新关键帧。
+      expanded.add(owner.id);transformClosed.delete(owner.id);keyBench.clearSolo();aeGraph?.toggle(false);
+      if(!$(`[data-row="${owner.id}"]`)){tlFilter='';tlCat='all';showShy=true;showFxRows=true;compScope=owner.parent||0;}
+      timeline();sync();
+      const input=$(`#cmTracks [data-owner="${owner.id}"][data-track-input][data-token="p:x"]`);
+      input?.scrollIntoView({block:'center',inline:'nearest'});input?.focus({preventScroll:true});input?.select();
+      if(!input)MW.toast('请先展开所属文件夹，再调整变换。','warn');
+      return;
+    }
     if(cmd==='goPresets'){
       if(layout.focused)layout.focus(false);
       if(document.body.dataset.drawer==='closed')MW.$('#swDrawer').click();
