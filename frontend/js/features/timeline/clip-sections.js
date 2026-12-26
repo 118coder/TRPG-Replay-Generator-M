@@ -88,6 +88,35 @@
         },
       });
     }
+    async function ripple(s=getSelectedClip()) {
+      if(!whole(s))return warn('波纹删除请先选主轨大节；小节按 Delete 单独删除');
+      if(!editable(s))return;
+      const line=s.line, doc=MW.S.doc, selected=MW.stmtOfLine(line), rows=MW.S.tl.stmts;
+      const next=rows.find(x=>x.line>line && x.frames && x.advances);
+      const voices=Object.entries(doc.overrides?.lines||{}).filter(([,v])=>v.voiceClip)
+        .map(([n,v])=>({line:+n,start:v.voiceClip.start}));
+      let plan;
+      try {
+        plan=MW.Rules.call('cut.ripple',{selected,frame:MW.S.time,voices,markers:doc.overrides?.markers||[],
+          locked:rows.some(x=>x.frames&&x.line>=line&&TrackState.isLocked(x.track)),
+          pinned:!!next?.fixed || !!next && next.start!==selected.end});
+      }catch(e){return warn(e.message);}
+      const at=ctx.atBefore(MW.lines(),line), remove=new Set([line]);
+      if(at)remove.add(at.idx+1);
+      const relocate=n=>remove.has(n)?0:n-Number(n>line)-Number(!!at&&n>at.idx+1);
+      clear();ctx.armTimeline();
+      await MW.mutateScript(arr=>arr.filter((_,i)=>!remove.has(i+1)),'波纹删除大节',{
+        select:Math.max(1,line-remove.size+1),relocate,
+        afterApply:()=>{
+          const ov=doc.overrides ||= {lines:{}};
+          ov.markers=plan.markers;
+          for(const v of plan.voices){const c=ov.lines?.[relocate(v.line)]?.voiceClip;if(c)c.start=v.start;}
+          MW.emit('markers',{count:plan.markers.length});
+        },
+      });
+      MW.seekFrame(plan.frame,{select:false});render();
+      MW.toast('已收拢 '+plan.removed+' 帧 · Ctrl+Z 可撤销','ok');
+    }
     async function remove(s = getSelectedClip()) {
       if (!s) return warn('请先点选要删除的片段');
       if (!editable(s)) return;
@@ -96,7 +125,7 @@
       if (!raw.trim() || raw.trim().startsWith('#')) return warn('这里没有可删除的片段');
       let run;
       if (sound(s)) {
-        const patch = lane === 'voice' ? {voiceClip:null, suppressVoiceFallback:true} : {};
+        const patch = lane === 'voice' ? {voiceClip:null, voiceMontage:null, suppressVoiceFallback:true} : {};
         if (s.generated) {
           if (MW.S.tl.audio?.some(e => e.line === line && e.voice)) return warn('这一句用节奏音替换了原声，请在声音魔术师切回原声');
           run = () => MW.setOv(line, patch, {label:'移除本句节奏音'});
@@ -141,7 +170,7 @@
       if (voice && (seg.audio?.some(e=>e.voice) || soundBoxes(raw).some(b=>b.name.startsWith('*')) || MW.Sound.tracks(seg).some(c=>c.voice))) return warn('这句已有配音，未覆盖。请先移除或另选一句');
       const next = voice ? raw.trimEnd()+data.token.full+raw.slice(raw.trimEnd().length) : appendSoundBox(raw, data.token.nameRaw, t-st.start);
       if (!next) return warn('这里不能放入声音');
-      const patch = voice ? {voiceClip:data.pending ? null : {start:t,frames:data.frames,sourceIn:data.sourceIn}, suppressVoiceFallback:null} : {};
+      const patch = voice ? {voiceMontage:null,voiceClip:data.pending ? null : {start:t,frames:data.frames,sourceIn:data.sourceIn}, suppressVoiceFallback:null} : {};
       clear();
       await writeAudio(line, next, '粘贴'+labels[data.media], patch);
       selectSound(line, data.media, soundBoxes(next).length-1);
@@ -185,6 +214,9 @@
     function resetVoice(s) {
       if (s.lane === 'voice' && editable(s) && MW.getOv(s.line).voiceClip) return MW.setOv(s.line,{voiceClip:null},{label:'配音回到原位'});
     }
-    return { label, whole, sound, identify, lineEdit, valid, editable, clear, parent, remove, copy, paste, selectSound, offset, reset, resetVoice };
+    function openVoice(line) {
+      MW.Features.Timeline.openVoiceStudio(line,{soundBoxes,changeSoundBox:ctx.changeSoundBox,writeAudio,locked});
+    }
+    return { openVoice,label, whole, sound, identify, lineEdit, valid, editable, clear, parent, ripple, remove, copy, paste, selectSound, offset, reset, resetVoice };
   };
 })();

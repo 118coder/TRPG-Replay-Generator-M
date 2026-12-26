@@ -193,6 +193,8 @@ jobs:
           retention-days: 7
           if-no-files-found: error
   desktop:
+    # 开发分支只取 server/CLI/WASM；保留全量回归，不构建外发包。
+    if: "!startsWith(github.ref_name, 'codex/dev-')"
     needs: core
     runs-on: windows-latest
     timeout-minutes: 40

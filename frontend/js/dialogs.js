@@ -713,6 +713,8 @@
           <div class="form-note">只导出勾选的轨道。重叠的配音、音效会自动分轨，不挪时间。</div>
           <label class="exp-track-force"><input type="checkbox" id="expForceSplit" ${MW.Preferences?.current?.forceSplitClip?'checked':''}> 强制在所有断句小节处切分 XML 图层 (force_split_clip)</label>
           <label class="exp-track-force"><input type="checkbox" id="expXmlSrt"> 同时导出字幕 SRT（同名字幕文件）</label>
+          <label class="exp-track-force"><input type="checkbox" id="expPrCollect"> 收集素材到工程库「PR交接」 · 同名文件自动区分</label>
+          <button class="btn small ghost" type="button" id="expPrCheck">只检查素材</button> <span class="tiny">章节和时间轴标记随 XML 导出</span>
         </section><div id="expOptions" style="margin-top:12px">
           <div class="form-grid">
             <div class="field"><label>分辨率</label>
@@ -763,6 +765,7 @@
             MW.toast('已切换为「发 B 站」预设：MP4 + 音轨 + SRT', 'ok', 1600);
           } else if (p === 'pr') {
             pickCard('xml');
+            box.querySelector('#expPrCollect').checked=true;
             const srt = box.querySelector('#expXmlSrt'); if (srt) srt.checked = true;
             MW.toast('已切换为「进 PR 精剪」预设：多轨 XML + SRT', 'ok', 1600);
           } else if (p === 'share') {
@@ -785,7 +788,10 @@
           state.recording = false;
           try { if (state.activeRec && state.activeRec.state !== 'inactive') state.activeRec.stop(); } catch (e) {}
         };
-        box.querySelector('#expRun').onclick = async () => {
+        const checkPr = box.querySelector('#expPrCheck');
+        checkPr.onclick = () => runExport(true);
+        box.querySelector('#expRun').onclick = () => runExport(false);
+        const runExport = async (onlyCheck) => {
           const btn = box.querySelector('#expRun');
           if (!btn || btn.disabled) return;   // 防连点：一次导出只跑一遍
           const selectedTracks = fmt === 'xml'
@@ -793,6 +799,8 @@
             : [];
           if (fmt === 'xml' && !selectedTracks.length) return MW.toast('至少要勾选一条要导出的轨道', 'warn', 2200);
           btn.disabled = true;
+          checkPr.disabled=true;
+          const collect=fmt==='xml'&&box.querySelector('#expPrCollect').checked;
           box.querySelector('#copyMovie').hidden=true;
           const prog = box.querySelector('#expProgress');
           prog.hidden = false;
@@ -883,12 +891,30 @@
                   }
                 : undefined;
               const r = await MW.api.exportDoc(MW.S.doc, format, compat, forceSplit, format === 'xml' ? selectedTracks : undefined, xmlExtra);
+              if(format==='xml'){
+                const report=await MW.api.prHandoff({action:'check',xml:r.content});
+                const detail=[report.files+' 份素材 · '+report.textCount+' 张文字图 · '+report.markers+' 个标记',
+                  '缺失或未授权 '+report.missing.length+' 项，重名 '+report.duplicates.length+' 项',
+                  ...report.missing.map(x=>'找不到：'+x),...report.duplicates.map(x=>'重名：'+x)].join('\n');
+                set(onlyCheck?100:45,'素材检查',detail);
+                if(onlyCheck)return;
+                if(report.missing.length && collect){set(100,'未收集 · 请先补齐缺失素材');return;}
+                if(report.missing.length && !await MW.native.confirm('有 '+report.missing.length+' 份素材不在可用目录。仍要导出可能离线的 XML 吗？','素材检查'))return;
+              }
               const outputs = [r];
               if (fmt === 'xml' && box.querySelector('#expXmlSrt')?.checked) {
                 set(60, '生成字幕', '正在生成同名字幕 SRT…');
                 outputs.push(await MW.api.exportDoc(MW.S.doc, 'srt', compat, false));
               }
               set(70, '生成文件', outputs.map(x=>`${x.filename} · ${(x.bytes / 1024).toFixed(1)} KB`).join(String.fromCharCode(10)));
+              if(collect){
+                set(80,'收集媒体和文字图片');
+                const bundle=await exportIO.collectPr(r,outputs[1]);
+                const copy=box.querySelector('#copyMovie');copy.hidden=false;
+                copy.onclick=()=>copyText(bundle.path).then(()=>MW.toast('路径已复制'));
+                set(100,'交接完成',bundle.path);exportDone();
+                MW.toast('已收集 '+bundle.files+' 份素材，XML 已指向副本','ok',3200);return;
+              }
               const saved = await saveExportFiles(outputs, {
                 title: fmt === 'xml' ? '保存 Premiere Pro XML 工程' : '保存导出文件',
                 textAssets: fmt === 'xml' ? (r.textAssets || []) : undefined,
@@ -906,6 +932,7 @@
             } catch (e) { MW.Log?.error?.('export','导出失败',{format:fmt,error:e&&e.message?e.message:String(e)}); set(100, '失败'); log.textContent = e.message; MW.toast(e.message, 'err'); }
           } finally {
             if (cancelWrap) cancelWrap.hidden = true;
+            checkPr.disabled=false;
             btn.disabled = false;
           }
         };

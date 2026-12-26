@@ -376,6 +376,8 @@
     projects: () => request('/api/projects'),
     deleteProject: name=>request('/api/project/delete',{name}),
     exportDoc,
+    voiceEdit: payload => request('/api/voice/edit',payload,120000),
+    prHandoff: payload => request('/api/pr/handoff',payload,600000),
     exportSave: (payload) => request('/api/export/save', payload, 60000),
     rename: (doc, kind, old, newName, opts) => request('/api/rename', {
       doc, kind, old, new: newName,

@@ -5,6 +5,15 @@
    本文件里的规则都在 @layer components 里。
    ============================================================ */
 @layer components {
+/* 单句人声剪辑：窄窗口工具自动换行，长文件名不挤掉裁剪控件。 */
+.vs-body, #vsParts { display: grid; gap: 10px; min-width: 0; }
+.vs-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; }
+.vs-tools strong { flex: 1 1 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vs-tools label { display: inline-flex; align-items: center; gap: 5px; }
+.vs-tools input[type=number] { width: 84px; font-variant-numeric: tabular-nums; }
+.vs-part { min-width: 0; padding: 12px; border: 1px solid var(--line-1); border-radius: 8px; }
+.vs-part canvas { display: block; width: 100%; height: 58px; margin: 8px 0; color: var(--accent-ink); background: var(--bg-sunken); cursor: crosshair; }
+#vsAudio { width: 100%; }
 
 /* ---------- 时间轴主体与左栏 ---------- */
 .tl-body { background: var(--bg-surface); }

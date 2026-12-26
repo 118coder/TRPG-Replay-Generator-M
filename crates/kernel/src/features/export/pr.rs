@@ -182,6 +182,25 @@ fn append_audio_lanes(out: &mut Vec<String>, mut clips: Vec<(u64, u64, String)>)
     out.extend(lanes.iter().map(|clips| wrap_audio_track(clips)));
 }
 
+fn sequence_markers(project: &Project, timeline: &Timeline) -> String {
+    let mut items = Vec::new();
+    for chapter in &timeline.chapters {
+        items.push((chapter.start, "章节", chapter.title.as_str()));
+    }
+    for marker in &project.overrides.markers {
+        items.push((marker.frame, "工作标记", marker.name.as_str()));
+    }
+    items.sort_by_key(|i|i.0);
+    let mut xml=String::new();
+    for (frame,kind,name) in items {
+        if frame>=timeline.total_frames {continue;}
+        let text:String=name.chars().filter(|c| !c.is_control()).collect();
+        let text=if text.trim().is_empty(){kind}else{text.trim()};
+        xml.push_str(&format!("\t\t\t\t<marker><name>{}</name><comment>{kind}</comment><in>{frame}</in><out>-1</out></marker>\n",esc(text)));
+    }
+    xml
+}
+
 fn premiere_xml_inner(
     project: &Project,
     timeline: &Timeline,
@@ -1103,10 +1122,11 @@ fn premiere_xml_inner(
 {atracks}\n\
 \t\t\t\t\t</audio>\n\
 \t\t\t\t</media>\n\
-\t\t\t</sequence>\n\
+{markers}\t\t\t</sequence>\n\
 \t\t</children>\n\
 \t</project>\n\
 </xmeml>\n",
+        markers = sequence_markers(project,timeline),
         dur = timeline.total_frames,
         fps = fps,
         seq = esc(

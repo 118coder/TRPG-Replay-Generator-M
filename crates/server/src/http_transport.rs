@@ -238,7 +238,7 @@ fn handle_one(
         if (matches!(
             raw_path.split('?').next(),
             Some("/api/movie" | "/api/media/relink" | "/api/dialog/pick" | "/api/audio/convert" | "/api/ai/models" | "/api/ai/chat" | "/api/perf/rename-video" | "/api/perf/delete-video" | "/api/perf/video-key" | "/api/media/file-rename" | "/api/media/file-delete" | "/api/fs/list" | "/api/fs/preview")
-        ) || matches!(raw_path.split('?').next(), Some("/api/mcp" | "/api/editor/sync"))
+        ) || matches!(raw_path.split('?').next(), Some("/api/mcp" | "/api/editor/sync" | "/api/dev/ready" | "/api/voice/edit" | "/api/pr/handoff"))
             || (raw_path.split('?').next() == Some("/api/compile") && v.get("editor").is_some()))
             && !check_origin()
         {

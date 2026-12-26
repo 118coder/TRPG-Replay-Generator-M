@@ -15,6 +15,8 @@ use std::time::Instant;
 
 mod asset_files;
 mod audio_ops;
+mod pr_handoff;
+mod voice_edit;
 mod characters;
 mod dialog;
 mod dubbing;

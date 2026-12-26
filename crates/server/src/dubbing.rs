@@ -260,7 +260,7 @@ fn wave_seconds(data: &[u8]) -> Result<f64, String> {
 pub fn directory(app: &App) -> PathBuf {
     app.projects.join(".moworkshop").join("voice")
 }
-fn save(app: &App, wave: &[u8]) -> Result<String, String> {
+pub(super) fn save(app: &App, wave: &[u8]) -> Result<String, String> {
     let dir = directory(app);
     fs::create_dir_all(&dir).map_err(|e| format!("创建配音目录失败：{e}"))?;
     let stamp = std::time::SystemTime::now()

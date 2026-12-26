@@ -541,6 +541,9 @@ pub struct LineOverride {
     pub visual_trims: BTreeMap<String, VisualTrim>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub voice_clip: Option<VoiceClip>,
+    /// Non-destructive recipe. Playback and older readers use the rendered WAV tag.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub voice_montage: Option<VoiceMontage>,
     /// 删除配音后，不让自动朗读或节奏音重新填满这一句。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub suppress_voice_fallback: Option<bool>,
@@ -564,6 +567,24 @@ pub struct VisualTrim {
     pub span: u64,
     pub from: u64,
     pub to: u64, // 仅显示原片段内 [from, to)
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct VoicePart {
+    pub path: String,
+    pub from_ms: u64,
+    pub to_ms: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct VoiceMontage {
+    pub output: String,
+    pub parts: Vec<VoicePart>,
+    pub trim: bool,
+    pub align: bool,
+    pub threshold: i32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]

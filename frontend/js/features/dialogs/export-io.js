@@ -86,7 +86,7 @@
     }
 
     // PR 文字轨 PNG：每个气泡文字片段按后端给的 bubble 状态画透明底文字图；失败时退回同尺寸空白 PNG。
-    async function renderTextAssetPngs(assets) {
+    async function renderTextAssetPngs(assets, strict=false) {
       const out = [];
       if (!Array.isArray(assets) || !assets.length) return out;
       try { await document.fonts?.ready; } catch (e) {}
@@ -95,6 +95,7 @@
         const h = Math.max(1, Math.round(Number(a.height) || 1));
         let dataUrl = '';
         try { dataUrl = MW.Stage?.renderBubbleTextPng?.(a.bubble || {}, w, h) || ''; } catch (e) { dataUrl = ''; }
+        if (!dataUrl && strict) throw Error('气泡文字图生成失败：'+a.file);
         if (!dataUrl) {
           try {
             const c = document.createElement('canvas'); c.width = Math.min(4096, w); c.height = Math.min(4096, h);
@@ -289,7 +290,12 @@
       if (!saved.cancelled) MW.toast('10 秒预览已录制');
     }
 
-    return { saveExportFiles, exportStampNow, download, recordWebm };
+    async function collectPr(xml,srt) {
+      const images={};
+      for (const a of await renderTextAssetPngs(xml.textAssets,true)) images[a.token]=a.dataBase64;
+      return MW.api.prHandoff({action:'collect',name:xml.filename,xml:xml.content,srt:srt?.content,images});
+    }
+    return { saveExportFiles, exportStampNow, download, recordWebm, collectPr };
   }
 
   MW.Features.Dialogs.createExportIO = createExportIO;

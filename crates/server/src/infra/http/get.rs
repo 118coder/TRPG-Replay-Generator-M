@@ -6,6 +6,19 @@ pub(crate) fn route_get(raw_path: &str, app: &App) -> (u16, &'static str, Vec<u8
         Some((p, q)) => (p, q),
         None => (raw_path, ""),
     };
+    if let Some(dir) = std::env::var_os("MW_LIVE_DIR").map(PathBuf::from) {
+        match path {
+            "/__live" => return serve_file(&dir.join("status.json")),
+            "/assets/moworkshop-rules.wasm" => return serve_file(&dir.join("moworkshop-rules.wasm")),
+            "/" | "/index.html" => {
+                if let Ok(html) = fs::read_to_string(app.frontend.join("index.html")) {
+                    let live = html.replace("</body>", "<script src=\"js/dev-live.js\"></script></body>");
+                    return (200, "text/html; charset=utf-8", live.into_bytes());
+                }
+            }
+            _ => {}
+        }
+    }
     if path == "/api/health" {
         let secs = app.started.elapsed().as_secs();
         return json_ok(

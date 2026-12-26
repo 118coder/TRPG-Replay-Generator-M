@@ -39,15 +39,14 @@
       const st=MW.stmtOfLine(c.line);
       if(!st||TrackState.isLocked(st.track))return MW.toast('该轨道不可编辑','warn');
       if(c.pending)return MW.toast('请先导入这句的配音','warn');
-      start=clamp(Math.round(start),0,2159999);frames=clamp(Math.round(frames),1,2160000-start);
+      const result=MW.Rules.call('cut.trim',{clip:c,frame:Math.round(start),frames:Math.round(frames),side:left?'left':'set'});
+      const {from,to,sourceIn}=result;
+      start=result.start;frames=result.frames;
       if(c.lane==='voice'){
-        if(left&&start<c.start-c.sourceIn){frames-=c.start-c.sourceIn-start;start=c.start-c.sourceIn;}
-        const sourceIn=c.sourceIn+(left?start-c.start:0);
         if(start===c.start&&frames===c.frames)return;
         await MW.setOv(c.line,{voiceClip:{start,frames,sourceIn}},{label:'调整独立配音'});
         return;
       }
-      const from=clamp(start-c.origin,0,c.span-1),to=clamp(start+frames-c.origin,from+1,c.span);
       if(c.origin+from===c.start&&to-from===c.frames)return;
       const visualTrims={...MW.getOv(c.line).visualTrims};
       if(!from&&to===c.span)delete visualTrims[c.key];
