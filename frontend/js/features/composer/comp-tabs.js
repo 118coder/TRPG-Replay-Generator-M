@@ -65,6 +65,7 @@
       if (main && doc && doc.name) main.name = doc.name;
       for (let i = tabs.length - 1; i >= 0; i--) {
         const t = tabs[i], l = layers.get(t.layerId);
+        if (t.id === 'main') continue; // 主合成没有图层 ID，不能把它当作已删图层。
         if (!l) { tabs.splice(i, 1); heads.delete(t.id); continue; }
         t.name = l.name || t.name;
         t.type = l.type || t.type;
@@ -72,7 +73,7 @@
       if (activeId !== HOME && !find(activeId)) activeId = tabs.length ? tabs[tabs.length - 1].id : HOME;
       if (selectedId != null && activeId !== HOME) {
         const cur = find(activeId);
-        if (cur && cur.layerId !== selectedId) {
+        if (cur && cur.id !== 'main' && cur.layerId !== selectedId) {
           const matched = tabs.find((t) => t.layerId === selectedId);
           if (matched) activeId = matched.id;
         }

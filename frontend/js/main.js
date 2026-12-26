@@ -1269,14 +1269,14 @@
       const saved=panePositions.get(mode);
       MW.AVG.enter(saved?.line===MW.S.selection.line);
     }
-    if (mode === 'stage') MW.Composer.enter();
+    const entering = mode === 'stage' ? MW.Composer.enter() : undefined;
     scheduleLayout();
     // 只在用户没调过缩放时给专业模式一个默认值，切模式不再覆盖用户的选择
     if (mode === 'pro' && !localStorage.getItem('mw.tlZoom')) MW.Timeline.setZoom(74);
     MW.Workbench?.sync();
     restorePanes(mode);
     syncModeURL(mode);
-
+    return entering;
   };
   MW.toggleView = toggleView;
 

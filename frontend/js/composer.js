@@ -5,6 +5,7 @@
   const root=document.getElementById('composer'), $=s=>root.querySelector(s);
   const Scrub=MW.Features?.Composer?.ScrubNumber;
   const AePanels=MW.Features?.Composer?.AePanels;
+  const layout=MW.Features.Composer.createStageLayout(root);
   const StageHub=MW.Features?.Composer?.StageHub;
   const RackHall=MW.Features?.Composer?.RackHall;
   let tplTab='all', tplSysGroup='all', tplQuery='';
@@ -302,7 +303,7 @@
     if(!item||!tplPreview){if(item){stop();replace(fromTemplate(item),mode==='open'&&!item.builtIn?(item.id||''):'');render();}return;}
     stop();tplPreview.open(fromTemplate(item),{id:item.id||'',name:item.name||'未命名模板',builtIn:!!item.builtIn,mode});
   }
-  function renderToolstrip(){const bar=$('#cmToolStrip');if(!bar||!aeTools||!doc)return;bar.innerHTML=aeTools.html({name:doc.name,res:'1920×1080',fps:doc.fps,dur:displayTime(doc.n)+'s',layers:onStage().length});aeTools.syncViewport(root);}
+  function renderToolstrip(){const bar=$('#cmToolStrip');if(!bar||!aeTools||!doc)return;bar.innerHTML=aeTools.html({focus:layout.focused,res:`${S.tl?.width||1920}×${S.tl?.height||1080}`,fps:doc.fps,dur:displayTime(doc.n)+'s',layers:onStage().length});aeTools.syncViewport(root);}
   function renderGraph(){const pane=$('#cmGraphPane'),btnG=$('#cmGraphBtn');if(btnG)btnG.classList.toggle('on',!!aeGraph?.isOpen());if(pane&&aeGraph){aeGraph.render(pane,doc,current(),now());$('#cmTracks')?.classList.toggle('cm-graph-dim',aeGraph.isOpen());}}
   const ico={组合:'boxes',场景:'image',角色:'user',常驻立绘:'pin',视频:'film',音效:'audio-lines',文字:'text',效果:'sparkle'};
   const isSolidLayer=l=>l?.type==='场景'&&/^#[0-9a-f]{6}$/i.test(String(l.src||''));
@@ -534,6 +535,9 @@
   }
   function replace(d,id='',linked=null){
     stop();if(doc){cacheLinked();remember();}compTabs?.reset();doc=d;compScope=0;selected=(d.layers.find(l=>l.type==='角色')||d.layers.at(-1))?.id;selectedIds=new Set(selected?[selected]:[]);
+    // 搜索与局部过滤只对原稿有意义。换稿不能让刚创建的图层看起来全丢了。
+    tlFilter=filter='';tlCat='all';section='全部';showShy=true;
+    const fi=$('#cmTlFilter');if(fi)fi.value='';
     aeGraph?.reset();keyBench.reset();desk.reset();selectedPropKeys.clear();expanded.clear();transformClosed.clear();rack.reset();selectedTemplate=id;instance=linked;head=0;zoom=1;group='效果预设';inspTab='fx';savedState=E.encode(doc);render();
   }
   function insertEffect(d,prev,type,fx,p,a){
@@ -793,16 +797,17 @@
   }
   function renderMenuBar(){const mb=$('#cmMenuBar');if(!mb||!aeMenu)return;mb.innerHTML=aeMenu.html();aeMenu.bind(mb);}
   function toolbar(){
+    layout.close();if(page!=='edit')layout.reset();
     const encoded=draftText(doc),clean=savedState===encoded;
-    const tab=page==='hub'?'演出台首页':page==='templates'?'模板总览':page==='rack'||group==='图层'?'编辑容器':group==='效果预设'?'演出编辑':group;
+    const tab=page==='hub'?'演出台首页':page==='templates'?'模板总览':page==='rack'?'编辑容器':'演出编辑';
     const nav= S.mode==='stage'
       ? [['演出台首页','page:hub'],['编辑容器','page:rack'],['模板总览','page:templates'],['演出编辑','tab:效果预设']].map(([label,act])=>btn(act,label,'',tab===label?'on':'')).join('')
       : btn('page:script','返回剧本','book-open-text')+btn('page:hub','演出台首页','sparkle',page==='hub'?'on':'')+btn('page:rack','编辑容器','boxes',page==='rack'?'on':'')+btn('page:edit','编辑演出','film',page==='edit'?'on':'');
-    $('#cmHead').innerHTML=`<div class="cm-mode">${nav}</div>
+    $('#cmHead').innerHTML=`<div class="cm-mode" role="group" aria-label="演出台页面">${nav}</div>
       <input id="cmTitle" maxlength="72" aria-label="模板名称" value="${esc(doc.name)}" title="修改模板名称"><span class="cm-state" data-state="${clean?(selectedTemplate?'saved':instance?'linked':'draft'):'dirty'}" title="${clean?(instance?'当前演出独立编辑，点击应用后才更新原剧本':'草稿已保存或未修改'):'当前草稿有未保存修改'}">${clean?(selectedTemplate?'已保存':instance?'剧本实例':'草稿'):'有修改'}</span>
       <button id="cmIssue" type="button" hidden></button><label class="cm-duration">${icon('clock')}<input id="cmDuration" type="number" step="0.1" min="0.1" max="600" value="${displayTime(doc.n)}" title="调整时长，可选择整体缩放、延长末尾或固定碰撞点">秒</label>
-      <span class="grow"></span>${btn('new','新建','plus')}${btn('save',selectedTemplate?'更新模板':'保存模板','save','','保存全部容器、候场素材和动作')}${selectedTemplate?btn('saveAs','另存为'):''}
-      ${btn('recipes','组合模板','sparkle')}${btn('dialogue','多人互动','duet')} ${instance?btn('update',`应用修改到剧本`,'check','primary'):''}${btn('apply',instance?'插入副本':'应用到剧本','send',instance?'':'primary',`只插入上场内容，放在第 ${S.selection.line||1} 行之后。候场内容请另存模板`)} `;
+      <span class="grow"></span>${layout.group('cmCreateMore','新建与工具',btn('new','新建演出','plus')+btn('recipes','组合模板','sparkle')+btn('dialogue','多人互动','duet'))}${btn('save',selectedTemplate?'更新模板':'保存模板','save','','保存全部容器、候场素材和动作')}${selectedTemplate?btn('saveAs','另存为'):''}
+      ${instance?btn('update',`应用修改到剧本`,'check','primary'):''}${btn('apply',instance?'插入副本':'应用到剧本','send',instance?'':'primary',`只插入上场内容，放在第 ${S.selection.line||1} 行之后。候场内容请另存模板`)} `;
     MW.$('#undoBtn').disabled=!undoStack.length;MW.$('#redoBtn').disabled=!redoStack.length;paintLink();
     if(encoded==null)desk.diagnose('校验未通过');
     renderMenuBar();renderTabs();renderToolstrip();
@@ -956,7 +961,7 @@
           </div>
         </details>
       </div>
-      <div class="cm-fx-cards" data-owner="${owner.id}">${cards||(isAdj?'<p class="cm-fx-empty">调整图层暂无效果 · 从右侧「效果和预设」添加或点&nbsp;+</p>':'<p class="cm-fx-empty">暂无特效 · 从右侧拖入或点&nbsp;+</p>')}</div>
+      <div class="cm-fx-cards" data-owner="${owner.id}">${cards||(isAdj?'<p class="cm-fx-empty">调整图层暂无效果 · 从右侧「效果和预设」添加或点&nbsp;+</p>':'<div class="cm-steps"><b>还没有添加特效</b><p>移动、缩放和透明度在「图层属性」。要加模糊或发光，从预设拖到图层，参数会出现在这里。</p></div>')}</div>
     </section>`;
   }
   function slotBindings(l){
@@ -1027,8 +1032,9 @@
     </details>`;
   }
   function inspector(){
-    const box=$('#cmControls'),l=current(),prevBody=box.querySelector('.cm-insp-body'),top=prevBody?prevBody.scrollTop:(box.scrollTop||0);
-    if(!l){box.innerHTML=`<div class="cm-tabs"><button type="button" class="on">特效控件</button></div><div class="cm-insp-body"><p class="cm-fx-empty">先在时间轴选择图层。</p>${btn('goPresets','浏览效果预设')}</div>`;return;}
+    const box=$('#cmControls'),l=current(),prevBody=box.querySelector('.cm-insp-body'),top=box.dataset.id===String(l?.id)&&box.dataset.tab===inspTab?prevBody?.scrollTop||0:0;
+    box.dataset.tab=inspTab;
+    if(!l){delete box.dataset.id;box.innerHTML=`<div class="cm-tabs"><button type="button" class="on">特效控件</button></div><div class="cm-insp-body"><p class="cm-fx-empty">先在时间轴选择图层。</p>${btn('goPresets','浏览效果预设')}</div>`;return;}
     box.dataset.id=l.id;
     const {stack:fxStack}=fxStackOf(l);
     const tabs=`<div class="cm-tabs" role="tablist" aria-label="属性面板切换">
@@ -1036,7 +1042,7 @@
       <button type="button" role="tab" aria-selected="${inspTab==='props'}" data-cm="inspTab:props" class="${inspTab==='props'?'on':''}">图层属性</button>
     </div>`;
     if(inspTab==='fx'){
-      box.innerHTML=tabs+`<div class="cm-insp-body is-fx">${l.lock?`<div class="cm-line cm-fx-lock">图层已锁定 ${btn('lock:'+l.id,'解锁','unlock')}</div>`:''}${fxMissingNotice(l)}${adjustmentStack(l)}${fxStack.length?'':`<div class="cm-line">${btn('goProps',l.type==='音效'?'音量与倍速':'位置与透明度')}${btn('goPresets','浏览效果预设')}</div>`}</div>`;
+      box.innerHTML=tabs+`<div class="cm-insp-body is-fx">${l.lock?`<div class="cm-line cm-fx-lock">图层已锁定 ${btn('lock:'+l.id,'解锁','unlock')}</div>`:''}${fxMissingNotice(l)}${adjustmentStack(l)}${fxStack.length?'':`<div class="cm-line cm-fx-start">${btn('goProps',l.type==='音效'?'音量与倍速':'位置与透明度')}${btn('goPresets','浏览效果预设')}</div>`}</div>`;
       const nb=box.querySelector('.cm-insp-body');if(nb)nb.scrollTop=top;return;
     }
     const def=defs.get(l.fx),fx=l.type==='效果',video=l.type==='视频',isAdjust=l.fx==='adjust.layer',isSolid=isSolidLayer(l),isNull=!!(l.type==='组合'&&l.extra?.nullObject),isTransform=String(l.fx||'').startsWith('transform.');
@@ -1099,7 +1105,7 @@
       <div class="cm-line cm-player">
         <div class="cm-pl-group cm-pl-time">
           <button type="button" id="cmTimeFmtBtn" data-cm="cycleTimeFmt" title="切换时间显示格式：秒 / 时间码 / 帧号">秒</button>
-          <output id="cmClock"></output>${btn('compareAreas','A/B','','','记录或切换工作区，不改变选层')}
+          <output id="cmClock"></output>
         </div>
         <i class="cm-pl-sep" aria-hidden="true"></i>
         <div class="cm-pl-group cm-pl-transport">
@@ -1108,23 +1114,23 @@
         <i class="cm-pl-sep" aria-hidden="true"></i>
         <div class="cm-pl-group cm-pl-view">
           <select id="cmPlaySpeed" aria-label="播放倍速" title="播放倍速"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select>
-          <select id="cmPreviewRes" aria-label="预览分辨率" title="预览分辨率"><option value="1" selected>完整</option><option value="0.5">1/2</option><option value="0.25">1/4</option></select>
           <button id="cmViewZoom" data-cm="resetView" title="重置画布视图（滚轮缩放 · 空格拖拽平移）">100%</button>
-          <select id="cmViewZoomPreset" aria-label="画布缩放预设" title="画布缩放预设"><option value="">视图</option><option value="1">适应</option><option value="0.5">50%</option><option value="1">100%</option><option value="2">200%</option></select>
-          ${btn('snapPng','','camera','','导出当前帧为 PNG')}
+          ${layout.group('cmPlaybackMore','预览设置',`<label>清晰度<select id="cmPreviewRes" aria-label="预览分辨率" title="预览分辨率"><option value="1" selected>完整</option><option value="0.5">1/2</option><option value="0.25">1/4</option></select></label>
+          <label>缩放<select id="cmViewZoomPreset" aria-label="画布缩放预设" title="画布缩放预设"><option value="">视图</option><option value="1">适应</option><option value="0.5">50%</option><option value="1">100%</option><option value="2">200%</option></select></label>
+          ${btn('snapPng','导出当前帧','camera','','导出当前帧为 PNG')}${btn('compareAreas','A/B 工作区','','','记录或切换工作区，不改变选层')}`)}
         </div>
         <i class="cm-pl-sep" aria-hidden="true"></i>
         <div class="cm-pl-group cm-pl-frame">第<input id="cmFrame" type="number" min="0" aria-label="当前帧">帧</div>
       </div></div>
-      <aside id="cmControls"></aside><section class="cm-bottom"><div id="cmResize" title="上下拖动调整时间轴高度"></div><div class="cm-line cm-tools"><b>图层时间轴</b>${btn('undo','','undo','','撤销 Ctrl+Z')}${btn('redo','','redo','','重做 Ctrl+Y')}<i></i>${btn('up','','arrow-up','','上移图层')}${btn('down','','arrow-down','','下移图层')}${btn('copy','','copy','','复制图层')}${btn('remove','','trash','','删除图层')}<i></i><button type="button" id="cmGraphBtn" data-cm="graphToggle" title="切换速度/值曲线图形编辑器 (Shift+F3)">∿ 图形编辑器</button>${btn('beat','添加标记','pin','','在当前帧添加标记 · M / 双击时间尺')}${btn('marquee','框选','','','框选片段与关键帧 · Shift 加拖动')}${btn('avoid','角色避让','','','开启后按起始左右顺序自动分开角色和常驻立绘；对碰或交叉走位时可改为自由叠放')}${btn('ghost','淡影','','','显示角色前后两个关键姿势')}<button id="swCarry" hidden></button><span class="grow"></span>
+      <aside id="cmControls"></aside><section class="cm-bottom"><div id="cmResize" role="separator" tabindex="0" aria-label="调整时间轴高度" aria-orientation="horizontal" title="上下拖动或按方向键调节，双击还原高度"></div><div class="cm-line cm-tools"><b>图层时间轴</b>${btn('undo','','undo','','撤销 Ctrl+Z')}${btn('redo','','redo','','重做 Ctrl+Y')}<i></i>${btn('copy','','copy','','复制图层')}${btn('remove','','trash','','删除图层')}<i></i><button type="button" id="cmGraphBtn" data-cm="graphToggle" title="切换速度/值曲线图形编辑器 (Shift+F3)">∿ 曲线</button>${btn('beat','标记','pin','','在当前帧添加标记 · M / 双击时间尺')}${btn('marquee','框选','','','框选片段与关键帧 · Shift 加拖动')}${layout.group('cmLayerMore','图层工具',btn('up','上移图层','arrow-up','','Alt + ↑')+btn('down','下移图层','arrow-down','','Alt + ↓')+btn('avoid','角色避让','','','按起始顺序分开角色；切到自由叠放可交叉走位')+btn('ghost','淡影','','','显示角色前后两个关键姿势'))}<button id="swCarry" hidden></button><span class="grow"></span>
       <input id="cmTlFilter" type="search" placeholder="筛选图层…" aria-label="筛选时间轴图层" title="/ 搜索图层 · Enter 下一层 · Shift+Enter 上一层 · Esc 清除" value="${esc(tlFilter)}">
       <output id="cmTlCount" aria-live="polite" hidden></output>
       <div class="cm-tl-pills" role="group" aria-label="图层快捷过滤">
         <button type="button" data-cm="tlCat:all" class="on" title="显示全部图层">全部</button>
         <button type="button" data-cm="tlCat:anim" title="只看有动画关键帧的图层">动画</button>
         <button type="button" data-cm="tlCat:fx" title="只看效果或挂载效果的图层">效果</button>
-        <button type="button" data-cm="tlCat:av" title="只看视频和音效图层">音视</button>
-        <button type="button" id="cmShyToggle" data-cm="toggleShyView" title="显示或隐藏标记为 Shy（次要）的图层">Shy</button>
+        <button type="button" data-cm="tlCat:av" title="只看视频和音效图层">音视频</button>
+        <button type="button" id="cmShyToggle" data-cm="toggleShyView" title="显示或隐藏标记为 Shy（次要）的图层">次要层</button>
       </div>
       ${btn('out','','zoom-out','','缩小时间轴')}<input id="cmZoomSlider" type="range" min="0" max="6" step="0.05" value="0" aria-label="时间轴缩放滑条"><span id="cmZoom"></span>${btn('in','','zoom-in','','放大时间轴')}</div>
       <div id="cmTracks" class="cm-scroll"></div><div id="cmGraphPane" hidden></div></section>`;
@@ -1272,6 +1278,12 @@
     if(doc)compTabs.syncDoc(doc,selected);
     if(page==='edit'&&doc&&compTabs.active()==='home')compTabs.openMain(doc.name||'主演出');
     bar.innerHTML=compTabs.html();
+    root.classList.toggle('cm-has-tabs',compTabs.tabs().some(t=>t.layerId!=null));
+    const pick=bar.querySelector('.cm-comp-tab.active');
+    if(pick&&bar.clientWidth){
+      const b=bar.getBoundingClientRect(),r=pick.getBoundingClientRect();
+      if(r.left<b.left||r.right>b.right-24)bar.scrollLeft+=r.left-b.left-8;
+    }
   }
   function openCompTab(layer){
     if(!active||!doc||!layer||!compTabs)return;
@@ -1344,7 +1356,7 @@
     page='edit';group='效果预设';inspTab='fx';
     compTabs?.openMain(doc.name||'主演出');
     render();
-    MW.toast(`已创建「${doc.name}」，可直接从左侧拖入容器与素材`,'ok',2000);
+    MW.toast(`已创建「${doc.name}」，可从右侧素材箱拖入图片，也可以打开「编辑容器」`,'ok',2000);
   }
   function renderTemplatesPage(){
     const host=$('#cmRack');if(!host)return;
@@ -1629,7 +1641,13 @@
       const local=snapshot();local.instance=null;
       link.baseline=E.encode(projection());link.raw='';follow();undoStack.push(local);render();
     }});
+  function resizeTimeline(delta){
+    if(!delta)root.style.removeProperty('--cm-height');
+    else root.style.setProperty('--cm-height',clamp($('.cm-bottom').offsetHeight+delta,148,Math.max(150,root.clientHeight-270))+'px');
+    sync();
+  }
   root.addEventListener('dblclick',e=>{
+    if(e.target.id==='cmResize')return resizeTimeline(0);
     const card=e.target.closest('#cmRack .cr-card');
     if(card&&doc){const l=doc.layers.find(x=>x.id===+card.dataset.container);if(l){openCompTab(l);return;}}
     const row=e.target.closest('[data-row]');
@@ -2295,8 +2313,13 @@
       MW.toast(`第 ${hits[0].t} 帧已应用「${EASE_LABELS[ease]||ease}」`,'ok',1300);return;
     }
     if(cmd==='soloGroup'||cmd==='soloExit'){desk.toggle(cmd==='soloGroup'&&l?.type==='组合'?l.id:0);return;}
-    if(cmd==='goProps'){inspTab='props';inspector();const el=$('#cmControls [data-pose="x"],#cmControls [data-param="volume"]');el?.scrollIntoView({block:'center'});el?.focus();return;}
-    if(cmd==='goPresets'){group='效果预设';library();$('.cm-fxp-search input,.cm-list input[type="search"]')?.focus();return;}
+    if(cmd==='goProps'){if(layout.focused)layout.focus(false);inspTab='props';inspector();const el=$('#cmControls [data-pose="x"],#cmControls [data-param="volume"]');el?.scrollIntoView({block:'center'});el?.focus();return;}
+    if(cmd==='focusPreview'){layout.focus(!layout.focused);return;}
+    if(cmd==='goPresets'){
+      if(layout.focused)layout.focus(false);
+      if(document.body.dataset.drawer==='closed')MW.$('#swDrawer').click();
+      group='效果预设';library();const input=$('#cmLibrary input[type=search],#cmSearch');input?.focus();input?.select();return;
+    }
     if(cmd==='compareAreas'){desk.ranges($('[data-cm="compareAreas"]'));return;}
     if(cmd==='inspTab'){inspTab=arg==='props'?'props':'fx';inspector();return;}
     if(cmd==='libTab'){group=arg==='图层'?'容器':arg;page='edit';render();$('.cm-list')?.scrollTo?.(0,0);return;}
@@ -3163,10 +3186,10 @@
         if(doc.fps!==fps()){head=E.frame(head*fps()/doc.fps,Math.round(doc.n*fps()/doc.fps));doc=adapted(E.encode(doc));}
         render();
       }
-    })().catch(e=>{if(request===generation){exit();error(e);MW.Perf?.enter?.();}});return ready;
+    })().catch(e=>{if(request===generation&&active){exit();error(e);if(S.mode==='stage')MW.Perf?.enter?.();}});return ready;
   }
   function exit(){
-    aeGraph?.reset();keyBench.reset();desk.reset();if(drag)endDrag();motion.cancel();selectedPropKeys.clear();
+    layout.reset();aeGraph?.reset();keyBench.reset();desk.reset();if(drag)endDrag();motion.cancel();selectedPropKeys.clear();
     if(active&&doc){
       if(root.contains(document.activeElement))document.activeElement.blur();
       try{cacheLinked();}catch(e){error(e);}
@@ -3197,7 +3220,7 @@
   async function editTimeline(line,atFrame){
     const target=Math.max(1,Math.round(Number(line)||S.selection.line||1));
     const owner=S.doc,raw=MW.getLine(target)||'',isCompose=raw.trim().startsWith('<compose>:');
-    if(S.mode!=='stage'){MW.setMode('stage');await Promise.resolve();}
+    if(S.mode!=='stage')await MW.setMode('stage');
     if(S.mode!=='stage')return;
     await enter();
     if(!active||owner!==S.doc)return;
@@ -3243,6 +3266,11 @@
       if(!['alt','shift','control','meta'].includes(k))e.preventDefault();
       return true;
     }
+    if(layout.key(e))return true;
+    if(e.target.id==='cmResize'&&['arrowup','arrowdown','home','enter'].includes(k)){
+      e.preventDefault();resizeTimeline(k==='arrowup'?24:k==='arrowdown'?-24:0);return true;
+    }
+    if(k==='escape'&&layout.focused&&!typing){e.preventDefault();layout.focus(false);return true;}
     if(k==='f1'&&!mod&&!e.altKey&&!e.shiftKey)return false;
     if(mod&&k==='s'){e.preventDefault();document.activeElement?.blur();if(MW.Atelier.practicing)MW.Atelier.finish();else run('save');return true;}
     if(page==='edit'&&mod&&(e.code==='Space'||e.key===' ')&&fxConsole){e.preventDefault();e.stopPropagation();fxConsole.toggle();return true;}
@@ -3343,10 +3371,15 @@
   }
   function suspend(){
     keepDraft();
-    const p={doc,selected,head,instance,selectedTemplate,savedState,undoStack,redoStack,page};
-    cast.reset();doc=instance=null;undoStack=[];redoStack=[];selectedTemplate=savedState='';page='edit';rack.reset();return p;
+    const p={doc,selected,head,instance,selectedTemplate,savedState,undoStack,redoStack,page,group,inspTab,tlFilter,tlCat,filter,section,zoom,compScope,showShy,selectedIds};
+    compTabs?.reset();cast.reset();doc=instance=null;selectedIds=new Set();undoStack=[];redoStack=[];selectedTemplate=savedState='';page='edit';rack.reset();return p;
   }
-  function resume(p){({doc,selected,head,instance,selectedTemplate,savedState,undoStack,redoStack,page}=p);rack.reset();}
+  function resume(p){
+    ({doc,selected,head,instance,selectedTemplate,savedState,undoStack,redoStack,page}=p);
+    if(p.group)({group,inspTab,tlFilter,tlCat,filter,section,zoom,compScope,showShy,selectedIds}=p);
+    const fi=$('#cmTlFilter');if(fi)fi.value=tlFilter;
+    rack.reset();
+  }
   async function openTemplate(item) {
     if (!item) return;
     if (!active) await enter();
