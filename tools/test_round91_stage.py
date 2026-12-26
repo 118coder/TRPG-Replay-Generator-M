@@ -85,8 +85,18 @@ def stage(page):
     run('select:'+str(a));frame(2)
     page.locator(f'#cmTracks .cm-layer-name[data-layer-name="{b}"]').click(modifiers=['Control'])
     page.wait_for_function("()=>!document.querySelector('#cmMultiBound').hidden")
+    def canvas_gesture(ctrl=False):
+        return page.evaluate("""ctrl=>{
+          const canvas=document.querySelector('#cmCanvas'),box=canvas.getBoundingClientRect(),l=MW.Composer.layer,k=MW.SceneEngine.pose(l,MW.Composer.head);
+          const fire=(target,type,dx)=>target.dispatchEvent(new PointerEvent(type,{pointerId:95,buttons:1,bubbles:true,cancelable:true,ctrlKey:ctrl,clientX:box.left+box.width*k.x/1920+dx,clientY:box.top+box.height*k.y/1080}));
+          fire(canvas,'pointerdown',0);if(!ctrl)fire(window,'pointermove',18);fire(window,'pointerup',ctrl?0:18);
+          return ctrl?options.map(x=>x.label):null;
+        }""",ctrl)
+    canvas_gesture();idle(page)
+    moved=page.evaluate('ids=>ids.map(id=>MW.SceneEngine.pose(MW.Composer.doc.layers.find(x=>x.id===id),MW.Composer.head).x)',[a,b]);assert moved[0]>600 and moved[1]-moved[0]==200,moved
     page.select_option('#cmAlignRef','main');run('align:cx')
     pos=page.evaluate('ids=>ids.map(id=>MW.SceneEngine.pose(MW.Composer.doc.layers.find(x=>x.id===id),MW.Composer.head).x)',[a,b]);assert pos[0]==pos[1],pos
+    idle(page);labels=canvas_gesture(True);assert all(any(name in text for text in labels)for name in ['匹配甲','匹配乙']),labels
     page.evaluate("()=>{let n=0;MW.native.prompt=async()=>++n===1?'匹配甲':'匹配甲 2'}")
     run('renameLayer:'+str(b));assert page.evaluate('()=>MW.Composer.layer.name')=='匹配甲 2'
     page.evaluate('()=>{MW.Composer.run("wrap")}');page.locator('.cm-review-dialog [data-review-ok]').click()

@@ -66,6 +66,9 @@
       doc.config.zorder = out;
     }
 
+    // Pointer motion and marquee selection may inspect thousands of clips per
+    // frame. Keep the read-only lookup by script text; writers still use read().
+    let lockText, lockIndex;
     const TrackState = {
       CUSTOM_LAYERS,
       read() {
@@ -166,7 +169,11 @@
       customTracks() {
         return Object.values(this.read()).filter((x) => x.custom).sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0) || a.n - b.n);
       },
-      isLocked(n) { return this.get(n).lock; },
+      isLocked(n) {
+        const text=MW.S.doc?.rgl;
+        if(!lockIndex||text!==lockText){lockText=text;lockIndex=this.read();}
+        return !!lockIndex[n]?.lock;
+      },
       isMuted(n) { return this.get(n).mute; },
     };
 

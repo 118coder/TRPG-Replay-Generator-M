@@ -163,8 +163,11 @@
     function issue(d){
       const seen=new Set();
       for(const l of d.layers){
+        if(!Number.isSafeInteger(l.id)||l.id<1||seen.has(l.id))return {l,field:'图层编号无效或重复',t:l.a||0};
+        seen.add(l.id);
+      }
+      for(const l of d.layers){
         const fail=(field,t=l.a)=>({l,field,t:Number.isFinite(t)?t:0});
-        if(!Number.isSafeInteger(l.id)||l.id<1||seen.has(l.id))return fail('图层编号无效或重复');seen.add(l.id);
         if(!E.types.includes(l.type))return fail('图层类型');
         if(!Array.isArray(l.keys)||!l.keys.length||l.keys.length>4096)return fail('变换关键帧数量');
         if(!(l.a>=0&&l.b<=d.n&&l.b>l.a))return fail('图层入出点');

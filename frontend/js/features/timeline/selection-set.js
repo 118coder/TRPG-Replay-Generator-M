@@ -68,13 +68,13 @@
       const removed=[...drop].sort((a,b)=>a-b),relocate=n=>drop.has(n)?0:n-removed.filter(i=>i<n).length;
       reset();sections.clear();
       return MW.mutateScript(()=>lines.filter((_,i)=>!drop.has(i+1)),remove?'按轨删除选区':'整体移动选区',{forceMove:true,relocate,afterApply(){
-        for(const [line,value] of patches){const n=relocate(line);if(n&&Object.keys(value).length)MW.S.doc.overrides.lines[n]=value;
+        for(const [line,value] of patches){const n=relocate(line);if(n&&Object.keys(value).length){MW.ensureOv(n);MW.S.doc.overrides.lines[n]=value;}
           else if(n&&MW.S.doc.overrides?.lines)delete MW.S.doc.overrides.lines[n];}
       }}).finally(render);
     }
     function plan(list,delta){return MW.Rules.call('cut.batch',{delta,clips:list.map(({start,frames,lo,hi,locked})=>({start,frames,lo,hi,locked}))});}
     async function erase(){
-      const list=group;if(!list.length)return;
+      const list=group;if(!list.length||gesture)return;
       if(!await MW.native.confirm(summary(list)+'\n只删除未锁定片段。大节包含同句全部小节；可一次撤销。','按轨核对删除')||list!==group)return;
       try{await mutate(list);}catch(err){warn(err);}
     }
@@ -88,7 +88,7 @@
         sections.clear();select(had?old.filter(x=>x.el!==el):old.concat(item(el)));return;
       }
       const moving=el&&group.some(x=>x.el===el)&&!e.target.closest('.trim');
-      if(!moving){select([]);if(el||!row?.dataset.lane)return;}
+      if(!moving){select([]);if(el||!row?.dataset.lane||e.target.closest('.clip'))return;}
       e.preventDefault();e.stopImmediatePropagation();document.activeElement?.blur();MW.pause();sections.clear();
       gesture={x:e.clientX,y:e.clientY,id:e.pointerId,moving,all:moving?group:all().map(item)};
       try{ctx.lanes().setPointerCapture(e.pointerId);}catch{}
@@ -118,7 +118,7 @@
     }
     function gap(e){
       const lane=e.target.closest('.tl-lane[data-lane]');if(!lane||e.target.closest('.clip'))return;
-      const f=xToFrame(e.clientX-lane.getBoundingClientRect().left),items=[...lane.querySelectorAll('.clip[data-line]')].filter(visible).map(item);
+      marker?.remove();marker=null;const f=xToFrame(e.clientX-lane.getBoundingClientRect().left),items=[...lane.querySelectorAll('.clip[data-line]')].filter(visible).map(item);
       const a=Math.max(-1,...items.filter(x=>x.start+x.frames<=f).map(x=>x.start+x.frames));
       const b=Math.min(Infinity,...items.filter(x=>x.start>f).map(x=>x.start));
       if(!Number.isFinite(b)||a<0||b<=a||items.some(x=>x.start<=f&&x.start+x.frames>f))return;

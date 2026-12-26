@@ -1,5 +1,6 @@
 """Exercise review playback, stage keyboard selection and rollback on a disposable project."""
 import tempfile
+import base64
 from playwright.sync_api import sync_playwright
 from test_round62_stage_station_ae_entry import ROOT, start_server, fresh, idle
 from test_round88_sections import MAIN, SFX, setup, raw
@@ -43,6 +44,9 @@ def multi(page):
     first.click();second.click(modifiers=['Shift']);assert page.locator('.tl-batch').count()==2
     drag(page,MAIN,-4);assert old==spans()
     drag(page,MAIN,5);a,b,c=spans();assert a[0]>0 and b[0]-a[0]==60 and c==old[-1],spans()
+    page.evaluate('()=>MW.Timeline.moveLineStart(1,3)');idle(page)
+    assert spans()[0][0]==a[0]+3 and spans()[1:]==[b,c],spans()
+    hit(page,'Control+z');assert spans()==[a,b,c]
     hit(page,'Control+z');assert spans()==old
     first.scroll_into_view_if_needed();first.evaluate("""el=>{const l=el.parentElement,r=el.getBoundingClientRect(),x=r.left+12,y=r.top;
       for(const [type,dx,dy] of [['pointerdown',0,-1],['pointermove',r.width+20,8],['pointerup',r.width+20,8]])l.dispatchEvent(new PointerEvent(type,{pointerId:83,clientX:x+dx,clientY:y+dy,bubbles:true,button:0,buttons:1}));}""")
@@ -76,16 +80,37 @@ def guide(page):
     count,w,msg=page.evaluate("()=>drag91('video','video','dragover',{altKey:true})");assert '覆盖' in msg and page.locator('.tl-affected').count(),msg
     count,w,msg=page.evaluate("()=>drag91('video','video','dragover',{shiftKey:true})");assert '插入' in msg and page.locator('.tl-affected').count(),msg
     page.evaluate("()=>document.dispatchEvent(new Event('dragend'))");assert not page.locator('.tl-drop-band,.tl-affected').count()
-    print('PASS P26/29/30 落位限制、完整长度、插入覆盖影响预览和清理')
+    page.evaluate("()=>{window.askDrop=MW.native.confirm;MW.native.confirm=async()=>true;drag91('video','video','drop',{shiftKey:true})}")
+    page.wait_for_function("()=>MW.S.tl.cues.filter(c=>c.kind==='video').length===2");idle(page)
+    cuts=lambda:page.evaluate("()=>MW.S.tl.cues.filter(c=>c.kind==='video').map(c=>c.start).sort((a,b)=>a-b)")
+    before=cuts();assert before[1]-before[0]==90,before
+    page.evaluate("()=>drag91('video','video','drop',{altKey:true})");idle(page,450)
+    assert cuts()==before and raw(page).count('[小白.default]')==3,raw(page)
+    page.evaluate("()=>{MW.native.confirm=askDrop;MW.S.ui.timelineMode='normal';MW.Timeline.render()}")
+    group=page.locator('#tlLanes [data-group="special"]')
+    if group.get_attribute('aria-expanded')=='true':group.evaluate('el=>el.click()')
+    group.scroll_into_view_if_needed()
+    group.evaluate("""el=>{const dt=new DataTransfer();dt.setData('application/x-mw-asset',JSON.stringify({kind:'video',name:'impact.webm',path:'@builtin/impact.webm'}));
+      const b=el.getBoundingClientRect();el.dispatchEvent(new DragEvent('dragover',{bubbles:true,cancelable:true,dataTransfer:dt,clientX:b.left+80,clientY:b.top+b.height/2}));}""")
+    page.wait_for_function("()=>document.querySelector('#tlLanes [data-group=special]').getAttribute('aria-expanded')==='true'")
+    page.evaluate("()=>document.dispatchEvent(new Event('dragend'))");assert group.get_attribute('aria-expanded')=='false'
+    page.evaluate("()=>{MW.S.ui.timelineMode='pro';MW.Timeline.setZoom(640);MW.Timeline.render();const el=document.querySelector('#tlScroll');el.scrollLeft=0}")
+    idle(page);page.evaluate("()=>{const el=document.querySelector('#tlScroll'),r=el.getBoundingClientRect();el.scrollLeft=0;drag91('video','video','dragover',{clientX:r.right-10,clientY:r.top+r.height/2})}")
+    page.wait_for_function("()=>document.querySelector('#tlScroll').scrollLeft>10");page.evaluate("()=>document.dispatchEvent(new Event('dragend'))")
+    print('PASS P26–30 落位限制、临时展开还原、边缘滚动、整段预览和实际插入覆盖')
 
 
 def audio(page,path):
     reset(page);source=Path(path,'pulse.wav');source.write_bytes(speech())
-    page.evaluate(r"""async path=>{
+    # Import the test take through the recording API, not an unregistered disk path.
+    page.evaluate(r"""async data=>{
+      const payload={fps:30,sources:[{data}],parts:[{index:0,fromMs:0,toMs:1500}]};
+      const preview=await MW.api.voiceEdit({...payload,action:'preview'});
+      const path=(await MW.api.voiceEdit({...payload,action:'apply',receipt:preview.receipt})).montage.output;
       MW.S.doc.rgl=`[小白.default]:测试{'${path}';*1.5}{提示;3}{提示;4}\n[小白.default]:结束`;
       MW.S.doc.overrides.lines={1:{duration:70,voiceClip:{start:2,frames:24,sourceIn:0}},2:{duration:40}};
       await MW.compileNow();MW.Timeline.render();window.prompt91=MW.native.prompt;MW.native.prompt=async()=> '3';
-    }""",source.as_posix());idle(page)
+    }""",base64.b64encode(source.read_bytes()).decode());idle(page)
     menu(page,VOICE,'自动分轨');assert page.locator('#tlLanes .sfx[data-subtrack="2"]').count()
     menu(page,VOICE,'滑移素材');assert page.evaluate('()=>MW.getOv(1).voiceClip.sourceIn')==3
     menu(page,VOICE,'切换字幕');menu(page,VOICE,'切换字幕');assert page.evaluate('()=>MW.S.time')>0
@@ -95,7 +120,7 @@ def audio(page,path):
     page.locator(VOICE+' [data-audio-fade=fadeInMs]').dblclick(force=True);page.wait_for_function('()=>MW.getOv(1).voiceMontage?.handles?.fadeInMs===0');idle(page)
     menu(page,VOICE,'Alt 拖边');drag(page,VOICE+' .trim-r',-4,'Alt');page.wait_for_function('()=>MW.getOv(1).voiceClip.frames<24')
     assert page.evaluate('()=>MW.getOv(1).voiceMontage.handles.followPitch')
-    page.keyboard.down('Control');page.locator(VOICE).hover();page.mouse.down();page.wait_for_selector('.tl-wave-lens');page.mouse.up();page.keyboard.up('Control');assert not page.locator('.tl-wave-lens').count()
+    page.keyboard.down('Control');page.locator(VOICE).hover();page.wait_for_selector('.tl-wave-lens');page.keyboard.up('Control');assert not page.locator('.tl-wave-lens').count()
     old=raw(page);menu(page,VOICE,'只听这条');assert page.locator('#tlStopSolo').count();page.locator('#tlStopSolo').click();assert raw(page)==old
     page.evaluate('()=>{MW.native.prompt=prompt91}');print('PASS P31/37–42 分轨、滑移、变速、毫秒淡入、复位、波形、独听和起音对齐')
 
@@ -113,9 +138,12 @@ def review(page,path):
     setup(page);option(page,'只看缺件');assert page.locator('.tl-screened').count();option(page,'定位下一处');option(page,'恢复全部');assert not page.locator('.tl-screened').count()
     page.evaluate("""async path=>{
       MW.native.prompt=async()=>path;MW.native.confirm=async()=>true;
-      MW.Dialogs.openExport('xml');const host=document.querySelector('#expPrMissing');
-      await MW.Timeline.prReport(host,{missing:['@/voice.wav']});
+      MW.Dialogs.openExport('xml');
+      document.querySelector('#expXmlOpts [data-exp-track-act="none"]').click();
+      document.querySelector('[data-exp-track="voice"]').click();
+      document.querySelector('#expPrCheck').click();
     }""",Path(path,'pulse.wav').as_posix())
+    page.wait_for_selector('[data-go]');assert 'voice.wav' in page.locator('#expPrMissing').inner_text()
     page.locator('[data-repair]').click();page.wait_for_function("()=>document.querySelector('#expPrMissing').textContent.includes('仅复查 1')")
     assert 'pulse.wav' in raw(page);page.locator('#modalRoot .modal-close').click()
     print('PASS P44/49 筛选与定位缺件，单个素材替换并增量复查')

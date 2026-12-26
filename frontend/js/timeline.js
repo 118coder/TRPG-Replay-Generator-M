@@ -382,7 +382,7 @@
       if(types.marker)for(const m of markersOf())points.push(m.frame);
       for(const el of lanesEl.querySelectorAll('.clip[data-start][data-frames]')){
         const id=el.closest('[data-lane]')?.dataset.lane;
-        if(el===dragging?.clip||el.closest('[hidden]')||!(id==='voice'||id==='sfx'||id==='music'?types.audio:id==='dialog'||id?.startsWith('layer:Bb')?types.dialog:types.cue))continue;
+        if(el===dragging?.clip||el.classList.contains('tl-screened')||el.closest('[hidden]')||!(id==='voice'||id==='sfx'||id==='music'?types.audio:id==='dialog'||id?.startsWith('layer:Bb')?types.dialog:types.cue))continue;
         const start=+el.dataset.start;points.push(start,start+(+el.dataset.frames));
       }
       req.points=points;
@@ -503,7 +503,7 @@
       if(el.dataset.lane==='adjust'&&isAdjustEmpty())continue;
       refreshLane(el,true);
     }
-    refreshTicks(snapshot);markSelected();markCutSelection();tick();
+    audioTools.layout();reviewTools.filter();refreshTicks(snapshot);markSelected();markCutSelection();tick();
   }
   function refreshLane(el,batch=false){
     if(!el)return;
@@ -714,7 +714,7 @@
             const boxIdx = claimBox(rawName);
             const drag = boxIdx >= 0 ? ` data-sfx="${boxIdx}" data-sfx-name="${esc(boxes[boxIdx].nameRaw)}" data-sfx-base="${s.start}" data-sfx-delay="0" data-sfx-max="${Math.max(0, (MW.stmtOfLine(s.line)?.frames ?? s.frames ?? 1) - 1)}"` : '';
             const seconds = soundSeconds(name);
-            out.push(`<div class="clip sfx" data-line="${s.line}"${drag} style="left:${frameToX(s.start)}px;width:${Math.max(6, zoom * (seconds || .28))}px" title="音效 ${esc(name)} · ${esc(fmtTime(s.start, fps))}${esc(soundLength(seconds))} · 可左右拖动调整时间"><span class="cl-label">${esc(name)}</span></div>`);
+            out.push(`<div class="clip sfx" data-start="${s.start}" data-frames="${Math.max(1,Math.round((seconds||.28)*fps))}" data-line="${s.line}"${drag} style="left:${frameToX(s.start)}px;width:${Math.max(6, zoom * (seconds || .28))}px" title="音效 ${esc(name)} · ${esc(fmtTime(s.start, fps))}${esc(soundLength(seconds))} · 可左右拖动调整时间"><span class="cl-label">${esc(name)}</span></div>`);
           }
         }
       }
@@ -748,7 +748,7 @@
     armTimeline: () => { timelineActive = true; }, setClipboard: data => { clipClipboard = data; }, mark: () => { markSelected(); markCutSelection(); },
   });
   const audioTools=MW.Features.Timeline.soundTools({sections,lanes:()=>lanesEl,showTip,frameToX,xToFrame,render,locate,TrackState,changeSoundBox,
-    showAction,showTokens,showTime,setShowTime,atBefore,atTokens,atDuration,replaceVideoInParam,replaceVideoSrc,choose:(...args)=>MW.Features.Timeline.choose(...args)});
+    showAction,showTokens,showTime,setShowTime,atBefore,atTokens,atDuration,replaceVideoInParam,replaceVideoSrc,resolveLibraryTargetLine,choose:(...args)=>MW.Features.Timeline.choose(...args)});
   const multi=MW.Features.Timeline.selectionSet({sections,TrackState,independentClip,atBefore,atTokens,atDuration,render,xToFrame,frameToX,
     soundBoxes,removeSoundBox,appendSoundBox,dialogSegmentAtFrame,lanes:()=>lanesEl,selectedEl:findSelectedClipEl,
     enabled:()=>MW.S.mode==='pro'&&toolRailCtrl.getTool()!=='razor'&&!dragging&&!scrollEl.classList.contains('is-panning')});
@@ -1618,7 +1618,7 @@
         return;
       }
       if (d.vertical && d.trackNew != null && d.trackNew !== d.track && !TrackState.isLocked(d.trackNew)) { setLineTrack(targetLine, d.trackNew); return; }
-      if (!d.vertical && d.frameNew) { moveLineStart(targetLine, d.frameNew); return; }
+      if (!d.vertical && d.frameNew) { try{await moveLineStart(targetLine, d.frameNew);}catch(err){MW.toast(err.message,'warn');render();} return; }
       render();
     });
 
@@ -1661,7 +1661,7 @@
       const isVideo = isVideoLine(rawLine);
       const pick = MW.S.ui && MW.S.ui.libPick;
       const clipLane = selectedClip ? selectedClip.lane : '';
-      const replaceable = pick && MW.canReplaceTimelineClip ? MW.canReplaceTimelineClip(line, pick, clipLane) : false;
+      const replaceable = !!pick && (MW.canReplaceTimelineClip(line,pick,clipLane) || !!selectedClip.box&&clipLane==='sfx'&&pick.kind==='sfx'&&!!pick.name);
       if (locked) {
         MW.showContext(x, y, [
           { label: `轨道 ${track} 已锁定`, icon: 'lock', action: () => {} },

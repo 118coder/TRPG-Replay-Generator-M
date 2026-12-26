@@ -28,7 +28,7 @@
         const label=document.querySelector(`#tlGutter [data-lane-id="${id}"]`);
         let plan;
         if(auto&&clips.length)try{plan=MW.Rules.call('cut.pack',{clips:clips.map(el=>({start:+el.dataset.start,frames:+el.dataset.frames}))});}catch{plan=null;}
-        const h=size*Math.max(1,plan?.count||0)+'px';host.style.height=h;if(label)label.style.height=h;
+        const h=size*Math.max(1,plan?.count||0)+'px';host.style.height=h;if(label){label.style.height=h;label.style.flexBasis=h;}
         clips.forEach((el,i)=>{
           if(plan){el.style.top=3+size*plan.rows[i]+'px';el.style.bottom='auto';el.style.height=size-6+'px';el.dataset.subtrack=String(plan.rows[i]+1);}
           else if(el.dataset.subtrack){el.style.top=el.style.bottom=el.style.height='';delete el.dataset.subtrack;}
@@ -80,7 +80,7 @@
     function options(d,e){
       if(!voice(d.section)&&!video(d.section))return;
       if(e.altKey&&d.kind==='trim')d.operation='rate';
-      if(e.altKey&&d.kind==='clip')d.operation='slip';
+      if(e.altKey&&d.kind==='clip'&&(!video(d.section)||e.shiftKey))d.operation='slip';
     }
     function drag(d,dx){
       const left=d.trimSide==='left',delta=xToFrame(dx),s=d.section;
@@ -116,7 +116,12 @@
     async function changeLength(s,raw,frames,start){
       fresh(s)();const lines=MW.lines(),at=ctx.atBefore(lines,s.line),time=ctx.showTime(raw);
       if(at)lines[at.idx]='<at>:'+ctx.atDuration(ctx.atTokens(at.body),frames).join(',');
-      lines[s.line-1]=time?ctx.setShowTime(raw,time.start,frames):raw;
+      if(time){
+        const a=ctx.showAction(raw);
+        const fields=ctx.showTokens(a).filter(t=>!['dur','duration','时长'].includes(MW.ShowSyntax.splitEq(t)?.[0]?.trim()));
+        raw=ctx.setShowTime(a.prefix+fields.join(','),time.start,frames);
+      }
+      lines[s.line-1]=raw;
       await MW.mutateScript(()=>lines,'调整独立素材',{forceMove:true,relocate:n=>n,afterApply(){Object.assign(MW.ensureOv(s.line),{duration:frames,editStart:start});}});
     }
     async function commit(d){
@@ -136,12 +141,21 @@
     }
     async function replace(s,pick,fn){
       const guard=fresh(s),len=video(s)?MW.S.tl.cues[s.cue].frames:s.frames||MW.stmtOfLine(s.line)?.frames;
+      const target=ctx.resolveLibraryTargetLine(s.line,pick,s.lane),source=target&&MW.getLine(target);
+      const check=()=>{guard();if(target&&(MW.getLine(target)!==source||TrackState.isLocked(MW.stmtOfLine(target)?.track||0)))throw Error('源素材已变化或锁定，已取消替换');};
+      check();
       let n=0;if(pick.kind==='video')n=await mediaLength(pick.path,'video');
       if(['sfx','bgm'].includes(pick.kind))n=await mediaLength(pathOf(pick.name),'audio');
       const frames=n?Math.max(1,Math.round(n*fps())):MW.LibraryDrop.defaultDurationFrames(fps());guard();
       const answer=await ctx.choose('替换素材',`原片段 ${len} 帧　｜　新素材 ${frames} 帧${n?'':'（默认放置长度）'}`,
         [{value:'keep',label:'保持原节奏'},...(video(s)&&n?[{value:'fit',label:'采用新长度'}]:[])]);
-      if(!answer)return;guard();
+      if(!answer)return;check();
+      if(s.lane==='sfx'&&pick.kind==='sfx'){
+        if(!s.box||/[{};\r\n]/.test(pick.name))throw Error('无法作为单个音效替换');
+        const next=changeSoundBox(s.raw,s.token,b=>b.full.replace(b.nameRaw,()=>pick.name));
+        if(!next||next===s.raw)return;
+        return sections.writeAudio(s.line,next,'只替换这一条音效');
+      }
       if(answer==='fit')return changeLength(s,ctx.replaceVideoInParam(ctx.replaceVideoSrc(s.raw,pick.path),0),frames,MW.S.tl.cues[s.cue].start);
       return fn();
     }
@@ -167,7 +181,7 @@
         {label:'切换字幕 / 人声起点',action:safe(()=>compare(s))},
         {label:'淡入（毫秒）…',action:safe(()=>fade(s,'fadeInMs'))},{label:'淡出（毫秒）…',action:safe(()=>fade(s,'fadeOutMs'))},
         {label:`Alt 拖边：${follow?'音高跟随':'保持音高'}（点击切换）`,action:()=>{follow=!follow;MW.toast(follow?'变速时音高跟随':'变速时保持音高','ok');}});
-      if(voice(s)||video(s))options.push({label:'滑移素材入点… · Alt 拖中间',action:safe(async()=>{const n=await MW.native.prompt('只移动素材入点，片段位置和长度不变（帧）',String(MW.getOv(s.line).voiceClip?.sourceIn||0),'滑移');if(n!=null)return slip(s,Number(n));})});
+      if(voice(s)||video(s))options.push({label:`滑移素材入点… · ${video(s)?'Alt+Shift':'Alt'} 拖中间`,action:safe(async()=>{const n=await MW.native.prompt('只移动素材入点，片段位置和长度不变（帧）',String(video(s)?Math.round((Number(MW.S.tl.cues[s.cue].params?.in)||0)*fps()):MW.getOv(s.line).voiceClip?.sourceIn||0),'滑移');if(n!=null)return slip(s,Number(n));})});
       return options.length?[{label:'音频与素材剪辑',children:options}]:[];
     }
     function toggle(){auto=!auto;layout();MW.toast(auto?'重叠声音自动另起子轨，音量不变':'恢复单行显示','ok');}
@@ -191,12 +205,20 @@
       lanes().addEventListener('dblclick',e=>{const f=e.target.closest('[data-audio-fade]');if(!f)return;e.stopImmediatePropagation();clearTimeout(timer);safe(()=>fade(sections.identify(f.closest('.clip')),f.dataset.audioFade,true))();},true);
       lanes().addEventListener('pointerdown',e=>{
         if(e.target.closest('[data-audio-fade]')){e.stopImmediatePropagation();return;}
-        const el=e.target.closest('.clip[data-line]');if(!el||e.button!==0||!(e.ctrlKey||e.metaKey)||e.target.closest('.trim'))return;
-        const s=sections.identify(el);if(!sections.sound(s)||!s.box||s.generated)return;
-        e.stopImmediatePropagation();e.preventDefault();const h=holding={el,id:e.pointerId};
-        inspect(pathOf(s.box.name),voice(s)?MW.getOv(s.line).voiceClip:null).then(info=>{if(h===holding){h.info=info;drawLens(e);}}).catch(err=>{if(h===holding)warn(err);});
+        // Ctrl+drag has always meant free motion without snap. The lens never
+        // captures a click; Ctrl-hover is enough, releasing the key dismisses it.
+        closeLens();
       },true);
-      window.addEventListener('pointermove',e=>{if(holding?.id===e.pointerId)drawLens(e);});
+      lanes().addEventListener('pointermove',e=>{
+        const el=e.target.closest('.clip[data-line]');
+        if(e.buttons||!el||!(e.ctrlKey||e.metaKey)||e.target.closest('.trim,button'))return closeLens();
+        if(holding?.el===el){holding.last=e;drawLens(e);return;}
+        closeLens();const s=sections.identify(el);if(!sections.sound(s)||!s.box||s.generated)return;
+        const h=holding={el,last:e};
+        inspect(pathOf(s.box.name),voice(s)?MW.getOv(s.line).voiceClip:null).then(info=>{if(h===holding){h.info=info;drawLens(h.last);}}).catch(err=>{if(h===holding)warn(err);});
+      });
+      lanes().addEventListener('pointerleave',closeLens);
+      window.addEventListener('keyup',e=>{if(!e.ctrlKey&&!e.metaKey)closeLens();});
       for(const type of ['blur','pointerup','pointercancel'])window.addEventListener(type,closeLens);
       for(const name of ['mode','project','edit-source','compiled'])MW.on(name,()=>{silence();closeLens();cache.clear();clearTimeout(timer);});
       MW.on('playing',()=>{if(MW.S.playing)silence();});

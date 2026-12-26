@@ -101,14 +101,17 @@ def main():
                 check(*PY, 'tools/ui_skin/ui_audit.py', '--live', '--base', url, '--skin', skin,
                       '--theme', theme, '--json', str(REPORT/f'audit-{skin}-{theme}.json'))
     elif group == 'bench':
+        from builtin_portraits import verify
         baseline = ROOT / 'baseline'
+        for build in [ROOT, baseline, ROOT/'previous-release']:
+            verify(build)
         old_server = baseline / SERVER.name
         if not old_server.is_file():
             old_server = baseline / SERVER.relative_to(ROOT)
         assert old_server.is_file() and (baseline/'frontend/assets/moworkshop-rules.wasm').is_file()
         with launch() as url, launch(old_server, baseline/'frontend', 'baseline-projects') as old:
             check(*PY, 'tools/test_preview_realtime.py', '--old', old, '--new', url, '--out', REPORT, timeout=800)
-        # 不跳过也不改动历史对拍断言。另取上轮真实包，以同一套 72 帧、整包和编辑用例区分新增回归与历史差异。
+        # 两个基线独立跑完 72 帧、整包、实时编辑和 WASM，不以一个结果替代另一个。
         previous = ROOT / 'previous-release'
         assert (previous / SERVER.name).is_file() and (previous/'frontend/assets/moworkshop-rules.wasm').is_file()
         with launch() as url, launch(previous / SERVER.name, previous/'frontend', 'previous-projects') as old:

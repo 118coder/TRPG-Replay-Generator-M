@@ -57,7 +57,11 @@ pub(crate) fn handle(
                     }
                 }
                 let mut scoped = options.clone();
-                if let Some(paths) = req["onlyPaths"].as_array() {
+                if !req["onlyPaths"].is_null() {
+                    if options["apply"] == true || !options["choices"].is_null() || !options["directories"].is_null() {
+                        return Err("仅定位引用时不能扫描、替换或写入素材".into());
+                    }
+                    let paths = req["onlyPaths"].as_array().ok_or("需要本次检测的素材列表")?;
                     if paths.len() > 20000 || paths.iter().any(|v| !v.is_string()) {
                         return Err("需要本次检测的素材列表".into());
                     }

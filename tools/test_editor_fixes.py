@@ -201,6 +201,10 @@ def test_library_replace(page):
     item = page.locator('#ctxRoot .ctx-item').filter(has_text='从素材箱中替换')
     assert item.count() == 1 and item.is_enabled(), '背景片段应可按素材箱选中项替换'
     item.click()
+    compare = page.locator('.tl-review-dialog[open]')
+    assert '原片段' in compare.inner_text() and '新素材' in compare.inner_text()
+    assert page.evaluate('MW.S.doc.rgl') == before
+    compare.locator('button[value="keep"]').click()
     page.wait_for_timeout(220)
     after = page.evaluate('MW.getLine(1)')
     assert after == f'<background>:{names[1]}', (after, names)

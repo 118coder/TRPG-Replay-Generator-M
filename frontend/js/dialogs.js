@@ -907,7 +907,7 @@
                   '缺失或未授权 '+report.missing.length+' 项，重名 '+report.duplicates.length+' 项',
                   ...report.missing.map(x=>'找不到：'+x),...report.duplicates.map(x=>'重名：'+x)].join('\n');
                 set(onlyCheck?100:45,'素材检查',detail);
-                await MW.Timeline.prReport(box.querySelector('#expPrMissing'),report);
+                await MW.Timeline.prReport(box.querySelector('#expPrMissing'),report,line=>set(100,'素材复查',line));
                 if(onlyCheck)return;
                 if(report.missing.length && collect){set(100,'未收集 · 请先补齐缺失素材');return;}
               }

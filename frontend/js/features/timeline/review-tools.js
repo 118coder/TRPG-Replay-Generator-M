@@ -69,7 +69,7 @@
       target?.scrollIntoView({block:'center'});if(m.line&&m.field!=='filepath')jump(m.line);
     }
     const norm=p=>String(p||'').replace(/\\/g,'/').toLowerCase();
-    async function prReport(host,report){
+    async function prReport(host,report,progress){
       host.replaceChildren();if(!report.missing.length)return;
       const doc=S.doc;let version=S.tl,plan=await MW.api.relink(doc,{});
       if(!host.isConnected||doc!==S.doc||version!==S.tl)return;
@@ -78,7 +78,7 @@
         const close=plan.missing.filter(m=>norm(path).endsWith('/'+norm(m.file))||norm(m.path).endsWith('/'+norm(path)));
         return new Set(close.map(m=>norm(m.path))).size===1?close:[];
       };
-      let busy=false;
+      let busy=false;const open=new Set(report.missing);
       for(const path of report.missing){
         const row=document.createElement('div');let items=find(path);row.className='tl-repair';
         row.innerHTML=`<span>${esc(path)}</span><button type="button" class="btn small" data-go>定位素材</button><button type="button" class="btn small" data-repair>替换并复查</button>`;host.append(row);
@@ -98,10 +98,12 @@
             MW.mark('找回 PR 交接素材');MW.EditWorkspace.restore(res.updated);MW.EditWorkspace.bindCopy(doc,res.updated);Object.assign(doc,res.updated);MW.emit('doc',{willCompile:true});await MW.compileNow();
             version=S.tl;check();const result=await MW.api.prHandoff({action:'recheck',path:next});check();
             row.textContent=result.available?`已补齐 ${items[0].name} · 仅复查 ${result.checked} 个文件`:'此文件无法交接，请重新选择';
+            if(result.available)open.delete(path);
+            progress?.(`本次复查 ${result.checked} 个文件 · 剩余 ${open.size} 项未补齐`);
             // Offsets in subsequent link IDs may change after a replacement. Refresh
             // location data without touching the filesystem for unchanged entries.
             const rest=plan.missing.filter(x=>!items.includes(x));
-            if(rest.length){plan=await MW.api.relink(doc,{},rest.map(x=>x.path));check();}
+            if(!rest.length)plan={missing:[]};else{plan=await MW.api.relink(doc,{},rest.map(x=>x.path));check();}
           }finally{busy=false;replace.disabled=false;}
         });
       }
@@ -116,9 +118,9 @@
       MW.pause();audioTools.silence();cancel();const d=session=dialog();d.classList.add('tl-proof');
       d.innerHTML=`<h3>对比 · ${esc(prev.label)} · ${span.start}–${end-1} 帧</h3><canvas width="960" height="540"></canvas><div><button data-side="0">A 编辑前</button><button data-side="1">B 编辑后</button><output></output><button data-close>关闭</button></div>`;
       const cv=d.querySelector('canvas');let raf=0,running=false,side=0,origin=0;
-      function stop(){if(!running)return;running=false;cancelAnimationFrame(raf);delete S.comparisonFrame;MW.Sound.setPlaying(false);}
+      function stop(){if(!running)return;running=false;cancelAnimationFrame(raf);delete S.comparisonFrame;MW.Sound.setPlaying(false);MW.Sound.restart();}
       function play(n){
-        stop();side=n;running=true;origin=performance.now();MW.Sound.unlock();
+        stop();MW.Sound.restart();side=n;running=true;origin=performance.now();MW.Sound.unlock();
         for(const b of d.querySelectorAll('[data-side]'))b.classList.toggle('primary',+b.dataset.side===n);
         tick(origin);
       }

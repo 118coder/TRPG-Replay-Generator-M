@@ -1197,7 +1197,7 @@ ok("文字「混合选项」：字体下方下拉框 + 多重描边（外→内�
    and "if (ty !== 'HPLabel') groups.push(mixOptionsHTML(m));" in read(JS / "echo-normal.js")
    and "test_text_mixed_options" in test_round10)
 ok("时间轴自定义轨道：添加 / 改名 / 改层级（背景上方、立绘下方等）/ 拖动排序 / 删除；放图片、视频、音频，层级写进 config.zorder",
-   all(x in read(JS / "timeline.js") for x in ("const CUSTOM_LAYERS = [['below-bg', '背景下方']", "function syncCustomZorder(doc)", "async addCustom(name, layer)", "async removeCustom(n)", "async reorderCustom(ns)", "function dropOnCustomTrack(pick, frame, trackN)", "data-custom-track", "data-trk-layer-menu", "trk-drop-before"))
+   all(x in read(JS / "timeline.js") for x in ("const CUSTOM_LAYERS = [['below-bg', '背景下方']", "function syncCustomZorder(doc)", "async addCustom(name, layer)", "async removeCustom(n)", "async reorderCustom(ns)", "function dropOnCustomTrack(pick, frame, trackN, plan)", "insertDroppedScript([atLine, made.line], beforeLine, { plan,", "data-custom-track", "data-trk-layer-menu", "trk-drop-before"))
    and "function imageLayer(g, live, t, layerKey)" in read(JS / "stage.js")
    and "const customTrack = (MW.S.tl?.customTracks || [])" in read(JS / "stage.js")
    and "function syncCueAudio(frame)" in read(JS / "stage.js")

@@ -157,6 +157,9 @@ def background_collection(page,directory):
 
 
 def live(page,directory):
+    # A pending autosave from the preceding scenario must not save the deliberately
+    # dirty fixture while we wait for hot reload. Manually mark it saved below.
+    page.evaluate("localStorage.setItem('mw.autosave','off')")
     reset(page)
     page.evaluate('()=>{MW.S.ui.dirty=true; MW.S.doc.rgl+="!";window.liveKeep=1;}')
     status=directory/'status.json'
@@ -164,6 +167,7 @@ def live(page,directory):
         status.write_text(json.dumps(dict(session=1,generation=0,css=style,styles=['css/components/timeline.css'],page=page_id)))
     update(0,1)
     page.wait_for_selector('link[href*="timeline.css?live=1"]',state='attached')
+    assert page.evaluate('()=>MW.hasUnsavedDocChanges()')
     update(1,1);page.wait_for_timeout(850)
     assert page.evaluate('()=>window.liveKeep===1&&MW.S.doc.rgl.endsWith("!")')
     page.evaluate('()=>{MW.S.ui.dirty=false;MW.markSaved(MW.S.doc);MW.seekFrame(28,{select:false});document.activeElement.blur();}')

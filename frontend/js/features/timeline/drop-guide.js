@@ -29,14 +29,20 @@
       const row=p.row?.isConnected?p.row:document.elementsFromPoint(x,y).find(el=>el.matches('.tl-lane')&&lanes.contains(el));
       const id=row?.dataset.lane||'',group=ctx.inferDropGroup(pick.kind),pref=wanted[pick.kind];
       const custom=id.startsWith('trk:'),track=custom?Number(id.slice(4)):0;
-      const preferred=q(pref),fallback=lanes.querySelector(`.tl-lane[data-group="${group}"]:not([hidden])`);
+      const sameLayer=(pick.kind==='cast'&&id.startsWith('layer:AmS'))||(pick.kind==='bubble'&&id.startsWith('layer:BbS'));
+      const preferred=sameLayer?row:q(pref),fallback=lanes.querySelector(`.tl-lane[data-group="${group}"]:not([hidden])`);
       const host=custom?row:(preferred&&!preferred.hidden?preferred:fallback||q('main'));
       let reason='';
       if(!pref||!host)reason='当前列表没有匹配的轨道';
       else if(TrackState.isLocked(track))reason='目标轨道已锁定';
       else if(custom&&pick.kind==='bubble')reason='气泡请放到气泡轨';
-      else if(pick.kind==='sfx'&&!custom&&!ctx.dialogSegmentAtFrame(frame))reason='音效请放到台词所在时间，或放到自定义轨';
-      else if(!custom&&p.row&&row&&id&&id!=='main'&&id!==pref&&!((pick.kind==='cast'&&id.startsWith('layer:AmS'))||(pick.kind==='bubble'&&id.startsWith('layer:BbS'))))reason=`此轨不接收${LD.assetLabel(pick)}，请拖到匹配轨道`;
+      else if(pick.kind==='sfx'&&!custom){
+        const seg=ctx.dialogSegmentAtFrame(frame),st=seg&&MW.stmtOfLine(seg.line);
+        if(!st||frame<st.start||frame>=st.end)reason='音效请放到台词所在时间，或放到自定义轨';
+        else if(TrackState.isLocked(st.track))reason='目标台词轨道已锁定';
+      }
+      if(!reason&&!custom&&p.direct&&row&&id&&id!=='main'&&id!==pref&&!sameLayer)reason=`此轨不接收${LD.assetLabel(pick)}，请拖到匹配轨道`;
+      if(!reason&&p.direct&&row?.dataset.group&&row.dataset.group!=='root'&&row.dataset.group!==group)reason='此分组不接收此类素材';
       const fps=MW.S.tl.fps,frames=Math.max(1,Math.round((pick.kind==='sfx'&&!custom?ctx.soundSeconds(pick.name)*fps:0)||LD.defaultDurationFrames(fps)));
       const mode=p.alt?'overwrite':p.shift?'insert':'place',affected=[];
       if(mode!=='place'&&!reason){
@@ -53,9 +59,10 @@
       return {row,host,lane,frame,frames,reason,mode,affected,custom,pick};
     }
     function paint(p){
-      cleanup();const t=resolve(p);
+      cleanup();let t=resolve(p);
+      expand(t.row?.dataset.group||'',t.row);
+      if(t.row&&!t.row.isConnected)t=resolve(p);
       const {row,frame,frames,reason,host,lane,mode,affected}=t;
-      expand(row?.dataset.group||'',row);
       note=document.createElement('div');note.className='tl-gesture-tip';document.body.append(note);
       note.style.left=MW.clamp(p.x+8,5,innerWidth-345)+'px';note.style.top=Math.max(6,p.y-50)+'px';
       if(reason){note.textContent=reason;note.classList.add('is-error');return t;}
@@ -76,7 +83,7 @@
       }
       loop=requestAnimationFrame(step);
     }
-    function data(e){const pick=LD.readAssetDrag(e);if(!pick)return null;return {x:e.clientX,y:e.clientY,row:e.target.closest('.tl-lane'),pick,shift:e.shiftKey,alt:e.altKey};}
+    function data(e){const pick=LD.readAssetDrag(e);if(!pick)return null;return {x:e.clientX,y:e.clientY,row:e.target.closest('.tl-lane'),direct:!!e.target.closest('.tl-lane'),pick,shift:e.shiftKey,alt:e.altKey};}
     function over(e){
       if(!LD?.isAssetDrag(e))return;e.preventDefault();const p=data(e);if(!p)return;
       point=p;const t=paint(p);if(e.dataTransfer)e.dataTransfer.dropEffect=t.reason?'none':'copy';if(!loop)loop=requestAnimationFrame(step);
@@ -115,7 +122,7 @@
       }
       for(const s of sounds.sort((a,b)=>b.token-a.token))lines[s.line-1]=ctx.removeSoundBox(lines[s.line-1],s.token);
       for(const a of added){const next=ctx.appendSoundBox(lines[a.line-1],a.name,a.delay);if(!next)throw Error('目标音效冲突');lines[a.line-1]=next;}
-      return {remove,shift,lines,frames:t.frames};
+      return {remove,shift,lines,frames:t.frames,frame:t.frame};
     }
     for(const type of ['dragover','dragenter'])scroll.addEventListener(type,over);
     scroll.addEventListener('dragleave',e=>{if(!scroll.contains(e.relatedTarget))clear();});

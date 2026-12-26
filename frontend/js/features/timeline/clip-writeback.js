@@ -57,7 +57,7 @@
     /* ---------------- 轨道 / 开始时间：都写回剧本 ---------------- */
     /** 把一行演出指令换到某条轨道（0 = 主线）。空轨拖上去就等于新建一条轨道。 */
     // 时间轴与文本共用一条 <at>，保留同一行的其它排程参数。
-    async function timing(line, key, value, label) {
+    async function timing(line, key, value, label, editStart) {
       const st = MW.stmtOfLine(line); if (!st || TrackState.isLocked(st.track)) return;
       const a = MW.lines(), at = atBefore(a, line), tokens = at ? atTokens(at.body) : [];
       const info = key === 'hold' ? showAction(a[line - 1]) : null;
@@ -94,13 +94,14 @@
           if (delta === -1) return n === removedLine ? 0 : n > removedLine ? n - 1 : n;
           return n;
         },
+        forceMove: editStart!=null,
         afterApply: key === 'hold' ? () => {
           const doc = MW.S.doc; if (!doc) return;
           const ovs = doc.overrides = doc.overrides || { lines: {} };
           ovs.lines = ovs.lines || {};
           const dur = clamp(Math.round(Number(value)), 1, 2160000);
           const prevOv = ovs.lines[String(index)] || {};
-          ovs.lines[String(index)] = { ...prevOv, duration: dur };
+          ovs.lines[String(index)] = { ...prevOv, duration: dur, ...(editStart==null?{}:{editStart}) };
           MW.S.ui.dirty = true;
           MW.emit('overrides', { line: index });
         } : undefined,
@@ -119,6 +120,13 @@
       if (!st || TrackState.isLocked(st.track)) return;
       const wantStart = Math.max(0, Math.round(startFrame));
       const wantFrames = clamp(Math.round(frames), 1, 2160000);
+      // Absolute placements use the original script as a clock. Do not add
+      // another <wait> or an <at> which would be shadowed by editStart.
+      if (st.block==null && MW.getOv(line).editStart!=null) {
+        if (wantStart+wantFrames>2160000) return MW.toast('裁切超出时间轴上限','warn');
+        await timing(line,'hold',wantFrames,'裁切已移动片段',wantStart);
+        MW.seekFrame(wantStart,{select:false});return;
+      }
       const raw0 = MW.getLine(line) || '';
       const all = MW.lines();
       const info = showAction(raw0), def = info ? MW.ShowSyntax?.find(info.id) : null;
@@ -195,6 +203,12 @@
     async function moveLineStart(line, delta) {
       const st = MW.stmtOfLine(line);
       if (!st || TrackState.isLocked(st.track)) return;
+      const ov=MW.getOv(line);
+      if(st.block==null && ov.editStart!=null){
+        const [editStart,voiceStart]=MW.Rules.call('cut.batch',{delta:Math.round(delta),clips:[st,...(ov.voiceClip?[ov.voiceClip]:[])]});
+        await MW.setOv(line,{editStart,...(ov.voiceClip?{voiceClip:{...ov.voiceClip,start:voiceStart}}:{})},{label:'移动已定位片段'});
+        MW.seekFrame(editStart,{select:false});return;
+      }
       const fps = (MW.S.tl && MW.S.tl.fps) || 30;
       const stmts = (MW.S.tl && MW.S.tl.stmts) || [];
       const block = st.block == null ? null : (MW.S.tl.blocks || [])[st.block];

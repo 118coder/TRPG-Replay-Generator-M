@@ -1,4 +1,5 @@
 //! 文档装配：把前端提交的字符串包成可编译的 Project；以及内置示例工程。
+pub use crate::builtin_cast::{is_portrait_file, MAIN_CAST};
 use crate::error::Diagnostics;
 use crate::model::*;
 use std::collections::BTreeMap;
@@ -200,45 +201,24 @@ bubble_caption = Bubble(pos=(196,132),size=(1528,232),font_size=31,line_limit=36
 手电筒 = Animation(filepath='prop:flashlight',pos=(1268,612),scale=1.0,alpha=95)
 旧照片 = Animation(filepath='prop:photo',pos=(760,558),scale=1.0,alpha=100)
 "#;
-    let chars =
+    let mut chars = String::from(
         "Name\tSubtype\tAnimation\tBubble\tVoice\tSpeechRate\tPitchRate\tHeader\tHitPoint\n\
-KP\tdefault\tNA\tbubble_caption\tNA\t240\t0\t旁白\tNA\n\
-小白\tdefault\tbai\tbubble_left\tNA\t205\t0\t小白\tNA\n\
-小白\t生气\tbai\tbubble_left\tNA\t195\t0\t小白\tNA\n\
-小白\t释然\tbai\tbubble_left\tNA\t215\t0\t小白\tNA\n\
-小白\t思考\tbai\tbubble_left\tNA\t210\t0\t小白\tNA\n\
-小白\t开心\tbai\tbubble_left\tNA\t220\t0\t小白\tNA\n\
-小白\t害怕\tbai\tbubble_left\tNA\t205\t0\t小白\tNA\n\
-小黑\tdefault\thei\tbubble_right\tNA\t230\t0\t小黑\tNA\n\
-小黑\t冷淡\thei\tbubble_right\tNA\t225\t0\t小黑\tNA\n\
-小黑\t思考\thei\tbubble_right\tNA\t210\t0\t小黑\tNA\n\
-小黑\t开心\thei\tbubble_right\tNA\t240\t0\t小黑\tNA\n\
-小黑\t害怕\thei\tbubble_right\tNA\t210\t0\t小黑\tNA\n\
-小黑\t生气\thei\tbubble_right\tNA\t215\t0\t小黑\tNA\n\
-老管家\tdefault\tNA\tbubble_caption\tNA\t190\t0\t老管家\tNA\n";
+KP\tdefault\tNA\tbubble_caption\tNA\t240\t0\t旁白\tNA\n",
+    );
     let mut portraits = BTreeMap::new();
-    portraits.insert(
-        "小白".to_string(),
-        BTreeMap::from([
-            ("default".to_string(), "bai-normal".to_string()),
-            ("生气".to_string(), "bai-angry".to_string()),
-            ("释然".to_string(), "bai-relieved".to_string()),
-            ("思考".to_string(), "bai-think".to_string()),
-            ("开心".to_string(), "bai-happy".to_string()),
-            ("害怕".to_string(), "bai-scared".to_string()),
-        ]),
-    );
-    portraits.insert(
-        "小黑".to_string(),
-        BTreeMap::from([
-            ("default".to_string(), "hei-normal".to_string()),
-            ("冷淡".to_string(), "hei-cold".to_string()),
-            ("思考".to_string(), "hei-think".to_string()),
-            ("开心".to_string(), "hei-happy".to_string()),
-            ("害怕".to_string(), "hei-scared".to_string()),
-            ("生气".to_string(), "hei-angry".to_string()),
-        ]),
-    );
+    for role in MAIN_CAST {
+        let mut variants = BTreeMap::new();
+        for (variant, asset, speed) in role.variants {
+            let name = role.name;
+            chars.push_str(&format!(
+                "{name}\t{variant}\t{}\t{}\tNA\t{speed}\t0\t{name}\tNA\n",
+                role.key, role.bubble
+            ));
+            variants.insert(variant.to_owned(), asset.to_owned());
+        }
+        portraits.insert(role.name.to_owned(), variants);
+    }
+    chars.push_str("老管家\tdefault\tNA\tbubble_caption\tNA\t190\t0\t老管家\tNA\n");
     ProjectDoc {
         meta: ProjectMeta {
             name: "雪夜旧宅".into(),
@@ -251,7 +231,7 @@ KP\tdefault\tNA\tbubble_caption\tNA\t240\t0\t旁白\tNA\n\
         config: Config::default(),
         rgl: rgl.into(),
         media: media.into(),
-        chars: chars.into(),
+        chars,
         overrides: Overrides::default(),
         portraits,
     }
@@ -272,4 +252,24 @@ pub fn troubleshooting_doc() -> ProjectDoc {
     }
     d.rgl = d.rgl.replace("<fx:prop.show>:name=怀表", "<animation>:遗失的怀表");
     d
+}
+
+#[cfg(test)]
+#[test]
+fn builtin_cast_matches_demo_and_twelve_portraits() {
+    let doc = sample_doc();
+    assert_eq!(doc.portraits.len(), 2);
+    assert_eq!(doc.portraits["小白"]["default"], "bai-normal");
+    assert_eq!(doc.portraits["小黑"]["default"], "hei-normal");
+    let mut unique = std::collections::BTreeSet::new();
+    for role in MAIN_CAST {
+        assert!(doc.rgl.contains(&format!("[{}.", role.name)));
+        assert!(doc.media.contains(&format!("filepath='char:{}'", role.key)));
+        for (variant, asset, _) in role.variants {
+            assert_eq!(doc.portraits[role.name][variant], asset);
+            assert!(is_portrait_file(&format!("{asset}.png")) && unique.insert(asset));
+        }
+    }
+    assert_eq!(unique.len(), 12);
+    assert!(!is_portrait_file("third-party.png"));
 }
