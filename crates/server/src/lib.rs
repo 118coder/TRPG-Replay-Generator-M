@@ -15,6 +15,8 @@ use std::time::Instant;
 
 mod asset_files;
 mod audio_ops;
+mod pr_handoff;
+mod voice_edit;
 mod characters;
 mod dialog;
 mod dubbing;
@@ -92,7 +94,7 @@ struct RgpjState {
 struct App {
     frontend: PathBuf,
     projects: PathBuf,
-    last: Mutex<Option<ProjectDoc>>,
+    last: Mutex<mcp::Snapshot>,
     preview: Mutex<Option<preview::Session>>,
     asset_roots: Mutex<Vec<PathBuf>>,
     // CLI 启动稿明确列出的外部文件，绝不把它的父目录加入可读范围。
@@ -128,7 +130,7 @@ pub fn run_on(listener: TcpListener, frontend: PathBuf, projects: PathBuf, open:
     let app = Arc::new(App {
         frontend,
         projects,
-        last: Mutex::new(None),
+        last: Default::default(),
         preview: Default::default(),
         asset_roots: Mutex::new(Vec::new()),
         source_files: Default::default(),
@@ -477,7 +479,7 @@ mod path_tests {
         let app = Arc::new(App {
             frontend: base.clone(),
             projects: base.clone(),
-            last: Mutex::new(None),
+            last: Default::default(),
             preview: Default::default(),
             asset_roots: Mutex::new(Vec::new()),
             source_files: Mutex::new(std::collections::HashSet::new()),
@@ -531,7 +533,7 @@ mod path_tests {
         let app = Arc::new(App {
             frontend: base.clone(),
             projects: base.clone(),
-            last: Mutex::new(None),
+            last: Default::default(),
             preview: Default::default(),
             asset_roots: Mutex::new(Vec::new()),
             source_files: Mutex::new(std::collections::HashSet::new()),
@@ -564,7 +566,7 @@ mod path_tests {
         let app = Arc::new(App {
             frontend,
             projects: base.clone(),
-            last: Mutex::new(Some(doc.clone())),
+            last: Mutex::new(mcp::Snapshot::new(Some(doc.clone()))),
             preview: Default::default(),
             asset_roots: Mutex::new(vec![base.clone()]),
             source_files: Mutex::new(std::collections::HashSet::new()),
@@ -679,7 +681,7 @@ mod path_tests {
         let app = Arc::new(App {
             frontend: base.clone(),
             projects: projects.clone(),
-            last: Mutex::new(None),
+            last: Default::default(),
             preview: Default::default(),
             asset_roots: Mutex::new(Vec::new()),
             source_files: Mutex::new(std::collections::HashSet::new()),
@@ -819,7 +821,7 @@ mod path_tests {
         let app = Arc::new(App {
             frontend: base.clone(),
             projects: projects.clone(),
-            last: Mutex::new(None),
+            last: Default::default(),
             preview: Default::default(),
             asset_roots: Mutex::new(Vec::new()),
             source_files: Mutex::new(std::collections::HashSet::new()),
@@ -921,7 +923,7 @@ mod path_tests {
         let app = Arc::new(App {
             frontend: base.clone(),
             projects: projects.clone(),
-            last: Mutex::new(None),
+            last: Default::default(),
             preview: Default::default(),
             asset_roots: Mutex::new(Vec::new()),
             source_files: Mutex::new(std::collections::HashSet::new()),
@@ -999,7 +1001,7 @@ mod path_tests {
         let app = Arc::new(App {
             frontend: base.clone(),
             projects: projects.clone(),
-            last: Mutex::new(None),
+            last: Default::default(),
             preview: Default::default(),
             asset_roots: Mutex::new(Vec::new()),
             source_files: Mutex::new(std::collections::HashSet::new()),

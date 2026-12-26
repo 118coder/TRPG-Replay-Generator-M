@@ -164,10 +164,19 @@
 ```
 
 1. 先查看 `state` 的范围、帧率、统计、诊断和 `revision`；再用 `get_script`、`timeline` 分段读；`frame` 给出出场与常驻气泡等状态，不返回像素。`list_characters`、`list_media`、`catalog` 查可用对象。
-2. `get_project` 返回当前文档，`set_project` 替换快照；`insert_line`、`replace_line`、`delete_line` 只操作单行，插在最前用 `afterLine:0`。通过 `add_fx` 或 `set_override` 处理覆盖层。每次写建议带上上次返回的 `ifRevision`，并在成功后换成新的 `revision`。
+2. `get_project` 返回当前文档，`set_project` 替换整份文档（连接前台时必须带原版本）；`insert_line`、`replace_line`、`delete_line` 只操作单行，插在最前用 `afterLine:0`。通过 `add_fx` 或 `set_override` 处理覆盖层。每次写建议带上上次返回的 `ifRevision`，并在成功后换成新的 `revision`。
 3. `compile`、`validate`、`list_diagnostics` 检查结果。成功调用不等于稿件可用，还应查 `structuredContent.ok` 和诊断。`export` 返回文本，`restore_script` 还原标记，不自动改稿。独立 RGL 不包含全部覆盖与媒体；要留存请用 `save_project` 新建副本，已存在的名称不覆盖。
 4. `ping`、`resources/list`、`resources/read`、`prompts/list`、`prompts/get` 可用。响应从 `result.structuredContent` 取对象，也有 `content` 文本。合法通知不回复。解析失败 -32700，方法不存在 -32601，参数/工具名不合法 -32602。工具业务失败看 `result.isError` 与 `_meta.code`：`E_CONFLICT` 重读，`E_RANGE` 检查行帧，`E_ARGUMENT` 查 schema，`E_SAVE` 检查目录与同名。
-5. 仅要接入现有本机服务时，使用 `mcp --url http://127.0.0.1:8787`，端口按实际替换，不能同时带 `--project`。HTTP 入口 `POST /api/mcp`；`GET /api/mcp/tools` 返回工具清单。服务快照可能被下一次界面编译替换，**不是双向控制当前窗口**。重要修改优先使用独立进程并保留副本。
+5. 仅要接入现有本机服务时，使用 `mcp --url http://127.0.0.1:8787`，端口按实际替换，不能同时带 `--project`。HTTP 入口 `POST /api/mcp`；`GET /api/mcp/tools` 返回工具清单。连接支持前台同步的版本后，先检查 `state.scope`，不要凭端口或工程名猜测当前项目。
+
+### 人和外部 AI 交替编辑同一工程
+
+1. 在摸工坊打开工程并选好分集、剧本或自由编排，等预览出现。从 **MCP 工具台**复制当前服务地址。桌面版通常使用 18786，端口被占用时会变，不要照抄示例端口。可用 `moworkshop.exe mcp --url http://127.0.0.1:18786` 转接 stdio；`moworkshop.exe` 是 CLI 程序，不是桌面版单文件。支持直接调用 JSON-RPC 的本机工具也可 POST 到该地址的 `/api/mcp`。只允许可信本机客户端接入。
+2. 让 AI 先调用 `moworkshop_state`，确认 `scope` 有 **前台工程实时同步** 并核对工程名。没有这几个字就先停下，检查是否连接了另一端口、独立 `--project` 进程或示例。每次手调、切换工程、分集或编辑来源后重新读版本。
+3. 单行使用 `replace_line` 等工具。批量改角色或立绘时，先用 `get_project` 获取完整 `doc` 和 `revision`，只改需要的 `media`、`chars`、`portraits`，再把**全量** `doc` 和 `ifRevision` 传给 `set_project`。素材仍需在本机可访问范围内；修改引用不等于上传图片文件。出现 `E_CONFLICT` 必须重新读当前工程，不能原样重试覆盖。
+4. 停止播放、结束拖动或输入并关闭弹窗后，编辑器在空闲时接收修改并重新编译。可以撤销，按正常流程保存当前工程，不用另存再打开。若前台也有新改动，按冲突提示选择用哪一份。AI 的 `save_project` 仍然只新建副本，不会静默覆盖磁盘工程。未写进剧本的演出台草稿不由 MCP 直接编辑。
+
+内部同步：`bootstrap.server.editorSync=true` 时，主编辑器通过 `/api/compile` 携带窗口身份、序号与上次确认版本。`POST /api/editor/sync` 由编辑器自己调用，空闲时无变动只返回连接状态；有修改时返回文档、变化字段、版本及对应编译序号。普通预览不取得前台所有权。外部工具只用 `/api/mcp`，无需伪造窗口身份。
 
 ### 6.0 当前工具清单（31 个）
 

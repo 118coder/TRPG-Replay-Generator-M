@@ -34,7 +34,14 @@
       if (!st || !MW.S.doc) return false;
       if (!clipPopEl || !clipPopEl.contains(document.activeElement)) prevFocus = document.activeElement;
       const fps = (MW.S.tl && MW.S.tl.fps) || 30;
-      const locked = TrackState.isLocked(st.track);
+      const target = anchorEl || findSelectedClipEl();
+      const clip = Number(target?.dataset?.line) === line ? deps.independentClip?.(target) : null;
+      const section = deps.getSelectedClip(), sections = deps.sections;
+      if (!section || section.line !== line || !sections.valid(section)) { MW.toast('请重新点选要编辑的片段', 'warn'); return false; }
+      const lineEdit = sections.lineEdit(section), sfx = section.lane === 'sfx';
+      const canTime = !clip?.pending && (lineEdit || !!clip || (sfx && !!section.box));
+      const start = clip?.start ?? section.start ?? st.start;
+      const locked = TrackState.isLocked(st.track) || TrackState.isLocked(section.track || 0);
       if (!clipPopEl) {
         clipPopEl = document.createElement('div');
         clipPopEl.id = 'tlClipPop';
@@ -59,23 +66,28 @@
         const label = customMap.has(t) ? `${customMap.get(t)}（#${t}）` : `轨道 ${t}`;
         trackOpts.push(`<option value="${t}"${st.track === t ? ' selected' : ''}>${esc(label)}</option>`);
       }
-      const frames = Math.max(1, Math.round(st.frames || 1));
+      const frames = Math.max(1, Math.round(clip?.frames || section.frames || st.frames || 1));
       const sec = (frames / fps).toFixed(2);
-      clipPopEl.innerHTML = `<div class="tl-cp-head"><b>#${line} · ${esc(lineLabel(line, 20))}</b><button type="button" class="tl-cp-close" data-cp-close aria-label="关闭">×</button></div>
+      clipPopEl.innerHTML = `<div class="tl-cp-head"><b>${esc(sections.label(section))} · ${esc(target?.querySelector('.cl-label')?.textContent?.slice(0,14) || lineLabel(line,14))}</b><button type="button" class="tl-cp-close" data-cp-close aria-label="关闭">×</button></div>
         <div class="tl-cp-body">
-          <div class="tl-cp-row"><label>起点时间</label><div class="tl-cp-meta">${esc(fmtTime(st.start, fps))} · 第 ${Math.round(st.start)} 帧</div></div>
+          <div class="tl-cp-row"><label>起点时间</label><div class="tl-cp-meta">${esc(fmtTime(start, fps))} · 第 ${Math.round(start)} 帧</div></div>
           <div class="tl-cp-row"><label for="cpFrames">时长（帧）</label><div class="tl-cp-inline"><input id="cpFrames" type="number" min="1" max="2160000" step="1" value="${frames}"${locked ? ' disabled' : ''}><span class="tl-cp-meta" id="cpSec">${sec}s</span></div></div>
-          <div class="tl-cp-row"><label for="cpShift">偏移微调</label><div class="tl-cp-inline"><input id="cpShift" type="number" step="5" value="0" placeholder="±帧"${locked ? ' disabled' : ''}><span class="tl-cp-meta" id="cpShiftOut">帧</span></div></div>
+          <div class="tl-cp-row"><label for="cpShift">偏移微调</label><div class="tl-cp-inline"><input id="cpShift" type="number" step="1" value="0" placeholder="±帧"${locked ? ' disabled' : ''}><span class="tl-cp-meta" id="cpShiftOut">帧</span></div></div>
           <div class="tl-cp-row"><label for="cpTrack">所属轨道</label><select id="cpTrack"${locked ? ' disabled' : ''}>${trackOpts.join('')}</select></div>
+          ${!lineEdit ? `<div class="tl-cp-meta">${clip?.pending ? '待配音，可只删除占位。' : sfx ? '只改本音效的帧数偏移。跨句请拖动。' : clip?.key ? '只在原画面范围内调整，不动声音。' : '只操作选中的小节。'}</div>` : ''}
           ${locked ? '<div class="tl-cp-meta">当前轨道已锁定，解锁后可修改时长或轨道。</div>' : ''}
         </div>
         <div class="tl-cp-actions">
-          ${locked ? '' : '<button type="button" class="primary" data-cp-act="apply">应用</button>'}
+          ${locked || !canTime ? '' : '<button type="button" class="primary" data-cp-act="apply">应用</button>'}
           <button type="button" data-cp-act="script">定位剧本</button>
-          <button type="button" data-cp-act="perf">演出台</button>
-          ${locked ? '' : '<button type="button" data-cp-act="dup">复制</button>'}
-          ${locked ? '' : '<button type="button" class="danger" data-cp-act="del">删除</button>'}
+          ${lineEdit ? '<button type="button" data-cp-act="perf">演出台</button>' : ''}
+          ${!locked && section.lane === 'voice' && MW.getOv(line).voiceClip ? '<button type="button" data-cp-act="restore">回原位</button>' : ''}
+          ${locked || (!lineEdit && !section.box) ? '' : '<button type="button" data-cp-act="dup">复制</button>'}
+          ${locked ? '' : `<button type="button" class="danger" data-cp-act="del">${sections.whole(section) ? '删整段' : '删小节'}</button>`}
         </div>`;
+      for (const [id,visible] of [['cpFrames',canTime && !sfx],['cpShift',canTime],['cpTrack',lineEdit]]) {
+        if (!visible) clipPopEl.querySelector('#'+id).closest('.tl-cp-row').style.display='none';
+      }
       clipPopEl.hidden = false;
       const anchor = anchorEl || findSelectedClipEl() || $('#timelineWrap');
       const r = anchor.getBoundingClientRect();
@@ -91,17 +103,24 @@
       const shInp = clipPopEl.querySelector('#cpShift');
       const shOut = clipPopEl.querySelector('#cpShiftOut');
       const trSel = clipPopEl.querySelector('#cpTrack');
+      if (!lineEdit) trSel.disabled = true;
       if (fInp) fInp.oninput = () => { const n = Math.max(1, Number(fInp.value) || 1); if (secOut) secOut.textContent = (n / fps).toFixed(2) + 's'; };
       if (shInp) shInp.oninput = () => {
         const d = Math.round(Number(shInp.value) || 0);
-        if (shOut) shOut.textContent = d === 0 ? '帧' : `→ ${fmtTime(Math.max(0, st.start + d), fps)}`;
+        if (shOut) shOut.textContent = d === 0 ? '帧' : `→ ${fmtTime(Math.max(0, start + d), fps)}`;
       };
       const applyAll = async () => {
-        if (locked) { close(); return; }
+        if (locked || !canTime || !sections.editable(section)) { close(); return; }
         const newFrames = clamp(Math.round(Number(fInp.value) || frames), 1, 2160000);
         const delta = Math.round(Number(shInp.value) || 0);
         const newTrack = Number(trSel.value) || 0;
         close();
+        if (sfx) return sections.offset(section,delta);
+        if (clip) {
+          const time = clip.key ? clamp(start + delta,clip.origin,clip.origin+clip.span-Math.min(clip.span,newFrames)) : start+delta;
+          return deps.editIndependent(clip,time,newFrames);
+        }
+        if (!lineEdit) return;
         if (newFrames !== frames) await trimLine(line, newFrames);
         if (delta !== 0) await moveLineStart(line, delta);
         if (newTrack !== (st.track || 0)) await setLineTrack(line, newTrack);
@@ -114,8 +133,9 @@
           close();
           if (a === 'script') { MW.selectLine(line, { seek: true }); MW.locateScriptLine?.(line); }
           else if (a === 'perf') MW.Perf?.editLine?.(line);
-          else if (a === 'dup') MW.duplicateLine(line);
-          else if (a === 'del') { onDeleteClip?.(line); }
+          else if (a === 'dup' && sections.editable(section)) lineEdit ? MW.duplicateLine(line) : sections.copy(section);
+          else if (a === 'del') onDeleteClip?.(section);
+          else if (a === 'restore') sections.resetVoice(section);
         };
       });
       clipPopEl.onkeydown = (e) => {
@@ -123,7 +143,8 @@
         if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
         else if (e.key === 'Enter' && !locked && !e.target?.closest?.('button')) { e.preventDefault(); e.stopPropagation(); void applyAll(); }
       };
-      if (fInp && !locked) requestAnimationFrame(() => { fInp.focus(); fInp.select(); });
+      const focus = sfx ? shInp : fInp;
+      if (canTime && !locked) requestAnimationFrame(() => { if (!clipPopEl.hidden) {focus.focus();focus.select();} });
       return true;
     }
 

@@ -1103,7 +1103,7 @@ pub(super) fn render(app: &App, doc: &ProjectDoc, a: &Value, background: bool) -
     let view = Arc::new(App {
         frontend: front,
         projects: app.projects.clone(),
-        last: Mutex::new(None),
+        last: Default::default(),
         preview: Default::default(),
         asset_roots: Mutex::new(media_roots(app)),
         source_files: Mutex::new(app.source_files.lock().unwrap().clone()),

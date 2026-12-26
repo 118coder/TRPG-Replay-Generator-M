@@ -20,6 +20,7 @@ pub mod richtext;
 pub mod rig_live2d;
 pub mod rig_spine;
 pub mod rules;
+pub mod cut_rules;
 pub mod smart;
 pub mod snippets;
 pub mod syntax;

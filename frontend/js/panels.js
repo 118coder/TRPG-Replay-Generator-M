@@ -316,7 +316,7 @@
 
   /* ---------------- 素材箱拖拽源（仅写入 pick，不触发选中重绘、不改剧本） ---------------- */
   const ASSET_DRAG_MIME = 'application/x-mw-asset';
-  const DRAG_SOURCE_SEL = '.asset-card[data-act="bg"], .cast-card[data-char], .audio-item[data-act="bgm"], .audio-item[data-act="sfx"], .pill[data-act="bubble"]';
+  const DRAG_SOURCE_SEL = '.asset-card[data-act="bg"], .cast-var[data-sub], .cast-card[data-char], .audio-item[data-act="bgm"], .audio-item[data-act="sfx"], .pill[data-act="bubble"]';
   let dragSourceEl = null;
   let dragPickRef = null;
 
@@ -346,7 +346,7 @@
   function libDragPick(el) {
     if (!el) return null;
     if (el.matches('.asset-card[data-act="bg"]')) return { kind: 'bg', name: el.dataset.name };
-    if (el.matches('.cast-card[data-char]')) return castPick(el.dataset.char);
+    if (el.matches('.cast-card[data-char],.cast-var[data-sub]')) return castPick(el.dataset.char, el.dataset.sub);
     if (el.matches('.audio-item[data-act="bgm"]')) return { kind: 'bgm', name: el.dataset.name };
     if (el.matches('.audio-item[data-act="sfx"]')) return { kind: 'sfx', name: el.dataset.name };
     if (el.matches('.pill[data-act="bubble"]')) return { kind: 'bubble', name: el.dataset.name };
@@ -818,9 +818,10 @@
     else if (tab === 'fx') body.innerHTML = fxHTML(line, raw, p, seg);
     else if (tab === 'audio') body.innerHTML = audioInspHTML(line, p, seg);
     else body.innerHTML = moreHTML(line, raw, p, seg);
-    $('#inspFoot').innerHTML = `<button class="btn small ghost" data-act="reset">重置调整</button>
+    const section = MW.Timeline?.selectedSection?.(line);
+    $('#inspFoot').innerHTML = `<button class="btn small ghost" data-act="reset">${section?.startsWith('小节') ? '还原小节' : '重置调整'}</button>
       <button class="btn small ghost" data-act="duplicate">复制</button>
-      <button class="btn small ghost danger" data-act="delete" style="margin-left:auto">删除</button>`;
+      <button class="btn small ghost danger" data-act="delete" style="margin-left:auto">${section ? (section.startsWith('大节') ? '删整段' : '删小节') : '删除'}</button>`;
     const bub = (seg && seg.scene.bubbles && seg.scene.bubbles[0]) || null;
     const quote = body.querySelector('[data-role="dlgtext"]');
     if (quote && seg && bub) quote.dataset.bubble = bub.media;
@@ -1245,8 +1246,15 @@
       if (!c || frames<1 || frames>=c.frames) return MW.toast('先点视频片段中间，选好保留到哪里','warn');
       return MW.Timeline.trimLine(line,frames);
     }
-    if (act === 'reset') { if (line) MW.resetOv(line); }
-    else if (act === 'delete') { if (line) MW.deleteLine(line); }
+    if (act === 'reset') {
+      if (MW.Timeline?.selectedSection?.(line)) return MW.Timeline.resetSection();
+      if (line) MW.resetOv(line);
+    }
+    else if (act === 'delete') {
+      if (MW.Timeline?.selectedSection?.(line)) return MW.Timeline.deleteSelectedClip();
+      if (line) MW.deleteLine(line);
+    }
+    else if (act === 'duplicate' && MW.Timeline?.selectedSection?.(line)) return MW.Timeline.duplicateSelection();
     else if (act === 'duplicate' || act === 'copy-line') { if (line) MW.duplicateLine(line); }
     else if (act === 'hide') { if (line) MW.setOv(line, { hidden: !MW.getOv(line).hidden }, { label: '隐藏/显示' }); }
     else if (act === 'open-code') { MW.Editor.setMode('code'); }

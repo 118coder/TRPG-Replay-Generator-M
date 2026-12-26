@@ -22,44 +22,52 @@
       const lanesEl = getLanesEl();
       if (!selectedClip || !lanesEl) return null;
       const line = Number(selectedClip.line), lane = selectedClip.lane || '';
-      const clips = [...lanesEl.querySelectorAll('.clip[data-line]')].filter(el => Number(el.dataset.line) === line && !el.hidden && !el.closest('.tl-lane[hidden]'));
-      if (!clips.length) return null;
-      if (selectedClip.cue != null) {
-        const cue = clips.find(el => el.dataset.cue === String(selectedClip.cue));
-        if (cue) return cue;
-      }
-      if (lane) {
-        const same = clips.find(el => (el.closest('.tl-lane')?.dataset.lane || '') === lane);
-        if (same) return same;
-      }
-      return clips.find(el => (el.closest('.tl-lane')?.dataset.lane || '') === 'main') || clips[0];
+      if (!line || !lane) return null;
+      // 同一句的第二个音效也必须精确命中。小节不可见时绝不能退回主轨。
+      const matches = [...lanesEl.querySelectorAll(`.clip[data-line="${line}"]`)].filter(el =>
+        !el.hidden && !el.closest('.tl-lane[hidden]') && el.closest('.tl-lane')?.dataset.lane === lane &&
+        (selectedClip.cue == null || el.dataset.cue === String(selectedClip.cue)) &&
+        (lane !== 'sfx' || Number(el.dataset.sfx ?? -1) === selectedClip.token));
+      if (matches.length < 2) return matches[0] || null;
+      return matches.find(el => Number(el.dataset.start) === selectedClip.start) || null;
     }
 
     function markSelected() {
-      const selectedClip = getSelectedClip();
-      const lanesEl = getLanesEl();
-      const gutterEl = getGutterEl();
-      const line = MW.S.selection.line;
-      if (lanesEl) MW.$$('.clip', lanesEl).forEach((el) => el.classList.toggle('selected', Number(el.dataset.line) === line));
+      const selectedClip = getSelectedClip(), lanesEl = getLanesEl(), gutterEl = getGutterEl();
+      const line = MW.S.selection.line, target = findSelectedClipEl();
+      const whole = target && ctx.isWhole(selectedClip);
       const activeLanes = new Set();
-      if (selectedClip && selectedClip.lane) activeLanes.add(selectedClip.lane);
-      if (line > 0 && lanesEl) {
-        lanesEl.querySelectorAll('.clip.selected').forEach((el) => {
-          const lid = el.closest('.tl-lane')?.dataset.lane;
-          if (lid) activeLanes.add(lid);
-        });
+      if (lanesEl) for (const el of lanesEl.querySelectorAll('.clip')) {
+        const same = Number(el.dataset.line) === line;
+        const on = el === target;
+        el.classList.toggle('tl-current', !selectedClip && same && el.closest('.tl-lane')?.dataset.lane === 'main');
+        el.classList.toggle('selected', on);
+        el.classList.toggle('tl-linked', !!whole && same && !on);
+        if (on) activeLanes.add(el.closest('.tl-lane')?.dataset.lane);
       }
-      if (lanesEl) lanesEl.querySelectorAll('.tl-lane').forEach((ln) => ln.classList.toggle('is-active-lane', activeLanes.has(ln.dataset.lane || '')));
-      if (gutterEl) gutterEl.querySelectorAll('.lane-label').forEach((lb) => {
+      if (lanesEl) lanesEl.querySelectorAll('.tl-lane').forEach(ln => ln.classList.toggle('is-active-lane', activeLanes.has(ln.dataset.lane)));
+      if (gutterEl) gutterEl.querySelectorAll('.lane-label').forEach(lb => {
         const id = lb.dataset.laneId || (lb.dataset.group === 'root' ? 'main' : '');
         lb.classList.toggle('is-active-lane', !!id && activeLanes.has(id));
       });
+      const btn = MW.$('#tlSection');
+      if (btn) {
+        btn.disabled = !target;
+        const reset = MW.$('#inspFoot [data-act=reset]');
+        if (reset) reset.textContent = selectedClip && !ctx.isWhole(selectedClip) ? '还原小节' : '重置调整';
+        const del = MW.$('#inspFoot [data-act=delete]');
+        if (del) del.textContent = selectedClip ? (ctx.isWhole(selectedClip) ? '删整段' : '删小节') : '删除';
+        btn.toggleAttribute('data-whole', !!whole);
+        btn.textContent = target ? ctx.label(selectedClip) : '点选片段';
+        btn.title = !target ? '点主轨选大节，点下方轨道只选一个小节' :
+          (whole ? '大节包含本句画面和声音' : '只编辑这一小节，不动其他轨道') + ' · 点击或按 Enter 编辑 · Esc 取消选择';
+      }
     }
 
     function markCutSelection() {
       const lanesEl = getLanesEl();
       if (!lanesEl) return;
-      const target = findSelectedClipEl();
+      const target = getSelectedClip() && lanesEl.querySelector('.clip.selected');
       lanesEl.querySelectorAll('.clip.tl-cut-sel').forEach(el => { if (el !== target) el.classList.remove('tl-cut-sel'); });
       if (target) target.classList.add('tl-cut-sel');
     }
@@ -92,6 +100,14 @@
       if (!selectedClip) return null;
       const line = Number(selectedClip.line), tl = MW.S.tl;
       if (!line || !tl || line < 1 || line > MW.lines().length) return null;
+      if (!ctx.isWhole(selectedClip)) {
+        const node = findSelectedClipEl();
+        if (node) {
+          const start = +(node.dataset.start ?? xToFrame(parseFloat(node.style.left) || 0));
+          const length = +node.dataset.frames || xToFrame(parseFloat(node.style.width) || 0);
+          return { line, start, end:start+Math.max(1,length), kind:'section' };
+        }
+      }
       if (selectedClip.cue != null) {
         const c = (tl.cues || [])[Number(selectedClip.cue)];
         if (c && c.line === line) return { line, start: c.start, end: c.start + Math.max(1, c.frames || 1), kind: 'cue', cue: c };

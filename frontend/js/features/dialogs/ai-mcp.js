@@ -145,7 +145,7 @@
     "id": 1,
     "method": "tools/list"
   }</textarea>
-                <div class="row gap-6" style="margin-top:6px"><button class="btn small primary" id="mcpRun">发送请求</button><span class="tiny">操作编译快照，不改桌面稿件。保存副本、生成配音会写入文件。</span></div></div>
+                <div class="row gap-6" style="margin-top:6px"><button class="btn small primary" id="mcpRun">发送请求</button><span class="tiny">连接当前窗口时修改会同步到工程，可撤销。save_project 仍另存副本。</span></div></div>
               <pre class="mcp-res" id="mcpRes">// 响应会显示在这里</pre>
             </div>
           </div>

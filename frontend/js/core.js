@@ -277,7 +277,7 @@
     return '';
   }
   // 演出台的「示例画面」只是临时换上来看的：这时候绝不能把示例当成用户的工程存盘或导出
-  const WRITE_API = /^\/api\/(project\/(save|pack|delete)|rgpj\/save|export|import|rename|remap|fix|video-to-mp4|movie|encode|frame-manifest|perf\/rename-video|perf\/delete-video|perf\/video-key|media\/file-rename|media\/file-delete)\b/;
+  const WRITE_API = /^\/api\/(voice\/edit|pr\/handoff|project\/(save|pack|delete)|rgpj\/save|export|import|rename|remap|fix|video-to-mp4|movie|encode|frame-manifest|perf\/rename-video|perf\/delete-video|perf\/video-key|media\/file-rename|media\/file-delete)\b/;
   const http = MW.Infra.createHttp({
     baseURL,
     guard(path) {
@@ -347,7 +347,13 @@
   async function compileForPreview(doc,previewOptions){
     // 新服务解析原稿。旧服务仅在编译副本中拆出声音头，刷新时还原。
     const adjusted=S.ui.previewDoc?doc:timingInput(doc);
-    const [r,preview]=await Promise.all([request('/api/compile',{doc:MW.SoundMagic.compatible(doc,true),...MW.Preferences.rules(),preview:adjusted===doc&&!S.ui.previewDoc?previewOptions:undefined},30000),adjusted!==doc&&exportRaw(MW.SoundMagic.compatible(adjusted),'json')]);
+    const editor=editorStamp(doc,previewOptions);
+    const [r,preview]=await Promise.all([request('/api/compile',{doc:MW.SoundMagic.compatible(doc,true),...MW.Preferences.rules(),editor,preview:adjusted===doc&&!S.ui.previewDoc?previewOptions:undefined},30000),adjusted!==doc&&exportRaw(MW.SoundMagic.compatible(adjusted),'json')]);
+    if(editor?.key&&editor.key===live?.key){
+      live.claim=false;
+      // 确认只属于这次回写。撤销后 AI 可以再次写入完全相同的内容（版本指纹也相同）。
+      if(live.ack===editor.ack)live.ack=null;
+    }
     if(preview){r.timeline=JSON.parse(preview.content).timeline;r.summary.stats=r.timeline.stats;}
     return r;
   }
@@ -370,6 +376,8 @@
     projects: () => request('/api/projects'),
     deleteProject: name=>request('/api/project/delete',{name}),
     exportDoc,
+    voiceEdit: payload => request('/api/voice/edit',payload,120000),
+    prHandoff: payload => request('/api/pr/handoff',payload,600000),
     exportSave: (payload) => request('/api/export/save', payload, 60000),
     rename: (doc, kind, old, newName, opts) => request('/api/rename', {
       doc, kind, old, new: newName,
@@ -1060,7 +1068,83 @@
   // 一次只发送一个预览请求。未完成时只保留最后一次输入；不按键排长队，也不等停笔。
   let compileTimer=null, pendingCompile=null, compiling=null, previewHead=null;
   const previewClient=newLineIdentity();
-  MW.on('project',()=>{previewHead=null;});
+  // 每次打开工程、切换剧本/自由编排都换一个身份；撤销、重做不换。旧窗口的迟到消息一律丢弃。
+  let live=null, polling=false, editingUntil=0, pointerBusy=false;
+  const resetLive=()=>{previewHead=null;live=null;};
+  MW.on('project',resetLive);MW.on('edit-source',resetLive);
+  MW.on('project-closed',()=>{
+    const old=live;resetLive();
+    if(old)request('/api/editor/sync',{key:old.key,close:true}).catch(()=>{});
+  });
+  function editorStamp(doc,options){
+    if(!S.server?.editorSync)return undefined;
+    if(!options||options.client!==previewClient||doc!==S.doc||S.ui.previewDoc||MW.Atelier?.practicing)return {temporary:true};
+    live??={key:newLineIdentity(),claim:true,ack:null};
+    live.sent=editGeneration;
+    return {key:live.key,seq:S._seq,claim:live.claim,ack:live.ack};
+  }
+  // 只在编辑器空闲时接收，不能把输入法、未提交的属性框或鼠标拖动截断。
+  let editGeneration=0;
+  // 工程打开后的 history 通知只刷新按钮，不是本地又编辑了一次。
+  MW.on('history',()=>{if(!replacing)editGeneration++;});
+  let editingField=null,composing=false;
+  document.addEventListener?.('compositionstart',()=>{composing=true;},true);
+  document.addEventListener?.('compositionend',()=>{composing=false;},true);
+  document.addEventListener?.('input',e=>{
+    editingUntil=performance.now()+600;
+    if(e.target?.matches?.('input:not([type=range]):not([type=checkbox]):not([type=radio]),[contenteditable=true]'))editingField=e.target;
+  },true);
+  for(const type of ['change','focusout'])document.addEventListener?.(type,e=>{
+    if(e.target===editingField)editingField=null;
+    if(type==='focusout')composing=false;
+  },true);
+  document.addEventListener?.('pointerdown',()=>{pointerBusy=true;},true);
+  for(const type of ['pointerup','pointercancel','dragend','drop','blur'])window.addEventListener?.(type,()=>{pointerBusy=false;},true);
+  function receiveReady(){
+    return !replacing&&!pointerBusy&&performance.now()>=editingUntil&&!S.playing&&!S.ui.compileBusy&&!S.ui.saving&&
+      !S.ui.previewDoc&&!MW.Atelier?.practicing&&!MW.Composer?.pending&&!MW.Perf?.pending&&
+      !document.querySelector('#modalRoot.open,.val-inline-input')&&!composing&&(!editingField||editingField!==document.activeElement);
+  }
+  async function pullEditor(){
+    const link=live,owner=S.doc,seq=S._seq;
+    if(!link||link.claim||!owner||polling)return;
+    // 长时间播放或编辑时仅续期，不下载工程或打断输入。
+    const heartbeat=!receiveReady();
+    if(heartbeat&&performance.now()-(link.seen||0)<30000)return;
+    polling=true;
+    try{
+      const msg=await request('/api/editor/sync',{key:link.key,heartbeat},8000);
+      link.seen=performance.now();
+      if(link!==live||owner!==S.doc||seq!==S._seq||!receiveReady())return;
+      if(!msg.attached){link.claim=true;return;}
+      if(!msg.revision||!msg.project||!Array.isArray(msg.fields))return;
+      if(msg.revision===link.ack){await compileNow();return;}
+      const fields=msg.fields.filter(k=>['meta','config','rgl','media','chars','portraits','overrides'].includes(k));
+      if(!fields.length)return;
+      const followUp=msg.seq===link.appliedBase&&seq===link.appliedSeq;
+      if((seq!==msg.seq&&!followUp)||editGeneration!==link.sent){
+        const useRemote=await MW.native.confirm('你和外部 AI 同时改了这份工程。确认采用 AI 修改（可撤销），取消则保留你的版本并让 AI 重新读取。','MCP 编辑冲突');
+        if(link!==live||owner!==S.doc||seq!==S._seq)return;
+        if(!useRemote){link.ack=msg.revision;await compileNow();return;}
+      }
+      // 保持当前工程对象、磁盘路径、分集及独立工作区。只替换 MCP 实际改过的字段。
+      MW.pause();pushUndo('外部 AI 修改工程');
+      if(fields.includes('rgl'))applyScript(msg.project.rgl);
+      for(const k of fields)owner[k]=msg.project[k];
+      link.ack=msg.revision;
+      S.ui.libPick=null;S.ui.selectedClip=null;
+      S.selection.line=Math.min(S.selection.line||0,owner.rgl.split('\n').length);
+      MW.emit('doc',{mcp:true,willCompile:true});MW.emit('save-state');
+      const compiled=compileNow();link.appliedBase=msg.seq;link.appliedSeq=S._seq;
+      await compiled;
+      if(link!==live||owner!==S.doc)return;
+      MW.Stage?.prepare?.();MW.Stage?.invalidate?.();
+      MW.toast('已同步外部 AI 的修改，可撤销','ok',1800);
+    }catch(e){MW.Log?.warn('mcp','前台同步暂时失败：'+e.message);}
+    finally{polling=false;}
+  }
+  window.setInterval?.(pullEditor,650);
+  window.addEventListener?.('focus',pullEditor);
 
   // 不在显示中的对象上逐项打补丁。先拼完整时间轴，再一次切换所有读取端。
   function unpackPreview(r,head){

@@ -44,6 +44,9 @@ jobs:
           python -B tools/build_rules.py --online --target-dir target
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cargo build --locked --release -p moworkshop-server -p moworkshop-cli
+      - name: 开发入口隔离冒烟 · 真实 Rust 重编译和切换
+        if: startsWith(github.ref_name, 'codex/dev-')
+        run: python -B tools/test_live_dev.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: runtime-${{ github.sha }}
@@ -135,6 +138,33 @@ jobs:
           python -B tools/build_rules.py --online --target-dir target
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cargo build --release --locked -p moworkshop-server
+      - name: 另取第八十六轮成品做同素材回归（不替代历史对拍）
+        id: previous
+        continue-on-error: true
+        if: matrix.group == 'bench'
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          name: MoWorkshop-Windows-8aec235788ab382d8aa6364bbedb568deb3aa58a
+          github-token: ${{ github.token }}
+          run-id: 51923798864
+          path: previous-release
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: matrix.group == 'bench' && steps.previous.outcome != 'success'
+        with:
+          persist-credentials: false
+          ref: 8aec235788ab382d8aa6364bbedb568deb3aa58a
+          path: previous-release
+      - name: 前一轮工件过期时按原提交重建
+        if: matrix.group == 'bench' && steps.previous.outcome != 'success'
+        working-directory: previous-release
+        run: |
+          rustup target add wasm32-unknown-unknown
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -B tools/build_rules.py --online --target-dir target
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo build --release --locked -p moworkshop-server
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Copy-Item target/release/moworkshop-server.exe .
       - name: 准备独立的云端测试环境
         run: |
           python -m pip install --disable-pip-version-check playwright==1.61.0
@@ -143,7 +173,7 @@ jobs:
             python -m pip install --disable-pip-version-check numpy pandas pygame pillow requests cryptography
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
-          if ('${{ matrix.group }}' -eq 'cli' -and !(Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+          if ('${{ matrix.group }}' -in @('cli','stage') -and !(Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
             choco install ffmpeg -y --no-progress
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
@@ -166,6 +196,8 @@ jobs:
           retention-days: 7
           if-no-files-found: error
   desktop:
+    # 开发分支只取 server/CLI/WASM；保留全量回归，不构建外发包。
+    if: "!startsWith(github.ref_name, 'codex/dev-')"
     needs: core
     runs-on: windows-latest
     timeout-minutes: 40
@@ -201,5 +233,20 @@ jobs:
         with:
           name: MoWorkshop-Windows-${{ github.sha }}
           path: portable/
+          retention-days: 10
+          if-no-files-found: error
+      - name: 构建单文件测试版（不发布）并在空目录验收内置工具
+        run: |
+          cargo build --locked --release --manifest-path src-tauri/Cargo.toml --features embedded-frontend --bin moworkshop-app
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory -Force single | Out-Null
+          Copy-Item src-tauri/target/release/moworkshop-app.exe single/MoWorkshop-single-file.exe
+          python -B tools/test_single_file.py single/MoWorkshop-single-file.exe
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Get-FileHash single/MoWorkshop-single-file.exe -Algorithm SHA256 | Format-List
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: MoWorkshop-Single-Test-${{ github.sha }}
+          path: single/MoWorkshop-single-file.exe
           retention-days: 10
           if-no-files-found: error

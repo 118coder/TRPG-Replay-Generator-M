@@ -81,8 +81,24 @@
       } else if (pick.kind === 'video') {
         next = replaceVideoSrc(raw, pick.path);
       }
-      if (next === raw) return false;
-      MW.replaceLine(target, next, '从素材箱中替换');
+      if (pick.kind === 'cast') {
+        const placedVariant = pick.subtype && pick.subtype !== 'default'
+          ? { name:pick.name, subtype:pick.subtype, animation:pick.animation } : null;
+        if (next === raw) {
+          if (!placedVariant && !MW.getOv(target).placedVariant) return false;
+          MW.setOv(target, {placedVariant}, {label:'替换立绘差分'});
+        } else {
+          MW.mutateScript(lines => { lines[target-1]=next; }, '从素材箱中替换', {
+            relocate:n=>n, afterApply:()=>{
+              const ov=MW.ensureOv(target);
+              if (placedVariant) ov.placedVariant=placedVariant; else delete ov.placedVariant;
+            },
+          });
+        }
+      } else {
+        if (next === raw) return false;
+        MW.replaceLine(target, next, '从素材箱中替换');
+      }
       MW.toast(`已用「${pick.name || pick.path || '素材'}」替换时间轴片段`, 'ok');
       return true;
     }

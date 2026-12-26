@@ -32,7 +32,7 @@
       const detach = MW.getOv(seg.line).offset ? '<span class="detach-mark"></span>' : '';
       // 缩略图太多会拖慢渲染；句数多的时候只画色块（原来这里引用了外层不存在的 segs，放大到 >80 会 ReferenceError）
       const thumb = opts.thumb && w > 64 && getZoom() > 80 && (((MW.S.tl && MW.S.tl.segments) || []).length < 220);
-      return `<div class="${cls}" data-line="${seg.line}" style="left:${x}px;width:${w}px;${colorVar}" title="${esc(label)} · ${esc(fmtTime(seg.start, MW.S.tl.fps))}">
+      return `<div class="${cls}" data-line="${seg.line}" data-start="${seg.start}" data-frames="${seg.frames}"${opts.voice ? ' data-voice="1"' : ''} style="left:${x}px;width:${w}px;${colorVar}" title="${esc(label)} · ${esc(fmtTime(seg.start, MW.S.tl.fps))}">
       ${thumb ? `<canvas width="160" height="90"></canvas>` : ''}
       <span class="cl-label">${esc(label)}</span>${detach}
       ${opts.trim !== false ? trimHandleHTML() : ''}
@@ -120,7 +120,9 @@
           const info = layerContent(seg.scene, key);
           if (!info) continue;
           const { label, state } = info, last = runs.at(-1);
-          if (last && last.label === label && last.end === seg.start && last.state === state) { last.end = seg.end; last.frames += seg.frames; }
+          // 连续两句同一角色也要能分别裁边。常驻层才跨句合并。
+          const persistent = key.startsWith('AmS') || key.startsWith('BbS');
+          if (last && (persistent || last.line === seg.line) && last.label === label && last.end === seg.start && last.state === state) { last.end = seg.end; last.frames += seg.frames; }
           else runs.push({ line: seg.line, start: seg.start, end: seg.end, frames: seg.frames, label, state });
         }
         return runs.map(r => clipHTML(r, { cls: 'fx', trim: true })).join('');
@@ -138,7 +140,7 @@
         }
         return runs.map(r => {
           const target = lane === 'location' ? previousLineMatching(r.line, /^<bubble>(?:<[^>]+>)?\s*:/i) : lane === 'cast' ? previousLineMatching(r.line, /^<animation>(?:<[^>]+>)?\s*:/i) : r.line;
-          return clipHTML(r, { cls: lane === 'cast' ? 'fx' : 'title', trim: lane !== 'replay' }).replace(/^<div class="clip/, `<div data-drag-line="${target || r.line}" class="clip`);
+          return clipHTML(r, { cls: lane === 'cast' ? 'fx' : 'title', trim: true }).replace(/^<div class="clip/, `<div data-drag-line="${target || r.line}" class="clip`);
         }).join('');
       }
       if (lane === 'voice') {
@@ -148,9 +150,11 @@
           if ((!recorded && !pending) || seen.has(s.line)) continue;
           seen.add(s.line);
           const who = s.dialogue?.speakers?.[0]?.name || '配音', seconds = recorded?.seconds;
-          const frames = seconds ? Math.round(seconds * fps) : MW.stmtOfLine(s.line)?.frames || s.frames;
+          const start = recorded?.clip?.start ?? ((s.stmtStart ?? s.start) + (recorded?.delay || 0));
+          const frames = recorded?.clip?.frames || Math.max(1, seconds ? Math.round(seconds * fps) : (s.stmtEnd || s.end) - start);
           const label = who + ' · ' + (recorded?.magic?.beat?.name || recorded?.magic?.fx?.name || (pending ? '待配音' : seconds ? seconds + ' 秒' : '原声'));
-          clips.push(clipHTML({ ...s, start: s.stmtStart ?? s.start, frames }, { cls: pending ? 'fx' : 'music', trim: true, label }));
+          const tag = recorded?.magic?.beat ? 'data-generated' : `data-voice-name="${esc(recorded?.name || '*')}"`;
+          clips.push(clipHTML({ ...s, start, end:start+frames, frames }, { cls: pending ? 'fx' : 'music', trim: !!recorded, voice: !!recorded, label }).replace('<div ', () => `<div ${tag} `));
         }
         return clips.join('');
       }
@@ -169,9 +173,17 @@
       if (lane === 'prop') return segs.filter((s) => (s.scene.props || []).length).map((s) => clipHTML(s, { cls: 'title', trim: false, label: s.scene.props.map((p) => p.name).join('、') })).join('');
       if (lane === 'persistent-image') {
         // 内核暂无独立的常驻图片类型，先映射 <fx:prop.show> 道具/图片；没有内容时显示空态。
-        return segs.filter((s) => (s.scene.props || []).length).map((s) => {
+        const runs = [];
+        for (const s of segs) {
+          if (!s.frames || !s.scene.props?.length) continue;
+          const label = s.scene.props.map(p => p.name).join('、'), last = runs.at(-1);
+          if (last && last.line === s.line && last.end === s.start && last.label === label) {
+            last.end = s.end; last.frames += s.frames;
+          } else runs.push({ line:s.line, start:s.start, end:s.end, frames:s.frames, label });
+        }
+        return runs.map(s => {
           const target = previousLineMatching(s.line, /^<fx:prop[.]show/i) || s.line;
-          return clipHTML(s, { cls: 'title', trim: true, label: s.scene.props.map((p) => p.name).join('、') }).replace(/^<div class="clip/, `<div data-drag-line="${target}" class="clip`);
+          return clipHTML(s, { cls: 'title', trim: true, label:s.label }).replace(/^<div class="clip/, `<div data-drag-line="${target}" class="clip`);
         }).join('');
       }
       if (lane === 'clue') return '';
@@ -225,7 +237,7 @@
           else runs.push({ ...seg, key: st.key, label: st.label });
         }
         adjustEmpty = runs.length === 0;
-        return runs.map((r) => clipHTML(r, { cls: 'fx', trim: false })).join('');
+        return runs.map((r) => clipHTML(r, { cls: 'fx', trim: true })).join('');
       }
       if (lane === 'fx') {
         return segs.filter((s) => s.kind === 'extension' && ['fx', 'camera', 'weather'].includes((s.raw.match(/^<(\w+)>/) || [])[1])).map((s) => clipHTML(s, { cls: 'fx', trim: false })).join('');

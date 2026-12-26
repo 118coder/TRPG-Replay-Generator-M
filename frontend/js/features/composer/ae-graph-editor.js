@@ -289,8 +289,8 @@
               } else if (d.kObj.ref.v) {
                 d.kObj.ref.v[d.desc.paramKey] = nv;
               }
-              render(pane, doc, layer, t);
-              ctx.onSeek?.(t);
+              render(pane, doc, layer, head);
+              ctx.onPreview?.();
             };
             const onUp = () => {
               const moved = dragState?.moved;

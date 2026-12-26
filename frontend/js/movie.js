@@ -417,9 +417,9 @@
         if(!seg.frames)continue;
         if(seg.start!==(seg.stmtStart??seg.start))continue;
         for(const c of Sound.tracks(seg)){
-          const start=seg.start+c.delay,end=seg.stmtEnd||seg.end;
+          const start=c.clip?.start??(seg.start+c.delay),end=c.clip?start+c.clip.frames:(seg.stmtEnd||seg.end);
           const mediaGain=MW.mediaVolumeGain?.(c.name)??1;
-          if(end>start)clips.push({src:c.name,url:Sound.trackURL(c),start,end,volume:mediaGain,voice:c.voice,magic:c.magic});
+          if(end>start)clips.push({src:c.name,url:Sound.trackURL(c),start,end,from:(c.clip?.sourceIn||0)/p.fps,volume:mediaGain,voice:c.voice,magic:c.magic});
         }
       }
       const rate=48000,total=Math.round(p.frames*rate/p.fps),cache=new Map();
@@ -468,7 +468,7 @@
           const buf=generated?null:await load(c);if(!buf&&!generated)continue;
           if(c.magic){
             const source=ctx.createBufferSource();
-            source.buffer=MW.SoundMagic.render(ctx,c.magic,buf,from-sample(c.start),until-from);
+            source.buffer=MW.SoundMagic.render(ctx,c.magic,buf,from-sample(c.start)+Math.round((c.from||0)*rate),until-from);
             const magicGain=Number(c.volume)||1;
             if(Math.abs(magicGain-1)>1e-4){const g=ctx.createGain();g.gain.value=magicGain;source.connect(g).connect(ctx.destination);}
             else source.connect(ctx.destination);

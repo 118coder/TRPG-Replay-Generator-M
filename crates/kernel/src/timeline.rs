@@ -410,6 +410,14 @@ pub fn compile(project: &Project, diag: &mut Diagnostics) -> Timeline {
         )
         .max()
         .unwrap_or(0);
+    // 仅延长作品末尾，不挪动对白、字幕或下一句。包括只由声音魔术师生成的配音。
+    let total = project.overrides.lines.iter().filter_map(|(line, ov)| {
+        let clip = ov.voice_clip.as_ref().filter(|c| c.valid())?;
+        let i = line.parse::<usize>().ok()?.checked_sub(1)?;
+        let st = plan.stmts.get(i)?;
+        (st.frames > 0 && matches!(project.script.get(i)?.kind, StatementKind::Dialog { .. })
+            && !plan.muted_tracks.contains(&st.track)).then_some(clip.start + clip.frames)
+    }).fold(total, u64::max);
     let max_track = plan.max_track;
 
     let mut sw = Sweep {
@@ -474,6 +482,7 @@ pub fn compile(project: &Project, diag: &mut Diagnostics) -> Timeline {
     }
     sw.drain_ends(u64::MAX);
     sw.cut(total);
+    post::trim_visual_layers(&mut sw.segments, &sw.plan.stmts, &project.overrides);
 
     // 每条指令开始的那一刻落在第几段里（界面按行定位画面用）
     let real: Vec<u32> = sw
@@ -510,6 +519,24 @@ pub fn compile(project: &Project, diag: &mut Diagnostics) -> Timeline {
     let placements = std::mem::take(&mut sw.placements);
     apply_placement_transitions(&mut sw.segments, &placements, &real, total, sw.diag);
     let mut audio = std::mem::take(&mut sw.global_audio);
+    // 音乐小节的裁剪与删除也要反映在 PR 使用的全片声音表里。
+    // 只重建被剪过的工程，保留未编辑工程的原始 BGM 队列语义。
+    if project.overrides.lines.values().any(|ov| ov.visual_trims.contains_key("music")) {
+        audio.retain(|e| e.kind != "bgm");
+        let mut previous = None;
+        for seg in sw.segments.iter_mut().filter(|s| s.frames > 0) {
+            seg.audio.retain(|e| e.kind != "bgm");
+            if seg.scene.music == previous { continue; }
+            previous.clone_from(&seg.scene.music);
+            let event = AudioEvent {
+                name: previous.clone().unwrap_or_else(|| "stop".into()),
+                kind: "bgm".into(), frame: seg.start, line: seg.line,
+                delay: 0, voice: false, asterisk: None, clip: None,
+            };
+            seg.audio.push(event.clone());
+            audio.push(event);
+        }
+    }
     audio.sort_by_key(|e| (e.frame, e.line));
 
     let dialogue_count = sw

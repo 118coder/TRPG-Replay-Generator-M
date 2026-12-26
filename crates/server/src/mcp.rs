@@ -1,13 +1,101 @@
 //! HTTP 与无端口 stdio 共用状态机。只读方法不写缓存；所有写操作校验版本。
 use super::*;
 use std::sync::OnceLock;
+// 工程和前台归属共用同一把锁。预览/导出的临时 compile 不能抢走当前编辑器，
+// 在前台确认收到改动之前，迟到的本地编译也不能把 MCP 刚写的内容刷掉。
+#[derive(Default)]
+pub(super) struct Snapshot {
+    pub(super) doc: Option<ProjectDoc>,
+    editor: Option<Editor>,
+}
+struct Editor {
+    key: String,
+    seq: u64,
+    pending: Option<String>,
+    fields: std::collections::BTreeSet<&'static str>,
+    seen: Instant,
+}
+impl Snapshot {
+    pub(super) fn new(doc: Option<ProjectDoc>) -> Self {
+        Self { doc, editor: None }
+    }
+    fn expire(&mut self) {
+        if self.editor.as_ref().is_some_and(|e| e.seen.elapsed().as_secs() > 120) {
+            self.editor = None;
+        }
+    }
+    pub(super) fn compile(&mut self, doc: ProjectDoc, source: &Value) {
+        self.expire();
+        let Some(key) = source["key"].as_str().filter(|v| (16..=80).contains(&v.len())) else {
+            if self.editor.is_none() && source["temporary"] != true {
+                self.doc = Some(doc);
+            }
+            return;
+        };
+        let Some(seq) = source["seq"].as_u64() else { return };
+        if let Some(e) = self.editor.as_mut().filter(|e| e.key == key) {
+            if seq < e.seq || (e.pending.is_some() && e.pending.as_deref() != source["ack"].as_str()) {
+                return;
+            }
+        } else if source["claim"] != true {
+            return;
+        }
+        self.doc = Some(doc);
+        self.editor = Some(Editor {
+            key: key.into(), seq, pending: None, fields: Default::default(), seen: Instant::now(),
+        });
+    }
+    // 同内容不同工程也不能共用 ifRevision；离线模式保持原有内容指纹。
+    fn version(&self, doc: &ProjectDoc) -> String {
+        let rev = revision(doc);
+        let Some(editor) = &self.editor else { return rev };
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        (editor.key.as_str(), rev).hash(&mut h);
+        format!("{:016x}", h.finish())
+    }
+    fn commit(&mut self, doc: ProjectDoc) -> String {
+        let rev = self.version(&doc);
+        if let (Some(editor), Some(old)) = (&mut self.editor, &self.doc) {
+            // 只传改过的字段；保留编辑器内尚未落盘的其他数据与工作区绑定。
+            for (field, changed) in [
+                ("meta", old.meta != doc.meta), ("config", old.config != doc.config),
+                ("rgl", old.rgl != doc.rgl), ("media", old.media != doc.media),
+                ("chars", old.chars != doc.chars), ("overrides", old.overrides != doc.overrides),
+                ("portraits", old.portraits != doc.portraits),
+            ] {
+                if changed { editor.fields.insert(field); }
+            }
+            if !editor.fields.is_empty() { editor.pending = Some(rev.clone()); }
+        }
+        self.doc = Some(doc);
+        rev
+    }
+}
+pub(super) fn editor_sync(req: &Value, app: &App) -> Value {
+    let Ok(mut s) = app.last.lock() else { return json!({"ok":false}) };
+    let Some(e) = s.editor.as_mut().filter(|e| Some(e.key.as_str()) == req["key"].as_str()) else {
+        return json!({"ok":true,"attached":false});
+    };
+    if req["close"] == true {
+        *s = Snapshot::default();
+        return json!({"ok":true,"attached":false});
+    }
+    e.seen = Instant::now();
+    if req["heartbeat"] == true { return json!({"ok":true,"attached":true}); }
+    let Some(rev) = &e.pending else { return json!({"ok":true,"attached":true}) };
+    let mut result = json!({"ok":true,"attached":true,"revision":rev,"seq":e.seq,"fields":e.fields});
+    result["project"] = json!(&s.doc);
+    result
+}
+
 pub struct Headless(App);
 impl Headless {
     pub fn new(projects: PathBuf, doc: Option<ProjectDoc>) -> Self {
         Self(App {
             frontend: PathBuf::new(),
             projects,
-            last: Mutex::new(doc),
+            last: Mutex::new(Snapshot::new(doc)),
             preview: Default::default(),
             asset_roots: Mutex::new(vec![]),
             source_files: Default::default(),
@@ -30,7 +118,7 @@ impl Headless {
             };
             *self.0.current_root.lock().unwrap() = Some(root.clone());
             self.0.asset_roots.lock().unwrap().push(root);
-            if let Some(doc) = self.0.last.lock().unwrap().as_ref() {
+            if let Some(doc) = self.0.last.lock().unwrap().doc.as_ref() {
                 relink::register(&self.0, doc);
             }
         }
@@ -86,7 +174,7 @@ fn schema() -> Vec<Value> {
     );
     add(
         "moworkshop_set_project",
-        "用传入完整工程替换本会话快照，不写磁盘。",
+        "用完整工程替换当前稿。连接前台时必须先 get_project 并传 ifRevision，结果同步至编辑器，可以撤销。",
         json!({"doc":doc}),
         &["doc"],
         "lines:integer",
@@ -94,7 +182,7 @@ fn schema() -> Vec<Value> {
     );
     add(
         "moworkshop_get_project",
-        "读取工程快照与覆盖层；可传给 set_project。",
+        "读取当前稿与覆盖层；先看 state.scope，修改后将完整 doc 和 ifRevision 传给 set_project。",
         json!({}),
         &[],
         "doc:object",
@@ -488,8 +576,16 @@ fn reindex(doc: &mut ProjectDoc, rows: &mut [String], at: usize, insert: bool) {
 }
 fn run(app: &App, name: &str, args: &Value, write: bool) -> Result<Value, String> {
     let mut guard = app.last.lock().map_err(|_| "快照不可用")?;
-    let old = guard.clone().unwrap_or_else(kproject::sample_doc);
-    let rev = revision(&old);
+    guard.expire();
+    let old = guard.doc.clone().unwrap_or_else(kproject::sample_doc);
+    let rev = guard.version(&old);
+    if guard.editor.is_some() && name == "moworkshop_set_project" && args["ifRevision"].as_str().is_none() {
+        return Err("版本冲突：替换前台工程须先 get_project 并带回 ifRevision".into());
+    }
+    if guard.editor.is_some() && name == "moworkshop_set_project"
+        && ["meta", "config", "rgl", "media", "chars", "portraits", "overrides"].iter().any(|k| args["doc"][*k].is_null()) {
+        return Err("请先 get_project，保留完整 doc 后再替换，避免误清素材和工程设置".into());
+    }
     if args["ifRevision"].as_str().is_some_and(|v| v != rev) {
         return Err("版本冲突，请重新读取 state".into());
     }
@@ -513,21 +609,21 @@ fn run(app: &App, name: &str, args: &Value, write: bool) -> Result<Value, String
     if name == "moworkshop_relink_media" {
         drop(guard);
         let mut out = relink::run(app, &mut doc, args, false)?;
-        out["revision"] = json!(revision(&doc));
+        out["revision"] = json!(rev);
         if out["applied"] == true {
             let mut latest = app.last.lock().map_err(|_| "快照不可用")?;
-            if revision(&latest.clone().unwrap_or_else(kproject::sample_doc)) != rev {
+            if latest.version(&latest.doc.clone().unwrap_or_else(kproject::sample_doc)) != rev {
                 return Err("版本冲突，请重新扫描".into());
             }
             relink::register(app, &doc);
-            *latest = Some(doc);
+            out["revision"] = json!(latest.commit(doc));
         }
         return Ok(out);
     }
     if name == "moworkshop_render" {
         drop(guard);
         let mut out = movie::render(app, &doc, args, false)?;
-        out["revision"] = json!(revision(&doc));
+        out["revision"] = json!(if args.get("doc").is_some() { revision(&doc) } else { rev });
         return Ok(out);
     }
     let mut line = args["line"].as_u64().unwrap_or(1) as usize;
@@ -540,7 +636,7 @@ fn run(app: &App, name: &str, args: &Value, write: bool) -> Result<Value, String
     if name == "moworkshop_synthesize" && args["apply"] != true {
         drop(guard);
         let mut result = dubbing::take(app, &mut doc, line, args)?;
-        result["revision"] = json!(revision(&doc));
+        result["revision"] = json!(if args.get("doc").is_some() { revision(&doc) } else { rev });
         result["ok"] = json!(true);
         return Ok(result);
     }
@@ -631,7 +727,7 @@ fn run(app: &App, name: &str, args: &Value, write: bool) -> Result<Value, String
             match name {
                 "moworkshop_state" => {
                     json!({"totalLines":count,"totalFrames":tl.total_frames,"maxTrack":tl.max_track,"quiet":dubbing::quiet(&doc),
-                    "workflow":{"create":["smart_project","project_library"],"media":["list_media","relink_media"],"characters":["character_rows","batch_characters"],"read":["get_script","find","timeline","frame"],"edit":["insert_line","replace_line","delete_line","set_override","add_fx"],"dubbing":["voice_plan","voices","synthesize"],"finish":["validate","render","save_project"],"indexing":"行从 1 开始，帧从 0 开始；区间不含 end","write":"带 ifRevision，冲突时重新读 state；save_project 新建副本。synthesize 的 generate:true 单独写 WAV。"},"scope":if guard.is_some(){"会话工程快照，非桌面实时状态"}else{"内置示例，并未打开用户工程"},"name":doc.meta.name,"fps":tl.fps,"stats":tl.stats,"chapters":tl.chapters,"errors":b.diagnostics.errors.len(),"warnings":b.diagnostics.warnings.len()})
+                    "workflow":{"create":["smart_project","project_library"],"media":["list_media","relink_media"],"characters":["character_rows","batch_characters"],"read":["get_script","find","timeline","frame"],"edit":["insert_line","replace_line","delete_line","set_override","add_fx"],"dubbing":["voice_plan","voices","synthesize"],"finish":["validate","render","save_project"],"indexing":"行从 1 开始，帧从 0 开始；区间不含 end","write":"带 ifRevision，冲突时重新读 state；save_project 新建副本。synthesize 的 generate:true 单独写 WAV。"},"scope":if guard.editor.is_some(){"前台工程实时同步；修改可在编辑器撤销、保存，save_project 只另存副本"}else if guard.doc.is_some(){"会话工程快照，非桌面实时状态"}else{"内置示例，并未打开用户工程"},"name":doc.meta.name,"fps":tl.fps,"stats":tl.stats,"chapters":tl.chapters,"errors":b.diagnostics.errors.len(),"warnings":b.diagnostics.warnings.len()})
                 }
                 "moworkshop_compile" => {
                     json!({"ok":valid,"timeline":tl,"summary":kernel_summary(&b),"stats":tl.stats,"chapters":tl.chapters,"diagnostics":b.diagnostics})
@@ -750,8 +846,7 @@ fn run(app: &App, name: &str, args: &Value, write: bool) -> Result<Value, String
             "moworkshop_synthesize" | "moworkshop_batch_characters"
         ) || out["applied"] == true)
     {
-        out["revision"] = json!(revision(&doc));
-        *guard = Some(doc)
+        out["revision"] = json!(guard.commit(doc));
     } else {
         out["revision"] = json!(rev)
     }
@@ -783,7 +878,7 @@ pub(super) fn mcp_handle(req: Value, app: &App) -> Value {
                 .as_str()
                 .filter(|v| matches!(*v, "2024-11-05" | "2025-03-26" | "2025-06-18"))
                 .unwrap_or("2025-11-25");
-            json!({"protocolVersion":ver,"capabilities":{"tools":{},"resources":{},"prompts":{}},"serverInfo":{"name":"moworkshop","version":APP_VERSION},"instructions":"先 tools/list，再 moworkshop_state 与 get_script。行从 1、帧从 0。写时带 ifRevision；校验后用 save_project 新建副本。无自动保存，不控制桌面。"})
+            json!({"protocolVersion":ver,"capabilities":{"tools":{},"resources":{},"prompts":{}},"serverInfo":{"name":"moworkshop","version":APP_VERSION},"instructions":"先 tools/list，再 moworkshop_state 与 get_script。行从 1、帧从 0。写时带 ifRevision；校验后用 save_project 新建副本。先看 state.scope；前台同步模式会更新编辑器并可撤销，独立模式只改快照。"})
         }
         "ping" => json!({}),
         "tools/list" => json!({"tools":mcp_tools()}),
@@ -868,4 +963,33 @@ pub(super) fn mcp_handle(req: Value, app: &App) -> Value {
         _ => return error(-32601, "未知方法"),
     };
     json!({"jsonrpc":"2.0","id":id,"result":result})
+}
+
+#[cfg(test)]
+mod editor_tests {
+    use super::*;
+    #[test]
+    fn editor_rejects_stale_compiles_and_unrelated_previews() {
+        let mut s = Snapshot::default();
+        let original = kproject::sample_doc();
+        let mut modified = original.clone();
+        modified.rgl.push_str("\n# external");
+        let mut src = json!({"key":"editor-one-123456", "claim":true, "seq":1});
+        s.compile(original.clone(), &src);
+        let first = s.version(&original);
+        let rev = s.commit(modified.clone());
+        src["seq"] = json!(2);
+        s.compile(original.clone(), &src);
+        s.compile(original.clone(), &json!({"temporary":true}));
+        assert_eq!(s.doc.as_ref().unwrap().rgl, modified.rgl);
+        src["ack"] = json!(rev);
+        s.compile(modified.clone(), &src);
+        assert!(s.editor.as_ref().unwrap().pending.is_none());
+        src["seq"] = json!(1);
+        s.compile(original.clone(), &src);
+        assert_eq!(s.doc.as_ref().unwrap().rgl, modified.rgl);
+        src["key"] = json!("editor-two-123456");
+        s.compile(original.clone(), &src);
+        assert_ne!(first, s.version(&original));
+    }
 }

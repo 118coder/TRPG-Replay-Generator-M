@@ -49,6 +49,7 @@ impl<'a> Sweep<'a> {
                     frame: st.start,
                     voice: false,
                     asterisk: None,
+                    clip: None,
                     line: st.line,
                 });
             }
@@ -218,6 +219,15 @@ impl<'a> Sweep<'a> {
                                 &self.settings,
                             ))
                         });
+                        // 已结束对白只留在转场的出发帧。黑场的目标帧不再继承上一句的头像/气泡；
+                        // 显式放置的常驻层和并行轨道上仍在说话的角色不受影响。
+                        let black = self.scene.background.as_ref().is_some_and(|bg| {
+                            bg.key.eq_ignore_ascii_case("black") || bg.key.eq_ignore_ascii_case("bg:black")
+                        }) || self.pending.as_ref().is_some_and(|t| t.effect == "fadeblack" || t.alpha_mode == "black");
+                        if black && self.last_dialogue.is_none() {
+                            self.scene.sprites.retain(|s| s.persistent);
+                            self.scene.bubbles.retain(|b| b.persistent);
+                        }
                     }
                     PlaceKind::Animation => {
                         // 常驻立绘各自占 AmS1…AmS8；同名放置替换原槽，其余槽位保留，
@@ -332,11 +342,19 @@ impl<'a> Sweep<'a> {
                                     }
                                     let media =
                                         self.media_index.get(single.as_str()).copied();
-                                    let (mut geom, key) = layout::sprite_geom(
+                                    let (mut geom, mut key) = layout::sprite_geom(
                                         self.project,
                                         single,
                                         slot.unwrap_or(0),
                                     );
+                                    let mut expression = "default".to_string();
+                                    if let Some(v) = ov.placed_variant.as_ref().filter(|v| v.animation == *single) {
+                                        if let Some(art) = self.project.portraits.get(&v.name)
+                                            .and_then(|map| map.get(&v.subtype)).filter(|k| !k.is_empty()) {
+                                            key.clone_from(art);
+                                            expression.clone_from(&v.subtype);
+                                        }
+                                    }
                                     if let Some((mx, my)) = self.moved.get(single) {
                                         geom.x = *mx;
                                         geom.y = *my;
@@ -406,7 +424,7 @@ impl<'a> Sweep<'a> {
                                             brightness: 100.0,
                                             primary: false,
                                             portrait: key,
-                                            expression: "default".into(),
+                                            expression,
                                             anchor: geom.anchor,
                                             color: layout::color_for(single),
                                             mirror: false,

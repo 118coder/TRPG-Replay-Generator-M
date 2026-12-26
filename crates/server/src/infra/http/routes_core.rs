@@ -3,7 +3,7 @@ use super::super::super::*;
 use std::time::Instant;
 
 pub(crate) fn owns(path: &str) -> bool {
-    matches!(path, "/api/media/relink" | "/api/movie" | "/api/rules" | "/api/compile" | "/api/export" | "/api/export/save" | "/api/frame-manifest" | "/api/encode" | "/api/video-to-mp4" | "/api/project/pack")
+    matches!(path, "/api/voice/edit" | "/api/pr/handoff" | "/api/dev/ready" | "/api/media/relink" | "/api/movie" | "/api/rules" | "/api/compile" | "/api/export" | "/api/export/save" | "/api/frame-manifest" | "/api/encode" | "/api/video-to-mp4" | "/api/project/pack")
 }
 
 pub(crate) fn handle(
@@ -13,6 +13,22 @@ pub(crate) fn handle(
     t0: Instant,
 ) -> (u16, &'static str, Vec<u8>) {
     match path {
+        "/api/voice/edit" => match voice_edit::run(app,req) {
+            Ok(r)=>json_ok(r),Err(e)=>json_err(400,"E_VOICE_EDIT",e),
+        },
+        "/api/pr/handoff" => match pr_handoff::run(app,req) {
+            Ok(r)=>json_ok(r),Err(e)=>json_err(400,"E_PR",e),
+        },
+        "/api/dev/ready" => {
+            let Some(dir) = std::env::var_os("MW_LIVE_DIR").map(PathBuf::from) else {
+                return json_err(404, "E_DEV", "开发服务未启用");
+            };
+            let id = req["generation"].as_u64().unwrap_or(0);
+            if id == 0 || fs::write(dir.join("ready"), id.to_string()).is_err() {
+                return json_err(400, "E_DEV", "无法确认切换版本");
+            }
+            json_ok(json!({"ok":true}))
+        }
         "/api/media/relink" => {
             let result = (|| -> Result<Value, String> {
                 let options = &req["options"];

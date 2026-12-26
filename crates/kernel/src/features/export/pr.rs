@@ -153,6 +153,54 @@ pub fn export_premiere_xml_with_tracks_and_assets(
     (xml, text_assets)
 }
 
+// PR 同一条音轨不能同时承载两段重叠的声音。每类声音独立排轨，优先复用
+// 最早空出来的轨道（首尾相接不算重叠）。不改起点、素材入点或长度。
+fn append_audio_lanes(out: &mut Vec<String>, mut clips: Vec<(u64, u64, String)>) {
+    use std::cmp::Reverse;
+    use std::collections::BinaryHeap;
+    if clips.is_empty() {
+        out.push(wrap_audio_track(&[]));
+        return;
+    }
+    clips.sort_by_key(|c| c.0);
+    let mut lanes: Vec<Vec<String>> = Vec::new();
+    let mut ends: BinaryHeap<Reverse<(u64, usize)>> = BinaryHeap::new();
+    for (start, end, xml) in clips {
+        let lane = match ends.peek().copied() {
+            Some(Reverse((free, index))) if free <= start => {
+                ends.pop();
+                index
+            }
+            _ => {
+                lanes.push(Vec::new());
+                lanes.len() - 1
+            }
+        };
+        lanes[lane].push(xml);
+        ends.push(Reverse((end, lane)));
+    }
+    out.extend(lanes.iter().map(|clips| wrap_audio_track(clips)));
+}
+
+fn sequence_markers(project: &Project, timeline: &Timeline) -> String {
+    let mut items = Vec::new();
+    for chapter in &timeline.chapters {
+        items.push((chapter.start, "章节", chapter.title.as_str()));
+    }
+    for marker in &project.overrides.markers {
+        items.push((marker.frame, "工作标记", marker.name.as_str()));
+    }
+    items.sort_by_key(|i|i.0);
+    let mut xml=String::new();
+    for (frame,kind,name) in items {
+        if frame>=timeline.total_frames {continue;}
+        let text:String=name.chars().filter(|c| !c.is_control()).collect();
+        let text=if text.trim().is_empty(){kind}else{text.trim()};
+        xml.push_str(&format!("\t\t\t\t<marker><name>{}</name><comment>{kind}</comment><in>{frame}</in><out>-1</out></marker>\n",esc(text)));
+    }
+    xml
+}
+
 fn premiere_xml_inner(
     project: &Project,
     timeline: &Timeline,
@@ -212,6 +260,7 @@ fn premiere_xml_inner(
         for (ps, pe) in segment_pieces(seg, &breakpoints, force_split_clip) {
             let bg_state = seg.scene.background.as_ref().filter(|bg| {
                 !bg.name.is_empty() && bg.name != "black" && bg.name != "NA"
+                    && !matches!(bg.key.to_ascii_lowercase().as_str(),"empty"|"transparent"|"none")
             });
             bg_samples.push((ps, pe, bg_state.cloned()));
         }
@@ -237,7 +286,27 @@ fn premiere_xml_inner(
                     resolve_media_file(project, &bg)
                 }
             });
-        let url = pr_pathurl(root, &raw_file);
+        // 内置纯色没有磁盘来源，复用生成图通道，不能要求用户去找名为 white 的文件。
+        let solid = match bg_key.to_ascii_lowercase().as_str() {
+            "white" => Some("#ffffff"),
+            "greenscreen" => Some("#00b140"),
+            "notetext" => Some("#76b900"),
+            _ => None,
+        };
+        let url = if let Some(color) = solid {
+            text_tokens.entry(format!("solid:{color}")).or_insert_with(|| {
+                let file = format!("auto_TX_{next_text_asset}.png");
+                next_text_asset += 1;
+                let token = format!("mw-text://{file}");
+                text_assets.push(PremiereTextAsset {
+                    file, token: token.clone(), width: canvas_w, height: canvas_h,
+                    bubble: serde_json::json!({"solidBackground":color}),
+                });
+                token
+            }).clone()
+        } else {
+            pr_pathurl(root, &raw_file)
+        };
         let fid = file_id_for(&format!("bg:{}:{}", bg, url));
         let cid = next_clip_id("BG_clip");
         let (origin_w, origin_h) =
@@ -832,8 +901,8 @@ fn premiere_xml_inner(
         .iter()
         .any(|e| e.kind.eq_ignore_ascii_case("se") || e.kind.eq_ignore_ascii_case("voice"));
     if has_sfx_events {
-        let mut seen_audio: std::collections::BTreeSet<(u64, String, bool)> =
-            std::collections::BTreeSet::new();
+        // Timeline.audio 是原始事件表。两条不同语句可在同一帧引用同一素材，
+        // 不可按文件名和时间合并。旧场景切片去重由 timeline_audio_events 处理。
         for ev in audio_events.iter().filter(|e| {
             e.kind.eq_ignore_ascii_case("se") || e.kind.eq_ignore_ascii_case("voice")
         }) {
@@ -878,9 +947,6 @@ fn premiere_xml_inner(
                 ev.voice
             };
             let start = ev.frame;
-            if !seen_audio.insert((start, raw_ref.to_string(), is_voice)) {
-                continue;
-            }
             let fallback_dur = timeline
                 .stmts
                 .iter()
@@ -901,7 +967,9 @@ fn premiere_xml_inner(
             let dur = audio_duration_frames(root, &raw_file, fps)
                 .unwrap_or(fallback_dur)
                 .max(1);
-            let end = start + dur;
+            let clip = ev.clip.as_ref().filter(|v| v.valid());
+            let source_in = clip.map_or(0, |v| v.source_in);
+            let end = start + clip.map_or(dur, |v| v.frames);
             let clip_name = {
                 let base = basename_of(&raw_file);
                 if base.is_empty() {
@@ -918,17 +986,17 @@ fn premiere_xml_inner(
                 let fid = file_id_for(&format!("voice:{}:{}", raw_ref, url));
                 let cid = next_clip_id("Voice_clip");
                 let label = media_label_color(project, lookup_name, "Violet");
-                voice_clips.push(xml_audio_clip(
-                    &cid, &fid, &clip_name, &url, fps, start, end, &label,
-                ));
+                voice_clips.push((start, end, xml_audio_clip_from(
+                    &cid, &fid, &clip_name, &url, fps, start, end, &label, source_in,
+                )));
                 }
             } else if tracks.se {
                 let fid = file_id_for(&format!("se:{}:{}", raw_ref, url));
                 let cid = next_clip_id("SE_clip");
                 let label = media_label_color(project, lookup_name, "Yellow");
-                se_clips.push(xml_audio_clip(
-                    &cid, &fid, &clip_name, &url, fps, start, end, &label,
-                ));
+                se_clips.push((start, end, xml_audio_clip_from(
+                    &cid, &fid, &clip_name, &url, fps, start, end, &label, source_in,
+                )));
             }
         }
     } else {
@@ -1032,26 +1100,26 @@ fn premiere_xml_inner(
                 let fid = file_id_for(&format!("voice:{}:{}", raw_ref, url));
                 let cid = next_clip_id("Voice_clip");
                 let label = media_label_color(project, lookup_name, "Violet");
-                voice_clips.push(xml_audio_clip(
+                voice_clips.push((start, end, xml_audio_clip(
                     &cid, &fid, &clip_name, &url, fps, start, end, &label,
-                ));
+                )));
                 }
             } else if tracks.se {
                 let fid = file_id_for(&format!("se:{}:{}", raw_ref, url));
                 let cid = next_clip_id("SE_clip");
                 let label = media_label_color(project, lookup_name, "Yellow");
-                se_clips.push(xml_audio_clip(
+                se_clips.push((start, end, xml_audio_clip(
                     &cid, &fid, &clip_name, &url, fps, start, end, &label,
-                ));
+                )));
             }
         }
     }
     }
     if tracks.se {
-        audio_tracks.push(wrap_audio_track(&se_clips));
+        append_audio_lanes(&mut audio_tracks, se_clips);
     }
     if tracks.voice {
-        audio_tracks.push(wrap_audio_track(&voice_clips));
+        append_audio_lanes(&mut audio_tracks, voice_clips);
     }
 
     format!(
@@ -1075,10 +1143,11 @@ fn premiere_xml_inner(
 {atracks}\n\
 \t\t\t\t\t</audio>\n\
 \t\t\t\t</media>\n\
-\t\t\t</sequence>\n\
+{markers}\t\t\t</sequence>\n\
 \t\t</children>\n\
 \t</project>\n\
 </xmeml>\n",
+        markers = sequence_markers(project,timeline),
         dur = timeline.total_frames,
         fps = fps,
         seq = esc(

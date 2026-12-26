@@ -1,5 +1,18 @@
 //! Small owned-buffer ABI. No generated JS bindings and no network calls during sampling.
 use serde_json::{json, Value};
+thread_local! {
+    static SNAP: std::cell::RefCell<moworkshop_kernel::cut_rules::SnapIndex> = std::cell::RefCell::default();
+}
+fn dispatch(v:&Value)->Result<Value,String>{
+    if v["op"]=="cut.snap" {
+        return SNAP.with(|index| {
+            let mut index=index.borrow_mut();
+            if v["points"].is_array(){index.load(&v["points"]);}
+            Ok(index.pick(v))
+        });
+    }
+    moworkshop_kernel::rules::dispatch(v)
+}
 #[no_mangle]
 pub extern "C" fn rules_alloc(len: usize) -> *mut u8 {
     let b = vec![0u8; len].into_boxed_slice();
@@ -22,7 +35,7 @@ pub unsafe extern "C" fn rules_call(ptr: *const u8, len: usize) -> u64 {
         json!({"ok":false,"error":"规则请求过大"})
     } else {
         match serde_json::from_slice::<Value>(std::slice::from_raw_parts(ptr, len)) {
-            Ok(v) => match moworkshop_kernel::rules::dispatch(&v) {
+            Ok(v) => match dispatch(&v) {
                 Ok(value) => json!({"ok":true,"value":value}),
                 Err(error) => json!({"ok":false,"error":error}),
             },

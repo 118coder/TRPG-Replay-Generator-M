@@ -31,6 +31,10 @@ mod pr_timeline;
 mod pr;
 
 use common::*;
+/// Keep collected copies and standard xmeml on the same URL encoding rules.
+pub fn premiere_media_url(path: &str) -> String {
+    common::pr_pathurl(None, path)
+}
 use media_probe::{audio_duration_frames, media_image_dims};
 use pr_clip::*;
 use pr_geom::*;

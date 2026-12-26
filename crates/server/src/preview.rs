@@ -133,7 +133,7 @@ pub(super) fn compile_response(req: &Value, app: &App, t0: Instant) -> Response 
         let mut b = kernel_build(&doc);
         apply_dice(&mut b, mode, edge);
         if let Ok(mut last) = app.last.lock() {
-            *last = Some(doc);
+            last.compile(doc, &req["editor"]);
         }
         return full(&b, None, t0);
     };
@@ -157,7 +157,7 @@ pub(super) fn compile_response(req: &Value, app: &App, t0: Instant) -> Response 
     };
     if response.0 == 200 {
         if let Ok(mut last) = app.last.lock() {
-            *last = Some(doc);
+            last.compile(doc, &req["editor"]);
         }
         if preview.build.timeline.segments.len() <= 12_000 {
             *state = Some(Session { client: client.into(), revision, mode: mode.into(), edge, preview });

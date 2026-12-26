@@ -206,3 +206,77 @@ pub(super) fn apply_placement_transitions(
         }
     }
 }
+
+
+/// 只在有裁剪处切画面。先切分再生成真实帧索引、挂载 cue 和转场，避免偏移音频或破坏 slice。
+pub(super) fn trim_visual_layers(segments: &mut Vec<Segment>, stmts: &[StmtTime], overrides: &Overrides) {
+    let mut edges: BTreeMap<u64, Vec<(&str, i32)>> = BTreeMap::new();
+    for (line, ov) in &overrides.lines {
+        if ov.visual_trims.is_empty() { continue; }
+        let Some(st) = line.parse::<usize>().ok().and_then(|n| n.checked_sub(1)).and_then(|i| stmts.get(i)) else { continue };
+        for (layer, v) in &ov.visual_trims {
+            // [0, 0) 表示删除整个小节；其他空/倒置范围仍按无效输入忽略。
+            if v.span == 0 || v.span > 2_160_000 || (v.from >= v.to && v.from != 0) || v.to > v.span || v.offset > 2_160_000 { continue; }
+            let at = st.start.saturating_add(v.offset);
+            // 后续缩短整句时，旧的裁剪区间不能越过新句尾，误隐藏下一句同槽角色。
+            let own_line = layer == "Bb" || layer == "props" || (layer.starts_with("Am") && !layer.starts_with("AmS"));
+            let span = if own_line { v.span.min(st.frames.saturating_sub(v.offset)) } else { v.span };
+            for (lo, hi) in [(0, v.from.min(span)), (v.to, span)] {
+                if lo >= hi { continue; }
+                edges.entry(at.saturating_add(lo)).or_default().push((layer, 1));
+                edges.entry(at.saturating_add(hi)).or_default().push((layer, -1));
+            }
+        }
+    }
+    if edges.is_empty() { return; }
+    assign_scene_layers(segments);
+    let original = std::mem::take(segments);
+    let mut last_index = Vec::with_capacity(original.len());
+    let mut hidden: BTreeMap<&str, i32> = BTreeMap::new();
+    let mut edges = edges.into_iter().peekable();
+    for mut seg in original {
+        let source = seg.trans_from.or_else(|| seg.index.checked_sub(1)).and_then(|idx| last_index.get(idx).copied());
+        let mut start = seg.start;
+        loop {
+            while edges.peek().is_some_and(|(t, _)| *t <= start) {
+                for (key, delta) in edges.next().unwrap().1 {
+                    *hidden.entry(key).or_default() += delta;
+                }
+            }
+            let end = edges.peek().map_or(seg.end, |(t, _)| (*t).min(seg.end));
+            let last = end == seg.end;
+            let mut part = if last { std::mem::take(&mut seg) } else { seg.clone() };
+            part.index = segments.len();
+            part.start = start;
+            part.end = end;
+            part.frames = end.saturating_sub(start);
+            if part.transition.frames > 0 { part.trans_from = source.filter(|n| n + 1 != part.index); }
+            let visible = |key: &str| hidden.get(key).copied().unwrap_or(0) <= 0;
+            if !visible("bg") { part.scene.background = None; }
+            if !visible("props") { part.scene.props.clear(); }
+            if !visible("music") { part.scene.music = None; }
+            if !visible("replay") {
+                part.scene.hp.clear();
+                part.scene.dice = None;
+            }
+            if !visible("adjust") {
+                let scene = &mut part.scene;
+                scene.grade = "none".into();
+                scene.lens = Default::default();
+                scene.lens_params.clear();
+                scene.fx_params.clear();
+                scene.vignette = 0.0;
+                scene.dim = 0.0;
+                scene.flash = 0.0;
+                scene.glitch = 0.0;
+                scene.shake = 0.0;
+            }
+            part.scene.sprites.retain(|s| visible(&s.layer));
+            part.scene.bubbles.retain(|b| visible(&b.layer));
+            segments.push(part);
+            if last { break; }
+            start = end;
+        }
+        last_index.push(segments.len() - 1);
+    }
+}

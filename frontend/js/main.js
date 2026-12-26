@@ -315,13 +315,16 @@
     startPreviewLoop();
     try {
       MW.CommandZh.bind($('#commandLanguage'));
-      const [r, dictionary] = await Promise.all([MW.api.bootstrap(), MW.api.perfCatalog().catch(()=>null)]);
+      const [initial, dictionary] = await Promise.all([MW.api.bootstrap(), MW.api.perfCatalog().catch(()=>null)]);
+      const r=MW.DevResume ? await MW.DevResume(initial).catch(e=>{
+        delete MW.DevResume;delete MW.DevPosition;MW.toast('恢复工程失败：'+e.message,'warn');return initial;
+      }) : initial;
       if (dictionary) { MW.CommandZh.install(dictionary); MW.S.perfCatalog = dictionary; }
       else { MW.S.perfCatalog = null; MW.toast('演出目录加载失败，部分指令暂时显示原文', 'warn'); }
       MW.S.server=r.server;
       MW.S.catalog=r.catalog;
       MW.S.projects=r.projects||[];
-      if(MW.Home.shouldStart(r)){
+      if(!MW.DevResume && MW.Home.shouldStart(r)){
         await MW.Home.show();
         if(isDesktop)setTimeout(()=>MW.Updater?.check({manual:false}).catch(()=>{}),4000);
         return;
@@ -332,9 +335,9 @@
       MW.S.summary = r.summary;
       MW.S.diags = r.diagnostics || { errors: [], warnings: [] };
       MW.S.source = r.source || null;
-      MW.S.mediaSource = r.source?.path || null;
+      MW.S.mediaSource = r.mediaSource || r.source?.path || null;
       MW.S.episodes = r.episodes || [];
-      MW.S.localBundle = null;
+      MW.S.localBundle = r.localBundle || null;
       MW.S.ready = true;
       MW.Home.enter();
 
@@ -354,6 +357,7 @@
       }
       MW.emit('doc');
       updateChrome();
+      if(MW.DevPosition){await MW.DevPosition();return;}
       if (isDesktop && r.source && MW.S.episodes.length > 1 && !['line','frame','time','shot','selftest'].some(k=>q0.has(k))) MW.Dialogs.openEpisodes();
       else if (r.source) MW.toast(`已载入回声工坊工程 · ${r.source.episode}`, 'ok', 3200);
       else MW.toast('摸工坊已就绪 · 示例工程', 'ok', 2200);
@@ -559,13 +563,11 @@
       MW.emit('snap');
       MW.Timeline?.toolRail?.sync?.();
     };
-    // 波纹编辑没有实现：如实降级成禁用态，而不是点了没反应的假按钮
     const rippleBtn = $('#rippleBtn');
     if (rippleBtn) {
-      rippleBtn.disabled = true;
-      rippleBtn.classList.remove('active');
-      rippleBtn.title = '波纹编辑 · 规划中';
-      rippleBtn.dataset.tip = '波纹编辑 · 规划中';
+      rippleBtn.title = rippleBtn.dataset.tip = '波纹删除选中的主轨大节（Shift+Delete）';
+      rippleBtn.setAttribute('aria-label',rippleBtn.title);
+      rippleBtn.onclick = () => MW.Timeline.rippleDelete();
     }
     $('#snapBtn').classList.toggle('active', MW.S.ui.snap);
 
@@ -861,6 +863,7 @@
     else if (e.key === '4') MW.setMode('stage');
     else if (e.key === 'Delete' || e.key === 'Backspace') {
       if (normal) return;
+      if (MW.Timeline?.ownsDelete?.()) { e.preventDefault(); return; }
       // 素材库 / 时间轴 / 舞台 / 弹窗里的 Delete 有自己的语义，别当成「删剧本行」
       if (e.target && e.target.closest && e.target.closest('#libBody,#tlScroll,#stageShell,#modalRoot')) return;
       if (MW.S.selection.line) {

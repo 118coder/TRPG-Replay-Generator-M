@@ -82,7 +82,7 @@
     const rule=seg.dialogue?MW.SoundMagic.rules().get(seg.line):null;
     if(cached?.raw===raw&&cached.rule===rule)return cached;
     const tracks=rule||seg.audio?.length||seg.scene?.sfx?.length?MW.Sound.tracks(seg):[],recorded=tracks.find(t=>t.voice);
-    const pending=!tracks.noSpeech&&!recorded&&seg.dialogue&&/\{\*[^{}]*\}/.test(raw);
+    const pending=!tracks.noSpeech&&!recorded&&seg.dialogue&&raw.includes('{*')&&soundBoxes(raw).some(b=>b.name.startsWith('*'));
     const result={raw,tracks,recorded,pending,rule};audioCache.set(seg,result);return result;
   }
   /* ---------------- 台词行内音效框 `{名字}` / `{名字;延迟帧}` ---------------- */
@@ -106,48 +106,46 @@
   const soundLength = (seconds) => (seconds ? ` · 长 ${MW.Features.Editor.formatSoundSeconds ? MW.Features.Editor.formatSoundSeconds(seconds) : seconds.toFixed(1) + 's'}` : '');
   const isVoiceSound = (box) => { const nm = cleanSoundName(box.name); return box.star || /^@?voice[:/]/i.test(nm) || nm.startsWith('@/voice') || nm.startsWith('@/convert') || nm.includes('/') || nm.includes('\\'); };
   function soundBoxes(raw) {
-    const out = [];
-    String(raw || '').replace(/\{([^{}]*)\}/g, (full, inner, index) => {
-      const parts = String(inner).split(';');
-      const nameRaw = String(parts[0] || '').trim();
-      const tail = String(parts[1] || '').trim();
-      out.push({ index, nameRaw, name: cleanSoundName(nameRaw), tail, delay: /^\d+$/.test(tail) ? Number(tail) : 0, star: tail.startsWith('*'), full });
-      return full;
-    });
-    return out;
+    // 与内核 strip_sounds 一样从末尾向前读；正文里同名的 {括号} 不是声音。
+    const line = String(raw || ''), boxes = [];
+    let end = line.trimEnd().length;
+    while (end && line[end-1] === '}') {
+      const index = line.lastIndexOf('{',end-1);
+      if (index < 0) break;
+      const full = line.slice(index,end), inner = full.slice(1,-1);
+      const [name, time = ''] = inner.split(';'), nameRaw = name.trim(), tail = time.trim();
+      const star = tail.startsWith('*');
+      if (inner.includes('}') || (tail && (star ? tail.length === 1 || !Number.isFinite(Number(tail.slice(1))) : !/^\d+$/.test(tail)))) break;
+      boxes.push({index,full,nameRaw,name:cleanSoundName(nameRaw),star});
+      end = index;
+      while (end && /\s/.test(line[end-1])) end--;
+    }
+    return boxes.reverse();
+  }
+  function changeSoundBox(raw, tokenIndex, replace) {
+    const box = soundBoxes(raw)[tokenIndex];
+    if (!box) return raw;
+    return raw.slice(0,box.index) + replace(box) + raw.slice(box.index+box.full.length);
   }
   function updateSoundBoxDelay(raw, tokenIndex, delay) {
-    let i = -1;
-    return String(raw || '').replace(/\{([^{}]*)\}/g, (full, inner) => {
-      i++;
-      if (i !== tokenIndex) return full;
-      const parts = String(inner).split(';');
-      const name = parts[0] || '';
-      const tail = delay > 0 ? ';' + Math.round(delay) : '';
-      return '{' + name + tail + '}';
-    });
+    return changeSoundBox(raw,tokenIndex,b => '{'+b.nameRaw+(delay>0?';'+Math.round(delay):'')+'}');
   }
   function removeSoundBox(raw, tokenIndex) {
-    let i = -1;
-    return String(raw || '').replace(/\{([^{}]*)\}/g, (full) => { i++; return i === tokenIndex ? '' : full; });
+    return changeSoundBox(raw,tokenIndex,()=> '');
   }
   function appendSoundBox(raw, name, delay) {
-    const line = String(raw || '');
-    const ws = line.match(/\s*$/)[0];
-    const body = line.slice(0, line.length - ws.length);
-    const m = body.match(/^(\[[^\]]+\](?:<[^>]*>)?:)([\s\S]*?)((?:<[^>]+>)*(?:\{[^{}]*\})*)$/);
-    if (!m || !name || /[\r\n]/.test(name)) return null;
-    const token = '{' + name + (delay > 0 ? ';' + Math.round(delay) : '') + '}';
-    return m[1] + m[2] + m[3] + token + ws;
+    const body = raw.trimEnd();
+    if (!MW.dialogParts(body) || !name || /[{}\r\n]/.test(name)) return null;
+    return body + '{' + name + (delay > 0 ? ';' + Math.round(delay) : '') + '}' + raw.slice(body.length);
   }
   function dialogSegmentAtFrame(frame) {
     const segs = ((MW.S.tl && MW.S.tl.segments) || []).filter((s) => s && s.dialogue && s.frames > 0);
     if (!segs.length) return null;
-    const at = segs.find((s) => { const a = s.stmtStart ?? s.start; return frame >= a && frame < a + Math.max(1, s.frames); });
+    const at = segs.find(s => frame >= s.start && frame < s.end);
     if (at) return at;
     let best = null, dist = Infinity;
     for (const s of segs) {
-      const a = s.stmtStart ?? s.start, d = frame < a ? a - frame : Math.max(0, frame - (a + Math.max(1, s.frames) - 1));
+      const a = s.stmtStart ?? s.start, d = frame < a ? a - frame : Math.max(0, frame - ((s.stmtEnd ?? s.end) - 1));
       if (d < dist) { dist = d; best = s; }
     }
     return best;
@@ -210,6 +208,8 @@
   }
 
   function init() {
+    const voiceBtn=MW.$('#tlVoiceStudio');
+    if(voiceBtn)voiceBtn.onclick=()=>sections.openVoice(selectedClip?.line||MW.S.selection.line);
     rulerEl = MW.$('#tlRuler');
     lanesEl = MW.$('#tlLanes');
     gutterEl = MW.$('#tlGutter');
@@ -226,7 +226,7 @@
     MW.on('compiled', onCompiled);
     MW.on('edit-source',()=>{selectedClip=null;sequenceScope=null;clipClipboard=null;});
     let lastSelection=null;
-    MW.on('project',()=>{lastSelection=null;manualPan=false;markListSig='';});
+    MW.on('project',()=>{selectedClip=null;timelineActive=false;clipClipboard=null;lastSelection=null;manualPan=false;markListSig='';});
     MW.on('markers',()=>{if(MW.S.mode==='pro')render();});
     MW.on('playing',()=>{manualPan=false;});
     // 播放时主动翻看别处，直到下次播放或明确定位才继续跟随。
@@ -241,15 +241,19 @@
       if(event?.reveal&&!event.seek){manualPan=false;scrollToSelection();}
     });
     MW.on('tick', tick);
-    MW.on('doc', change=>{if(!change?.willCompile)render();});
+    MW.on('doc', change=>{
+      if (change?.mcp || change?.history) { selectedClip=null; clipEditorCtrl.close(); }
+      if(!change?.willCompile)render();
+    });
     MW.on('mode',()=>{
-      if(MW.S.mode!=='pro')return;
+      if(MW.S.mode!=='pro'){ timelineActive=false; selectedClip=null; clipEditorCtrl.close(); return; }
       followOnOpen=lastSelection!==MW.S.selection.line;lastSelection=MW.S.selection.line;render();
     });
     MW.on('command-language', render);
     MW.on('view', render);
     document.addEventListener('pointerdown', (e) => {
-      timelineActive = !!(e.target && e.target.closest && e.target.closest('#timelineWrap'));
+      timelineActive = !!e.target?.closest?.('#timelineWrap,#tlClipPop');
+      if (selectedClip && e.target?.closest?.('#scriptList,#scriptEditor')) sections.clear();
     }, true);
     document.addEventListener('keydown', (e) => {
       if (MW.S.mode !== 'pro' || e.defaultPrevented || e.isComposing) return;
@@ -285,20 +289,33 @@
       }
       const inTimeline = timelineActive || (e.target && e.target.closest && e.target.closest('#timelineWrap'));
       if (!inTimeline) return;
+      if (!mod && !e.altKey && e.key === 'Escape' && selectedClip) {
+        e.preventDefault(); e.stopPropagation(); clipEditorCtrl.close(); sections.clear(); return;
+      }
+      if (!mod && !e.altKey && e.key === 'Enter' && selectedClip && !e.target.closest?.('button')) {
+        e.preventDefault(); e.stopPropagation(); openClipEditor(selectedClip.line); return;
+      }
+      if (!mod && e.altKey && selectedClip && !sections.lineEdit(selectedClip) && ['ArrowLeft','ArrowRight'].includes(e.key)) {
+        e.preventDefault(); e.stopPropagation();
+        sections.offset(selectedClip, (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 5 : 1)); return;
+      }
       if (mod && !e.altKey && !e.shiftKey && k === 'c') {
         if (selectedClip) { e.preventDefault(); e.stopPropagation(); copySelectedClip(); }
         return;
       }
       if (mod && !e.altKey && !e.shiftKey && k === 'x') {
-        if (selectedClip) { e.preventDefault(); e.stopPropagation(); copySelectedClip(); deleteSelectedClip(); }
+        if (selectedClip) { e.preventDefault(); e.stopPropagation(); if (copySelectedClip()) deleteSelectedClip(); }
         return;
       }
       if (mod && !e.altKey && !e.shiftKey && k === 'v') {
         if (clipClipboard) { e.preventDefault(); e.stopPropagation(); pasteTimelineClip(); }
         return;
       }
-      if (!mod && !e.altKey && (e.key === 'Delete' || e.key === 'Backspace') && selectedClip) {
-        e.preventDefault(); e.stopPropagation(); deleteSelectedClip(); return;
+      if (!mod && !e.altKey && (e.key === 'Delete' || e.key === 'Backspace')) {
+        // 空选区和长按的重复按键也要接住，不能冒泡给全局的剧本删行。
+        e.preventDefault(); e.stopPropagation();
+        if (selectedClip && !e.repeat) { clipEditorCtrl.close(); if(e.shiftKey)sections.ripple();else deleteSelectedClip(); }
+        return;
       }
       if (!mod && !e.altKey && !e.shiftKey && k === 's') {
         e.preventDefault(); e.stopPropagation();
@@ -315,6 +332,7 @@
         e.preventDefault(); e.stopPropagation(); fit(); return;
       }
     }, true);
+    MW.$('#tlSection').onclick = () => { if (selectedClip) openClipEditor(selectedClip.line); };
     const qjBtn = MW.$('#tlQuickJumpBtn');
     if (qjBtn) qjBtn.onclick = () => openQuickJump();
     toolRailCtrl.init();
@@ -333,25 +351,27 @@
   }
 
   /* ---------------- 吸附 ---------------- */
-  // 候选：播放头 + 每个片段的起止帧；阈值按 6px 折算成帧，所以缩放越小吸附范围越大
-  function snapFrames(f) {
-    if (!MW.S.ui.snap) return f;
-    const ppf = pxPerFrame();
-    if (!ppf) return f;
-    const thr = 6 / ppf;
-    const cands = [MW.S.time];
-    ((MW.S.tl && MW.S.tl.segments) || []).forEach((s) => {
-      if ((s.frames || 0) <= 0) return;
-      cands.push(s.start, s.end);
-    });
-    let best = null, bestD = Infinity;
-    cands.forEach((c) => {
-      const d = Math.abs(c - f);
-      if (d < thr && d < bestD) { bestD = d; best = c; }
-    });
-    if (best == null) { hideSnapLine(); return f; }
-    showSnapLine(best);
-    return Math.round(best);
+  // 每次手势只给 WASM 发一次候选点，移动期间由 Rust 二分匹配左右两端。
+  function snapFrames(f,span=0) {
+    if(!MW.S.ui.snap || !pxPerFrame()){hideSnapLine();return f;}
+    const req={frame:Math.round(f),span:Math.round(span||0),radius:6/pxPerFrame()};
+    if(!dragging?.indexed){
+      const tl=MW.S.tl, points=[0,MW.S.time];
+      for(const group of [tl?.segments,tl?.cues,tl?.chapters]) for(const item of group||[]){
+        if(item.line===dragging?.line && !dragging?.independent && dragging?.kind!=='sfx')continue;
+        points.push(item.start,item.end??(item.start+item.frames));
+      }
+      for(const m of markersOf())points.push(m.frame);
+      for(const el of lanesEl.querySelectorAll('.clip[data-start][data-frames]')){
+        if(el===dragging?.clip)continue;
+        const start=+el.dataset.start;points.push(start,start+(+el.dataset.frames));
+      }
+      req.points=points;
+      if(dragging)dragging.indexed=true;
+    }
+    const result=MW.Rules.call('cut.snap',req);
+    if(result.guide==null)hideSnapLine();else showSnapLine(result.guide);
+    return result.frame;
   }
 
   function showSnapLine(frame) {
@@ -600,7 +620,8 @@
       // 显式时长的背景行独立成片段（拖入/裁剪成 3 秒），其余背景持续到下一次切换
       const runs = [];
       for (const seg of segs) {
-        const key = seg.scene.background ? seg.scene.background.key : '(空)';
+        if (!seg.scene.background) continue;
+        const key = seg.scene.background.key;
         const raw = (MW.getLine(seg.line) || '').trim();
         const explicit = /^<background>/i.test(raw) && !!(MW.getOv(seg.line) || {}).duration;
         const last = runs[runs.length - 1];
@@ -610,7 +631,7 @@
       return runs.map((r) => {
         const raw=(MW.getLine(r.line)||'').trim();
         const target=/^<background>/i.test(raw)?r.line:previousLineMatching(r.line,/^<background>(?:<[^>]+>)?\s*:/i);
-        return `<div class="clip bg" data-line="${r.line}" data-drag-line="${target||r.line}" style="left:${frameToX(r.start)}px;width:${Math.max(8, frameToX(Math.max(1, r.end - r.start)))}px" title="${esc(r.key)} · 拖动调整起始时间"><span class="cl-label">${esc(r.key)}</span>${trimHandleHTML()}</div>`;
+        return `<div class="clip bg" data-start="${r.start}" data-frames="${r.end-r.start}" data-line="${r.line}" data-drag-line="${target||r.line}" style="left:${frameToX(r.start)}px;width:${Math.max(8, frameToX(Math.max(1, r.end - r.start)))}px" title="${esc(r.key)} · 拖动调整起始时间"><span class="cl-label">${esc(r.key)}</span>${trimHandleHTML()}</div>`;
       }).join('');
     }
     if (lane === 'music') {
@@ -628,7 +649,7 @@
       return runs.map((r) => {
         const raw=(MW.getLine(r.line)||'').trim();
         const target=/^<BGM>/i.test(raw)?r.line:previousLineMatching(r.line,/^<BGM>\s*:/i);
-        return `<div class="clip music" data-line="${r.line}" data-drag-line="${target||r.line}" style="left:${frameToX(r.start)}px;width:${Math.max(8, frameToX(Math.max(1, r.end - r.start)))}px" title="♪ ${esc(r.name)} · 拖动调整起始时间"><span class="cl-label">♪ ${esc(r.name)}</span>${trimHandleHTML()}</div>`;
+        return `<div class="clip music" data-start="${r.start}" data-frames="${r.end-r.start}" data-line="${r.line}" data-drag-line="${target||r.line}" style="left:${frameToX(r.start)}px;width:${Math.max(8, frameToX(Math.max(1, r.end - r.start)))}px" title="♪ ${esc(r.name)} · 拖动调整起始时间"><span class="cl-label">♪ ${esc(r.name)}</span>${trimHandleHTML()}</div>`;
       }).join('');
     }
     if (lane === 'sfx') {
@@ -644,23 +665,23 @@
         const claimBox = (name) => {
           const want = cleanSoundName(name);
           let idx = boxes.findIndex((b, i) => !usedBoxes.has(i) && !isVoiceSound(b) && b.name === want);
-          if (idx < 0) idx = boxes.findIndex((b, i) => !usedBoxes.has(i) && b.name === want);
+          if (idx < 0) idx = boxes.findIndex((b, i) => !usedBoxes.has(i) && !b.star && b.name === want);
           if (idx >= 0) usedBoxes.add(idx);
           return idx;
         };
         const tracks = soundInfo(s).tracks.filter((t) => !t.voice);
         for (const t of tracks) {
-          const key = `${s.line}:${t.name}:${t.delay || 0}`;
+          const boxIdx = claimBox(t.name);
+          const key = `${s.line}:${t.name}:${t.delay || 0}:${boxIdx}`;
           if (seen.has(key)) continue;
           seen.add(key);
           const start = s.start + (t.delay || 0);
-          const boxIdx = claimBox(t.name);
-          const delay = boxIdx >= 0 ? boxes[boxIdx].delay : (t.delay || 0);
+          const delay = t.delay || 0;
           const maxDelay = Math.max(0, (MW.stmtOfLine(s.line)?.frames ?? s.frames ?? 1) - 1);
           const drag = boxIdx >= 0 ? ` data-sfx="${boxIdx}" data-sfx-name="${esc(boxes[boxIdx].nameRaw)}" data-sfx-base="${s.start}" data-sfx-delay="${delay}" data-sfx-max="${maxDelay}"` : '';
           // 星标配音用标注的秒数；普通音效用音频文件的实际长度
           const seconds = t.seconds || soundSeconds(t.name);
-          out.push(`<div class="clip sfx" data-line="${s.line}"${drag} style="left:${frameToX(start)}px;width:${Math.max(6, zoom * (seconds || .28))}px" title="音效 ${esc(t.name)} · ${esc(fmtTime(start, fps))}${esc(soundLength(seconds))} · 可左右拖动调整时间"><span class="cl-label">${esc(t.name)}</span></div>`);
+          out.push(`<div class="clip sfx" data-start="${start}" data-frames="${Math.max(1,Math.round((seconds||.28)*fps))}" data-line="${s.line}"${drag} style="left:${frameToX(start)}px;width:${Math.max(6, zoom * (seconds || .28))}px" title="音效 ${esc(t.name)} · ${esc(fmtTime(start, fps))}${esc(soundLength(seconds))} · 可左右拖动调整时间"><span class="cl-label">${esc(t.name)}</span></div>`);
         }
         if (!Array.isArray(s.audio) && !tracks.length && (s.scene?.sfx || []).length) {
           for (const rawName of s.scene.sfx) {
@@ -682,6 +703,7 @@
 
   /* ---------------- 选中片段定位/高亮（已抽离至 features/timeline/selection.js） ---------------- */
   const selectionCtrl = MW.Features.Timeline.createSelection({
+    isWhole: s => sections.whole(s), label: s => sections.label(s),
     getSelectedClip: () => selectedClip, getLanesEl: () => lanesEl, getGutterEl: () => gutterEl,
     getScrollEl: () => scrollEl, contentWidth, xToFrame, clamp, isVideoLine, scrollToTime,
   });
@@ -690,11 +712,49 @@
   /* ---------------- 任务 4：下方轨道提示 / 快速定位 / 片段快捷编辑（已抽离至 features/timeline/） ---------------- */
   /* ---------------- 片段写回（已抽离至 features/timeline/clip-writeback.js） ---------------- */
   const clipWritebackCtrl = MW.Features.Timeline.createClipWriteback({
+    xToFrame,
     TrackState, TRACK_LIMIT, clamp, showAction, showTime, setShowTime,
     atBefore, atTokens, atTrack, atDuration, atTime,
     getSelectedClip: () => selectedClip, setSelectedClip: (v) => { selectedClip = v; }, render,
   });
-  const { timing, setLineTrack, trimLine, trimClipLeft, moveLineStart } = clipWritebackCtrl;
+  const { timing, setLineTrack, trimLine, trimClipLeft, moveLineStart, independentClip, editIndependent } = clipWritebackCtrl;
+
+  const sections = MW.Features.Timeline.createClipSections({
+    TrackState, atBefore, changeSoundBox, soundBoxes, removeSoundBox, appendSoundBox, updateSoundBoxDelay, cleanSoundName,
+    dialogSegmentAtFrame, independentClip, editIndependent, findSelectedClipEl, render, clamp, xToFrame,
+    getSelectedClip: () => selectedClip, setSelectedClip: s => { selectedClip = s; },
+    armTimeline: () => { timelineActive = true; }, setClipboard: data => { clipClipboard = data; }, mark: () => { markSelected(); markCutSelection(); },
+  });
+  // 同一时刻重叠的声音可能互相挡住。从同句大节或声音右键可精确改选，不动播放头。
+  function soundChoices(s, anchor) {
+    const area = sections.sound(s) ? '' : `[data-line="${Number(s.line)}"]`;
+    const candidates = lanesEl.querySelectorAll(`[data-lane="sfx"] .clip${area},[data-lane="voice"] .clip${area}`);
+    const items = [];
+    for (const el of candidates) {
+      if (el.hidden) continue;
+      const other = +el.dataset.line !== s.line;
+      if (other && (!sections.sound(s) || el.parentElement !== anchor.parentElement ||
+        +el.dataset.start >= s.start+s.frames || +el.dataset.start + +el.dataset.frames <= s.start)) continue;
+      const sound = sections.identify(el), text = el.querySelector('.cl-label')?.textContent || '声音';
+      items.push({ label:`${items.length+1}. 第 ${sound.line} 行 · ${text.slice(0,18)} · ${sound.start} 帧`, checked:el === anchor,
+        action:()=>{
+          if (!el.isConnected || sound.raw !== MW.getLine(sound.line)) return MW.toast('片段已变化，请重新选择','warn');
+          if (el.closest('[data-lane][hidden]')) {
+            expandedNodes.set('root',true); expandedNodes.set('sfx',true); render();
+          }
+          selectedClip=sound; timelineActive=true;
+          MW.selectLine(sound.line,{seek:false});
+          findSelectedClipEl()?.scrollIntoView({block:'nearest',inline:'nearest'});
+        }});
+    }
+    return items.length > (sections.sound(s) ? 1 : 0) ? { label:'选择声音小节', icon:'music', children:items } : null;
+  }
+  function duplicateSelection() {
+    if (selectedClip && !sections.lineEdit(selectedClip)) return sections.copy(selectedClip);
+    const line = Number(selectedClip?.line || MW.S.selection?.line || 0);
+    if (line > 0) MW.duplicateLine(line);
+    else MW.toast('请先选中一个片段', 'warn');
+  }
 
   function countItemsForLane(laneId) {
     const tl = MW.S.tl;
@@ -739,8 +799,9 @@
     ? MW.Features.Timeline.createClipEditor({
         $: MW.$, esc, clamp, fmtTime, lineLabel,
         TRACK_LIMIT, TrackState,
-        findSelectedClipEl, trimLine, moveLineStart, setLineTrack,
-        onDeleteClip: (line) => { selectedClip = null; MW.deleteLine(line); },
+        findSelectedClipEl, trimLine, moveLineStart, setLineTrack, independentClip, editIndependent,
+        sections, getSelectedClip: () => selectedClip,
+        onDeleteClip: s => sections.remove(s),
       })
     : { open() { return false; }, close() {}, dispose() {} };
 
@@ -762,11 +823,7 @@
         onAddVideo: () => openAddVideo(),
         onAddTrack: () => MW.Timeline.addCustomTrack?.(),
         onOpenSequence: () => MW.$('#tlSequence')?.click(),
-        onDuplicate: () => {
-          const ln = Number(selectedClip?.line || MW.S.selection?.line || 0);
-          if (ln > 0) MW.duplicateLine?.(ln);
-          else MW.toast?.('请先选中一个片段', 'warn');
-        },
+        onDuplicate: duplicateSelection,
         onDelete: () => deleteSelectedClip(),
         onPerfEdit: () => {
           const ln = Number(selectedClip?.line || MW.S.selection?.line || 0);
@@ -783,6 +840,7 @@
   /* ---------------- 片段裁切/删除（已抽离至 features/timeline/clip-split.js） ---------------- */
   const clipSplitCtrl = MW.Features.Timeline.createClipSplit({
     TrackState, isVideoLine, replaceVideoInParam, selectedTimeSpan, clamp,
+    lineEdit: sections.lineEdit, remove: sections.remove,
     getSelectedClip: () => selectedClip, setSelectedClip: (v) => { selectedClip = v; },
     setTimelineActive: (v) => { timelineActive = v; },
   });
@@ -792,6 +850,7 @@
   async function addEditAtPlayhead(forceAll = false) {
     if (!MW.S.tl) return MW.toast('时间轴还没准备好', 'warn');
     if (MW.S.playing) MW.pause();
+    if (!forceAll && selectedClip && !sections.lineEdit(selectedClip)) return MW.toast('小节请拖边裁剪，切分整段请选主轨大节', 'warn');
     const cut = Math.round(MW.S.time);
     const candidates = splittableLinesAt(cut);
     if (!candidates.length) return MW.toast('播放头没有落在可裁切的片段中间', 'warn');
@@ -884,7 +943,7 @@
     frameToX, clamp, fmtTime, expandedNodes, render, TrackState,
     dropOnCustomTrack, dialogSegmentAtFrame, videoAssetPrefs,
   });
-  const { clearDropHint, showDropHint, insertionPoint, startOffsetAt, insertDroppedScript, dropLibraryAsset } = timelineDropCtrl;
+  const { clearDropHint, showDropHint, inferDropGroup, insertionPoint, startOffsetAt, insertDroppedScript, dropLibraryAsset } = timelineDropCtrl;
 
   /** 视频素材保存的超级键参数 → 剧本视频行参数（含边缘收缩/羽化）；未启用返回空对象。 */
   function videoKeyScriptParams(sk) {
@@ -925,7 +984,7 @@
   async function dropOnCustomTrack(pick, frame, trackN) {
     const LD = MW.LibraryDrop, fps = (MW.S.tl && MW.S.tl.fps) || 30;
     const kind = pick && pick.kind;
-    if (!['video', 'bg', 'bgm', 'sfx'].includes(kind)) { MW.toast('自定义轨道支持放入图片、视频、音频', 'warn'); return false; }
+    if (!['video', 'bg', 'cast', 'bgm', 'sfx'].includes(kind)) { MW.toast('自定义轨道支持放入图片、视频、音频', 'warn'); return false; }
     const { beforeLine, stmts } = insertionPoint(frame);
     const off = startOffsetAt(beforeLine, frame, stmts).offset;
     const hold = Math.max(1, Math.round(LD.defaultDurationFrames(fps)));
@@ -937,8 +996,10 @@
         if (asset.mute) params.mute = '1';
         Object.assign(params, asset.keyParams || {});
         made = await MW.api.perfRender('video.bg', params);
-      } else if (kind === 'bg') {
-        const nm = String(pick.name || '').trim();
+      } else if (kind === 'bg' || kind === 'cast') {
+        const variant = kind === 'cast' && pick.subtype && pick.subtype !== 'default'
+          ? MW.S.doc.portraits?.[pick.name]?.[pick.subtype] : '';
+        const nm = String((kind === 'cast' ? variant || pick.animation : pick.name) || '').trim();
         if (!nm || /^(?:black|white|empty|none|transparent)$/i.test(nm)) { MW.toast('请选择一张图片素材', 'warn'); return false; }
         made = await MW.api.perfRender('layer.image', { src: nm, dur: String(hold), x: '960', y: '540', scale: '1', alpha: '100' });
       } else {
@@ -985,27 +1046,38 @@
       toggleExpand(g.dataset.groupToggle);
     });
     // 素材箱 → 时间轴拖入
+    // 提示和松手共用同一落点。遮罩、片段子元素和折叠分组都不能把自定义轨道误判成主轨。
+    function assetTarget(e, pick) {
+      const rect = contentEl.getBoundingClientRect();
+      const frame = clamp(xToFrame(e.clientX - rect.left), 0, Math.max(0, totalFrames()));
+      const row = e.target.closest?.('.tl-lane') || document.elementsFromPoint(e.clientX, e.clientY)
+        .find(el => el.matches('.tl-lane') && lanesEl.contains(el)) || [...lanesEl.querySelectorAll('.tl-lane:not([hidden])')].find(el => {
+          const r = el.getBoundingClientRect(); return r.top <= e.clientY && e.clientY < r.bottom;
+        });
+      const lane = row?.dataset.lane || '';
+      if (lane.startsWith('trk:')) return { frame, lane, locked: TrackState.isLocked(Number(lane.slice(4))) };
+      const kind = pick?.kind, group = kind && inferDropGroup(kind);
+      const preferred = {bg:'bg',bgm:'music',sfx:'sfx',video:'video',cast:'layer:AmS1',bubble:'layer:BbS1'}[kind];
+      const visible = preferred && lanesEl.querySelector(`.tl-lane[data-lane="${preferred}"]:not([hidden])`);
+      return { frame, lane: visible ? preferred : group ? 'group:' + group : lane };
+    }
     const onAssetDragOver = (e) => {
       const LD = MW.LibraryDrop;
       if (!LD || !LD.isAssetDrag(e)) return;
       e.preventDefault();
-      if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
-      const rect = contentEl.getBoundingClientRect();
-      const frame = clamp(Math.round(xToFrame(e.clientX - rect.left)), 0, Math.max(0, totalFrames()));
-      const laneEl = e.target.closest && e.target.closest('.tl-lane[data-lane]');
-      showDropHint(frame, laneEl ? laneEl.dataset.lane : '');
+      const {frame, lane, locked} = assetTarget(e, LD.readAssetDrag(e));
+      if (e.dataTransfer) e.dataTransfer.dropEffect = locked ? 'none' : 'copy';
+      if (locked) clearDropHint(); else showDropHint(frame, lane);
     };
     const onAssetDrop = (e) => {
       const LD = MW.LibraryDrop;
       if (!LD || !LD.isAssetDrag(e)) return;
       e.preventDefault(); e.stopPropagation();
       const pick = LD.readAssetDrag(e);
-      const rect = contentEl.getBoundingClientRect();
-      const frame = clamp(Math.round(xToFrame(e.clientX - rect.left)), 0, Math.max(0, totalFrames()));
-      const laneEl = e.target.closest && e.target.closest('.tl-lane[data-lane]');
-      const lane = laneEl ? laneEl.dataset.lane : '';
+      const {frame, lane, locked} = assetTarget(e, pick);
       clearDropHint();
       if (!pick) return;
+      if (locked) return MW.toast('目标轨道已锁定，请先解锁', 'warn');
       MW.pause();
       dropLibraryAsset(pick, frame, lane).catch((err) => MW.toast(err.message || '拖入素材失败', 'warn'));
     };
@@ -1015,7 +1087,13 @@
     scrollEl.addEventListener('drop', onAssetDrop);
     MW.$('#tlJump').onkeydown=e=>{e.stopPropagation();if(e.isComposing||e.keyCode===229)return;if(e.key==='Escape'){e.preventDefault();e.target.blur();return;}if(e.key==='Enter')jump(e.target.value.trim(),e.shiftKey);};
     MW.$('#tlMarkBtn').onclick=()=>addMarkerAt(MW.S.time);
-    MW.$('#tlFocus').onclick=()=>{const st=MW.stmtOfLine(MW.S.selection.line);if(!st?.frames)return MW.toast('请先选一段有时长的内容','warn');setZoom(scrollEl.clientWidth*.76*MW.S.tl.fps/st.frames);locate(st.start);scrollEl.scrollLeft=Math.max(0,frameToX(st.start)-scrollEl.clientWidth*.1);};
+    MW.$('#tlFocus').onclick=()=>{
+      const span=selectedTimeSpan(), st=MW.stmtOfLine(MW.S.selection.line);
+      const frames=span ? span.end-span.start : st?.frames;
+      if(!frames)return MW.toast('请先选一段有时长的内容','warn');
+      setZoom(scrollEl.clientWidth*.76*MW.S.tl.fps/frames);
+      scrollEl.scrollLeft=Math.max(0,frameToX(span?.start ?? st.start)-scrollEl.clientWidth*.1);
+    };
     bindMap();
     let pan=null;
     scrollEl.addEventListener('pointerdown',e=>{
@@ -1143,6 +1221,7 @@
     lanesEl.addEventListener('pointerdown', (e) => {
       const clip = e.target.closest('.clip');
       suppressClipClick=false;
+      if (!clip || clip.hasAttribute('data-global-line') || clip.hasAttribute('data-sequence')) sections.clear();
       if (clip && clip.hasAttribute('data-global-line')) {
         if(e.button!==0)return;
         e.preventDefault();
@@ -1163,11 +1242,12 @@
           newStart:null,newTrack:+clip.dataset.seqTrack||0};
         return;
       }
-      if (!clip) return;
+      if (!clip || e.button !== 0) return;
       const line = Number(clip.dataset.line);
       if (!line) return;
       e.preventDefault();
       if (toolRailCtrl.getTool() === 'razor' && e.button === 0) {
+        if (!sections.lineEdit(sections.identify(clip))) return MW.toast('小节请拖边裁剪；剃刀切整段请点主轨', 'warn');
         const rawCut = xToFrame(e.clientX - contentEl.getBoundingClientRect().left);
         const cutFrame = (e.ctrlKey || e.metaKey) ? rawCut : snapFrames(rawCut);
         hideSnapLine();
@@ -1175,7 +1255,7 @@
         const spec = splitSpecForLine(line, cutFrame);
         if (!spec) { MW.toast('请点击可裁切片段的中间位置', 'warn', 1600); return; }
         if (spec.locked) { MW.toast('轨道已锁定，无法裁切', 'warn', 1600); return; }
-        selectedClip = { line, lane: clip.closest('.tl-lane')?.dataset.lane || '', cue: clip.dataset.cue ?? null };
+        selectedClip = sections.identify(clip);
         timelineActive = true;
         applySplitSpecs([spec], cutFrame);
         return;
@@ -1185,10 +1265,10 @@
         try { document.activeElement.blur(); } catch (err) {}
       }
       timelineActive = true;
-      selectedClip = { line, lane: clip.closest('.tl-lane')?.dataset.lane || '', cue: clip.dataset.cue ?? null };
+      selectedClip = sections.identify(clip);
       if (MW.S.playing) MW.pause();
-      const clipTrack = clip.dataset.track != null ? Number(clip.dataset.track) : null;
-      const locked = clipTrack != null && TrackState.isLocked(clipTrack);
+      const clipTrack = clip.dataset.track != null ? Number(clip.dataset.track) : MW.stmtOfLine(line)?.track ?? 0;
+      const locked = TrackState.isLocked(clipTrack ?? MW.stmtOfLine(line)?.track ?? 0);
       const video=MW.S.tl.cues.find(c=>c.kind==='video' && c.line===line);
       if (video) MW.S.ui.inspTab='content';
       if(MW.S.tl.cues[clip.dataset.cue]?.id==='line.fade'){
@@ -1202,23 +1282,23 @@
       }
       const laneId = clip.closest('.tl-lane')?.dataset.lane || '';
       const trim = laneId === 'sfx' ? null : e.target.closest('.trim');
+      const independent = independentClip(clip);
+      if (independent?.pending) return;
       const sfxToken = laneId === 'sfx' && clip.dataset.sfx != null ? Number(clip.dataset.sfx) : null;
       const sfxDrag = !trim && sfxToken != null && Number.isFinite(sfxToken);
-      if(!trim && (laneId==='chapter'||laneId==='clue'||(laneId==='sfx'&&!sfxDrag))){
-        MW.seekFrame(xToFrame(e.clientX-contentEl.getBoundingClientRect().left));return;
-      }
+      if (!independent && !sfxDrag && !sections.lineEdit(selectedClip)) return;
       const dragLine=Number(clip.dataset.dragLine||line)||line;
       const rect = clip.getBoundingClientRect();
       const cue = clip.dataset.cue != null ? (MW.S.tl.cues || [])[Number(clip.dataset.cue)] : null;
       const origLeftPx = parseFloat(clip.style.left) || 0;
       const origWidthPx = parseFloat(clip.style.width) || rect.width;
       const origStart = Math.max(0, Math.round(origLeftPx / pxPerFrame()));
-      const origFrames = Math.max(1, Math.round(origWidthPx / pxPerFrame()));
+      const origFrames = independent?.frames || +clip.dataset.frames || cue?.frames || MW.stmtOfLine(line)?.frames || Math.max(1, Math.round(origWidthPx / pxPerFrame()));
       dragging = {
-        kind: trim ? 'trim' : (sfxDrag ? 'sfx' : 'clip'), line, dragLine, clip, startX: e.clientX, startY: e.clientY,
+        kind: trim ? 'trim' : (sfxDrag ? 'sfx' : 'clip'), line, dragLine, section:selectedClip, clip, startX: e.clientX, startY: e.clientY,
         startLeft: rect.left, startW: rect.width, moved: false,
         trimSide: trim ? ((trim.dataset.trim === 'left' || trim.classList.contains('trim-l')) ? 'left' : 'right') : null,
-        origLeftPx, origWidthPx, origStart, origFrames,
+        origLeftPx, origWidthPx, origStart, origFrames, independent,
         track: clip.dataset.track != null ? Number(clip.dataset.track) : null,
         cue, trackNew: null, vertical: false, frameNew: null, copy: !!e.altKey,
         sfxToken, sfxDelay: Number(clip.dataset.sfxDelay) || 0, sfxBase: Number(clip.dataset.sfxBase) || 0,
@@ -1255,12 +1335,13 @@
       const dx = e.clientX - dragging.startX, dy = e.clientY - dragging.startY;
       if (Math.abs(dx) > 3 || Math.abs(dy) > 3) dragging.moved = true;
       if (!dragging.moved) return;
+      if (e.ctrlKey||e.metaKey) hideSnapLine();
       if (e.altKey) dragging.copy = true;
       if (dragging.kind === 'sequence') {
         const ppf=pxPerFrame();
         const rawStart=Math.max(0,Math.round(dragging.origStart+dx/ppf));
         const bypassSnap=e.ctrlKey||e.metaKey;
-        const newStart=Math.max(0,bypassSnap?rawStart:snapFrames(rawStart));
+        const newStart=Math.max(0,bypassSnap?rawStart:snapFrames(rawStart,+dragging.clip.dataset.seqFrames));
         const over=document.elementsFromPoint(e.clientX,e.clientY).map(el=>el.closest&&el.closest('.tl-lane')).find(Boolean);
         const laneId=over?.dataset?.lane||'';
         const newTrack=laneId.startsWith('seq:')?Number(laneId.slice(4)):dragging.origTrack;
@@ -1273,10 +1354,26 @@
       if (dragging.kind === 'global') {
         const ppf=pxPerFrame();
         const rawStart=Math.max(0,Math.round(dragging.origStart+dx/ppf));
-        const newStart=Math.max(0,(e.ctrlKey||e.metaKey)?rawStart:snapFrames(rawStart));
+        const newStart=Math.max(0,(e.ctrlKey||e.metaKey)?rawStart:snapFrames(rawStart,+dragging.clip.dataset.globalFrames));
         dragging.newStart=newStart;
         dragging.clip.style.transform=`translateX(${(newStart-dragging.origStart)*ppf}px)`;
         showTip(dragging.clip,`全局片段起点 ${newStart} 帧`);
+        return;
+      }
+      const c = dragging.independent;
+      if (c) {
+        const move = dragging.kind !== 'trim', left = dragging.trimSide === 'left';
+        const raw = c.start + (move || left ? 0 : c.frames) + xToFrame(dx);
+        const target = e.ctrlKey || e.metaKey ? raw : snapFrames(raw,move?c.frames:0);
+        const voice = c.lane === 'voice';
+        const result=MW.Rules.call('cut.trim',{clip:c,frame:target,side:move?'move':dragging.trimSide});
+        const start=result.start,end=start+result.frames;
+        dragging.trimStart = start;
+        dragging.frames = end - start;
+        dragging.clip.style.left = frameToX(start) + 'px';
+        dragging.clip.style.width = Math.max(5, frameToX(end - start)) + 'px';
+        showTip(dragging.clip, move && !voice && c.frames === c.span ? '先裁短小节，再在原范围内移动' :
+          '起点 ' + fmtDurationFrames(start) + ' · ' + fmtDurationFrames(end - start));
         return;
       }
       if (dragging.kind === 'trim') {
@@ -1308,7 +1405,7 @@
         const ppf = pxPerFrame();
         const origAbs = dragging.sfxBase + dragging.sfxDelay;
         const rawAbs = Math.max(0, Math.round((dragging.origLeftPx + dx) / ppf));
-        const targetAbs = Math.max(0, (e.ctrlKey||e.metaKey) ? rawAbs : snapFrames(rawAbs));
+        const targetAbs = Math.max(0, (e.ctrlKey||e.metaKey) ? rawAbs : snapFrames(rawAbs,dragging.origFrames));
         const seg = dialogSegmentAtFrame(targetAbs);
         let targetLine = dragging.line, newDelay = dragging.sfxDelay, placed = targetAbs;
         if (seg) {
@@ -1344,7 +1441,8 @@
       dragging.clip.style.transform = `translateX(${dx}px)`;
       const start = (MW.stmtOfLine(dragging.dragLine || dragging.line) || {}).start || 0;
       const target = start + xToFrame(dx);
-      const delta = ((e.ctrlKey||e.metaKey) ? target : snapFrames(target)) - start;
+      const delta = ((e.ctrlKey||e.metaKey) ? target : snapFrames(target,dragging.origFrames)) - start;
+      dragging.clip.style.transform='translateX('+frameToX(delta)+'px)';
       showTip(dragging.clip, (dragging.copy ? '复制 ' : '') + (delta >= 0 ? '+' : '') + delta + 'f');
       dragging.frameNew = delta;
     });
@@ -1352,7 +1450,7 @@
       if (!dragging) return;
       if (dragging.clip) {
         dragging.clip.style.transform = '';
-        if (dragging.kind === 'trim') {
+        if (dragging.kind === 'trim' || dragging.independent) {
           dragging.clip.style.left = dragging.origLeftPx + 'px';
           dragging.clip.style.width = dragging.origWidthPx + 'px';
         }
@@ -1369,10 +1467,7 @@
       const d = dragging; dragging = null;
       hideTip();
       hideSnapLine();
-      if (!d.moved) {
-        if (d.kind === 'sfx') MW.seekFrame(xToFrame(e.clientX - contentEl.getBoundingClientRect().left));
-        return;
-      }
+      if (!d.moved) return;
       if (d.kind === 'sequence') {
         d.clip.style.transform='';
         try {
@@ -1415,19 +1510,35 @@
         }
       }
       lanesEl._content=null;d.clip.style.transform='';
+      if (d.independent) {
+        if (!sections.editable(d.section)) { render(); return; }
+        try { await editIndependent(d.independent, d.trimStart, d.frames, d.trimSide === 'left'); }
+        finally { render(); }
+        return;
+      }
       if (d.kind === 'sfx') {
         try {
           const targetLine = d.sfxTargetLine || d.line;
           const newDelay = d.sfxNewDelay != null ? d.sfxNewDelay : d.sfxDelay;
           if (targetLine === d.line && newDelay === d.sfxDelay) { render(); return; }
+          if (!sections.editable(d.section) || TrackState.isLocked(MW.stmtOfLine(targetLine)?.track || 0)) {
+            render(); return MW.toast('音效来源已变或目标轨道已锁定', 'warn');
+          }
           const rawOld = MW.getLine(d.line) || '';
           const boxes = soundBoxes(rawOld);
           const box = boxes[d.sfxToken];
           if (!box) { render(); return; }
+          if (d.copy || e.altKey) {
+            const text = appendSoundBox(MW.getLine(targetLine), box.nameRaw, newDelay);
+            if (!text) return render();
+            await MW.replaceLine(targetLine, text, '复制音效');
+            sections.selectSound(targetLine,'sfx',soundBoxes(text).length-1);
+            return;
+          }
           if (targetLine === d.line) {
             const next = updateSoundBoxDelay(rawOld, d.sfxToken, newDelay);
             if (next !== rawOld) await MW.replaceLine(d.line, next, '调整音效时间');
-            selectedClip = { line: d.line, lane: 'sfx', cue: null };
+            sections.selectSound(d.line,'sfx',d.sfxToken);
             MW.toast(newDelay ? `音效延后 ${newDelay} 帧` : '音效回到本句开头', 'ok', 1500);
             render();
             return;
@@ -1439,7 +1550,8 @@
           await MW.mutateScript((arr) => {
             if (targetLine > d.line) { arr[targetLine - 1] = nextTarget; arr[d.line - 1] = nextOld; }
             else { arr[d.line - 1] = nextOld; arr[targetLine - 1] = nextTarget; }
-          }, '移动音效时间', { select: targetLine, afterApply: () => { selectedClip = { line: targetLine, lane: 'sfx', cue: null }; } });
+          }, '移动音效时间', { select: targetLine, relocate:n=>n });
+          sections.selectSound(targetLine,'sfx',soundBoxes(nextTarget).length-1);
           MW.toast(`已把音效移到第 ${targetLine} 句${newDelay ? '（延迟 ' + newDelay + ' 帧）' : ''}`, 'ok', 1700);
           render();
         } catch (err) {
@@ -1484,10 +1596,10 @@
     lanesEl.addEventListener('dblclick', (e) => {
       const clip = e.target.closest('.clip');
       if (!clip || clip.hasAttribute('data-sequence') || clip.hasAttribute('data-global-line')) return;
-      const line = Number(clip.dataset.dragLine || clip.dataset.line);
+      const line = Number(clip.dataset.line);
       if (!line) return;
       e.preventDefault(); e.stopPropagation();
-      selectedClip = { line, lane: clip.closest('.tl-lane')?.dataset.lane || '', cue: clip.dataset.cue ?? null };
+      selectedClip = sections.identify(clip);
       MW.selectLine(line, { seek: false });
       openClipEditor(line, clip);
     });
@@ -1511,11 +1623,11 @@
       const line = Number(clip.dataset.line);
       const locateLine = Number(clip.dataset.dragLine || line) || line;
       timelineActive = true;
-      selectedClip = { line: locateLine, lane: clip.closest('.tl-lane')?.dataset.lane || '', cue: clip.dataset.cue ?? null };
-      MW.selectLine(locateLine, { seek: true });
+      selectedClip = sections.identify(clip);
+      MW.selectLine(line, { seek: false });
       const x = e.clientX, y = e.clientY;
-      const track = clip.dataset.track != null ? Number(clip.dataset.track) : null;
-      const locked = track != null && TrackState.isLocked(track);
+      const track = clip.dataset.track != null ? Number(clip.dataset.track) : MW.stmtOfLine(line)?.track ?? null;
+      const locked = TrackState.isLocked(track ?? 0);
       const rawLine = MW.getLine(line) || '';
       const isVideo = isVideoLine(rawLine);
       const pick = MW.S.ui && MW.S.ui.libPick;
@@ -1531,9 +1643,29 @@
       const replaceLabel = pick
         ? (replaceable ? `从素材箱中替换（${pick.name || pick.path || ''}）` : '从素材箱中替换（素材类型不匹配）')
         : '从素材箱中替换（先在素材箱选中素材）';
+      const replaceItem = { label:replaceLabel, icon:'swap', disabled:!replaceable,
+        action:()=>replaceable && replaceTimelineClipFromLibrary(line,pick,clipLane) };
+      const section = selectedClip;
+      if (!sections.lineEdit(section)) {
+        MW.showContext(x, y, [
+          {label: '编辑' + sections.label(section), icon:'pencil-line', kbd:'双击', action:()=>openClipEditor(line,clip)},
+          section.lane==='voice' ? {label:'录音与人声剪辑…',icon:'audio-lines',action:()=>sections.openVoice(line)} : null,
+          section.lane==='voice' && MW.getOv(line).voiceClip ? {label:'配音回到原位并恢复全长',icon:'undo',action:()=>sections.resetVoice(section)} : null,
+          sections.sound(section) && section.box ? {label:'复制这个声音',icon:'copy',kbd:'Ctrl+C',action:()=>sections.copy(section)} : null,
+          replaceable ? replaceItem : null,
+          { label: '定位剧本位置', icon:'crosshair', action:()=>{MW.selectLine(locateLine,{seek:true});MW.locateScriptLine?.(locateLine);} },
+          soundChoices(section,clip),
+          {label:'选中所在大节（整段）',icon:'layers',action:()=>sections.parent(section)},
+          {sep:true},
+          {label:'只删除这个小节',icon:'trash',kbd:'Delete',danger:true,action:()=>sections.remove(section)},
+        ].filter(Boolean));
+        return;
+      }
       MW.showContext(x, y, [
         line > 0 ? { label: '快捷编辑片段…', icon: 'pencil-line', kbd: '双击', action: () => openClipEditor(line, clip) } : null,
-        { label: replaceLabel, icon: 'swap', disabled: !replaceable, action: () => replaceable && replaceTimelineClipFromLibrary(line, pick, clipLane) },
+        soundChoices(section,clip),
+        MW.dialogParts(MW.getLine(line)) ? {label:'录音与人声剪辑…',icon:'audio-lines',action:()=>sections.openVoice(line)} : null,
+        replaceItem,
         isVideo ? { label: '超级键 · 抠像与循环播放', icon: 'film', action: () => MW.Dialogs.openSuperKey?.(line) } : null,
         line > 0 ? { label: '定位剧本位置', icon: 'crosshair', action: () => { MW.selectLine(line, { seek: true }); MW.locateScriptLine?.(line); } } : null,
         { label: '在检查器里细调', icon: 'settings', action: () => { MW.S.ui.inspTab = 'content'; MW.emit('insp-tab'); } },
@@ -1543,8 +1675,8 @@
         { label: '进入演出台编辑', icon: 'wand', action: () => MW.Composer && MW.Composer.editTimeline && MW.Composer.editTimeline(line) },
         { label: '复制这一句', icon: 'copy', action: () => MW.duplicateLine(line) },
         { sep: true },
-        { label: '删除选中片段（Delete）', icon: 'trash', danger: true, action: () => deleteSelectedClip() },
-        { label: '删除这一句', icon: 'trash', danger: true, action: () => { selectedClip = null; MW.deleteLine(line); } },
+        sections.whole(section) ? { label:'波纹删除大节并收拢后段', icon:'trash',kbd:'Shift+Delete',action:()=>sections.ripple(section) } : null,
+        { label: sections.whole(section) ? '删除大节（含全部小节）' : '删除独立素材', icon:'trash', kbd:'Delete', danger:true, action:()=>sections.remove(section) },
       ].filter(Boolean));
     });
 
@@ -1733,8 +1865,13 @@
     render,
   });
   function duplicateClipLineAt(line, opts = {}) { return clipClipboardCtrl.duplicateClipLineAt(line, opts); }
-  function copySelectedClip() { return clipClipboardCtrl.copySelectedClip(); }
-  async function pasteTimelineClip() { return clipClipboardCtrl.pasteTimelineClip(); }
+  function copySelectedClip() {
+    if (!sections.lineEdit(selectedClip)) return sections.copy(selectedClip);
+    const before = clipClipboard;
+    clipClipboardCtrl.copySelectedClip();
+    return before !== clipClipboard;
+  }
+  async function pasteTimelineClip() { return clipClipboard?.media ? sections.paste(clipClipboard) : clipClipboardCtrl.pasteTimelineClip(); }
 
   /* ---------------- 加视频 ---------------- */
   function openAddVideo(preferred='video.bg', existing='') {
@@ -1899,7 +2036,11 @@
   MW.Timeline = {
     init, render, tick, setZoom, fit, enterSequence, layoutChanged, rulerWindow, openAddVideo, trimLine, moveLineStart, setLineTrack,
     TrackState,
-    splitSelectedClip, deleteSelectedClip, addEditAtPlayhead,
+    splitSelectedClip, deleteSelectedClip, addEditAtPlayhead, duplicateSelection,
+    rippleDelete: () => sections.ripple(),
+    resetSection: () => sections.reset(),
+    selectedSection(line) { return MW.S.mode === 'pro' && selectedClip?.line === line ? sections.label(selectedClip) : ''; },
+    ownsDelete: () => MW.S.mode === 'pro' && (timelineActive || !!selectedClip),
     markers: markersOf, addMarkerAt, jumpToMarker, jumpMarker, editMarker, updateMarker, removeMarker,
     quickJump, openClipEditor, registerLaneProvider,
     toolRail: toolRailCtrl,

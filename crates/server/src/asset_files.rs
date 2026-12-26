@@ -186,7 +186,7 @@ mod tests {
         App {
             frontend: base.to_path_buf(),
             projects: base.to_path_buf(),
-            last: Mutex::new(None),
+            last: Default::default(),
             preview: Default::default(),
             asset_roots: Mutex::new(Vec::new()),
             source_files: Mutex::new(std::collections::HashSet::new()),

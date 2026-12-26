@@ -6,6 +6,19 @@ pub(crate) fn route_get(raw_path: &str, app: &App) -> (u16, &'static str, Vec<u8
         Some((p, q)) => (p, q),
         None => (raw_path, ""),
     };
+    if let Some(dir) = std::env::var_os("MW_LIVE_DIR").map(PathBuf::from) {
+        match path {
+            "/__live" => return serve_file(&dir.join("status.json")),
+            "/assets/moworkshop-rules.wasm" => return serve_file(&dir.join("moworkshop-rules.wasm")),
+            "/" | "/index.html" => {
+                if let Ok(html) = fs::read_to_string(app.frontend.join("index.html")) {
+                    let live = html.replace("</body>", "<script src=\"js/dev-live.js\"></script></body>");
+                    return (200, "text/html; charset=utf-8", live.into_bytes());
+                }
+            }
+            _ => {}
+        }
+    }
     if path == "/api/health" {
         let secs = app.started.elapsed().as_secs();
         return json_ok(
@@ -36,7 +49,7 @@ pub(crate) fn route_get(raw_path: &str, app: &App) -> (u16, &'static str, Vec<u8
             .last
             .lock()
             .ok()
-            .and_then(|g| g.clone())
+            .and_then(|g| g.doc.clone())
             .unwrap_or_else(kproject::sample_doc);
         let media = moworkshop_kernel::media::parse_media_def(&doc.media).unwrap_or_default();
         return json_ok(json!({ "ok": true, "count": media.len(), "media": media }));
@@ -73,7 +86,7 @@ pub(crate) fn route_get(raw_path: &str, app: &App) -> (u16, &'static str, Vec<u8
             .last
             .lock()
             .ok()
-            .and_then(|g| g.clone())
+            .and_then(|g| g.doc.clone())
             .unwrap_or_else(kproject::sample_doc);
         let (objs, _diag) = kmedia::parse_media_def_with_diags(&doc.media);
         let text = kmedia::export_media_def(&objs);
@@ -100,7 +113,7 @@ pub(crate) fn route_get(raw_path: &str, app: &App) -> (u16, &'static str, Vec<u8
             .last
             .lock()
             .ok()
-            .and_then(|g| g.clone())
+            .and_then(|g| g.doc.clone())
             .unwrap_or_else(kproject::sample_doc);
         let b = kernel_build(&doc);
         let projects = list_projects(&app.projects);
@@ -111,7 +124,7 @@ pub(crate) fn route_get(raw_path: &str, app: &App) -> (u16, &'static str, Vec<u8
             "catalog": kernel_catalog(),
             "diagnostics": b.diagnostics,
             "summary": kernel_summary(&b),
-            "server": { "app": APP_NAME, "version": APP_VERSION, "api": 3, "soundHeaders": true, "projectsDir": app.projects.to_string_lossy() },
+            "server": { "app": APP_NAME, "version": APP_VERSION, "api": 3, "soundHeaders": true, "editorSync": true, "projectsDir": app.projects.to_string_lossy() },
             "projects": projects,
             "source": state.as_ref().map(|s| json!({
                 "kind": "rgpj", "path": s.source_path, "episode": s.episode, "episodes": s.episodes
