@@ -3,29 +3,30 @@
 use super::*;
 use std::collections::{BTreeMap, VecDeque};
 
-// Internal key, simplified Chinese, Japanese and traditional Chinese. English
+// Internal key, simplified Chinese, Japanese, traditional Chinese and Korean. English
 // keywords are also stable machine keys, including when mixing languages.
-const WORDS: &[[&str; 4]] = &[
-    ["map", "地图", "マップ", "地圖"],
-    ["rotate", "旋转", "回転", "旋轉"],
-    ["shoulder", "越肩", "肩越し", "越肩"],
-    ["first", "第一人称", "一人称", "第一人稱"],
-    ["third", "第三人称", "三人称", "第三人稱"],
-    ["move", "移动", "移動", "移動"],
-    ["say", "对白", "台詞", "對白"],
-    ["attack", "攻击", "攻撃", "攻擊"],
-    ["interact", "互动", "交流", "互動"],
-    ["round", "回合", "ターン", "回合"],
-    ["seconds", "秒", "秒", "秒"],
-    ["shot", "镜头", "カメラ", "鏡頭"],
-    ["push", "推进", "追従", "推進"],
-    ["orbit", "环绕", "旋回", "環繞"],
-    ["wide", "全景", "全景", "全景"],
-    ["nod", "点头", "頷く", "點頭"],
-    ["bow", "鞠躬", "お辞儀", "鞠躬"],
-    ["cheer", "欢呼", "歓声", "歡呼"],
-    ["legacy", "旧版", "旧式", "舊版"],
-    ["id", "编号", "番号", "編號"],
+const KO: usize = 4;
+const WORDS: &[[&str; 5]] = &[
+    ["map", "地图", "マップ", "地圖", "지도"],
+    ["rotate", "旋转", "回転", "旋轉", "회전"],
+    ["shoulder", "越肩", "肩越し", "越肩", "어깨너머"],
+    ["first", "第一人称", "一人称", "第一人稱", "1인칭"],
+    ["third", "第三人称", "三人称", "第三人稱", "3인칭"],
+    ["move", "移动", "移動", "移動", "이동"],
+    ["say", "对白", "台詞", "對白", "대사"],
+    ["attack", "攻击", "攻撃", "攻擊", "공격"],
+    ["interact", "互动", "交流", "互動", "상호작용"],
+    ["round", "回合", "ターン", "回合", "턴"],
+    ["seconds", "秒", "秒", "秒", "초"],
+    ["shot", "镜头", "カメラ", "鏡頭", "카메라"],
+    ["push", "推进", "追従", "推進", "줌인"],
+    ["orbit", "环绕", "旋回", "環繞", "선회"],
+    ["wide", "全景", "全景", "全景", "전경"],
+    ["nod", "点头", "頷く", "點頭", "끄덕이기"],
+    ["bow", "鞠躬", "お辞儀", "鞠躬", "인사"],
+    ["cheer", "欢呼", "歓声", "歡呼", "환호"],
+    ["legacy", "旧版", "旧式", "舊版", "구버전"],
+    ["id", "编号", "番号", "編號", "번호"],
 ];
 fn word(s: &str) -> Result<&'static str> {
     let s = s.trim();
@@ -34,6 +35,14 @@ fn word(s: &str) -> Result<&'static str> {
     }
     if matches!(s, "交流" | "やりとり") {
         return Ok("interact");
+    }
+    match s {
+        "맵" => return Ok("map"),
+        "어깨 너머" | "오버숄더" => return Ok("shoulder"),
+        "라운드" => return Ok("round"),
+        "대화" => return Ok("say"),
+        "고개 끄덕이기" => return Ok("nod"),
+        _ => {}
     }
     WORDS
         .iter()
@@ -372,7 +381,7 @@ impl Reader<'_> {
             }
             s.push_str(&format!(";{}={v}", label(k)));
         }
-        if lang == 0 {
+        if matches!(lang, 0 | KO) {
             format!("[{s}]")
         } else {
             format!("【{s}】")
@@ -384,10 +393,42 @@ pub(super) fn dispatch(r: &Value) -> Result<Value> {
         Some("en") => 0,
         Some("ja") => 2,
         Some("zh-Hant") => 3,
+        Some(tag)
+            if tag
+                .split(['-', '_'])
+                .next()
+                .is_some_and(|v| v.eq_ignore_ascii_case("ko")) =>
+        {
+            KO
+        }
         _ => 1,
     };
     let fail = |n: usize, msg: &str| {
         let reason = msg.split_once(" 步：").map_or(msg, |pair| pair.1);
+        if lang == KO {
+            let hint = match reason {
+                s if s.starts_with("请用 (列") => "좌표는 왼쪽 위 (1,1)부터 (열,행) 순서로 지도 안에 입력하세요.",
+                s if s.starts_with("目标格") => "다른 캐릭터가 있는 칸입니다. 빈칸을 선택하세요.",
+                s if s.starts_with("角色已经") => "이미 이 칸에 있습니다. 다른 칸을 선택하세요.",
+                s if s.contains("路线") || s.contains("格子") || s.starts_with("一次最多") => "이동할 수 있는 칸을 선택하거나 경로를 나누세요.",
+                s if s.contains("旋转") => "지도 회전은 0을 제외한 -360~360 사이의 정수로 입력하세요. 예: [지도:회전=90]",
+                s if s.starts_with("镜头") => "카메라: 줌인, 선회, 전경, 어깨너머, 1인칭, 3인칭 중에서 선택하세요.",
+                s if s.contains("重名") => "이름이 같은 카드가 있습니다. #번호로 지정하세요.",
+                s if s.contains("没有找到") || s.contains("未上场") => "출전 캐릭터와 카드 이름 또는 #번호를 확인하세요.",
+                s if s.contains("技能卡") => "캐릭터 카드에서 사용할 스킬을 먼저 선택하세요.",
+                s if s.contains("编号重复") => "번호가 중복됩니다. 복사한 줄에서 번호를 지우세요.",
+                s if s.contains("回合不能倒退") => "턴을 이전보다 작게 지정할 수 없습니다. 턴, 시간, 피해량을 확인하세요.",
+                s if s.contains("回合") => "턴과 번호는 양의 정수로 입력하세요.",
+                s if s.contains("秒") => "시간은 0.6~8초로 입력하세요. 대사는 최대 60초입니다.",
+                s if s.contains("伤害") => "공격=대상,스킬,피해량 형식으로 입력하세요. 피해량은 정수이며 음수는 회복입니다.",
+                s if s.contains("互动") => "다른 캐릭터와 동작(끄덕이기, 인사, 환호)을 지정하세요.",
+                s if s.contains("单句对白") => "대사는 한 줄에 1~120자로 입력하세요.",
+                s if s.contains("4096") => "행동은 최대 160개, 한 줄은 최대 4096바이트입니다.",
+                s if s.contains("10 分钟") => "전투가 10분을 초과합니다. 두 부분으로 나누세요.",
+                _ => "명령어, 매개변수와 따옴표를 확인하세요. 예: [#1:대사=\"안녕!\"]",
+            };
+            return format!("{n}행: {hint}");
+        }
         let hint = if reason.starts_with("请用 (列") {
             [
                 "Use (column,row) inside the grid, starting at (1,1).",
@@ -449,7 +490,12 @@ pub(super) fn dispatch(r: &Value) -> Result<Value> {
     let mut moves = Vec::new();
     if let Some(source) = r["text"].as_str() {
         if source.len() > 256 * 1024 {
-            return Err("战斗脚本超过 256 KB".into());
+            return Err(if lang == KO {
+                "전투 스크립트가 256 KB를 초과합니다."
+            } else {
+                "战斗脚本超过 256 KB"
+            }
+            .into());
         }
         let mut lines = Vec::new();
         let mut ids = BTreeSet::new();

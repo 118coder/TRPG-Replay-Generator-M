@@ -118,25 +118,29 @@
   // Labels and quick inserts follow the chosen instruction language, not the
   // desktop skin. No string replacement in actor names or quoted dialogue.
   const lex={
-    zh:['战斗剧本','取消','检查','同步到演出','行动角色','移动','对白','攻击','互动','点头','轮到我了！','插入一行','第一个数是列，第二个数是行。左上角 (1,1)。用 > 逐格指定路线。','每行一条。同步后替换战斗日志，可一次撤销。空行和 // 注释不写入。','目标','技能','回合','秒','镜头','环绕','条行动，检查通过','先写一条行动。'],
-    'zh-Hant':['戰鬥腳本','取消','檢查','套用到戰鬥','行動角色','移動','對白','攻擊','互動','點頭','輪到我了！','插入一行','先列後行，左上角 (1,1)。用 > 逐格指定路線。','每行一條。套用會取代行動記錄，可復原。空行和 // 註解不寫入。','目標','技能','回合','秒','鏡頭','環繞','條行動，檢查通過','先寫一條行動。'],
-    en:['Battle script','Cancel','Check','Apply to battle','Actor','move','say','attack','interact','nod','My turn!','Insert a line','Column first, then row. Top left is (1,1). List every cell, separated by >.','One action per line. Apply replaces all actions in one undo step. Blank lines and // comments are ignored.','Target','Skill','round','seconds','shot','orbit','actions checked','Write an action first.'],
-    ja:['戦闘スクリプト','キャンセル','確認','戦闘に適用','行動者','移動','台詞','攻撃','交流','頷く','私の番だ！','一行挿入','列、行の順で左上が (1,1)。一マスずつ > で区切ります。','一行に一つの行動。適用で全履歴を置き換えます。取り消し可能。空行と // コメントは保存しません。','対象','スキル','ターン','秒','カメラ','旋回','件の行動を確認しました','行動を入力してください。']
+    zh:['战斗剧本','取消','检查','同步到演出','行动角色','移动','对白','攻击','互动','点头','轮到我了！','插入一行','第一个数是列，第二个数是行。左上角 (1,1)。用 > 逐格指定路线。','每行一条。同步后替换战斗日志，可一次撤销。空行和 // 注释不写入。','目标','技能','回合','秒','镜头','环绕','{n} 条行动，检查通过','先写一条行动。'],
+    'zh-Hant':['戰鬥腳本','取消','檢查','套用到戰鬥','行動角色','移動','對白','攻擊','互動','點頭','輪到我了！','插入一行','先列後行，左上角 (1,1)。用 > 逐格指定路線。','每行一條。套用會取代行動記錄，可復原。空行和 // 註解不寫入。','目標','技能','回合','秒','鏡頭','環繞','{n} 條行動，檢查通過','先寫一條行動。'],
+    en:['Battle script','Cancel','Check','Apply to battle','Actor','move','say','attack','interact','nod','My turn!','Insert a line','Column first, then row. Top left is (1,1). List every cell, separated by >.','One action per line. Apply replaces all actions in one undo step. Blank lines and // comments are ignored.','Target','Skill','round','seconds','shot','orbit','{n} actions checked','Write an action first.'],
+    ko:['전투 스크립트','취소','검사','전투에 적용','행동 캐릭터','이동','대사','공격','상호작용','끄덕이기','내 차례야!','한 줄 삽입','왼쪽 위 (1,1)부터 열, 행 순서로 입력하세요. 이동할 칸을 >로 연결하세요.','한 줄에 행동 하나를 입력하세요. 적용하면 전투 기록 전체가 바뀌며 한 번에 되돌릴 수 있습니다. 빈 줄과 // 주석은 저장되지 않습니다.','대상','스킬','턴','초','카메라','선회','행동 {n}개 검사 완료','행동을 먼저 입력하세요.'],
+    ja:['戦闘スクリプト','キャンセル','確認','戦闘に適用','行動者','移動','台詞','攻撃','交流','頷く','私の番だ！','一行挿入','列、行の順で左上が (1,1)。一マスずつ > で区切ります。','一行に一つの行動。適用で全履歴を置き換えます。取り消し可能。空行と // コメントは保存しません。','対象','スキル','ターン','秒','カメラ','旋回','{n} 件の行動を確認しました','行動を入力してください。']
   };
   const cameraWords={
     zh:['地图:旋转','越肩','第一人称','第三人称'], 'zh-Hant':['地圖:旋轉','越肩','第一人稱','第三人稱'],
+    ko:['지도:회전','어깨너머','1인칭','3인칭'],
     en:['map:rotate','shoulder','first','third'],ja:['マップ:回転','肩越し','一人称','三人称']
   };
   const routeLabels={
     zh:['选相邻格','没有可走的相邻格。',n=>`第 ${n} 行：请用 > 写出每一格，或先展开旧稿检查路线。`,'展开旧稿路线','已逐格列出路线。请核对或修改后，再应用到战斗。'],
     'zh-Hant':['選相鄰格','沒有可走的相鄰格。',n=>`第 ${n} 行：請用 > 寫出每一格，或先展開舊稿檢查路線。`,'展開舊稿路線','已逐格列出路線。請核對或修改後再套用。'],
     en:['Choose adjacent cell','No free adjacent cell.',n=>`Line ${n}: list each cell with > or expand the old route for review.`,'Expand old route','Review or edit the expanded route before applying.'],
+    ko:['인접한 칸 선택','이동할 수 있는 인접한 칸이 없습니다.',n=>`${n}행: 이동할 칸을 하나씩 >로 연결하거나 이전 경로를 펼쳐 확인하세요.`,'이전 경로 펼치기','펼친 경로를 확인하거나 수정한 뒤 전투에 적용하세요.'],
     ja:['隣のマスを選択','移動できる隣のマスがありません。',n=>`${n} 行目：一マスずつ > で指定するか、旧形式の経路を展開してください。`,'旧形式の経路を展開','展開した経路を確認・編集してから適用してください。']
   };
   const monitorLabels={
     zh:['界面控件与外观','地图与网格','预览','暂停','点剧本行可定位画面','保留上次有效预览','返回首页','返回演出','去布阵'],
     'zh-Hant':['介面控件與外觀','地圖與網格','預覽','暫停','點選劇本行定位畫面','保留上次有效預覽','返回首頁','返回演出','前往布陣'],
     en:['Interface','Map','Play','Pause','Select a line to preview','Last valid preview','Home','Back','Place units'],
+    ko:['화면 설정','지도와 격자','재생','일시 정지','줄을 선택해 미리 보기','마지막으로 유효한 미리 보기 유지','홈','연출로 돌아가기','캐릭터 배치'],
     ja:['画面設定','マップ','再生','一時停止','行を選んでプレビュー','直前のプレビューを保持','ホーム','演出に戻る','駒を配置']
   };
   function scriptPage(root,original,finish,cancel,fps,initial){
@@ -144,7 +148,10 @@
     // An old route may be invalid here; users still need to be able to edit it.
     const log=D.scriptLayout(original,initial.setup),base=initial.setup?{...log,moves:[]}:log;
     const q=s=>root.querySelector(s),map=P.board(log),active=log.cast.filter(a=>log.lineup.includes(a.id));
-    let lang=localStorage.getItem('mw.battle.lang')||'zh';if(!Object.hasOwn(lex,lang))lang='zh';
+    let lang=localStorage.getItem('mw.battle.lang')||'zh';
+    if(/^ko(?:[-_]|$)/i.test(lang))lang='ko';
+    if(!Object.hasOwn(lex,lang))lang='zh';
+    const wrap=s=>lang==='en'||lang==='ko'?`[${s}]`:`【${s}】`;
     // Rust owns the grammar and all coordinates. A legacy shorthand may produce
     // more cells than were typed. Never apply or translate that expansion silently.
     function run(text,expand=false){
@@ -227,9 +234,9 @@
       clearTimeout(timer);stop();
       const L=lex[lang],M=monitorLabels[lang],choices=active.map(a=>[a.id,a.name+'  #'+a.id]);
       root.innerHTML=`<header class="bt-row bt-studio-head"><b>${L[0]}</b>${button('appearance',M[0])}${button('map',M[1])}
-        <select class="select" id="btLang" aria-label="指令语言 / Language">${P.opts([['zh','简体中文'],['zh-Hant','繁體中文'],['en','English'],['ja','日本語']],lang)}</select>
+        <select class="select" id="btLang" aria-label="${lang==='ko'?'명령어 언어':'指令语言 / Language'}">${P.opts([['zh','简体中文'],['zh-Hant','繁體中文'],['en','English'],['ja','日本語'],['ko','한국어']],lang)}</select>
         ${button('cancel',M[initial.fromPlay?7:6],'ghost')}${button('check',L[2])}${button('apply',L[3],'primary')}</header>
-        <div class="bt-tool-body bt-studio"><section class="bt-source"><div class="bt-code"><pre aria-hidden="true" id="btNumbers"></pre><textarea id="btCode" aria-label="${L[0]}" wrap="off" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea></div><small>${L[13]}</small>
+        <div class="bt-tool-body bt-studio"><section class="bt-source"><div class="bt-code"><pre aria-hidden="true" id="btNumbers"></pre><textarea id="btCode" lang="${lang}" aria-label="${L[0]}" wrap="off" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea></div><small>${L[13]}</small>
         <div class="bt-config"><label>${L[4]}<select id="btWriter" class="select">${P.opts(choices,actor.id)}</select></label><label>${L[14]}<select id="btVictim" class="select">${P.opts(choices,target.id)}</select></label>
         <label>${L[15]}<select id="btSpell" class="select"></select></label></div><div class="bt-snippets" aria-label="${L[11]}"></div>
         <small>${L[12]} <strong style="white-space:nowrap">${map.cols} × ${map.rows}</strong></small></section>
@@ -255,9 +262,11 @@
       q('#btVictim').onchange=e=>{target=active.find(a=>a.id===+e.target.value);snippets();};
       q('#btSpell').onchange=e=>{skill=log.skills.find(k=>k.id===+e.target.value);snippets();};
       q('#btLang').onchange=e=>{
-        const previous=lang;lang=e.target.value;
+        const previous=lang;
         try{
-          const next=run(code.value),translated=next.text.split('\n');let i=0;
+          const {moves}=run(code.value);
+          lang=e.target.value;
+          const next=MW.Rules.call('battle.script',{log:{...base,moves},lang}),translated=next.text.split('\n');let i=0;
           const text=code.value.split('\n').map(line=>!line.trim()||line.trim().startsWith('//')?line:translated[i++]).join('\n');
           localStorage.setItem('mw.battle.lang',lang);render(text,{start:code.selectionStart,end:code.selectionEnd,top:code.scrollTop});
         }
@@ -277,7 +286,6 @@
     function snippets(){
       const L=lex[lang],held=log.skills.filter(k=>actor.skillIds.includes(k.id));
       if(!held.includes(skill))skill=held[0];q('#btSpell').innerHTML=P.opts(held.map(k=>[k.id,k.name+'  #'+k.id]),skill?.id);q('#btSpell').disabled=!skill;
-      const wrap=s=>lang==='en'?`[${s}]`:`【${s}】`;
       const values=[routeLabels[lang][0],JSON.stringify(L[10]),skill?`${name(target)},${data.skills[log.skills.indexOf(skill)]},25`:null,actor===target?null:`${name(target)},${L[9]}`];
       q('.bt-snippets').innerHTML=values.map((arg,i)=>arg?`<button type="button" data-tool="insert" ${i?'':'data-choose-cell'}><code>${esc(i?wrap(`${name(actor)}:${L[5+i]}=${arg}`):`${L[5]} · ${arg}`)}</code><span>＋</span></button>`:'').join('')+
         `<button type="button" data-tool="insert"><code>${wrap(cameraWords[lang][0]+'=90')}</code><span>＋</span></button>`;
@@ -292,7 +300,7 @@
       for(const p of cells){
         const el=document.createElement('button'),line=`${name(actor)}:${lex[lang][5]}=(${p[0]+4},${p[1]+3})`;
         el.type='button';el.dataset.tool='insert';el.textContent=P.address(p);
-        el.dataset.line=el.title=lang==='en'?`[${line}]`:`【${line}】`;menu.append(el);
+        el.dataset.line=el.title=wrap(line);menu.append(el);
       }
       buttonEl.after(menu);notice('');
     }
@@ -300,8 +308,8 @@
     function report(err){
       notice(err.message,true);
       if(err.shorthand)q('footer').insertAdjacentHTML('beforeend',button('expand',routeLabels[lang][3]));
-      const match=err.message.match(/^(?:第 |Line )?(\d+) (?:行|行目)|^Line (\d+):/);
-      if(!match)return;const n=Number(match[1]||match[2])-1,code=q('#btCode'),lines=code.value.split('\n');
+      const match=err.message.match(/^(?:第 |Line )?(\d+)(?: 行目?|행|:)/);
+      if(!match)return;const n=Number(match[1])-1,code=q('#btCode'),lines=code.value.split('\n');
       const start=lines.slice(0,n).reduce((a,b)=>a+b.length+1,0);code.focus();code.setSelectionRange(start,start+(lines[n]?.length||0));
       code.scrollTop=Math.max(0,n-2)*parseFloat(getComputedStyle(code).lineHeight);
     }
@@ -326,7 +334,7 @@
         }
         if(cmd==='apply'&&canStage())return initial.lineup();
         clearTimeout(timer);const result=run(code.value);if(!result.moves.length)throw Error(lex[lang][21]);
-        if(cmd==='apply')finish(dirty?{...log,moves:result.moves}:log);else if(refresh(true,result))notice(`${result.moves.length} ${lex[lang][20]}`);
+        if(cmd==='apply')finish(dirty?{...log,moves:result.moves}:log);else if(refresh(true,result))notice(lex[lang][20].replace('{n}',result.moves.length));
       }catch(err){report(err);}
     };
     render(initial.text??data.text,initial.text!=null?initial:null);

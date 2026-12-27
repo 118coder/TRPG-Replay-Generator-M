@@ -63,15 +63,31 @@ def exercise(page, url):
     tool('apply');assert code.is_visible() and code.input_value()==text and not el('[data-bt-row]').count()
     tool('expand');assert '>' in code.input_value() and code.input_value().splitlines()[1:]==text.splitlines()[1:]
     tool('check');assert '4 条行动' in el('#btTool footer').inner_text();snapshot(page,'battle-code')
-    for lang,keyword in [('en','move='),('ja','台詞='),('zh-Hant','攻擊='),('zh','互动=')]:
+    for lang,keyword in [('en','move='),('ja','台詞='),('ko','상호작용='),('zh-Hant','攻擊='),('zh','互动=')]:
         el('#btLang').select_option(lang);assert keyword in code.input_value() and '轮到我了！; いくよ！ 😃' in code.input_value()
+    # Korean input, switching languages, and errors must use the same action list.
+    language=el('#btLang');language.select_option('ko');check_layout()
+    assert language.locator('option:checked').inner_text()=='한국어'
+    assert ev("()=>localStorage.getItem('mw.battle.lang')")== 'ko'
+    valid=code.input_value();assert '카메라=선회' in valid and '상호작용=小白,인사' in valid
+    assert '[小白:대사="내 차례야!"]' in el('.bt-snippets').inner_text()
+    code.fill('// 주석\n\n[小白:이동=(1,1)]');tool('check');assert '3행:' in el('#btTool footer').inner_text()
+    tool('expand');assert '>' in code.input_value() and code.input_value().startswith('// 주석\n\n[小白:이동=')
+    code.fill('');click('[data-choose-cell]');el('.bt-neighbours button').first.click();assert code.input_value().startswith('[小白:이동=')
+    el('.bt-snippets [data-tool=insert]').last.click();assert code.input_value().endswith('[지도:회전=90]')
+    code.fill('// 주석\n'+valid+'\n[지도:회전=0]');idle(page,350)
+    assert '미리 보기 유지' in el('#btTool footer').inner_text() and not el('#btRunCode').is_disabled()
+    tool('apply');assert '6행:' in el('#btTool footer').inner_text() and not el('[data-bt-row]').count()
+    assert code.evaluate('e=>e.value.slice(e.selectionStart,e.selectionEnd)')=='[지도:회전=0]'
+    language.select_option('ja');assert language.input_value()=='ko' and '6행:' in el('#btTool footer').inner_text()
+    code.fill(valid);tool('check');assert '행동 4개 검사 완료' in el('#btTool footer').inner_text();snapshot(page,'battle-ko')
     tool('apply');assert el('[data-bt-row]').count()==4 and el('[data-bt-cell=A5]').get_attribute('data-unit')=='2'
     assert 'HP 120' in el('[data-bt-row="3"]').inner_text()
     click('#btUndo');assert not el('[data-bt-row]').count();click('#btRedo');assert el('[data-bt-row]').count()==4
-    action('row:3');el('#btDamage').fill('35');action('edit');action('script');assert '弧光斩,35' in code.input_value();tool('cancel')
+    action('row:3');el('#btDamage').fill('35');action('edit');action('script');assert language.input_value()=='ko' and '공격=小黑,弧光斩,35' in code.input_value();language.select_option('zh');tool('cancel')
     action('map');el('#btRows').fill('3');assert el('[data-tool=apply]').is_disabled();tool('cancel');click('dialog.cm-review-dialog[open] [data-review-ok]')
     assert el('[data-bt-cell]').count()==54 and el('[data-bt-row]').count()==4
-    print('PASS 用户原句、混合四语、行号、错稿不写入、回译、一次撤销和无效缩图保护',flush=True)
+    print('PASS 用户原句、混合五语、行号、错稿不写入、回译、一次撤销和无效缩图保护',flush=True)
     action('row:3');idle(page,220);snapshot(page,'map-hit')
     for width,height in [(1600,900),(1280,720),(1024,680)]:
         page.set_viewport_size(dict(width=width,height=height));idle(page);check_layout()

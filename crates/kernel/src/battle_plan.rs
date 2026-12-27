@@ -957,7 +957,7 @@ mod tests {
         log["skills"][0]["name"] = json!("#1,=斩");
         log["moves"][0]["text"] = json!("⭐：先说；[先=别动]，\"Okay\"！");
         log["moves"][3]["legacy"] = json!(true);
-        for lang in ["en", "zh", "ja", "zh-Hant"] {
+        for lang in ["en", "zh", "ja", "zh-Hant", "ko"] {
             let out = script::dispatch(&json!({"lang":lang,"log":log})).unwrap();
             let parsed =
                 script::dispatch(&json!({"log":log,"text":out["text"],"lang":lang})).unwrap();
@@ -972,6 +972,42 @@ mod tests {
             script::dispatch(&json!({"log":log,"text":out["text"]})).unwrap()["moves"],
             log["moves"]
         );
+    }
+    #[test]
+    fn korean_script_preserves_names_dialogue_and_source_lines() {
+        let mut log = example();
+        log["cast"][0]["name"] = json!("하양");
+        log["cast"][1]["name"] = json!("검정");
+        log["skills"][0]["name"] = json!("별,빛");
+        let text = r#"// 테스트
+[하양:이동=(3,4)>(4,4);카메라=3인칭;번호=32]
+【맵:회전=-45;초=2】
+[검정:대사="잠깐; [이동=대사]！";카메라=1인칭]
+[하양:공격=검정,"별,빛",25;턴=2;카메라=어깨 너머]
+[검정:상호작용=하양,인사;카메라=선회]
+[검정:상호작용=하양,환호;카메라=전경]
+[하양:상호작용=검정,끄덕이기;카메라=줌인]"#;
+        let out = script::dispatch(&json!({"log":log,"lang":"ko-KR","text":text})).unwrap();
+        let source = out["text"].as_str().unwrap();
+        assert!(source.contains("[지도:회전=-45;초=2;번호="));
+        assert!(source.contains("카메라=어깨너머"));
+        assert_eq!(out["moves"][0]["id"], 32);
+        assert_eq!(out["moves"][2]["text"], "잠깐; [이동=대사]！");
+        for lang in ["zh", "en", "ja", "zh-Hant", "ko"] {
+            let parsed = script::dispatch(&json!({"log":log,"lang":lang,"text":source})).unwrap();
+            assert_eq!(parsed["moves"], out["moves"]);
+        }
+        for (line, hint) in [
+            ("[하양:이동=(6,2)]", "빈칸"),
+            ("[하양:이동=(0,1)]", "좌표"),
+            ("[지도:회전=0]", "지도 회전"),
+            ("[하양:대사=안녕;번호=7]", "중복"),
+            ("[하양:대사=안녕;초=100]", "60초"),
+        ] {
+            let source = format!("// 주석\n[지도:회전=60;번호=7]\n\n{line}");
+            let err = script::dispatch(&json!({"log":log,"lang":"ko","text":source})).unwrap_err();
+            assert!(err.starts_with("4행: ") && err.contains(hint), "{err}");
+        }
     }
     #[test]
     fn mixed_languages_route_around_pieces_and_report_source_lines() {
@@ -1066,7 +1102,7 @@ mod tests {
         let text="【地图:旋转=90;秒=2】\n【小白:攻击=小黑,交锋,10;镜头=越肩】\n[map:rotate=-30]\n【小白:对白=\"你好\";镜头=第一人称】\n【小白:移动=(3,4);镜头=第三人称】";
         log["moves"] =
             dispatch("battle.script", &json!({"log":log,"text":text})).unwrap()["moves"].clone();
-        for lang in ["zh", "zh-Hant", "ja", "en"] {
+        for lang in ["zh", "zh-Hant", "ja", "en", "ko"] {
             let fmt = dispatch("battle.script", &json!({"log":log,"lang":lang})).unwrap();
             let parsed = dispatch(
                 "battle.script",

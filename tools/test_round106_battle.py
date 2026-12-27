@@ -105,7 +105,7 @@ def exercise(page,url):
     assert len(photos)==6
     print('PASS 卡库与本场开关隔离、地图初值、旋转预览/修改/撤销/删除、结束回合、六机位投影可重复，跳帧像素误差在容差内',flush=True)
     cmd('script');code=q('#btCode');text=code.input_value();assert '地图:旋转=60' in text and text.count('镜头=第三人称')==2,text
-    for lang,rotation,third in [('en','map:rotate=60','shot=third'),('ja','マップ:回転=60','カメラ=三人称'),('zh-Hant','地圖:旋轉=60','鏡頭=第三人稱'),('zh','地图:旋转=60','镜头=第三人称')]:
+    for lang,rotation,third in [('en','map:rotate=60','shot=third'),('ko','지도:회전=60','카메라=3인칭'),('ja','マップ:回転=60','カメラ=三人称'),('zh-Hant','地圖:旋轉=60','鏡頭=第三人稱'),('zh','地图:旋转=60','镜头=第三人称')]:
         q('#btLang').select_option(lang);assert rotation in code.input_value() and third in code.input_value();tool('check')
     code.fill(text.replace('60;','-30;').replace('第三人称','第一人称',1));tool('check');shot('05-code');tool('apply')
     assert '逆时针' in q('[data-bt-row="1"]').inner_text();seek(44);assert ev('()=>[projected.shot,projected.camera.rotation]')==['first',0]
@@ -126,7 +126,7 @@ def exercise(page,url):
     ev('async()=>await MW.Composer.editTimeline(MW.S.selection.line)');wait("()=>document.body.dataset.cmPage==='edit'&&!!MW.Composer.linkedLine")
     q('#cmControls [data-cm=openBattle]').click();cmd('row:2');assert q('#btShot').input_value()=='first'
     cmd('row:1');assert q('#btDegrees').input_value()=='-30';assert not ev('()=>MW.BattleWorkspace.unsaved')
-    print('PASS 四语脚本、双向回改、保存重开、工程打包校验、演出台回改',flush=True)
+    print('PASS 五语脚本、双向回改、保存重开、工程打包校验、演出台回改',flush=True)
     cmd('reset');cell('C4');cell('D4');q('#btShot').select_option('third');cell('F2');cmd('attack')
     q('#btShot').select_option('first');cmd('save');assert q('[data-bt-row]').count()==5
     cmd('row:4');assert q('#btShot').input_value()=='third'

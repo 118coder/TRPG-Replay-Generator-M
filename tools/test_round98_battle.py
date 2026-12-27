@@ -66,7 +66,7 @@ def exercise(page, url):
     assert ev('()=>MW.S.doc.rgl')==raw
     page.set_viewport_size({'width':1280,'height':720});snapshot(page,'next-turn')
     cmd('script');code=q('#btCode');assert '(3,4)>(3,3)>(2,3)>(2,4)>(3,4)' in code.input_value(),code.input_value()
-    for lang in ['en','ja','zh-Hant','zh']:
+    for lang in ['en','ja','ko','zh-Hant','zh']:
         q('#btLang').select_option(lang);assert '(3,4)>(3,3)>(2,3)>(2,4)>(3,4)' in code.input_value();tool('check');assert not q('footer [data-tool=expand]').count()
     snapshot(page,'script-path');tool('apply');turn(3);count(5);assert ev('()=>MW.S.doc.rgl')==raw
     click('#btPost');click('dialog.cm-review-dialog[open] [data-review-ok]');wait("()=>MW.S.mode==='pro'&&!MW.S.ui.compileBusy&&MW.getLine(MW.S.selection.line).startsWith('<compose>')")
@@ -80,7 +80,7 @@ def exercise(page, url):
     assert restored==[2,[1,2,2,2,2],path,1100,'orbit',[83,100],[[-1,1],[1,0]],[[-2,1]]+path,5,int(duration)+1],restored
     ev('async()=>await MW.Composer.editTimeline(MW.S.selection.line)');wait("()=>document.body.dataset.cmPage==='edit'&&!!MW.Composer.linkedLine")
     click('#cmControls [data-cm=openBattle]');turn(3);count(5);at(2,'E3');at(1,'C4')
-    print('PASS 同回合多次走位、技能、对白、四语逐格往返、工程重开与逐帧采样',restored,flush=True)
+    print('PASS 同回合多次走位、技能、对白、五语逐格往返、工程重开与逐帧采样',restored,flush=True)
     # The old one-point shorthand must never commit or translate a guessed route.
     cmd('script');old='// 注释\n\n【小黑:移动=（1,5）】';code.fill(old);q('#btLang').select_option('en');assert code.input_value()==old and q('#btLang').input_value()=='zh'
     tool('apply');assert code.input_value()==old and '第 3 行' in q('#btTool footer').inner_text();snapshot(page,'check-old-route')
