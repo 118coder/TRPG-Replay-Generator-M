@@ -15,6 +15,7 @@ for (const file of [
   'frontend/js/domain/media-codec.js',
   'frontend/js/domain/font-metrics.js',
   'frontend/js/domain/echo-text.js',
+  'frontend/js/domain/recovery.js',
   'frontend/js/domain/canvas-fit.js',
   'frontend/js/domain/stage-math.js',
   'frontend/js/domain/sound-syntax.js',
@@ -535,5 +536,84 @@ ok('echo-text: 回声 Text/RichText 换行（标点避头尾、手动换行 ^/#�
   assert.deepEqual(plain(texts(E.lines(chars('abcdef'), 0, 'plain'))), ['abcdef']);
 });
 
+/* ---------------- recovery domain ---------------- */
+ok('recovery: 工程身份 / 指纹 / UTF-8 大小 / 恢复副本名', () => {
+  const R = MW.RecoveryDomain;
+  const originA = R.projectKey({title:'雪夜古宅',source:{kind:'rgpj',path:'E:\\项目\\回声\\雪夜.rgpj',episode:'第一幕'}});
+  const originB = R.projectKey({title:'另一个标题',source:{kind:'rgpj',path:'e:/项目/回声/雪夜.rgpj/',episode:'第一幕'}});
+  assert.equal(originA, originB);
+  assert.ok(originA.startsWith('origin:'));
+  assert.match(R.projectKey({title:'本地工程',episode:'第二集'}), /^local:本地工程\n第二集$/);
+  assert.equal(R.fingerprint('一样的内容'), R.fingerprint('一样的内容'));
+  assert.notEqual(R.fingerprint('一样的内容'), R.fingerprint('一样的内亲'));
+  assert.equal(R.utf8Length('A中😀'), 1 + 3 + 4);
+  assert.equal(R.utf8Length('a\nb\n'), 4);
+  assert.equal(R.lineCount('a\nb\nc'), 3);
+  assert.equal(R.lineCount(''), 0);
+  const fixed = new Date(2026, 11, 28, 14, 32, 0);
+  const p2 = (n) => String(n).padStart(2, '0');
+  const stamp = String(fixed.getFullYear()).slice(-2) + p2(fixed.getMonth() + 1) + p2(fixed.getDate()) + '-' + p2(fixed.getHours()) + p2(fixed.getMinutes());
+  const name = R.copyName('一个很长很长的工程名/带非法字符:*?"<>|', fixed.getTime());
+  assert.ok(name.endsWith(' · 恢复 ' + stamp), name);
+  assert.ok(Array.from(name).length <= 64, Array.from(name).length);
+  assert.ok(!/[\\/:*?"<>|]/.test(name), name);
+});
+
+ok('recovery: 损坏记录判无效，旧/新字段都能被识别而不崩溃', () => {
+  const R = MW.RecoveryDomain;
+  assert.equal(R.validDoc(null), false);
+  assert.equal(R.validDoc({meta:{},rgl:42}), false);
+  assert.equal(R.validDoc({meta:{name:'ok'},rgl:''}), true);
+  const base = {id:'r1',key:'local:x\n',at:1000,doc:{meta:{name:'x'},rgl:'abc'}};
+  assert.equal(R.validMeta(base), true);
+  assert.equal(R.validMeta({id:'m1',key:'local:x\n',at:1000}), true);
+  assert.equal(R.validRecord({id:'m1',key:'local:x\n',at:1000}), false);
+  assert.equal(R.validRecord(base), true);
+  assert.equal(R.validRecord({...base,id:''}), false);
+  assert.equal(R.validRecord({...base,at:NaN}), false);
+  assert.equal(R.validRecord({...base,doc:{meta:{}}}), false);
+  assert.equal(R.validRecord(null), false);
+});
+
+ok('recovery: 分时保留、项目上限、字节上限与全局上限', () => {
+  const R = MW.RecoveryDomain;
+  const now = 2_000_000_000_000;
+  const min = 60_000, hour = 60 * min;
+  const one = (id, key, at, size = 100) => ({id,key,at,size,doc:{meta:{name:key},rgl:'x'}});
+  const rows = [];
+  for (let i = 0; i < 30; i++) rows.push(one('a' + i, 'local:a\n', now - i * 10 * min, 100));
+  const p = R.retentionPlan(rows);
+  assert.ok(p.keep.length <= R.LIMITS.perProjectMax, p.keep.length);
+  for (let i = 0; i < R.LIMITS.recentKeep; i++) assert.ok(p.keep.some((x) => x.id === 'a' + i), '最近 8 个必须保留');
+  assert.equal(p.keep.length + p.remove.length, rows.length);
+  assert.ok(p.totalBytes <= R.LIMITS.perProjectBytes);
+
+  const perBytes = R.retentionPlan(rows.slice(0, 6), {perProjectBytes: 250, minPerProject: 2});
+  assert.equal(perBytes.keep.length, 2, '字节上限下至少保留最近 2 个');
+  assert.deepEqual(plain(perBytes.keep.map((x) => x.id)), ['a0', 'a1']);
+
+  const multi = [
+    ...Array.from({length: 4}, (_, i) => one('x' + i, 'local:x\n', now - i * min, 100)),
+    ...Array.from({length: 4}, (_, i) => one('y' + i, 'local:y\n', now - i * min, 100)),
+  ];
+  const global = R.retentionPlan(multi, {globalBytes: 400, perProjectBytes: 1000});
+  assert.ok(global.totalBytes <= 400, global.totalBytes);
+  assert.ok(global.keep.filter((x) => x.key === 'local:x\n').length >= 2);
+  assert.ok(global.keep.filter((x) => x.key === 'local:y\n').length >= 2);
+  assert.ok(global.keep.some((x) => x.id === 'x0') && global.keep.some((x) => x.id === 'y0'), '最新记录优先保留');
+});
+
+ok('recovery: 时间/类型/体积文案统一', () => {
+  const R = MW.RecoveryDomain;
+  const now = new Date(2026, 11, 28, 14, 32, 0).getTime();
+  assert.equal(R.formatAge(now - 20_000, now), '刚刚');
+  assert.equal(R.formatAge(now - 5 * 60_000, now), '5 分钟前');
+  assert.equal(R.formatAge(now - 2 * 3600_000, now), '2 小时前');
+  assert.equal(R.kindLabel('manual'), '手动保存');
+  assert.equal(R.kindLabel('whatever'), '安全快照');
+  assert.equal(R.formatBytes(512), '512 B');
+  assert.equal(R.formatBytes(1536), '1.5 KB');
+  assert.equal(R.formatBytes(2 * 1024 * 1024), '2.0 MB');
+});
 console.log(`
 ${passed} passes`);

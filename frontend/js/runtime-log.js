@@ -185,25 +185,40 @@
     }
   }
 
+  let lastUiErrorAt = 0, lastUiErrorText = '';
+  function surfaceError(message) {
+    const text = String(message || '遇到未知错误').replace(/\s+/g, ' ').slice(0, 140);
+    const now = Date.now();
+    if (text === lastUiErrorText && now - lastUiErrorAt < 5000) return;
+    lastUiErrorAt = now; lastUiErrorText = text;
+    setTimeout(() => {
+      try { MW.toast?.('操作遇到问题：' + text + '。详情已写入运行日志。', 'err', 5200); } catch (_) {}
+    }, 0);
+  }
+
   function install() {
     if (installed) return;
     installed = true;
     window.addEventListener('error', (ev) => {
       const err = ev.error || null;
+      const message = ev.message || (err && err.message) || '未知错误';
       error('error', '页面脚本异常', {
-        message: ev.message || (err && err.message) || '未知错误',
+        message,
         source: ev.filename || '',
         line: ev.lineno || 0,
         column: ev.colno || 0,
         stack: String((err && err.stack) || '').slice(0, 3000),
       });
+      surfaceError(message);
     });
     window.addEventListener('unhandledrejection', (ev) => {
       const r = ev.reason;
+      const message = (r && r.message) || safeString(r);
       error('error', '未处理的 Promise 异常', {
-        message: (r && r.message) || safeString(r),
+        message,
         stack: String((r && r.stack) || '').slice(0, 3000),
       });
+      surfaceError(message);
     });
     for (const [method, level] of [['error', 'error'], ['warn', 'warn']]) {
       const orig = console[method];

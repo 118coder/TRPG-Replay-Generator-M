@@ -305,7 +305,7 @@
 
   async function boot() {
     try { await MW.Rules.init(undefined, { allowMismatch: true }); }
-    catch(e){const panel=document.createElement('div');panel.className='mw-boot-fail';panel.textContent='规则内核加载失败，工程尚未打开。'+e.message;const retry=document.createElement('button');retry.textContent='重新加载';retry.onclick=()=>location.reload();panel.appendChild(retry);document.body.replaceChildren(panel);console.error(e);return;}
+    catch(e){showBootFailure(e);return;}
     if (MW.Rules.mismatch) showWasmMismatchBanner(MW.Rules.mismatch);
     registerCoreCommands();
 
@@ -389,13 +389,38 @@
     }
   }
 
+  function showBootFailure(e) {
+    const panel = document.createElement('div');
+    panel.className = 'mw-boot-fail';
+    panel.innerHTML = `<b>规则内核没有加载成功，工程尚未打开。</b><span>${esc(e?.message || e || '未知错误')}</span>
+      <div class="mw-boot-actions"><button type="button" data-boot-retry>重新加载</button><button type="button" class="ghost" data-boot-logs>导出诊断日志</button></div>
+      <span class="dim">工程内容没有被改写。可以先重试；仍失败时导出日志便于排查。</span>`;
+    panel.querySelector('[data-boot-retry]').onclick = () => location.reload();
+    panel.querySelector('[data-boot-logs]').onclick = () => { Promise.resolve(MW.Log?.exportLogs?.()).catch(() => {}); };
+    document.body.replaceChildren(panel);
+    console.error(e);
+  }
+
   function fatal(e) {
+    const raw = String(e?.message || e || '未知错误');
+    const offline = e?.status === 0 || /(failed to fetch|networkerror|econnrefused|连不上|无法连接)/i.test(raw);
+    const title = offline ? '没有连上摸工坊内核。' : '摸工坊启动时遇到问题。';
+    const hint = offline
+      ? '先启动：moworkshop-server.exe --port 8787，再刷新；或双击启动脚本。'
+      : '工程内容没有被改写。可以先重试；如果某个工程打不开，请到「恢复点」找回之前的版本，或导出诊断日志。';
     const b = document.createElement('div');
     b.className = 'error-banner';
-    b.style.cssText = 'position:fixed;inset:auto 50% 40px auto;transform:translateX(50%);max-width:640px;z-index:500;padding:14px 16px;line-height:1.7';
-    b.innerHTML = `<svg><use href="#i-warning"/></svg><div><b>没有连上摸工坊内核。</b><br>${esc(e.message || e)}<br>
-      <span class="dim">先启动：<code>moworkshop-server.exe --port 8787</code>，再刷新；或双击启动脚本。</span><br>
-      <button class="btn small ghost" style="margin-top:8px" onclick="location.reload()">重试</button></div>`;
+    b.style.cssText = 'position:fixed;inset:auto 50% 40px auto;transform:translateX(50%);max-width:680px;z-index:500;padding:14px 16px;line-height:1.7';
+    const canRecover = !!(MW.Recovery?.available && MW.Rules?.ready && MW.Stage && MW.Editor && MW.Dialogs?.open);
+    b.innerHTML = `<svg><use href="#i-warning"/></svg><div><b>${esc(title)}</b><br>${esc(raw)}<br>
+      <span class="dim">${esc(hint)}</span><br>
+      <div class="error-banner-actions"><button type="button" class="btn small ghost" data-fatal-retry>重试</button><button type="button" class="btn small ghost" data-fatal-logs>导出诊断日志</button>${canRecover ? '<button type="button" class="btn small ghost" data-fatal-recovery>打开恢复点</button>' : ''}</div></div>`;
+    b.querySelector('[data-fatal-retry]').onclick = () => location.reload();
+    b.querySelector('[data-fatal-logs]').onclick = () => { Promise.resolve(MW.Log?.exportLogs?.()).catch(() => {}); };
+    b.querySelector('[data-fatal-recovery]')?.addEventListener('click', () => {
+      const off = MW.on?.('project', () => { try { off?.(); } catch (_) {} b.remove(); });
+      MW.Recovery.openAll();
+    });
     document.body.appendChild(b);
   }
 

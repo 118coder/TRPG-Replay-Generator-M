@@ -231,3 +231,9 @@
 }
 
 }
+@layer components {
+.mw-boot-fail .dim { color: var(--fg-2); font-size: var(--fs-2); line-height: 1.65; }
+.mw-boot-actions, .error-banner-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
+.mw-boot-fail .ghost { background: transparent; color: var(--fg-1); border-color: var(--line-2); }
+.error-banner-actions .btn { text-decoration: none; }
+}
