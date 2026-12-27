@@ -610,6 +610,8 @@ ok('recovery: 时间/类型/体积文案统一', () => {
   assert.equal(R.formatAge(now - 5 * 60_000, now), '5 分钟前');
   assert.equal(R.formatAge(now - 2 * 3600_000, now), '2 小时前');
   assert.equal(R.kindLabel('manual'), '手动保存');
+  assert.equal(R.kindLabel('before-delete'), '删除前留存');
+  assert.equal(R.kindLabel('before-overwrite'), '覆盖前留存');
   assert.equal(R.kindLabel('whatever'), '安全快照');
   assert.equal(R.formatBytes(512), '512 B');
   assert.equal(R.formatBytes(1536), '1.5 KB');

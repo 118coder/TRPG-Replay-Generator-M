@@ -97,6 +97,8 @@
     draft: '定时草稿',
     switch: '切换前留存',
     'before-restore': '恢复前保护',
+    'before-overwrite': '覆盖前留存',
+    'before-delete': '删除前留存',
     imported: '导入恢复包',
   });
   function kindLabel(kind) {

@@ -1514,6 +1514,15 @@ ok("恢复包跨机迁移：导出校验包 + 首页导入 + 只开副本 + 防�
    and "recovery pack: 单文件格式" in read(ROOT / "tests" / "frontend" / "test_frontend_domain.mjs")
    and "校验不一致" in read(ROOT / "tools" / "test_round111_recovery_pack.py"))
 
+ok("工程管理守护：删除/覆盖本地工程前自动逐集留恢复点，失败提醒可取消",
+   all(x in read(JS / "domain" / "recovery.js") for x in ("'before-overwrite': '覆盖前留存'", "'before-delete': '删除前留存'"))
+   and all(x in read(JS / "recovery.js") for x in ("async function backupStoredProject(", "MW.api.load(target, '', true)", "guarded:' + D.fingerprint", "backupStoredProject, clearAll"))
+   and all(x in read(JS / "dialogs.js") for x in ("backupStoredProject?.(existing.name,'before-overwrite')", "backupStoredProject?.(target,'before-delete')", "覆盖前提醒", "删除前提醒", "旧版本已留作恢复点", "旧工程已留作恢复点"))
+   and all(x in read(ROOT / "docs" / "本机恢复点与错误恢复.md") for x in ("删除前留存", "覆盖前留存", "backupStoredProject"))
+   and "test_round112_project_guard.py" in cloud_branch_js and "round112_project_guard" in cloud_regression_js
+   and (ROOT / "tools" / "test_round112_project_guard.py").is_file()
+   and all(x in read(ROOT / "tools" / "test_round112_project_guard.py") for x in ("GUARD-A-OLD", "覆盖失败取消", "多集逐集留存", "deleteProject")))
+
 ok("Demo 0.2.0 统一契约：四处版本号一致 + 默认 echo 皮肤 + AVG 纯视频定位 + perf-stage 收口",
    (lambda: (
        (lambda core_v, cargo_v, tauri_cargo_v, tauri_conf_v: (

@@ -1,7 +1,7 @@
 /* Layer: feature
  * Responsibility: Persistent local recovery points (IndexedDB), safe restore / open-as-copy actions and history-panel rendering.
  * Depends on: MW.S / api / Dialogs / native.confirm / EditWorkspace.pack+restore, MW.RecoveryDomain.
- * Exposes: MW.Recovery = { checkpoint, captureCurrent, scheduleDraft, list, get, restore, remove, clear, exportPackage, importPackageText, importPackageFile, clearAll, openAll, renderInto, currentKey, currentContext }.
+ * Exposes: MW.Recovery = { checkpoint, captureCurrent, scheduleDraft, list, get, restore, remove, clear, exportPackage, importPackageText, importPackageFile, backupStoredProject, clearAll, openAll, renderInto, currentKey, currentContext }.
  */
 (function (MW) {
   'use strict';
@@ -376,6 +376,45 @@
     return importPackageText(text, opts);
   }
 
+  // Before deleting or overwriting an existing local project, read the stored copy without
+  // switching the server's active project, then keep every episode as a guarded recovery point.
+  async function backupStoredProject(name, kind = 'before-delete', opts = {}) {
+    const target = String(name || '').trim();
+    if (!target) return { ok: false, count: 0, failed: [{ episode: '', error: '缺少工程名' }], docs: [] };
+    if (!MW.api?.load) return { ok: false, count: 0, failed: [{ episode: '', error: '读取接口尚未准备好' }], docs: [] };
+    let root;
+    try { root = await MW.api.load(target, '', true); }
+    catch (e) { return { ok: false, count: 0, failed: [{ episode: '', error: String(e?.message || e) }], docs: [] }; }
+    if (!D.validDoc(root?.doc)) {
+      return { ok: false, count: 0, failed: [{ episode: '', error: '工程内容为空或无法读取' }], docs: [] };
+    }
+    const listed = Array.isArray(root.episodes) && root.episodes.length ? root.episodes : [String(root.episode || '')];
+    const episodes = [...new Set(listed.map((ep) => String(ep || '')))];
+    const docs = [], failed = [];
+    for (const ep of episodes) {
+      try {
+        let doc, episode = ep;
+        if (!ep) doc = root.doc;
+        else if (root.episode && ep === String(root.episode)) doc = root.doc;
+        else {
+          const one = await MW.api.load(target, ep, true);
+          doc = one?.doc;
+        }
+        if (!D.validDoc(doc)) throw new Error('工程内容为空或无法读取');
+        const title = String(doc.meta?.name || opts.title || target);
+        const logical = D.projectKey({ title, source: null, episode });
+        const key = 'guarded:' + D.fingerprint([target, kind, logical].join('|'));
+        const r = await checkpoint({
+          doc, title, nameOverride: title, source: null, episode,
+          time: 0, kind, force: true, key,
+        });
+        if (!r?.ok) throw new Error(r?.reason === 'too-large' ? '工程超过 12 MB，未写恢复点' : (r?.error || '恢复点写入失败'));
+        docs.push({ episode, title, id: r.record?.id || '', duplicate: !!r.duplicate });
+      } catch (e) { failed.push({ episode: ep, error: String(e?.message || e) }); }
+    }
+    return { ok: failed.length === 0 && docs.length > 0, count: docs.length, failed, docs };
+  }
+
   async function restore(record, opts = {}) {
     if (record && !record.doc && record.id) record = await get(record.id);
     if (!D.validRecord(record)) throw new Error('恢复点内容不完整，无法恢复');
@@ -584,7 +623,7 @@
 
   MW.Recovery = {
     checkpoint, captureCurrent, scheduleDraft, list, get, restore, remove, clear,
-    exportPackage, importPackageText, importPackageFile,
+    exportPackage, importPackageText, importPackageFile, backupStoredProject,
     clearAll: () => clear(null), openAll, renderInto, currentKey, currentContext: context,
     projectKey,
     get available() { return !dbBroken && typeof window.indexedDB !== 'undefined'; },
