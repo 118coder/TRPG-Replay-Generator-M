@@ -1,10 +1,11 @@
 /* ============================================================================
- * 拖拽打开工程：把 .emprojects（摸工坊）或 .rgpj（回声工坊）拖进窗口时，
- * 自动读文件字节交给本机服务识别，弹出确认后再打开；素材拖拽仍走原有逻辑。
+ * 拖拽打开工程或导入恢复包：把 .emprojects / .rgpj 拖进窗口时交给本机服务识别；
+ * 把 .mwrecovery 拖进窗口时写入本机恢复点并打开恢复点列表；素材拖拽仍走原有逻辑。
  * ========================================================================== */
 (function () {
   'use strict';
   const PROJECT_RE = /\.(emprojects|rgpj)$/i;
+  const PACK_RE = /\.mwrecovery$/i;
   let overlay = null;
   let busy = false;
   let hideTimer = null;
@@ -13,24 +14,27 @@
     return PROJECT_RE.test(String(name || '').trim());
   }
 
+  function isPackName(name) {
+    return PACK_RE.test(String(name || '').trim());
+  }
+
   function kindLabel(kind) {
     return kind === 'rgpj' ? '回声工坊工程' : '摸工坊工程';
   }
 
-  function projectFilesFromDT(dt) {
+  function dragFilesFromDT(dt) {
     const out = [];
+    const ok = (f) => f && (isProjectName(f.name) || isPackName(f.name));
     if (!dt) return out;
     try {
-      for (const f of Array.from(dt.files || [])) {
-        if (f && isProjectName(f.name)) out.push(f);
-      }
+      for (const f of Array.from(dt.files || [])) if (ok(f)) out.push(f);
     } catch (e) {}
     if (out.length) return out;
     try {
       for (const it of Array.from(dt.items || [])) {
         if (!it || it.kind !== 'file') continue;
         const f = typeof it.getAsFile === 'function' ? it.getAsFile() : null;
-        if (f && isProjectName(f.name)) out.push(f);
+        if (ok(f)) out.push(f);
       }
     } catch (e) {}
     return out;
@@ -80,7 +84,7 @@
     if (!document.body) return;
     const o = ensureOverlay();
     o.querySelector('#mwDropOpenTitle').textContent = title || '松开打开工程';
-    o.querySelector('#mwDropOpenSub').textContent = sub || '支持 摸工坊 .emprojects 与 回声工坊 .rgpj，自动识别格式';
+    o.querySelector('#mwDropOpenSub').textContent = sub || '支持 摸工坊 .emprojects、回声工坊 .rgpj 与 .mwrecovery 恢复包';
     o.style.display = 'flex';
     o.setAttribute('aria-hidden', 'false');
   }
@@ -105,11 +109,39 @@
     });
   }
 
+  async function handlePackFiles(packs) {
+    if (busy) return;
+    busy = true;
+    let imported = 0;
+    try {
+      for (let i = 0; i < packs.length; i++) {
+        const file = packs[i];
+        showOverlay('正在导入恢复包…', file.name);
+        try {
+          const r = await MW.Recovery.importPackageFile(file);
+          imported++;
+          MW.toast((r.duplicate ? '恢复包已存在，已更新时间：' : '已导入恢复包：') + file.name, 'ok', 3200);
+        } catch (e) {
+          MW.toast('恢复包「' + file.name + '」导入失败：' + (e?.message || e), 'err', 6000);
+        }
+      }
+      hideOverlay();
+      if (imported && MW.Recovery?.openAll) MW.Recovery.openAll();
+    } finally {
+      hideOverlay();
+      busy = false;
+    }
+  }
+
   async function handleFiles(files) {
     if (busy) return;
     const list = Array.from(files || []);
     const projects = list.filter((f) => f && isProjectName(f.name));
-    if (!projects.length) return;
+    const packs = list.filter((f) => f && isPackName(f.name));
+    if (!projects.length) {
+      if (packs.length) return handlePackFiles(packs);
+      return;
+    }
     busy = true;
     const file = projects[0];
     try {
@@ -168,20 +200,20 @@
 
   function onDragOver(e) {
     if (!e.dataTransfer || !hasFileDrag(e.dataTransfer)) return;
-    const files = projectFilesFromDT(e.dataTransfer);
+    const files = dragFilesFromDT(e.dataTransfer);
     if (!files.length) return;
     e.preventDefault();
     e.stopPropagation();
     if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
     try { e.dataTransfer.dropEffect = 'copy'; } catch (err) {}
-    showOverlay('松开打开工程', `识别到 ${files[0].name} · 支持 摸工坊 .emprojects 与 回声工坊 .rgpj`);
+    showOverlay(isPackName(files[0].name) ? '松开导入恢复包' : '松开打开工程', `识别到 ${files[0].name} · 支持 .emprojects / .rgpj / .mwrecovery`);
     if (hideTimer) clearTimeout(hideTimer);
     hideTimer = setTimeout(hideOverlay, 400);
   }
 
   function onDrop(e) {
     if (!e.dataTransfer) return;
-    const files = projectFilesFromDT(e.dataTransfer);
+    const files = dragFilesFromDT(e.dataTransfer);
     if (!files.length) return;
     e.preventDefault();
     e.stopPropagation();
@@ -207,7 +239,9 @@
   MW.DropOpen = {
     init,
     isProjectName,
+    isPackName,
     handleFiles,
+    handlePackFiles,
     showOverlay,
     hideOverlay,
     get busy() { return busy; },

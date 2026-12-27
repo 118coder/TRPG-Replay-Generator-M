@@ -1,7 +1,7 @@
 /* Layer: feature
  * Responsibility: Persistent local recovery points (IndexedDB), safe restore / open-as-copy actions and history-panel rendering.
  * Depends on: MW.S / api / Dialogs / native.confirm / EditWorkspace.pack+restore, MW.RecoveryDomain.
- * Exposes: MW.Recovery = { checkpoint, captureCurrent, scheduleDraft, list, restore, remove, clear, clearAll, openAll, renderInto, currentKey, currentContext }.
+ * Exposes: MW.Recovery = { checkpoint, captureCurrent, scheduleDraft, list, get, restore, remove, clear, exportPackage, importPackageText, importPackageFile, clearAll, openAll, renderInto, currentKey, currentContext }.
  */
 (function (MW) {
   'use strict';
@@ -96,7 +96,8 @@
       episode: String(row.episode || ''), at: Number(row.at), kind: row.kind || 'auto',
       fingerprint: String(row.fingerprint || ''), size: Number(row.size) || 0,
       lines: Number(row.lines) || D.lineCount(doc.rgl || ''), time: Number(row.time) || 0,
-      sourcePath: String(row.sourcePath || ''),
+      sourcePath: String(row.sourcePath || ''), capturedAt: Number(row.capturedAt) || 0,
+      originalKind: String(row.originalKind || ''), importedAt: Number(row.importedAt) || 0,
     };
   }
 
@@ -302,6 +303,79 @@
     return { removed: ids.length };
   }
 
+  async function exportPackage(id, opts = {}) {
+    const record = await get(id);
+    if (!D.validRecord(record)) throw new Error('恢复点不存在、已损坏或已被删除');
+    const pkg = D.makePackage(record, {
+      appVersion: MW.PRODUCT_VERSION || '',
+      exportedAt: Number.isFinite(Number(opts.exportedAt)) ? Number(opts.exportedAt) : Date.now(),
+    });
+    const text = JSON.stringify(pkg, null, 2);
+    if (D.utf8Length(text) > D.LIMITS.maxPackageBytes) throw new Error('恢复包超过 16 MB，无法导出');
+    const filename = D.packageName(record.title, record.episode, Number(record.capturedAt) || record.at);
+    if (opts.download !== false) {
+      if (!MW.Dialogs?.download) throw new Error('下载组件尚未准备好');
+      MW.Dialogs.download(filename, text, 'application/json;charset=utf-8');
+    }
+    return { filename, text, package: pkg };
+  }
+
+  async function importPackageText(input, opts = {}) {
+    const text = typeof input === 'string' ? input : JSON.stringify(input);
+    if (D.utf8Length(text) > D.LIMITS.maxPackageBytes) throw new Error('恢复包超过 16 MB，无法导入');
+    const pkg = D.parsePackage(text);
+    const snap = pkg.snapshot;
+    const docText = JSON.stringify(snap.doc);
+    const size = D.utf8Length(docText);
+    if (size > D.LIMITS.maxSnapshotBytes) throw new Error('恢复包里的工程超过 12 MB，未导入；请拆分剧集或改用完整工程打包');
+    const fp = D.fingerprint(docText);
+    const key = 'imported:' + D.fingerprint([snap.title, snap.episode, snap.at, snap.kind, fp].join('|'));
+    const now = Number.isFinite(Number(opts.at)) ? Number(opts.at) : Date.now();
+    const db = await openDB();
+    const scanKey = await dbScan(db, key);
+    const newest = sortRows(scanKey.good)[0];
+    if (newest && newest.fingerprint === fp) {
+      const full = await dbGet(db, newest.id);
+      if (D.validRecord(full)) {
+        full.at = now; full.kind = 'imported';
+        full.capturedAt = snap.at || full.capturedAt || now;
+        full.originalKind = snap.kind || full.originalKind || 'manual';
+        full.importedAt = now;
+        await dbPut(db, full);
+        return { ok: true, duplicate: true, record: slimRecord(full), package: pkg };
+      }
+    }
+    const record = {
+      id: now.toString(36) + '-' + Math.random().toString(36).slice(2, 10),
+      schema: 1, key, title: snap.title, episode: snap.episode, at: now,
+      capturedAt: snap.at || 0, originalKind: snap.kind || 'manual', kind: 'imported',
+      fingerprint: fp, size, lines: D.lineCount(snap.doc.rgl), time: snap.time || 0,
+      sourcePath: '', exportVersion: pkg.version, importedAt: now, doc: snap.doc,
+    };
+    await dbPut(db, record);
+    let pruned = 0;
+    try {
+      const scanAll = await dbScan(db, null);
+      const plan = D.retentionPlan(scanAll.good);
+      const drop = [...new Set([...scanAll.bad, ...plan.remove])];
+      if (drop.length) await dbDelete(db, drop);
+      pruned = plan.remove.length;
+    } catch (_) { /* 已导入成功，回收旧快照失败不反悔这次导入 */ }
+    return { ok: true, duplicate: false, record: slimRecord(record), package: pkg, pruned };
+  }
+
+  async function importPackageFile(file, opts = {}) {
+    if (!file) throw new Error('请选择一个 .mwrecovery 恢复包');
+    if (Number(file.size) > D.LIMITS.maxPackageBytes) throw new Error('恢复包超过 16 MB，无法导入');
+    const text = typeof file.text === 'function' ? await file.text() : await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(reader.error || new Error('读取恢复包失败'));
+      reader.readAsText(file, 'utf-8');
+    });
+    return importPackageText(text, opts);
+  }
+
   async function restore(record, opts = {}) {
     if (record && !record.doc && record.id) record = await get(record.id);
     if (!D.validRecord(record)) throw new Error('恢复点内容不完整，无法恢复');
@@ -360,14 +434,18 @@
     const title = row.title || '未命名工程';
     const episode = row.episode ? `<span class="rec-episode">${esc(row.episode)}</span>` : '';
     const lines = Number(row.lines) || 0;
-    return `<div class="rec-row" data-rec-id="${esc(row.id)}" data-rec-key="${esc(row.key)}">
-      <div class="rec-icon"><svg><use href="#i-clock"/></svg></div>
+    const imported = row.kind === 'imported';
+    const when = imported && row.capturedAt ? '原快照 ' + D.formatDate(row.capturedAt, now) : D.formatDate(row.at, now);
+    const kindTitle = imported && row.originalKind ? ` title="${esc('导入恢复包 · 原类型：' + D.kindLabel(row.originalKind))}"` : '';
+    return `<div class="rec-row${imported ? ' imported' : ''}" data-rec-id="${esc(row.id)}" data-rec-key="${esc(row.key)}">
+      <div class="rec-icon"><svg><use href="${imported ? '#i-import' : '#i-clock'}"/></svg></div>
       <div class="rec-main">
-        <div class="rec-title"><strong>${esc(title)}</strong>${episode}<span class="rec-kind">${esc(D.kindLabel(row.kind))}</span></div>
-        <div class="rec-meta"><span title="${esc(D.formatDate(row.at, now))}">${esc(D.formatAge(row.at, now))}</span><span>${esc(D.formatDate(row.at, now))}</span><span>${esc(lines)} 行</span><span>${esc(D.formatBytes(row.size))}</span></div>
+        <div class="rec-title"><strong>${esc(title)}</strong>${episode}<span class="rec-kind"${kindTitle}>${esc(D.kindLabel(row.kind))}</span></div>
+        <div class="rec-meta"><span title="${esc(D.formatDate(row.at, now))}">${esc(D.formatAge(row.at, now))}</span><span>${esc(when)}</span><span>${esc(lines)} 行</span><span>${esc(D.formatBytes(row.size))}</span></div>
       </div>
       <div class="rec-actions">
         <button type="button" class="btn small ghost rec-restore" data-rec-action="restore">${inPlace ? '恢复到这个版本' : '作为副本打开'}</button>
+        <button type="button" class="icon-btn rec-export" data-rec-action="export" aria-label="导出恢复包" title="导出恢复包 (.mwrecovery)"><svg><use href="#i-save"/></svg></button>
         <button type="button" class="icon-btn rec-delete" data-rec-action="delete" aria-label="删除此恢复点" title="删除此恢复点"><svg><use href="#i-trash"/></svg></button>
       </div>
     </div>`;
@@ -418,6 +496,15 @@
       const action = btn.dataset.recAction;
       const row = rows.find((item) => item.id === id);
       if (!row) return;
+      if (action === 'export') {
+        btn.disabled = true;
+        try {
+          const out = await exportPackage(id);
+          if (!MW.native?.isNative?.()) MW.toast('已导出恢复包：' + out.filename, 'ok', 3600);
+        } catch (e) { MW.toast('导出失败：' + (e?.message || e), 'err'); }
+        finally { btn.disabled = false; }
+        return;
+      }
       if (action === 'delete') {
         if (!await MW.native.confirm('删除这个恢复点？工程本身不会被删除，但删除后不能再从这里找回。', '删除恢复点')) return;
         try { await remove(id); await renderInto(container, opts); } catch (e) { MW.toast('删除失败：' + (e?.message || e), 'err'); }
@@ -446,12 +533,14 @@
     if (!MW.Dialogs?.open) { MW.toast?.('恢复点界面尚未准备好', 'warn'); return; }
     MW.Dialogs.open({
       title: '恢复点', eyebrow: 'Local Recovery', size: 'wide',
-      sub: '自动保存在这台电脑的摸工坊里，不会上传。恢复前会先留住当前版本；跨工程打开时只会生成副本，不会覆盖原工程。',
+      sub: '自动保存在这台电脑的摸工坊里，不会上传。可导出 .mwrecovery 恢复包带到另一台电脑导入；导入后只作为副本打开，不覆盖原工程。',
       body: '<div id="recAllPanel" class="recovery-panel" data-rec-scope="all"><div class="rec-loading">正在读取恢复点…</div></div>',
-      footer: '<button class="btn ghost danger" id="recClearAll" disabled>清空全部恢复点</button><div class="right"><button class="btn primary" data-close="1">关闭</button></div>',
+      footer: '<button class="btn ghost" id="recImportBtn" type="button">导入恢复包</button><input type="file" id="recImportFile" accept=".mwrecovery,.json,application/json" hidden><button class="btn ghost danger" id="recClearAll" disabled>清空全部恢复点</button><div class="right"><button class="btn primary" data-close="1">关闭</button></div>',
       mount(box) {
         const panel = box.querySelector('#recAllPanel');
         const clearBtn = box.querySelector('#recClearAll');
+        const importBtn = box.querySelector('#recImportBtn');
+        const importFile = box.querySelector('#recImportFile');
         const draw = () => renderInto(panel, {
           all: true,
           onDone: () => MW.Dialogs.close(),
@@ -464,6 +553,19 @@
             MW.toast('已清空 ' + (r.removed || 0) + ' 个恢复点');
             await draw();
           } catch (e) { MW.toast('清空失败：' + (e?.message || e), 'err'); }
+        };
+        importBtn.onclick = () => importFile.click();
+        importFile.onchange = async () => {
+          const file = importFile.files && importFile.files[0];
+          importFile.value = '';
+          if (!file) return;
+          importBtn.disabled = true;
+          try {
+            const r = await importPackageFile(file);
+            MW.toast(r.duplicate ? '这份恢复包已经导入过，已更新到最新时间' : '已导入恢复包「' + r.record.title + '」；点“作为副本打开”不会覆盖原工程', 'ok', 5200);
+            await draw();
+          } catch (e) { MW.toast('导入失败：' + (e?.message || e), 'err', 6200); }
+          finally { importBtn.disabled = false; }
         };
         draw().catch((e) => { panel.innerHTML = '<div class="empty rec-empty">读取恢复点失败：' + esc(e?.message || e) + '</div>'; });
       },
@@ -482,6 +584,7 @@
 
   MW.Recovery = {
     checkpoint, captureCurrent, scheduleDraft, list, get, restore, remove, clear,
+    exportPackage, importPackageText, importPackageFile,
     clearAll: () => clear(null), openAll, renderInto, currentKey, currentContext: context,
     projectKey,
     get available() { return !dbBroken && typeof window.indexedDB !== 'undefined'; },

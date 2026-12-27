@@ -1,7 +1,7 @@
 /* Layer: domain
  * Responsibility: Pure rules for local recovery-point identity, fingerprints, retention and restoration naming.
  * Depends on: window.MW namespace only (no DOM, no IndexedDB, no app state).
- * Exposes: MW.RecoveryDomain = { LIMITS, normalizePath, projectKey, fingerprint, utf8Length, lineCount, validDoc, validRecord, kindLabel, formatAge, formatDate, formatBytes, copyName, retentionPlan }.
+ * Exposes: MW.RecoveryDomain = { LIMITS, PACKAGE_FORMAT, PACKAGE_VERSION, normalizePath, projectKey, fingerprint, utf8Length, lineCount, validDoc, validMeta, validRecord, kindLabel, formatAge, formatDate, formatBytes, copyName, packageName, snapshotDigest, makePackage, parsePackage, retentionPlan }.
  */
 (function () {
   'use strict';
@@ -16,7 +16,10 @@
     perProjectBytes: 48 * 1024 * 1024,
     globalBytes: 96 * 1024 * 1024,
     maxSnapshotBytes: 12 * 1024 * 1024,
+    maxPackageBytes: 16 * 1024 * 1024,
   });
+  const PACKAGE_FORMAT = 'moworkshop-recovery';
+  const PACKAGE_VERSION = 1;
   const HOUR = 60 * 60 * 1000;
   const DAY = 24 * HOUR;
 
@@ -94,6 +97,7 @@
     draft: '定时草稿',
     switch: '切换前留存',
     'before-restore': '恢复前保护',
+    imported: '导入恢复包',
   });
   function kindLabel(kind) {
     return KIND_LABELS[kind] || '安全快照';
@@ -138,6 +142,97 @@
     const base = Array.from(String(title || '未命名工程').replace(/[\\/:*?"<>|\r\n]/g, '-').trim() || '未命名工程');
     const room = Math.max(8, 64 - Array.from(suffix).length);
     return base.slice(0, room).join('').replace(/[ .]+$/g, '') + suffix;
+  }
+
+  function stampToken(at) {
+    const d = at instanceof Date ? at : new Date(Number.isFinite(at) ? at : Date.now());
+    return String(d.getFullYear()).slice(-2) + pad2(d.getMonth() + 1) + pad2(d.getDate()) + '-' + pad2(d.getHours()) + pad2(d.getMinutes());
+  }
+
+  function cleanFilePart(value, fallback) {
+    const cleaned = Array.from(String(value || '').replace(/[\\/:*?"<>|\r\n]+/g, '-').replace(/\s+/g, ' ').trim()).filter((ch) => ch.charCodeAt(0) >= 32);
+    const text = cleaned.join('').replace(/^[ .]+|[ .]+$/g, '');
+    return text || fallback;
+  }
+
+  function packageName(title, episode, at) {
+    const stamp = stampToken(Number.isFinite(Number(at)) ? Number(at) : Date.now());
+    const suffix = '-恢复' + stamp + '.mwrecovery';
+    const ep = cleanFilePart(episode, '').slice(0, 24);
+    const base = Array.from(cleanFilePart(title, '摸工坊工程')).slice(0, Math.max(8, 72 - Array.from(suffix).length - Array.from(ep).length)).join('');
+    return (base + (ep ? '-' + ep : '') + suffix).slice(0, 112);
+  }
+
+  // Export checksum: fixed top-level field order, document content included verbatim.
+  function snapshotDigest(snapshot) {
+    if (!snapshot || !validDoc(snapshot.doc)) return '';
+    return fingerprint(JSON.stringify([
+      String(snapshot.title || ''), String(snapshot.episode || ''),
+      Number(snapshot.at) || 0, String(snapshot.kind || ''),
+      Math.max(0, Number(snapshot.time) || 0), snapshot.doc,
+    ]));
+  }
+
+  function makePackage(record, opts) {
+    if (!validRecord(record)) throw Error('恢复点内容不完整，不能导出');
+    const o = opts || {};
+    const snapshot = {
+      title: String(record.title || record.doc.meta?.name || '未命名工程').slice(0, 180),
+      episode: String(record.episode || '').slice(0, 160),
+      at: Number(record.capturedAt) || Number(record.at) || 0,
+      kind: String(record.originalKind || (record.kind === 'imported' ? 'manual' : record.kind) || 'manual'),
+      time: Math.max(0, Number(record.time) || 0),
+      lines: lineCount(record.doc.rgl),
+      doc: record.doc,
+    };
+    const exportedAt = Number.isFinite(Number(o.exportedAt)) ? new Date(Number(o.exportedAt)) : new Date();
+    return {
+      format: PACKAGE_FORMAT,
+      version: PACKAGE_VERSION,
+      exportedAt: exportedAt.toISOString(),
+      appVersion: String(o.appVersion || ''),
+      snapshot,
+      checksum: snapshotDigest(snapshot),
+    };
+  }
+
+  function parsePackage(input) {
+    let pkg;
+    if (typeof input === 'string') {
+      try { pkg = JSON.parse(input); }
+      catch (_) { throw Error('这不是可读的摸工坊恢复包（文件内容不完整或不是 JSON）'); }
+    } else pkg = input;
+    if (!pkg || typeof pkg !== 'object' || Array.isArray(pkg) || pkg.format !== PACKAGE_FORMAT) {
+      throw Error('这个文件不是摸工坊恢复包（.mwrecovery）');
+    }
+    if (Number(pkg.version) !== PACKAGE_VERSION) {
+      throw Error('这个恢复包的版本暂不支持（当前支持版本 ' + PACKAGE_VERSION + '）');
+    }
+    const s = pkg.snapshot;
+    if (!s || typeof s !== 'object' || Array.isArray(s) || !validDoc(s.doc)) {
+      throw Error('恢复包里缺少完整的工程内容');
+    }
+    if (typeof pkg.checksum !== 'string' || pkg.checksum !== snapshotDigest(s)) {
+      throw Error('恢复包内容校验不一致，文件可能已损坏或被改动');
+    }
+    const title = String(s.title || s.doc.meta?.name || '未命名工程').trim().slice(0, 180) || '未命名工程';
+    const at = Number(s.at);
+    return {
+      format: PACKAGE_FORMAT,
+      version: PACKAGE_VERSION,
+      exportedAt: String(pkg.exportedAt || ''),
+      appVersion: String(pkg.appVersion || ''),
+      checksum: pkg.checksum,
+      snapshot: {
+        title,
+        episode: String(s.episode || '').slice(0, 160),
+        at: Number.isFinite(at) && at > 0 ? at : 0,
+        kind: String(s.kind || 'manual'),
+        time: Math.max(0, Number(s.time) || 0),
+        lines: lineCount(s.doc.rgl),
+        doc: s.doc,
+      },
+    };
   }
 
   // Determine which records should be retained. Newest 8 stay verbatim; older records thin
@@ -207,7 +302,8 @@
   }
 
   MW.RecoveryDomain = {
-    LIMITS, normalizePath, projectKey, fingerprint, utf8Length, lineCount,
-    validDoc, validMeta, validRecord, kindLabel, formatAge, formatDate, formatBytes, copyName, retentionPlan,
+    LIMITS, PACKAGE_FORMAT, PACKAGE_VERSION, normalizePath, projectKey, fingerprint, utf8Length, lineCount,
+    validDoc, validMeta, validRecord, kindLabel, formatAge, formatDate, formatBytes, copyName,
+    packageName, snapshotDigest, makePackage, parsePackage, retentionPlan,
   };
 })();
