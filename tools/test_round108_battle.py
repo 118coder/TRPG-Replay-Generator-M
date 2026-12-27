@@ -15,11 +15,12 @@ def exercise(page,url):
     page.goto(url+'?mode=battle&theme=light&skin=echo',wait_until='domcontentloaded')
     q('#btCreate').wait_for();wait('()=>!MW.S.ui.compileBusy&&!!MW.S.tl&&MW.Rules.ready')
     names=ev('''()=>{
-      MW.S.sound=true;window.heard=[];const original=HTMLMediaElement.prototype.play;
+      MW.S.sound=true;window.heard=[];window.onsets=[];const original=HTMLMediaElement.prototype.play;
       const seen=new WeakSet();HTMLMediaElement.prototype.play=function(...args){
         if(!seen.has(this)){
           seen.add(this);this.addEventListener('playing',()=>{if(!this.muted&&this.volume>0)heard.push(this)});
         }
+        if(!this.muted&&this.volume)onsets.push(this.currentTime);
         return original.apply(this,args);
       };
       return MW.S.summary.mediaByType.Audio;
@@ -73,10 +74,15 @@ def exercise(page,url):
     assert rows[2]==[[s['src'],s['start'],s['end']] for s in rows[3]],rows
     n=count();ev('()=>drawBattle(0,false)');assert count()==n
     for s in rows[3]:
+        # A slow preview can cross the attack boundary by four frames. Even this
+        # 200 ms paper sound must start intact, not from the last few samples.
+        t=s['start']+4
         # Stop presenting frame zero once the element has actually played. The
         # application's idle repaint can independently release a video between RAFs.
-        wait('([t,n])=>{if(heard.length>n)return true;drawBattle(t,true);return false}',arg=[s['start'],n]);n+=1
-        ev('t=>drawBattle(t,false)',s['start']);quiet();assert count()==n
+        wait('([t,n])=>{if(heard.length>n)return true;drawBattle(t,true);return false}',arg=[t,n]);n+=1
+        assert ev('()=>onsets.at(-1)')==0
+        ev('t=>drawBattle(t,false)',t);quiet();assert count()==n
+        ev('t=>{drawBattle(t+15,true);drawBattle(t+15,false)}',t);assert count()==n
     print('PASS 专业模式存档重开，无附加层，演出台两次真实播放，静止/隐藏/静音不响',rows,flush=True)
 
 
