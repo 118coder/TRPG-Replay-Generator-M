@@ -615,5 +615,43 @@ ok('recovery: 时间/类型/体积文案统一', () => {
   assert.equal(R.formatBytes(1536), '1.5 KB');
   assert.equal(R.formatBytes(2 * 1024 * 1024), '2.0 MB');
 });
+ok('recovery pack: 单文件格式、内容校验、版本拒绝与安全文件名', () => {
+  const R = MW.RecoveryDomain;
+  const record = {id:'r1',key:'local:x\n',title:'雪夜旧宅',episode:'第一集',at:1000,capturedAt:900,kind:'manual',time:12,
+    doc:{meta:{name:'雪夜旧宅',describe:'x'},rgl:'a\nb\n# marker'}};
+  const pkg = R.makePackage(record, {exportedAt: new Date(2026,11,28,6,30).getTime(), appVersion:'0.2.0'});
+  assert.equal(pkg.format, R.PACKAGE_FORMAT);
+  assert.equal(pkg.version, R.PACKAGE_VERSION);
+  assert.equal(pkg.appVersion, '0.2.0');
+  assert.equal(pkg.snapshot.at, 900);
+  assert.equal(pkg.snapshot.kind, 'manual');
+  assert.equal(pkg.snapshot.lines, 3);
+  assert.equal(pkg.checksum, R.snapshotDigest(pkg.snapshot));
+  const text = JSON.stringify(pkg, null, 2);
+  const parsed = R.parsePackage(text);
+  assert.equal(parsed.snapshot.title, '雪夜旧宅');
+  assert.equal(parsed.snapshot.episode, '第一集');
+  assert.equal(parsed.snapshot.doc.rgl, record.doc.rgl);
+  assert.equal(parsed.checksum, pkg.checksum);
+
+  const tampered = JSON.parse(text);
+  tampered.snapshot.title = '被改过的工程';
+  assert.throws(() => R.parsePackage(JSON.stringify(tampered)), /校验不一致/);
+  const noDoc = JSON.parse(text); noDoc.snapshot.doc = null; noDoc.checksum = R.snapshotDigest(noDoc.snapshot);
+  assert.throws(() => R.parsePackage(JSON.stringify(noDoc)), /缺少完整/);
+  const future = JSON.parse(text); future.version = 2;
+  assert.throws(() => R.parsePackage(JSON.stringify(future)), /版本暂不支持/);
+  assert.throws(() => R.parsePackage('{}'), /不是摸工坊恢复包/);
+  assert.throws(() => R.parsePackage('{bad'), /不是可读/);
+  assert.throws(() => R.makePackage({id:'x',key:'k',at:1,title:'x'}, {}), /不完整/);
+
+  const fixed = new Date(2026, 11, 28, 6, 30, 0);
+  const name = R.packageName('雪夜/旧宅:*?<>|', '第一集', fixed.getTime());
+  const stamp = String(fixed.getFullYear()).slice(-2) + String(fixed.getMonth()+1).padStart(2,'0') + String(fixed.getDate()).padStart(2,'0') + '-' + String(fixed.getHours()).padStart(2,'0') + String(fixed.getMinutes()).padStart(2,'0');
+  assert.ok(name.endsWith('-恢复' + stamp + '.mwrecovery'), name);
+  assert.ok(!/[\\/:*?"<>|]/.test(name), name);
+  assert.ok(Array.from(name).length <= 112, Array.from(name).length);
+});
+
 console.log(`
 ${passed} passes`);

@@ -1502,6 +1502,18 @@ ok("本地恢复点：保存前留存 + 独立编排打包 + 跨重启恢复 + �
    and "test_recovery(page, url)" in read(ROOT / "tools" / "test_round109_recovery.py")
    and "test_error_boundary(context, url)" in read(ROOT / "tools" / "test_round109_recovery.py"))
 
+ok("恢复包跨机迁移：导出校验包 + 首页导入 + 只开副本 + 防篡改拒绝",
+   all(x in read(JS / "domain" / "recovery.js") for x in ("PACKAGE_FORMAT", "PACKAGE_VERSION", "function makePackage(", "function parsePackage(", "function snapshotDigest(", "function packageName("))
+   and all(x in read(JS / "recovery.js") for x in ("async function exportPackage(", "async function importPackageText(", "async function importPackageFile(", "D.parsePackage(text)", 'data-rec-action="export"', 'id="recImportBtn"', 'id="recImportFile"', "exportPackage, importPackageText, importPackageFile"))
+   and "imported: '导入恢复包'" in read(JS / "domain" / "recovery.js")
+   and all(x in read(JS / "drop-open.js") for x in ("isPackName", "handlePackFiles", ".mwrecovery", "isPackName,", "handlePackFiles,"))
+   and "rec-row.imported" in read(ROOT / "frontend" / "css" / "components" / "recovery.css")
+   and all(x in read(ROOT / "docs" / "本机恢复点与错误恢复.md") for x in (".mwrecovery", "导入恢复包", "作为副本打开", "校验不一致"))
+   and "test_round111_recovery_pack.py" in cloud_branch_js and "round111_recovery_pack" in cloud_regression_js
+   and (ROOT / "tools" / "test_round111_recovery_pack.py").is_file()
+   and "recovery pack: 单文件格式" in read(ROOT / "tests" / "frontend" / "test_frontend_domain.mjs")
+   and "校验不一致" in read(ROOT / "tools" / "test_round111_recovery_pack.py"))
+
 ok("Demo 0.2.0 统一契约：四处版本号一致 + 默认 echo 皮肤 + AVG 纯视频定位 + perf-stage 收口",
    (lambda: (
        (lambda core_v, cargo_v, tauri_cargo_v, tauri_conf_v: (
