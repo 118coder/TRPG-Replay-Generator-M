@@ -71,7 +71,7 @@ def guide(page, url):
     hit = find('#guideSearchResults .mg-result[data-guide-doc="reference/commands"][data-guide-anchor="bgm"]')
     assert hit.count() >= 1
     hit.first.click(); doc('reference/commands'); idle(page, 200)
-    assert find('#guideScroll #bgm').is_visible() and '<BGM>:音乐_雪夜' in find('#guideScroll #bgm').inner_text()
+    assert find('#guideScroll #bgm').is_visible() and '<BGM>:曲目名/stop' in find('#guideScroll #bgm').inner_text() and '<背景音乐>:音乐_雪夜' in find('#guideScroll #bgm').inner_text()
     wait('()=>{const s=document.querySelector("#guideScroll").getBoundingClientRect(),r=document.querySelector("#bgm").getBoundingClientRect();return r.top>=s.top&&r.top<s.bottom}')
     snapshot(page, 'guidecenter-commands')
     # Cross-document link at the bottom of the command page and in-document TOC anchor.
