@@ -83,7 +83,7 @@
   }
   function showCenter(c,startDoc,startAnchor){
     const t=c.ui;let state=null;
-    const box=MW.Dialogs.open({title:c.catalog.title,sub:fmt(t.dialogSub,{docs:c.catalog.docs.length,courses:c.catalog.courses.length,terms:c.terms.length}),size:'wide mw-guide-dialog',body:shellHTML(c),onClose(){if(state)state.cleanup();},mount(){}});
+    const box=MW.Dialogs.open({title:t.dialogTitle||c.catalog.title,sub:fmt(t.dialogSub,{docs:c.catalog.docs.length,courses:c.catalog.courses.length,terms:c.terms.length}),size:'wide mw-guide-dialog',body:shellHTML(c),onClose(){if(state)state.cleanup();},mount(){}});
     const app=box.querySelector('#guideCatalog'),main=$('#guideScroll'),tree=$('#guideTree'),searchInput=$('#guideSearch'),searchClear=$( '#guideSearchClear'),panel=$('#guideSearchResults'),pop=$('#guideTermPop');
     const ac=new AbortController(),opts={signal:ac.signal};
     let termPop=null,popBtn=null,popPinned=false,hideTimer=0,searchResults=[],activeResult=-1;
