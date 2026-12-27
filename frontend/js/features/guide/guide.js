@@ -206,6 +206,8 @@
       if(busy)return;
       MW.Composer.stop();MW.pause();destroy();
       if(action==='free'){MW.toast('已转为自由练习。点顶部「结束」可另存或退出。');return;}
+      // 跟练副本里的战斗日志/导出弹窗也是练习内容；退出或重练前强制关闭，不能弹放弃确认挡住返回目录。
+      try{MW.Dialogs.close(true);}catch{}
       busy=true;
       try{await MW.Atelier.endLesson(owner);}catch(e){MW.toast(e.message,'err');return;}finally{busy=false;}
       if(action==='again')await start(lesson,true);else open('home');
