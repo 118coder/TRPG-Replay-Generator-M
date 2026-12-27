@@ -18,7 +18,7 @@
     for(const x of c.terms)index.push({type:'term',id:x.id,title:x.title,summary:x.brief||'',tags:x.tags||[],text:[x.title,x.brief||'',x.detail||'',...(x.tags||[])].join(' ').toLowerCase(),doc:c.catalog.glossaryDoc||'reference/glossary',anchor:'term-'+x.id});
     const cmdDoc=c.docs['reference/commands'];
     if(cmdDoc){let anchor='';for(const line of cmdDoc.raw.split(/\r?\n/)){
-      const hm=line.match(/^#{1,4}\s+(.+?)\s*$/);if(hm){const am=hm[1].match(/\{([a-zA-Z0-9_-]+)\}\s*$/);anchor=am?am[1]:MW.Features.GuideMarkdown.slug(hm[1].replace(/\s*\{#[^}]+\}\s*$/,''));continue;}
+      const hm=line.match(/^#{1,4}\s+(.+?)\s*$/);if(hm){const am=hm[1].match(/\{#([a-zA-Z0-9_-]+)\}\s*$/);anchor=am?am[1]:MW.Features.GuideMarkdown.slug(hm[1].replace(/\s*\{#[^}]+\}\s*$/,''));continue;}
       if(!/^\s*\|/.test(line)||/^\s*\|?\s*:?-{3,}/.test(line))continue;
       const cells=MW.Features.GuideMarkdown.tableRow(line);if(cells.length<4||/^(指令|命令|名称)$/i.test(MW.Features.GuideMarkdown.stripMd(cells[0])))continue;
       const rowTag=cells[0].match(/\s*\{#([a-zA-Z0-9_-]+)\}\s*$/),firstTag=rowTag?cells[0].slice(0,rowTag.index):cells[0];
