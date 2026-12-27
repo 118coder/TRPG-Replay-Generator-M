@@ -1,5 +1,5 @@
 @layer components {
-.history-tabs { margin-bottom: 10px; }
+.history-tabs, .recovery-source-tabs { margin-bottom: 10px; }
 #histRecovery { padding-top: 2px; }
 .recovery-panel { min-width: 0; }
 .rec-summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; color: var(--fg-2); font-size: var(--fs-1); }
@@ -17,6 +17,8 @@
 .rec-icon svg { width: 14px; height: 14px; }
 .rec-row.imported .rec-icon { color: var(--fg-2); background: var(--bg-sunken); }
 .rec-row.imported .rec-kind { color: var(--fg-2); background: var(--bg-sunken); border-color: var(--line-2); }
+.disk-backup .rec-icon { color: var(--accent-ink); background: var(--accent-soft); }
+.disk-backup .rec-kind { color: var(--accent-ink); background: var(--accent-soft); border-color: var(--accent-line); }
 .rec-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .rec-title { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .rec-title strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg-1); font-size: var(--fs-2); font-weight: var(--fw-semibold); }

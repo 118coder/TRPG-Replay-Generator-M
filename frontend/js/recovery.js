@@ -1,7 +1,7 @@
 /* Layer: feature
  * Responsibility: Persistent local recovery points (IndexedDB), safe restore / open-as-copy actions and history-panel rendering.
  * Depends on: MW.S / api / Dialogs / native.confirm / EditWorkspace.pack+restore, MW.RecoveryDomain.
- * Exposes: MW.Recovery = { checkpoint, captureCurrent, scheduleDraft, list, get, restore, remove, clear, exportPackage, importPackageText, importPackageFile, backupStoredProject, clearAll, openAll, renderInto, currentKey, currentContext }.
+ * Exposes: MW.Recovery = { checkpoint, captureCurrent, scheduleDraft, list, get, restore, remove, clear, exportPackage, importPackageText, importPackageFile, backupStoredProject, clearAll, openAll, renderInto, renderDiskBackups, currentKey, currentContext }.
  */
 (function (MW) {
   'use strict';
@@ -568,18 +568,103 @@
     return { rows: rows.length, bytes: totalBytes };
   }
 
+  async function renderDiskBackups(container, opts = {}) {
+    if (!container) return { rows: 0 };
+    container.innerHTML = '<div class="rec-loading"><span class="rec-spin"></span>正在读取磁盘备份…</div>';
+    if (!MW.api?.projectBackups) {
+      container.innerHTML = '<div class="empty rec-empty"><strong>当前接口不支持磁盘备份</strong>本机恢复点仍可正常使用。</div>';
+      return { rows: 0, unsupported: true };
+    }
+    let projects = [];
+    try { projects = (await MW.api.projects()).projects || []; }
+    catch (e) {
+      container.innerHTML = '<div class="empty rec-empty"><strong>读取工程列表失败</strong>' + esc(e?.message || e) + '</div>';
+      return { rows: 0, error: e };
+    }
+    const local = projects.filter((p) => p && p.format === 'emprojects' && p.name);
+    let unsupported = false;
+    const groups = await Promise.all(local.map(async (p) => {
+      try { const r = await MW.api.projectBackups(p.name); return { p, backups: r.backups || [] }; }
+      catch (e) { if (Number(e?.status) === 404) unsupported = true; return { p, backups: [] }; }
+    }));
+    if (unsupported) {
+      container.innerHTML = '<div class="empty rec-empty"><strong>当前运行的内核还没有磁盘备份接口</strong>更新到包含第 113 轮服务端的版本后，这里会列出自动留存的服务端旧版本；本机恢复点不受影响。</div>';
+      opts.onChanged?.(0, 0);
+      return { rows: 0, unsupported: true };
+    }
+    const now = Date.now();
+    const withRows = groups.filter((g) => g.backups.length).sort((a, b) => (b.backups[0]?.created || 0) - (a.backups[0]?.created || 0));
+    const rows = withRows.flatMap((g) => g.backups.map((b) => ({ ...b, projectName: g.p.name, title: g.p.title || g.p.name })));
+    const totalBytes = rows.reduce((sum, b) => sum + (Number(b.bytes) || 0), 0);
+    let body = '';
+    if (!rows.length) {
+      body = '<div class="empty rec-empty"><strong>还没有服务端磁盘备份</strong>每个工程第二次覆盖保存前，会自动在 projects/.moworkshop-backups 留一份旧版；再保存一次后回来就能看到。</div>';
+    } else {
+      body = withRows.map((g) => {
+        const title = g.p.title || g.p.name;
+        return `<section class="rec-group" aria-label="${esc(title)} 磁盘备份">
+          <header class="rec-group-head"><strong>${esc(title)}</strong><span>${g.backups.length} 个 · 最近 ${esc(D.formatAge((g.backups[0]?.created || 0) * 1000, now))}</span></header>
+          ${g.backups.map((b) => {
+            const at = (Number(b.created) || 0) * 1000;
+            return `<div class="rec-row disk-backup" data-disk-id="${esc(b.id)}" data-disk-project="${esc(g.p.name)}">
+              <div class="rec-icon"><svg><use href="#i-save"/></svg></div>
+              <div class="rec-main"><div class="rec-title"><strong>${esc(title)}</strong><span class="rec-episode">磁盘备份</span><span class="rec-kind">服务端留存</span></div>
+                <div class="rec-meta"><span title="${esc(D.formatDate(at, now))}">${esc(D.formatAge(at, now))}</span><span>${esc(D.formatDate(at, now))}</span><span>${esc(D.formatBytes(b.bytes))}</span></div></div>
+              <div class="rec-actions"><button type="button" class="btn small ghost rec-restore" data-disk-action="restore">打开为副本</button></div></div>`;
+          }).join('')}
+        </section>`;
+      }).join('');
+    }
+    container.innerHTML = `<div class="rec-summary"><span><b>${rows.length}</b> 个磁盘备份 · 占用 ${esc(D.formatBytes(totalBytes))}</span><span class="rec-local-note">来自 projects/.moworkshop-backups · 只读恢复</span></div><div class="rec-list">${body}</div>`;
+    container.onclick = async (ev) => {
+      const btn = ev.target.closest('[data-disk-action="restore"]');
+      const line = btn?.closest('[data-disk-id]');
+      if (!btn || !line) return;
+      btn.disabled = true;
+      const oldText = btn.textContent;
+      btn.textContent = '恢复中…';
+      try {
+        const r = await MW.api.projectRestoreBackup(line.dataset.diskProject, line.dataset.diskId, '');
+        opts.onRestore?.(r);
+      } catch (e) {
+        MW.toast('恢复磁盘备份失败：' + (e?.message || e), 'err', 6200);
+        btn.disabled = false; btn.textContent = oldText;
+      }
+    };
+    opts.onChanged?.(rows.length, totalBytes);
+    return { rows: rows.length, bytes: totalBytes };
+  }
+
   function openAll() {
     if (!MW.Dialogs?.open) { MW.toast?.('恢复点界面尚未准备好', 'warn'); return; }
     MW.Dialogs.open({
-      title: '恢复点', eyebrow: 'Local Recovery', size: 'wide',
-      sub: '自动保存在这台电脑的摸工坊里，不会上传。可导出 .mwrecovery 恢复包带到另一台电脑导入；导入后只作为副本打开，不覆盖原工程。',
-      body: '<div id="recAllPanel" class="recovery-panel" data-rec-scope="all"><div class="rec-loading">正在读取恢复点…</div></div>',
+      title: '恢复点', eyebrow: 'Recovery', size: 'wide',
+      sub: '本机恢复点保存在这台电脑并可导出 .mwrecovery；「磁盘备份」来自 projects/.moworkshop-backups。所有恢复都只作为副本打开，不覆盖原工程。',
+      body: `<div class="seg recovery-source-tabs" id="recSourceTabs" role="tablist" aria-label="恢复点来源">
+          <button type="button" class="active" role="tab" aria-selected="true" data-rec-source="local">本机恢复点</button>
+          <button type="button" role="tab" aria-selected="false" data-rec-source="disk">磁盘备份</button>
+        </div>
+        <div id="recAllPanel" class="recovery-panel" data-rec-scope="all"><div class="rec-loading">正在读取恢复点…</div></div>
+        <div id="recDiskPanel" class="recovery-panel" data-rec-scope="disk" hidden><div class="rec-loading">正在读取磁盘备份…</div></div>`,
       footer: '<button class="btn ghost" id="recImportBtn" type="button">导入恢复包</button><input type="file" id="recImportFile" accept=".mwrecovery,.json,application/json" hidden><button class="btn ghost danger" id="recClearAll" disabled>清空全部恢复点</button><div class="right"><button class="btn primary" data-close="1">关闭</button></div>',
       mount(box) {
         const panel = box.querySelector('#recAllPanel');
+        const diskPanel = box.querySelector('#recDiskPanel');
+        const tabs = [...box.querySelectorAll('[data-rec-source]')];
         const clearBtn = box.querySelector('#recClearAll');
         const importBtn = box.querySelector('#recImportBtn');
         const importFile = box.querySelector('#recImportFile');
+        let diskLoaded = false;
+        const drawDisk = () => renderDiskBackups(diskPanel, {
+          onRestore: async (r) => { MW.Dialogs.close(); await MW.loadProject(r.name); },
+        }).catch((e) => { diskPanel.innerHTML = '<div class="empty rec-empty">读取磁盘备份失败：' + esc(e?.message || e) + '</div>'; });
+        const showSource = (source) => {
+          tabs.forEach((b) => { const on = b.dataset.recSource === source; b.classList.toggle('active', on); b.setAttribute('aria-selected', String(on)); });
+          panel.hidden = source !== 'local'; diskPanel.hidden = source !== 'disk';
+          importBtn.hidden = clearBtn.hidden = source !== 'local';
+          if (source === 'disk' && !diskLoaded) { diskLoaded = true; drawDisk(); }
+        };
+        tabs.forEach((b) => b.onclick = () => showSource(b.dataset.recSource));
         const draw = () => renderInto(panel, {
           all: true,
           onDone: () => MW.Dialogs.close(),
@@ -624,7 +709,7 @@
   MW.Recovery = {
     checkpoint, captureCurrent, scheduleDraft, list, get, restore, remove, clear,
     exportPackage, importPackageText, importPackageFile, backupStoredProject,
-    clearAll: () => clear(null), openAll, renderInto, currentKey, currentContext: context,
+    clearAll: () => clear(null), openAll, renderInto, renderDiskBackups, currentKey, currentContext: context,
     projectKey,
     get available() { return !dbBroken && typeof window.indexedDB !== 'undefined'; },
   };
