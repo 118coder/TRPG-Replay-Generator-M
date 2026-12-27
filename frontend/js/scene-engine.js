@@ -136,7 +136,10 @@
     let w=W,h=H;const shift=['角色','常驻立绘'].includes(l.type)?l.dy||0:0;
     if(l.type==='场景'){
       g.translate(-960,-540);
-      if(l.extra?.battleLog)MW.BattleScene.draw(g,l,t,fps,missing);
+      if(l.extra?.battleLog){
+        MW.BattleScene.draw(g,l,t,fps,missing);
+        if(playing&&MW.S.sound&&!MW.movieURL)MW.BattleSound.syncScene(l,t,fps,scope,missing);
+      }
       else if(/^#[0-9a-f]{6}$/i.test(String(src||''))){g.fillStyle=src;g.fillRect(0,0,W,H);}
       else if(safeSource(src)){A.paintBg(g,src,t,A.look(),null);if(/\.(png|jpe?g|webp)$/i.test(src)&&A.getImage(src).error)missing.add(l.name);}
       else missing.add(l.name);
@@ -287,7 +290,7 @@
     const a=Math.abs(Math.cos(r)),b=Math.abs(Math.sin(r)),dx=960+Math.abs(x-960),dy=540+Math.abs(y-540);
     return a*dx+b*dy<=960*Math.abs(scale)+1e-6&&b*dx+a*dy<=540*Math.abs(scale)+1e-6;
   }
-  function framePlan(doc,t){
+  function activeLayers(doc,t){
     let active=doc.layers.filter(l=>live(l,t)&&MW.Containers.enabled(l,doc));
     const soloIds=active.filter(l=>l.extra&&l.extra.solo).map(l=>l.id);
     if(soloIds.length){
@@ -295,19 +298,23 @@
       for(let depth=0;depth<8;depth++){let grew=false;for(const l of active)if(l.parent&&keep.has(l.parent)&&!keep.has(l.id)){keep.add(l.id);grew=true;}if(!grew)break;}
       active=active.filter(l=>keep.has(l.id)||(l.target&&keep.has(l.target)));
     }
+    const ids=new Set(active.map(l=>l.id));
+    // 候场、隐藏或裁掉的组合不会让子层单独漏到舞台上。
+    for(let depth=0;depth<7;depth++){
+      let removed=false;
+      for(let i=active.length-1;i>=0;i--){const l=active[i];if((l.parent&&!ids.has(l.parent))||(l.target&&!ids.has(l.target))){active.splice(i,1);ids.delete(l.id);removed=true;}}
+      if(!removed)break;
+    }
+    return active;
+  }
+  function framePlan(doc,t){
+    const active=activeLayers(doc,t);
     const samples=sampleLayers(active,t);
     const shown=active.map((l,i)=>{
       const [sampled,f]=samples?samples[i]:[pose(l,t),flipState(l,t)],v=sampled.v;
       const p={...l.p};for(const [key,value] of Object.entries(v||{}))p[key]=String(value);
       const shown={...l,p,flip:f.x,flipY:f.y};sampledPoses.set(shown,{t,value:sampled});return shown;
     });
-    const ids=new Set(shown.map(l=>l.id));
-    // 候场、隐藏或裁掉的组合不会让子层单独漏到舞台上。
-    for(let depth=0;depth<7;depth++){
-      let removed=false;
-      for(let i=shown.length-1;i>=0;i--){const l=shown[i];if((l.parent&&!ids.has(l.parent))||(l.target&&!ids.has(l.target))){shown.splice(i,1);ids.delete(l.id);removed=true;}}
-      if(!removed)break;
-    }
     const acts=shown.filter(l=>l.target&&l.fx.startsWith('act.')&&pose(l,t).o>0).map(l=>{
       const q=cue(l,t),a=pose(l,t).o/100;q.c.params.strength=finite(l.p.strength,1,-1000,1000)*a;q.c.params.opacity=a;return q;
     });
@@ -456,5 +463,5 @@
       return parts.join(' · ');
     }catch{return '模板格式异常，请保留原稿';}
   }
-  MW.SceneEngine={retimeRegion,describe,validateGroups,duplicate,flipState,setFlipKey,trimFlipKeys,framePlan,cueDoc,cueTime,project,types,curves,blends,pose,basePose,setKey,retime,encode,decode,render,playCue,numKey,frame,newId,seal,adjustFields};
+  MW.SceneEngine={retimeRegion,describe,validateGroups,duplicate,flipState,setFlipKey,trimFlipKeys,activeLayers,framePlan,cueDoc,cueTime,project,types,curves,blends,pose,basePose,setKey,retime,encode,decode,render,playCue,numKey,frame,newId,seal,adjustFields};
 })(window.MW);

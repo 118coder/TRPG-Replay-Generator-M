@@ -19,7 +19,8 @@
       setup:board?null:{pieces:new Map(),locked:false},placeId:0,after:line,action:action(log),mode:'',path:[],edit:0,before:0,dirty:false};
     const q=sel=>box.querySelector(sel),plan=()=>revision.plan;
     const tell=(t='',error=false)=>{q('#btStatus').textContent=t;q('#btStatus').classList.toggle('bt-error',error);};
-    const stop=()=>{resumeFrom=null;cancelAnimationFrame(raf);raf=0;if(!closed&&box)q('#btPlay').textContent='播放全部';};
+    const sound=MW.BattleSound.player();
+    const stop=()=>{sound.stop();resumeFrom=null;cancelAnimationFrame(raf);raf=0;if(!closed&&box)q('#btPlay').textContent='播放全部';};
     const item=id=>plan().items.find(m=>m.id===id);
     const cardUI=MW.Features.Composer.BattleCards.create({box,s,fps,read:()=>log,publish,tell,setBusy:v=>busy=v,signal:events.signal});
     const {render:cards,stopDemo}=cardUI;
@@ -91,12 +92,12 @@
     }
     function play(start,end){
       stopMotion();stop();planning=false;if(end<=start)return;
-      const since=performance.now();q('#btPlay').textContent='暂停';paint(start);desk.reveal(q('.bt-line.is-playing'));
+      const since=performance.now();q('#btPlay').textContent='暂停';paint(start);sound.sync(plan(),start);desk.reveal(q('.bt-line.is-playing'));
       function tick(now){
         if(closed)return;
         const at=start+Math.max(0,Math.floor((now-since)*fps/1000));
         if(at>=end){stop();paint(end-1);return;}
-        if(at!==frame)paint(at);raf=requestAnimationFrame(tick);
+        if(at!==frame)paint(at);sound.sync(plan(),at);raf=requestAnimationFrame(tick);
       }
       raf=requestAnimationFrame(tick);
     }

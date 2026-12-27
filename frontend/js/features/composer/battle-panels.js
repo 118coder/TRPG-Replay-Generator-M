@@ -104,6 +104,12 @@
         return `<button type="button" data-bt="item:${i}" class="bt-card" data-side="${esc(side)}" aria-pressed="${s.drawer&&i===index}" aria-controls="btDrawer"><span class="bt-cover">${cover}${tag}</span><b>${esc(a.name)}</b><small>${esc(info)}</small></button>`;
       }).join('')}<button type="button" class="bt-card bt-add" data-bt="add" ${items.length>=limit?'disabled':''}><span>＋</span>${items.length>=limit?'已达上限':cast?'新增角色卡':'新增技能卡'}</button></div>`;
   }
+  function skillSound(item){
+    const src=item.sound||'',names=MW.BattleSound.names();
+    const options=[['',names.length?'无音效':'无音效 · 请先在媒体库添加音效'],...names.map(name=>[name,name])];
+    if(src&&!names.includes(src))options.push([src,'已缺失 · '+src]);
+    return select('btSkillSound','释放音效 · 媒体库',options,src);
+  }
   function card(log,s){
     const cast=s.tab==='cast',items=log[s.tab],item=items[cast?s.member:s.skillIndex];
     const used=cast?actorUsed(log,item.id):log.moves.some(m=>m.skill===item.id);
@@ -118,7 +124,7 @@
       <div class="bt-row"><b>持有技能</b>${btn('newSkill','＋ 新增技能卡','small',log.skills.length>=16)}</div>
       <div class="bt-checks">${log.skills.map(skill=>`<label><input type="checkbox" data-bt-held="${skill.id}" ${item.skillIds.includes(skill.id)?'checked':''} ${log.moves.some(m=>m.actor===item.id&&m.skill===skill.id)?'disabled':''}><span>${esc(skill.name)}</span></label>`).join('')}</div>
       ${note(s.database?'新建战斗时会带上已勾选的技能。':'攻击时只列出已勾选的技能。战斗记录里用过的技能会锁定，改掉对应行动后才能取消。')}`:
-      `${name}<div class="bt-phases">${phases.map(([key,label])=>`<button type="button" data-bt="phase:${key}" aria-pressed="${s.phase===key}"><b>${label}</b><small>${item[key]?.length?`${item[key].length} 帧`:key==='frames'?styleName(item):'可选 · 未添加'}</small></button>`).join('')}</div>
+      `<div class="bt-fields">${name}${skillSound(item)}</div><div class="bt-phases">${phases.map(([key,label])=>`<button type="button" data-bt="phase:${key}" aria-pressed="${s.phase===key}"><b>${label}</b><small>${item[key]?.length?`${item[key].length} 帧`:key==='frames'?styleName(item):'可选 · 未添加'}</small></button>`).join('')}</div>
        ${sequence(item,s)}<div class="bt-row"><b>分配给角色</b>${s.owner?btn('returnRole','回到角色卡','small ghost'):''}</div>
        <div class="bt-checks">${log.cast.map(a=>`<label><input type="checkbox" data-bt-give="${a.id}" ${a.skillIds.includes(item.id)?'checked':''} ${log.moves.some(m=>m.actor===a.id&&m.skill===item.id)?'disabled':''}><span>${esc(a.name)}</span></label>`).join('')}</div>`;
     return `<div class="bt-row"><b>${cast?'编辑角色卡':'编辑技能卡'}</b>${cast?'':btn('demo','试播技能','small primary')}${btn('remove',cast?'移除角色卡':'移除技能卡','small ghost',used||items.length<=(cast?2:1))}${btn('closeCard','收起','small')}</div>${cast?'':'<div id="btDemo" hidden><canvas width="640" height="360" aria-label="临时试播技能"></canvas><div class="bt-row"><output></output><input type="range" aria-label="技能试播帧" min="0" value="0"><button type="button" class="btn small" data-bt="demoClose">收起</button></div></div>'}${body}${used?note('这张卡正在使用。请先改掉引用它的记录，再移除卡片。'):''}`;

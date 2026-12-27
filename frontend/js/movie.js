@@ -398,6 +398,9 @@
       // 同一对白被并行效果切片时不重放；跨区间截取保持音频原偏移。
       // 作品轨按绝对时间混音，纯音频和视频导出共享。片段裁切不重启淡入。
       for(const c of tl.cues){
+        if(c.kind==='compose'&&p.layers?.fx!==false){
+          for(const clip of MW.BattleSound.clips(c))clips.push(clip);
+        }
         const layerAudio=c.kind==='audio';
         if(c.muted||(!layerAudio&&!['global.music','global.video'].includes(c.id)))continue;
         const timing=StageDomain.mediaTiming(c.params);

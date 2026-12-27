@@ -44,6 +44,8 @@ struct Skill {
     id: u32,
     name: String,
     style: String,
+    // Reference an Audio library entry, never a second copy of its file path.
+    sound: Option<String>,
     #[serde(default)]
     frames: Vec<String>,
     #[serde(default, rename = "castFrames")]
@@ -286,6 +288,15 @@ fn parse(data: &Value) -> Result<Replay> {
         {
             return Err("请检查技能卡名称和命中动画".into());
         }
+        if let Some(key) = &skill.sound {
+            if key.trim().is_empty()
+                || key.len() > 1024
+                || key.contains(['/', '\\', ':'])
+                || key.chars().any(char::is_control)
+            {
+                return Err("技能音效请选择媒体库中的音效名称，不要填写路径".into());
+            }
+        }
         for seq in [&skill.cast_frames, &skill.flight_frames, &skill.frames] {
             count += seq.len();
             if seq.len() > 60 || count > 240 || !seq.iter().all(|src| texture(src)) {
@@ -455,6 +466,7 @@ fn plan(replay: Replay, fps: f64) -> Result<Value> {
     } = replay;
     let mut hp: Vec<_> = log.cast.iter().map(|a| a.hp).collect();
     let mut rows = Vec::with_capacity(beats.len());
+    let mut sounds = Vec::new();
     let mut camera = Vec::new();
     let mut old_camera = Vec::new();
     let mut turn = 0i32;
@@ -471,6 +483,11 @@ fn plan(replay: Replay, fps: f64) -> Result<Value> {
         let before = hp.clone();
         if action.kind == Kind::Attack {
             hp[b.target] = (hp[b.target] - action.amount).clamp(0, log.cast[b.target].hp);
+            // One non-looping sound per cast. A new attack restarts even the same
+            // skill. Keep the interval inside this action so edits cannot leave tails.
+            if let Some(src) = b.skill.and_then(|i| log.skills[i].sound.as_deref()) {
+                sounds.push(json!({"id":action.id,"src":src,"start":start,"end":end}));
+            }
         }
         rows.push(json!({"id":action.id,"round":action.round,"actor":b.actor,"target":b.target,"skill":b.skill,"start":start,"hit":hit,"end":end,"before":before,"after":hp,"tiles":b.tiles,"turn":turn,"degrees":action.degrees}));
         turn += i32::from(action.degrees);
@@ -506,7 +523,7 @@ fn plan(replay: Replay, fps: f64) -> Result<Value> {
     let legacy = (old_camera != camera).then_some(old_camera);
     let turntable = log.moves.iter().any(|m| m.kind == Kind::Rotate);
     Ok(
-        json!({"items":rows,"total":start,"camera":camera,"legacyCamera":legacy,"hp":hp,"tiles":tiles,"active":active,"turn":turn,"turntable":turntable,"facing":facing}),
+        json!({"items":rows,"sounds":sounds,"total":start,"camera":camera,"legacyCamera":legacy,"hp":hp,"tiles":tiles,"active":active,"turn":turn,"turntable":turntable,"facing":facing}),
     )
 }
 #[derive(Deserialize)]
@@ -949,6 +966,35 @@ mod tests {
             .unwrap()["cells"],
             json!([[7, 5], [8, 4]])
         );
+    }
+    #[test]
+    fn skill_sounds_follow_cast_ids_and_do_not_add_actions() {
+        let mut log = sequence();
+        let old = plan(parse(&log).unwrap(), 29.97).unwrap();
+        assert_eq!(old["sounds"], json!([]));
+        log["skills"][0]["sound"] = json!("斩击_01");
+        let mut again = log["moves"][3].clone();
+        again["id"] = json!(5);
+        log["moves"].as_array_mut().unwrap().push(again);
+        let built = plan(parse(&log).unwrap(), 29.97).unwrap();
+        assert_eq!(built["sounds"].as_array().unwrap().len(), 2);
+        for i in 0..2 {
+            let item = &built["items"][i + 3];
+            assert_eq!(
+                built["sounds"][i],
+                json!({"src":"斩击_01","id":i+4,"start":item["start"],"end":item["end"]})
+            );
+        }
+        assert_eq!(built["sounds"][1]["start"], old["total"]);
+        log["moves"].as_array_mut().unwrap().remove(3);
+        let changed = plan(parse(&log).unwrap(), 29.97).unwrap();
+        assert_eq!(changed["sounds"][0]["id"], 5);
+        assert_eq!(changed["total"], old["total"]);
+        assert_eq!(changed["hp"], old["hp"]);
+        for bad in ["", "   ", "@/test.wav", "https://example.invalid/a", "a\nb"] {
+            log["skills"][0]["sound"] = json!(bad);
+            assert!(validate(&log).is_err());
+        }
     }
     #[test]
     fn multilingual_script_roundtrip_and_safe_names() {

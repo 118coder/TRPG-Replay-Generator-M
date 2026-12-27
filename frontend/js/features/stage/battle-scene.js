@@ -261,9 +261,10 @@
     const [t,x,y,s,r]=keys[i];return k.t===t&&k.x===x&&k.y===y&&k.s===s&&k.r===r&&k.o===100&&k.e==='平滑'&&!Object.keys(k.v||{}).length&&!k.extraTail&&!k.extraValues;
   });
   const sameCamera=(l,plan,legacy=false)=>matchKeys(l,plan.camera)||(legacy&&matchKeys(l,plan.legacyCamera));
+  const layerFrame=(layer,plan,t)=>(t-layer.a)*Math.max(0,plan.total-1)/Math.max(1,layer.b-layer.a-1);
   function draw(g,layer,t,fps,missing,view){
     const log=layer.extra.battleLog,plan=compile(log,fps);
-    const frame=(t-layer.a)*Math.max(0,plan.total-1)/Math.max(1,layer.b-layer.a-1);
+    const frame=layerFrame(layer,plan,t);
     const scene=sample(log,fps,frame,view);g.save();
     // An old unedited composition may still carry a second automatic push.
     // Cancel it only on the affected walks; never override a custom transform.
@@ -299,5 +300,5 @@
     box(g,108,84,590,94,12,'#061426e6');box(g,108,84,7,94,3,ink);
     label(g,heading,137,111,21,ink);label(g,line,137,149,29,'#f3f9ff','left',528);
   }
-  MW.BattleScene={compile,sample,draw,overview,overlay,title,gestures,sameCamera,color};
+  MW.BattleScene={compile,sample,layerFrame,draw,overview,overlay,title,gestures,sameCamera,color};
 })(window.MW);

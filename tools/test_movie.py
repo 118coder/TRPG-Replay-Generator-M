@@ -231,6 +231,25 @@ with tempfile.TemporaryDirectory(dir=base,prefix='movie-ci-') as name:
     diff=lambda a,b:sum(abs(x-y) for x,y in zip(a,b))/len(a)
     assert diff(hit,image)<6 and diff(hit,frames[:1728])>diff(hit,image)+2,(diff(hit,image),diff(hit,frames[:1728]))
     print('战棋透视、环绕镜头与命中：18 帧 MP4 和冷启动 PNG 通过，平均色差',diff(hit,image),flush=True)
+    # Repeated casts use the Audio entry, not a second echo from video rendering.
+    def skill_clip(sound, **opts):
+        skill=dict(battle['skills'][0]);move=battle['moves'][0]
+        if sound:skill['sound']=sound
+        log=dict(battle,skills=[skill],moves=[move,dict(move,id=2)])
+        data={'版本':2,'帧率':10,'图层':[dict(board,battleLog=log)]}
+        d=dict(scene,media="翻页 = Audio(filepath='sfx:paper')\n试音 = Audio(filepath='@/tone.wav')",
+               rgl='<compose>:name=两次释放,time=(0,36),data='+json.dumps(data,ensure_ascii=False,separators=(',',':')))
+        args=dict(generate=True,format='audio',audioFormat='wav',audio=True,start=0,end=36,width=320)
+        return pcm(render(doc=d,**{**args,**opts})['path'])
+    def peaks(samples):
+        return [max(map(abs,samples[a*1600:b*1600])) for a,b in [(0,3),(16,18),(18,21),(34,36)]]
+    wav=skill_clip('翻页');mp4=skill_clip('翻页',format='mp4')
+    for check in (wav,mp4):
+        a,b,c,d=peaks(check);assert min(a,c)>100 and max(b,d)<50,(a,b,c,d)
+    crop=skill_clip('试音',start=15,end=22)
+    assert max(map(abs,crop[1800:4500]))<50 and max(map(abs,crop[5000:10000]))>100
+    assert max(map(abs,skill_clip(None)))<10
+    print('PASS 两次释放音效 · WAV / MP4 峰值、项目音效选段偏移、取消后静音',peaks(wav),peaks(mp4),flush=True)
     # v2: cold seek and continuous render must agree within each stage, not just on impact.
     textures=tmp/'.moworkshop'/'textures';textures.mkdir(parents=True,exist_ok=True)
     for phase,color in [('charge','yellow'),('flight','cyan'),('hit','red')]:

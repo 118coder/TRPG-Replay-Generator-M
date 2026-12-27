@@ -173,8 +173,9 @@
     let dirty=!!initial.dirty,actor=active.find(a=>a.id===initial.actor)||active[0],target=active.find(a=>a.id===initial.target)||active[1],skill=log.skills.find(k=>k.id===initial.skill);
     let revision=initial.build(base),frame=0,raf=0,timer=0,valid=null,closed=false;
     const B=MW.Features.Composer.BattleDocument;
+    const sound=MW.BattleSound.player();
     function stop(){
-      cancelAnimationFrame(raf);raf=0;
+      sound.stop();cancelAnimationFrame(raf);raf=0;
       if(q('#btRunCode'))q('#btRunCode').textContent=monitorLabels[lang][2];
     }
     const canStage=()=>!initial.fromPlay&&!log.moves.length&&!q('#btCode').value.trim();
@@ -206,7 +207,7 @@
       function tick(now){
         const n=start+Math.max(0,Math.floor((now-time)*fps/1000));
         if(n>=total){stop();draw(total-1);return;}
-        if(n!==frame)draw(n);raf=requestAnimationFrame(tick);
+        if(n!==frame)draw(n);sound.sync(revision.plan,n);raf=requestAnimationFrame(tick);
       }
       tick(time);
     }
@@ -314,7 +315,8 @@
       code.scrollTop=Math.max(0,n-2)*parseFloat(getComputedStyle(code).lineHeight);
     }
     root.onclick=e=>{
-      const b=e.target.closest('[data-tool]'),cmd=b?.dataset.tool,code=q('#btCode');if(!cmd)return;
+      // 外层窗口也有 data-tool=script。只有工具按钮才执行指令，播放和拖动不要再次校验、跳到命中帧。
+      const b=e.target.closest('button[data-tool]'),cmd=b?.dataset.tool,code=q('#btCode');if(!cmd)return;
       if(cmd==='cancel')return cancel();
       try{
         if(cmd==='appearance'||cmd==='map'){

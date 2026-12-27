@@ -72,7 +72,9 @@ def exercise(page, url):
     def click_mode(mode):
         q(f'#modeSwitch [data-mode="{mode}"]').click(); wait('m=>MW.S.mode===m',arg=mode)
     def pix(canvas,x,y):
-        return ev('''([id,x,y])=>[...document.querySelector(id).getContext('2d').getImageData(x,y,1,1).data].slice(0,3)''',[canvas,x,y])
+        # A confirmed edit can replace the tool after the click resolves. Wait for
+        # the requested canvas, not an arbitrary delay or an old page snapshot.
+        return q(canvas).evaluate("(el,[x,y])=>[...el.getContext('2d').getImageData(x,y,1,1).data].slice(0,3)",[x,y])
     def fit():
         bad=ev('''()=>[...document.querySelectorAll('#battleEditor,#btLeft,#btLookForm,#btTool header,#btDrawer,#btLookForm label,.bt-appearance nav')].filter(el=>el.offsetWidth&&el.scrollWidth>el.clientWidth+2).map(el=>el.id||el.className||el.tagName)''')
         assert not bad,bad

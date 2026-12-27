@@ -4,11 +4,12 @@
   const {BattlePanels:P,BattleDocument:B}=MW.Features.Composer;
   const seqOrder=(a,b)=>a.name.localeCompare(b.name,'zh-CN',{numeric:true});
   function create({box,s,fps,read,publish,tell,setBusy,signal}){
+    const sound=MW.BattleSound.player();
     let demoFrame=0,redrawDemo=null,closePicker=null;
     const q=sel=>box.querySelector(sel);
     const currentCard=()=>read()[s.tab][s.tab==='cast'?s.member:s.skillIndex];
     function mutate(fn,options){const copy=structuredClone(read());fn(copy);publish(copy,options);}
-    function stopDemo(){cancelAnimationFrame(demoFrame);demoFrame=0;redrawDemo=null;}
+    function stopDemo(){sound.stop();cancelAnimationFrame(demoFrame);demoFrame=0;redrawDemo=null;}
     // Preview even an unassigned skill, but never give it to a real actor or change HP.
     function demo(){
       stopDemo();
@@ -26,14 +27,14 @@
         slider.value=String(n);el.querySelector('output').textContent=missing.size?'缺少序列图':!scene.active?'准备 / 收招':`${{cast:'释放',flight:'途中',hit:'命中'}[scene.stage]} · 第 ${scene.frame+1} 帧`;
       }
       redrawDemo=()=>draw(+slider.value);
-      slider.oninput=()=>{cancelAnimationFrame(demoFrame);demoFrame=0;redrawDemo();};
+      slider.oninput=()=>{sound.stop();cancelAnimationFrame(demoFrame);demoFrame=0;redrawDemo();};
       const start=performance.now();
       function tick(now){
         const n=Math.max(0,Math.floor((now-start)*fps/1000));
-        if(n>=plan.total){demoFrame=0;draw(plan.items[0].hit);return;}
-        if(n!==+slider.value)draw(n);demoFrame=requestAnimationFrame(tick);
+        if(n>=plan.total){sound.stop();demoFrame=0;draw(plan.items[0].hit);return;}
+        if(n!==+slider.value)draw(n);sound.sync(plan,n);demoFrame=requestAnimationFrame(tick);
       }
-      draw(0);demoFrame=requestAnimationFrame(tick);
+      draw(0);sound.sync(plan,0);demoFrame=requestAnimationFrame(tick);
     }
     function filterCards(){
       const term=s.find.trim().toLocaleLowerCase();let count=0;
@@ -130,7 +131,7 @@
     async function change(el){
       if(el.id==='btFiles')return importFiles(el);
       const {btHeld,btGive}=el.dataset;
-      if(!btHeld&&!btGive&&!['btName','btHp','btPortrait','btStyle','btTeam','btFaceCamera'].includes(el.id))return;
+      if(!btHeld&&!btGive&&!['btName','btHp','btPortrait','btStyle','btSkillSound','btTeam','btFaceCamera'].includes(el.id))return;
       if(!el.checkValidity())throw Error('请检查名称和数值。');
       mutate(copy=>{
         const a=copy.cast[s.member],k=copy.skills[s.skillIndex];
@@ -143,8 +144,11 @@
         if(el.id==='btFaceCamera')a.faceCamera=el.checked;
         if(el.id==='btTeam')a.team=el.value;
         if(el.id==='btPortrait')a.src=el.value;
+        if(el.id==='btSkillSound'){
+          if(el.value)k.sound=el.value;else delete k.sound;
+        }
         if(el.id==='btStyle'){k.style=el.value;if(k.style!=='frames')k.frames=[];}
-      },{partial:!['btPortrait','btStyle','btTeam'].includes(el.id)});
+      },{partial:!['btPortrait','btStyle','btSkillSound','btTeam'].includes(el.id)});
     }
     function click(b,cmd,value,id){
       if(cmd==='demo')return demo();
@@ -161,7 +165,7 @@
       if(['framePrev','frameNext','clearFrames','dropFrame'].includes(cmd))sequence(cmd);
     }
     return {render:cards,updateRow,click,change,stopDemo,
-      pause(){closePicker?.();closePicker=null;cancelAnimationFrame(demoFrame);demoFrame=0;},
+      pause(){sound.stop();closePicker?.();closePicker=null;cancelAnimationFrame(demoFrame);demoFrame=0;},
       redraw(){if(!demoFrame)redrawDemo?.();}
     };
   }
