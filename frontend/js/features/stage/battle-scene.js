@@ -9,22 +9,36 @@
   function compile(log,fps){
     let hit=cache.get(log);
     if(!hit||hit.fps!==fps){
-      hit={...MW.Rules.call('battle.plan',{log,fps}),fps,tiles:log.cast.map(a=>[a.x,a.z])};
+      hit={...MW.Rules.call('battle.plan',{log,fps}),fps};
       cache.set(log,hit);
     }
     return hit;
   }
-  function sample(log,fps,frame){
+  const gestures={nod:'点头',bow:'鞠躬',cheer:'欢呼'};
+  function title(log,entry,move){
+    switch(move.kind){
+      case 'say':return '对白';
+      case 'walk':return `移动 ${move.path.length} 格`;
+      case 'interact':return gestures[move.gesture];
+      default:return log.skills[entry.skill].name;
+    }
+  }
+  function sample(log,fps,frame,view=log.view){
     const plan=compile(log,fps);
     const time=clamp(frame,0,Math.max(0,plan.total-1));
     const index=plan.items.findIndex(m=>time<m.end),entry=plan.items[index],move=log.moves[index];
-    const skill=log.skills[entry?.skill];
+    const skill=entry?.skill!=null?log.skills[entry.skill]:null;
     let progress=0;
     if(entry){
       // Match the integer contact frame used by HP, even at low or fractional fps.
-      progress=time<entry.hit?0.48*(time-entry.start)/Math.max(1,entry.hit-entry.start):0.48+0.52*(time-entry.hit)/Math.max(1,entry.end-1-entry.hit);
+      if(!skill)progress=(time-entry.start)/Math.max(1,entry.end-1-entry.start);
+      else progress=time<entry.hit?0.48*(time-entry.start)/Math.max(1,entry.hit-entry.start):0.48+0.52*(time-entry.hit)/Math.max(1,entry.end-1-entry.hit);
     }
-    const scene=MW.Rules.call('battle.frame',{tiles:plan.tiles,actor:entry?.actor??0,target:entry?.target??1,shot:move?.shot||'wide',progress:clamp(progress,0,1),frames:skill?.frames?.length||0});
+    progress=clamp(progress,0,1);
+    const scene=MW.Rules.call('battle.frame',{tiles:entry?.tiles||plan.tiles,active_ids:plan.active,view,
+      actor:entry?.actor??plan.active[0],target:entry?.target??plan.active[1],shot:move?.shot||'wide',progress,
+      kind:move?.kind||'attack',path:move?.path||[],staged:log.version>=2&&(!move?.legacy||!!skill?.castFrames?.length||!!skill?.flightFrames?.length),
+      cast:skill?.castFrames?.length||0,flight:skill?.flightFrames?.length||0,frames:skill?.frames?.length||0});
     return {...scene,entry,move,skill,index,progress,hp:entry?(time<entry.hit?entry.before:entry.after):plan.hp};
   }
   function polygon(g,points,fill,edge){
@@ -75,6 +89,15 @@
     g.lineWidth=active?6:3;ellipse(g,0,-9,84,21,ink+'33',ink);
     if(active)ellipse(g,0,-9,105+scene.step*12,29+scene.step*3,null,ink+'91');
     g.save();if(!hp)g.globalAlpha=0.5;
+    if(scene.move?.kind==='walk'&&active)g.translate(0,-11*Math.abs(Math.sin(Math.PI*scene.move.path.length*scene.progress)));
+    if(scene.move?.kind==='interact'&&(active||scene.entry.target===i)){
+      const p=clamp((scene.progress-(active?0:0.32))/0.68,0,1),t=Math.sin(p*Math.PI);
+      const other=scene.figures.find(f=>f.index===(active?scene.entry.target:scene.entry.actor));
+      const direction=other.x>=x?1:-1;
+      if(scene.move.gesture==='cheer'){g.translate(0,-62*Math.abs(Math.sin(p*Math.PI*2)));g.rotate(0.1*Math.sin(p*4*Math.PI));}
+      else if(scene.move.gesture==='bow'){g.rotate(direction*t*0.36);g.scale(1,1-t*0.12);}
+      else {g.scale(1,1-0.13*Math.abs(Math.sin(p*2*Math.PI)));g.rotate(direction*0.055*t);}
+    }
     g.rotate((active?-0.05*scene.step:0)+hit*0.045);
     if(img){
       const scale=Math.min(312/img.naturalHeight,306/img.naturalWidth),w=img.naturalWidth*scale,ih=img.naturalHeight*scale;
@@ -90,12 +113,25 @@
     g.restore();
   }
   function skillFrame(g,scene,missing){
-    const {entry,skill,move,progress}=scene;if(!entry)return;
+    const {entry,skill,move,progress}=scene;if(!skill)return;
+    if(scene.active&&scene.stage!=='hit'){
+      const from=scene.figures.find(m=>m.index===entry.actor),end=scene.figures.find(m=>m.index===entry.target);
+      const flying=scene.stage==='flight',u=flying?scene.phase:0;
+      const list=flying?skill.flightFrames:skill.castFrames;
+      const img=image(list[scene.frame],missing,skill.name+(flying?' · 途中':' · 释放')+` 第 ${scene.frame+1} 帧`);
+      if(img){
+        const h=from.height+(end.height-from.height)*u,k=h*(flying?0.85:1.55)/Math.max(img.naturalWidth,img.naturalHeight);
+        const x=from.x+(end.x-from.x)*u,y=from.y+(end.y-from.y)*u-h*0.48;
+        g.save();g.translate(x,y);if(flying&&end.x<from.x)g.scale(-1,1);
+        g.drawImage(img,-img.naturalWidth*k/2,-img.naturalHeight*k/2,img.naturalWidth*k,img.naturalHeight*k);g.restore();
+      }
+      return;
+    }
     const to=scene.figures.find(x=>x.index===entry.target),px=to.x,py=to.y-to.height*0.48;
     const heal=move.amount<0||skill.style==='heal',ink=heal?'#83f2b1':color(entry.actor);
     g.save();g.translate(px,py);
     if(scene.active){
-      g.save();const f=Math.round(scene.phase*17)/17;
+      g.save();const f=move.kind==='attack'&&!move.legacy?0.22+0.78*scene.phase:Math.round(scene.phase*17)/17;
       if(skill.style==='frames'){
         const img=image(skill.frames[scene.frame],missing,skill.name+' · 第 '+(scene.frame+1)+' 帧');
         if(img){const k=to.height*1.7/Math.max(img.naturalWidth,img.naturalHeight),w=img.naturalWidth*k,h=img.naturalHeight*k;g.drawImage(img,-w/2,-h/2,w,h);}
@@ -122,20 +158,35 @@
     }
     g.restore();
   }
-  function draw(g,layer,t,fps,missing){
+  function dialogue(g,log,scene){
+    // Dialogue is part of the take, not the optional combat HUD.
+    const {entry,move}=scene,lines=[];let line='';g.font=`600 38px ${font}`;
+    for(const char of move.text){
+      if(line&&g.measureText(line+char).width>1410){lines.push(line);line='';}
+      line+=char;
+    }
+    lines.push(line);
+    const y=910-51*lines.length;
+    box(g,202,y,1516,92+51*lines.length,20,'#051422ed');box(g,202,y+23,7,44,3,color(entry.actor));
+    label(g,log.cast[entry.actor].name,252,y+43,30,color(entry.actor),'left',1390);
+    lines.forEach((text,i)=>label(g,text,252,y+95+51*i,38,'#ffffff','left',1410));
+  }
+  function draw(g,layer,t,fps,missing,view){
     const log=layer.extra.battleLog,plan=compile(log,fps);
     const frame=(t-layer.a)*Math.max(0,plan.total-1)/Math.max(1,layer.b-layer.a-1);
-    const scene=sample(log,fps,frame);g.save();
+    const scene=sample(log,fps,frame,view);g.save();
     scenery(g,scene.grid);
     for(const m of scene.figures)standee(g,log,scene,m,missing);
     skillFrame(g,scene,missing);
+    if(scene.move?.kind==='say')dialogue(g,log,scene);
     if(scene.entry&&log.hud!==false){
-      const {entry,skill,index}=scene;
+      const {entry,move,index}=scene;
+      const target=entry.actor===entry.target?'':` → ${log.cast[entry.target].name}`;
       box(g,108,84,590,94,12,'#061426e6');box(g,108,84,7,94,3,color(entry.actor));
       label(g,`第 ${entry.round} 回合    /    行动 ${index+1}`,137,111,21,color(entry.actor));
-      label(g,`${log.cast[entry.actor].name}   ·   ${skill.name}   →   ${log.cast[entry.target].name}`,137,149,29,'#f3f9ff','left',528);
+      label(g,`${log.cast[entry.actor].name}   ·   ${title(log,entry,move)}${target}`,137,149,29,'#f3f9ff','left',528);
     }
     g.restore();
   }
-  MW.BattleScene={compile,sample,draw};
+  MW.BattleScene={compile,sample,draw,title,gestures};
 })(window.MW);

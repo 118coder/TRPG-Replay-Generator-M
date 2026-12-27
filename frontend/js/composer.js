@@ -1926,7 +1926,7 @@
     if(!active||owner!==S.doc||base!==S.doc.rgl||line!==S.selection.line||doc!==before||raw!==checkedLine(projection()))throw Error('编辑内容已变化，请重新核对');
     return apply(update);
   }
-  async function apply(update){
+  async function apply(update,afterLine=S.selection.line){
     if(!update&&!onStage().length)throw Error('请先勾选要上场的容器或添加效果');
     if(!update){
       const original=templates.find(t=>t.id===selectedTemplate);
@@ -1941,7 +1941,7 @@
       checkedLine({...projection(),extra});cacheLinked();doc.extra=extra;
       for(const [l,src] of resolved)l.src=src;
     }
-    const raw=checkedLine(projection()),lines=MW.lines();let idx=clamp(S.selection.line||1,0,lines.length);
+    const raw=checkedLine(projection()),lines=MW.lines();let idx=clamp(afterLine||1,0,lines.length);
     if(update){
       flushLinked(true);
       if(instance&&(instance.warning||!MW.locateRef(instance.ref)))return motion.conflict(instance);
@@ -1977,7 +1977,7 @@
     const original=board?source:null,update=!!(original&&origin),line=S.selection.line;
     const currentOwner=()=>active&&S.doc===owner&&owner.rgl===script&&doc===source&&instance===origin&&draftText(doc)===sourceState&&S.selection.line===line;
     MW.Features.Composer.openBattle({fps:doc.fps,original,board,update,compare:desk.compare,
-      async commit(result,post){
+      async commit(result,post,afterLine=line){
         const {doc:next,board:track,plan}=result;
         if(!plan.items.length)throw Error('先记录一次行动。');
         if(!currentOwner())throw Error('打开日志后原稿有变化，未覆盖原稿。请重新打开。');
@@ -1988,7 +1988,7 @@
         }
         if(post){
           if(track.off||track.hidden||!MW.Containers.enabled(track,next))throw Error('战棋层未上场或被隐藏，请先在演出台打开它。');
-          let idx=clamp(line||1,0,MW.lines().length);const lines=MW.lines();
+          let idx=clamp(afterLine||1,0,MW.lines().length);const lines=MW.lines();
           while(idx>0&&/^(?:#e\b|<at>)/.test(lines[idx-1].trim()))idx--;
           const at=update?MW.locateRef(origin.ref):idx+1;
           if(update&&(!at||MW.getLine(at)!==origin.raw||origin.warning))throw Error('剧本原行有变化，已停止写入。');
@@ -2002,7 +2002,7 @@
         expanded.add(track.id);transformClosed.delete(track.id);tlCat='all';tlFilter='';inspTab='props';group='效果预设';
         render();keepDraft();
         if(post){
-          await apply(update);if(pendingWrite)await pendingWrite;
+          await apply(update,afterLine);if(pendingWrite)await pendingWrite;
           const at=instance&&MW.locateRef(instance.ref);
           if(S.doc!==owner||!at||instance.warning||MW.getLine(at)!==instance.raw)throw Error('已保留演出台草稿，剧本原行不可用。');
           await MW.setMode('pro');if(S.doc===owner)MW.selectLine(at,{seek:true});

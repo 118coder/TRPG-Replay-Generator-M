@@ -231,6 +231,24 @@ with tempfile.TemporaryDirectory(dir=base,prefix='movie-ci-') as name:
     diff=lambda a,b:sum(abs(x-y) for x,y in zip(a,b))/len(a)
     assert diff(hit,image)<6 and diff(hit,frames[:1728])>diff(hit,image)+2,(diff(hit,image),diff(hit,frames[:1728]))
     print('战棋透视、环绕镜头与命中：18 帧 MP4 和冷启动 PNG 通过，平均色差',diff(hit,image),flush=True)
+    # v2: cold seek and continuous render must agree within each stage, not just on impact.
+    textures=tmp/'.moworkshop'/'textures';textures.mkdir(parents=True,exist_ok=True)
+    for phase,color in [('charge','yellow'),('flight','cyan'),('hit','red')]:
+        run('ffmpeg','-v','error','-f','lavfi','-i',f'color=c={color}:s=32x32','-frames:v','1',str(textures/f'{phase}.png'))
+    battle.update(version=2,lineup=[1,2],view=dict(yaw=12,pitch=4,zoom=1.05))
+    battle['skills'][0].update(style='frames',castFrames=['@texture/charge.png'],flightFrames=['@texture/flight.png'],frames=['@texture/hit.png'])
+    battle['moves']=[dict(id=2,round=1,kind='say',actor=1,target=1,text='轮到我了！',ms=1000,shot='wide'),
+        dict(id=3,round=1,kind='walk',actor=1,target=1,path=[[-1,1],[0,1]],ms=1000,shot='push'),
+        dict(battle['moves'][0],kind='attack'),dict(id=4,round=1,kind='interact',actor=2,target=1,gesture='bow',ms=1000,shot='wide')]
+    scene['rgl']='<compose>:name=对白与连续动作,time=(0,48),data='+json.dumps({'版本':2,'帧率':10,'图层':[board]},ensure_ascii=False,separators=(',',':'))
+    frames=rgb(render(doc=scene,generate=True,start=0,end=48,width=320,audio=False,crf=10)['path'])
+    assert len(frames)==48*1728
+    stills=[];deltas=[]
+    for t in [5,14,21,26,28,42]:
+        image=rgb(render(doc=scene,generate=True,format='png',start=t,width=320)['path']);stills.append(image)
+        deltas.append(round(diff(frames[t*1728:(t+1)*1728],image),3))
+    assert max(deltas)<6 and len(set(stills))==6,deltas
+    print('PASS 战棋对白、移动、释放、途中、命中、互动：48 帧 MP4 对 6 次独立 PNG，平均色差',deltas,flush=True)
     # 两份剧本共享音乐、视频和全局字幕。选段在第一条剧本内部开始，在第二条剧本内部结束。
     def meta(tag,**data):return '# mw-'+tag+':'+json.dumps(data,ensure_ascii=False,separators=(',',':'))
     track=[meta('global',id='bg',kind='music',start=0,frames=20,value='@/tone.wav',volume=85,fadeIn=5,fadeOut=5),
