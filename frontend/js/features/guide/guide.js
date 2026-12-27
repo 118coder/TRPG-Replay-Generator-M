@@ -246,5 +246,5 @@
     tip.addEventListener('click',e=>{const act=e.target.closest('[data-guide-action]')?.dataset.guideAction;if(!act)return;if(act!=='fill'){leave(act);return;}const el=target,s=step();if(!el||!s?.example)return;el.focus({preventScroll:true});if(s.fill)s.fill(el);else el.value=s.example;el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));el.blur();});
     window.addEventListener('resize',()=>{scrolled=false;tick();},opts);timer=setInterval(tick,100);show();
   }
-  MW.Guide={open,get active(){return !!active;},get open(){return !!view;}};
+  MW.Guide={open,get active(){return !!active;},get isOpen(){return !!view;}};
 })(window.MW);
