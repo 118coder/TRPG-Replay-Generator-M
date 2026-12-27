@@ -1,6 +1,6 @@
 /* Layer: feature (dialogs · history-problems)
- * Responsibility: 问题清单与历史记录弹窗：定位/删除问题行、跳回历史快照并重编译。
- * Depends on: window.MW（S / Editor / selectLine / deleteLine / compileNow / autosave / toast），ctx.open/close/openConsole。
+ * Responsibility: 问题清单与历史记录弹窗：定位/删除问题行、跳回本次会话快照；历史弹窗同时挂载跨重启的本机恢复点。
+ * Depends on: window.MW（S / Editor / selectLine / deleteLine / compileNow / autosave / toast / Recovery），ctx.open/close/openConsole。
  * Exposes: MW.Features.Dialogs.createHistoryProblems(ctx) -> { openProblems, openHistory }
  */
 (function () {
@@ -52,13 +52,49 @@
     function openHistory() {
       const list = [...MW.S.undo].reverse();
       open({
-        title: '历史记录', eyebrow: 'History', size: 'narrow',
-        body: `<div class="history-list">
-          <div class="history-item current"><div class="hi"><svg><use href="#i-check"/></svg></div><span class="hn">当前状态</span><span class="ht">${new Date().toLocaleTimeString()}</span></div>
-          ${list.map((h, i) => `<div class="history-item" data-i="${MW.S.undo.length - 1 - i}"><div class="hi"><svg><use href="#i-clock"/></svg></div>
-            <span class="hn">${esc(h.label)}</span><span class="ht">${new Date(h.at).toLocaleTimeString()}</span></div>`).join('') || '<div class="empty">还没有编辑记录</div>'}
-        </div>`,
+        title: '历史记录', eyebrow: 'History', size: 'wide',
+        sub: '本次会话里的撤销步骤只在当前窗口有效；自动恢复点会跨重启保留，并在恢复前先留住当前版本。',
+        body: `<div class="seg history-tabs" id="histTabs" role="tablist" aria-label="历史类型">
+            <button type="button" class="active" role="tab" aria-selected="true" data-hist-tab="session">本次会话</button>
+            <button type="button" role="tab" aria-selected="false" data-hist-tab="recovery">自动恢复点<span id="histRecCount"></span></button>
+          </div>
+          <div id="histSession">
+            <div class="history-list">
+              <div class="history-item current"><div class="hi"><svg><use href="#i-check"/></svg></div><span class="hn">当前状态</span><span class="ht">${new Date().toLocaleTimeString()}</span></div>
+              ${list.map((h, i) => `<div class="history-item" data-i="${MW.S.undo.length - 1 - i}"><div class="hi"><svg><use href="#i-clock"/></svg></div>
+                <span class="hn">${esc(h.label)}</span><span class="ht">${new Date(h.at).toLocaleTimeString()}</span></div>`).join('') || '<div class="empty">还没有编辑记录</div>'}
+            </div>
+          </div>
+          <div id="histRecovery" hidden></div>`,
         mount(box) {
+          const tabs = [...box.querySelectorAll('[data-hist-tab]')];
+          const session = box.querySelector('#histSession');
+          const recovery = box.querySelector('#histRecovery');
+          let recLoaded = false;
+          const showTab = (name) => {
+            tabs.forEach((b) => {
+              const on = b.dataset.histTab === name;
+              b.classList.toggle('active', on);
+              b.setAttribute('aria-selected', String(on));
+            });
+            session.hidden = name !== 'session';
+            recovery.hidden = name !== 'recovery';
+            if (name === 'recovery' && !recLoaded) {
+              recLoaded = true;
+              if (!MW.Recovery?.renderInto) {
+                recovery.innerHTML = '<div class="empty rec-empty"><strong>本机恢复点暂不可用</strong>当前窗口没有加载恢复模块，工程本身不受影响。</div>';
+                return;
+              }
+              MW.Recovery.renderInto(recovery, {
+                key: MW.Recovery.currentKey(),
+                onDone: close,
+                onChanged: (count) => { box.querySelector('#histRecCount').textContent = count ? ` · ${count}` : ''; },
+              }).catch((e) => {
+                recovery.innerHTML = '<div class="empty rec-empty"><strong>读取恢复点失败</strong>' + esc(e?.message || e) + '</div>';
+              });
+            }
+          };
+          tabs.forEach((b) => b.onclick = () => showTab(b.dataset.histTab));
           box.querySelectorAll('[data-i]').forEach((row) => row.onclick = async () => {
             const idx = Number(row.dataset.i);
             const snap = MW.S.undo[idx];

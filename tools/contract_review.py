@@ -1479,6 +1479,29 @@ ok("回声旧工程气泡/文字坐标同源：字体文件度量基线 + Text/R
    and "font-metrics: sfnt hhea/OS-2" in read(ROOT / "tests" / "frontend" / "test_frontend_domain.mjs")
    and "echo-text: 回声 Text/RichText 换行" in read(ROOT / "tests" / "frontend" / "test_frontend_domain.mjs"))
 
+ok("本地恢复点：保存前留存 + 独立编排打包 + 跨重启恢复 + 损坏隔离 + 首页/历史双入口",
+   (ROOT / "frontend" / "js" / "domain" / "recovery.js").is_file()
+   and (ROOT / "frontend" / "js" / "recovery.js").is_file()
+   and (ROOT / "frontend" / "css" / "components" / "recovery.css").is_file()
+   and (ROOT / "tools" / "test_round109_recovery.py").is_file()
+   and (ROOT / "docs" / "本机恢复点与错误恢复.md").is_file()
+   and all(x in read(ROOT / "frontend" / "index.html") for x in ("js/domain/recovery.js", "js/recovery.js", "css/components/recovery.css", 'id="homeRecovery"'))
+   and read(ROOT / "frontend" / "index.html").index("js/domain/recovery.js") < read(ROOT / "frontend" / "index.html").index("js/core.js")
+   and read(ROOT / "frontend" / "index.html").index("js/core.js") < read(ROOT / "frontend" / "index.html").index("js/recovery.js")
+   and all(x in read(JS / "core.js") for x in ("MW.Recovery?.scheduleDraft?.()", "MW.Recovery?.checkpoint?.(", "MW.Recovery?.captureCurrent?.({kind:'switch',force:true})", "可从「恢复点」找回之前的版本"))
+   and all(x in read(JS / "recovery.js") for x in ("indexedDB.open(DB_NAME, DB_VERSION)", "EditWorkspace?.pack", "EditWorkspace?.restore", "before-restore", "D.retentionPlan", "作为副本打开", "不会覆盖任何原工程", "openCursor(range)", "async function get(id)"))
+   and all(x in read(JS / "domain" / "recovery.js") for x in ("function projectKey(", "function fingerprint(", "function copyName(", "function retentionPlan(", "maxSnapshotBytes", "globalBytes"))
+   and all(x in read(JS / "features" / "dialogs" / "history-problems.js") for x in ('data-hist-tab="recovery"', 'id="histRecovery"', "MW.Recovery.renderInto"))
+   and "$('#homeRecovery')?.addEventListener" in read(JS / "project-home.js")
+   and "MW.Recovery?.captureCurrent" in read(JS / "project-home.js")
+   and "function surfaceError(" in read(JS / "runtime-log.js")
+   and "function showBootFailure(" in read(JS / "main.js") and "data-fatal-recovery" in read(JS / "main.js")
+   and "if(!modal.root) init();" in read(JS / "dialogs.js")
+   and "test_round109_recovery.py" in cloud_branch_js and "round109_recovery" in cloud_regression_js
+   and all(x in read(ROOT / "tests" / "frontend" / "test_frontend_domain.mjs") for x in ("frontend/js/domain/recovery.js", "recovery: 分时保留", "recovery: 损坏记录判无效"))
+   and "test_recovery(page, url)" in read(ROOT / "tools" / "test_round109_recovery.py")
+   and "test_error_boundary(context, url)" in read(ROOT / "tools" / "test_round109_recovery.py"))
+
 ok("Demo 0.2.0 统一契约：四处版本号一致 + 默认 echo 皮肤 + AVG 纯视频定位 + perf-stage 收口",
    (lambda: (
        (lambda core_v, cargo_v, tauri_cargo_v, tauri_conf_v: (

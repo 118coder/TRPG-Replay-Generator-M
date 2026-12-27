@@ -57,6 +57,7 @@
 <link rel="stylesheet" href="css/components/script-card.css">
 <link rel="stylesheet" href="css/components/panels.css">
 <link rel="stylesheet" href="css/components/dialogs.css">
+<link rel="stylesheet" href="css/components/recovery.css">
 <link rel="stylesheet" href="css/components/file-explorer.css">
 <link rel="stylesheet" href="css/core/layout/sound-studio.css">
 <link rel="stylesheet" href="css/components/sound-studio.css">
@@ -593,7 +594,7 @@
       <button id="homeDemo"><svg><use href="#i-play"/></svg><strong>引导模式</strong><small>查手册、搜词条、跟着实战课</small></button>
       <button id="homeNew"><svg><use href="#i-plus"/></svg><strong>新建空白工程</strong><small>从零开始制作视频</small></button>
     </div>
-    <header><h2>最近项目</h2><button id="clearRecent" class="btn small ghost">清除历史</button></header>
+    <header><h2>最近项目</h2><div class="home-recent-actions"><button id="homeRecovery" class="btn small ghost" type="button" title="找回旧版本或作为副本打开">恢复点</button><button id="clearRecent" class="btn small ghost" type="button">清除历史</button></div></header>
     <div id="recentList" aria-live="polite">正在读取项目…</div>
   </section>
 </main>
@@ -926,7 +927,9 @@
 <script src="js/infra/http.js"></script>
 <script src="js/domain/font-metrics.js"></script>
 <script src="js/domain/echo-text.js"></script>
+<script src="js/domain/recovery.js"></script>
 <script src="js/core.js"></script>
+<script src="js/recovery.js"></script>
 <script src="js/edit-workspace.js"></script>
 <script src="js/ui-state.js"></script>
 <script src="js/runtime-log.js"></script>

@@ -114,6 +114,8 @@
     if(MW.Composer?.pending)await MW.Composer.pending;
     const owner=S.doc;
     if(!await MW.confirmReplace() || owner!==S.doc || S.ui.saving)return;
+    if(MW.hasUnsavedDocChanges?.()) await MW.Recovery?.captureCurrent?.({kind:'switch',force:true}).catch(()=>{});
+    if(owner!==S.doc || S.ui.saving)return;
     MW.pause();MW.Composer?.suspend();MW._normEditor?.destroy();MW._normEditor=null;
     clearTimeout(MW._normRenderTimer);$('#echoNormal').replaceChildren();
     MW.emit('project-closed');
@@ -128,6 +130,7 @@
   $('#homeSmart').onclick=()=>MW.Dialogs.openSmart();
   const homeDemo=$('#homeDemo');
   if(homeDemo)homeDemo.onclick=()=>MW.Guide.open();
+  $('#homeRecovery')?.addEventListener('click',()=>MW.Recovery?.openAll());
   $('#clearRecent').onclick=()=>{store([]);draw();};
   $('#recentList').onclick=async e=>{
     const b=e.target.closest('[data-recent]');if(!b)return;

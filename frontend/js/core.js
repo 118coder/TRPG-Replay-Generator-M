@@ -620,6 +620,7 @@
     S.redo.length = 0;
     S.ui.dirty = true;
     MW.emit('history');
+    MW.Recovery?.scheduleDraft?.();
   }
   function undo() {
     if (!S.undo.length) return MW.toast('没有可撤销的操作', 'warn');
@@ -634,6 +635,7 @@
     MW.emit('doc',{history:true,avgSelection:prev.avgSelection});
     MW.emit('history');
     MW.scheduleCompile(30);
+    MW.Recovery?.scheduleDraft?.();
     MW.Atelier.toastUndo('剧本',prev.label,()=>{if(S.redo.at(-1)===cur)redo();else MW.toast('已继续编辑，重做记录已更新');});
   }
   function redo() {
@@ -649,6 +651,7 @@
     MW.emit('doc',{history:true,avgSelection:next.avgSelection});
     MW.emit('history');
     MW.scheduleCompile(30);
+    MW.Recovery?.scheduleDraft?.();
     MW.toast('已重做');
   }
   MW.undo = undo; MW.redo = redo;
@@ -1463,6 +1466,15 @@
       const copy=name===title?owner:{...owner,meta:{...owner.meta,name}};
       MW.EditWorkspace?.bindCopy(copy,owner);
       const sentSig=docSignature(copy);
+      // 保存前先在本机留一份完整快照；即使随后磁盘写入失败，也能从这里恢复。
+      try {
+        await MW.Recovery?.checkpoint?.({
+          doc: owner, title: copy.meta.name || name || title,
+          nameOverride: copy.meta.name || name || title,
+          source: S.source, episode, time: S.time,
+          kind: silent ? 'auto' : 'manual', force: !silent,
+        });
+      } catch (_) {}
       const extra={};
       if(episode)extra.episode=episode;
       if(episodes.length)extra.episodes=episodes;
@@ -1513,6 +1525,7 @@
     if(replacing||MW.Atelier?.practicing)return false;
     replacing=true;
     try{
+      if(S.doc && MW.hasUnsavedDocChanges?.()) await MW.Recovery?.captureCurrent?.({kind:'switch',force:true}).catch(()=>{});
       if(MW.Perf?.pending)await MW.Perf.pending;
       if(MW.Composer?.pending)await MW.Composer.pending;
       MW.pause();MW.Perf?.exit();
@@ -1563,7 +1576,7 @@
         const healed=pt&&pt.autoRelinked>0?`（已自动找回 ${pt.autoRelinked} 个素材${pt.relinkedByFingerprint>0?`，其中 ${pt.relinkedByFingerprint} 个按内容指纹识别`:''}）`:(pt&&pt.missing>0?`（仍有 ${pt.missing} 个素材待定位）`:'');
         MW.toast(`已打开「${r.doc.meta.name || name}」${healed}`,pt&&pt.missing>0?'warn':'ok');
       }
-    } catch (e) { MW.toast('打开失败：' + e.message, 'err'); }
+    } catch (e) { MW.toast('打开失败：' + e.message + (MW.Recovery?.available ? '。可从「恢复点」找回之前的版本。' : ''), 'err', 6200); }
   };
   MW.autosave = debounce(() => {
     if (!S.doc || !S.ui.dirty || S.ui.saving || S.ui.previewDoc || MW.Atelier?.practicing) return;

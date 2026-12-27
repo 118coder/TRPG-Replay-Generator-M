@@ -41,6 +41,7 @@
   async function confirmDiscard() { return await MW.confirmReplace(); }
 
   function open(opts) {
+    if(!modal.root) init();
     if(state.exportingMovie)return MW.toast('请等出片结束，或先停止出片','warn');
     MW.NativeChrome?.closeTransientPopups?.();
     MW.Stage?.hideLinePreview?.();
