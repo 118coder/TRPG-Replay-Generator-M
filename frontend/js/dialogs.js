@@ -1204,7 +1204,7 @@
     try { const r = await MW.api.projects(); projects = r.projects || []; books=r.rgpj||[]; } catch (e) { MW.toast(e.message,'warn'); }
     open({
       title: MW.Home.active?'打开项目':'工程', eyebrow: 'Project', size: 'wide',
-      sub: '保存为本地 projects 目录下的 .emprojects 单文件；打开不会写回 .rgpj；仅导出回声工程并确认时写回。',
+      sub: '保存为本地 projects 目录下的 .emprojects 单文件；打开不会写回 .rgpj；删除或覆盖本地工程前会自动留本机恢复点。',
       body: `<div class="form-grid">
         <div class="field"><label>工程名</label><input class="input" id="projName" value="${esc(MW.S.doc?.meta.name||'')}"></div>
         <div class="field"><label>操作</label><div class="row gap-6"><button class="btn small ghost" id="projSave">保存</button><button class="btn small ghost" id="projSaveAs">另存为</button><button class="btn small ghost" id="projNew">新建工程</button><button class="btn small ghost" id="projSample">练习稿</button></div></div>
@@ -1224,7 +1224,17 @@
           const key=name.replace(/[^\p{L}\p{N}_·.\-]/gu,'-').replace(/^-+|-+$/g,'').slice(0,64);
           const old=MW.S.doc.meta.name;
           if(!key||/^\.+$/.test(key))return MW.toast('请换一个工程名','warn');
-          if((copy||name!==old)&&projects.some(p=>p.name.toLowerCase()===key.toLowerCase())&&!await MW.native.confirm('本机已有同名工程「'+key+'」。确定要覆盖该副本吗？'))return;
+          let guarded=false;
+          const existing=(copy||name!==old)?projects.find(p=>p.name.toLowerCase()===key.toLowerCase()):null;
+          if(existing){
+            if(!await MW.native.confirm('本机已有同名工程「'+key+'」。确定要覆盖该副本吗？覆盖前会把旧版本先留成一个恢复点。','覆盖已有工程'))return;
+            let backup=null;
+            try{backup=await MW.Recovery?.backupStoredProject?.(existing.name,'before-overwrite');}catch(e){backup={ok:false,error:e?.message||String(e)};}
+            if(!backup?.ok){
+              const why=backup?.error||backup?.failed?.map(x=>x.error).filter(Boolean)[0]||'本机恢复点暂不可用';
+              if(!await MW.native.confirm('覆盖前的恢复点没有完全保存成功：'+why+'\n\n旧版本可能无法从恢复点找回。仍要继续覆盖吗？','覆盖前提醒'))return;
+            }else guarded=true;
+          }
           try{
             MW.S.doc.meta.name=name;
             const result=await MW.saveProject(false,(copy||old!==name)?name:'');if(!result){MW.S.doc.meta.name=old;return;}
@@ -1237,6 +1247,7 @@
               }
               MW.emit('doc');
             }close();
+            if(guarded)MW.toast('旧版本已留作恢复点；可在首页「恢复点」找回','ok',4200);
           }catch{MW.S.doc.meta.name=old;}
         };
         if(!MW.Home.active){
@@ -1252,8 +1263,18 @@
         });
         box.querySelectorAll('[data-del]').forEach((btn) => btn.onclick = async (e) => {
           e.stopPropagation();
-          if(!await MW.native.confirm('确认删除本机工程「'+btn.dataset.del+'」？这不会删除原 .rgpj，但本地工程无法撤销。'))return;
-          try{await MW.api.deleteProject(btn.dataset.del);close();openProject();MW.toast('已删除');}catch(err){MW.toast('未能删除：'+err.message,'err');}
+          const target=btn.dataset.del;
+          if(!await MW.native.confirm('确认删除本机工程「'+target+'」？删除前会先在本机恢复点留一份旧工程，稍后可从首页「恢复点」找回；原 .rgpj 不会删除。','删除本机工程'))return;
+          let backup=null;
+          try{backup=await MW.Recovery?.backupStoredProject?.(target,'before-delete');}catch(err){backup={ok:false,error:err?.message||String(err)};}
+          if(!backup?.ok){
+            const why=backup?.error||backup?.failed?.map(x=>x.error).filter(Boolean)[0]||'本机恢复点暂不可用';
+            if(!await MW.native.confirm('删除前的恢复点没有完全保存成功：'+why+'\n\n旧工程删除后将无法从恢复点找回。仍要继续删除吗？','删除前提醒'))return;
+          }
+          try{
+            await MW.api.deleteProject(target);close();openProject();
+            MW.toast(backup?.ok?'已删除；旧工程已留作恢复点，可在首页「恢复点」找回':'已删除','ok',5200);
+          }catch(err){MW.toast('未能删除：'+err.message,'err');}
         });
         box.querySelector('#projEpisodes')?.addEventListener('click',()=>{close();openEpisodes();});
         box.querySelector('#projOpenRgpj').onclick = () => { close(); openRgpj(); };
