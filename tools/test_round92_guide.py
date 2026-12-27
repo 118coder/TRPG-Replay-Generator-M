@@ -49,7 +49,7 @@ def guide(page, url):
     find('#guideSearchResults .mg-result[data-guide-doc="pro/sections"]').first.click(); doc('pro/sections')
     assert '大节与小节' in find('#guideScroll .mg-article-head h1').inner_text()
     # Cross-doc relative link inside Markdown.
-    link=find('#guideScroll .mg-xref[data-guide-doc="pro/timeline"][data-guide-anchor="trim-and-copy"]').first
+    link=find('#guideScroll .mg-xref[data-guide-doc="pro/timeline"][data-guide-anchor="tracks-overview"]').first
     link.click(); doc('pro/timeline')
     assert '声音与特效怎么改' not in find('#guideScroll .mg-article-head h1').inner_text()
     # Directory tree to a doc with image and term; image must load from offline assets.
