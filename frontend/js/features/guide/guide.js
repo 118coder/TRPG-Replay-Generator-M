@@ -13,7 +13,7 @@
   async function getJson(rel){const r=await fetch(abs(rel),{cache:'no-cache'});if(!r.ok)throw Error(r.status+' · '+rel);return r.json();}
   function buildIndex(c){
     const index=[];
-    for(const d of c.catalog.docs){const rd=c.rendered[d.id];index.push({type:'doc',id:d.id,title:d.title,summary:d.summary||'',tags:d.tags||[],text:(rd?.plain||'').toLowerCase()});}
+    for(const d of c.catalog.docs){const rd=c.rendered[d.id];index.push({type:'doc',id:d.id,title:d.title,summary:d.summary||'',tags:d.tags||[],text:[d.title,d.summary||'',...(d.tags||[]),rd?.plain||''].join(' ').toLowerCase()});}
     for(const x of c.catalog.courses){const rd=c.rendered[x.doc];index.push({type:'course',id:x.id,title:x.title,summary:x.summary||'',tags:[...(x.tags||[]),...(x.skills||[])],text:[x.title,x.summary||'',...(x.tags||[]),...(x.skills||[]),rd?.plain||''].join(' ').toLowerCase(),doc:x.doc,level:x.level,lesson:x.lesson});}
     for(const x of c.terms)index.push({type:'term',id:x.id,title:x.title,summary:x.brief||'',tags:x.tags||[],text:[x.title,x.brief||'',x.detail||'',...(x.tags||[])].join(' ').toLowerCase(),doc:c.catalog.glossaryDoc||'reference/glossary',anchor:'term-'+x.id});
     const cmdDoc=c.docs['reference/commands'];
