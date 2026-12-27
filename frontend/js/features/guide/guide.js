@@ -233,7 +233,7 @@
     function attemptStep(){attempt=true;queueMicrotask(()=>{if(active?.owner===owner)tick();});}
     function block(e){e.preventDefault();e.stopImmediatePropagation();}
     const inTip=e=>tip.contains(e.target),inTarget=e=>target?.contains(e.target)||e.target.closest?.(step()?.target||'#guideTip');
-    for(const type of ['pointerdown','click','contextmenu','dblclick','wheel','dragstart'])window.addEventListener(type,e=>{if(inTip(e))return;if(['contextmenu','dblclick','wheel','dragstart'].includes(type)||!inTarget(e)||step()?.key)return block(e);if(type==='click')attemptStep();},{...opts,passive:false});
+    for(const type of ['pointerdown','click','contextmenu','dblclick','wheel','dragstart'])window.addEventListener(type,e=>{if(!e.isTrusted)return;if(inTip(e))return;if(['contextmenu','dblclick','wheel','dragstart'].includes(type)||!inTarget(e)||step()?.key)return block(e);if(type==='click')attemptStep();},{...opts,passive:false});
     for(const type of ['input','change'])window.addEventListener(type,e=>{if(!inTarget(e)||e.isComposing)return;attemptStep();if(type==='change'&&step()?.example){const entered=step();setTimeout(()=>{if(active?.owner===owner&&step()===entered&&!entered.done())hint('还差一点，看看高亮框里的内容，也可以点「填入示例」。');},250);}},opts);
     window.addEventListener('keydown',e=>{
       if(e.isComposing||e.keyCode===229)return;if(e.key==='Escape'){block(e);leave('back');return;}
