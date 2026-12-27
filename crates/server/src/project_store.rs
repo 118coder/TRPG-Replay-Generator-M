@@ -1,9 +1,12 @@
 //! 本机工程存档（`.emprojects`）的读写、封套编解码、批处理与新建/删除集。
 use super::{emproject_v3, normalize_zorder, safe_name, ProjectDoc};
 use serde_json::{json, Value};
+use std::collections::HashSet;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 
 const EMPROJECT_EXT: &str = "emprojects";
@@ -441,9 +444,183 @@ pub(crate) fn list_projects(dir: &Path) -> Vec<Value> {
     out
 }
 
+const BACKUP_DIR: &str = ".moworkshop-backups";
+const BACKUP_MIN_GAP_SECS: u64 = 60;
+
+fn backup_dir(dir: &Path, name: &str) -> PathBuf {
+    dir.join(BACKUP_DIR).join(safe_name(name))
+}
+
+fn epoch_secs(time: SystemTime) -> u64 {
+    time.duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+}
+
+fn valid_backup_id(id: &str) -> bool {
+    id.starts_with("backup-")
+        && id.ends_with(".emprojects")
+        && id.len() <= 120
+        && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.')
+        && !id.contains("..")
+}
+
+fn backup_entries(root: &Path) -> Vec<(PathBuf, String, u64, u64)> {
+    let mut out = Vec::new();
+    if let Ok(rd) = fs::read_dir(root) {
+        for entry in rd.flatten() {
+            let id = entry.file_name().to_string_lossy().to_string();
+            if !valid_backup_id(&id) {
+                continue;
+            }
+            let path = entry.path();
+            let Ok(meta) = entry.metadata() else {
+                continue;
+            };
+            if !meta.is_file() {
+                continue;
+            }
+            let created = meta.modified().map(epoch_secs).unwrap_or(0);
+            out.push((path, id, created, meta.len()));
+        }
+    }
+    out.sort_by(|a, b| b.2.cmp(&a.2).then_with(|| b.1.cmp(&a.1)));
+    out
+}
+
+/// Keep recent 8 backups; thin older ones to one per hour (up to 6), then one per day (up to 6).
+fn prune_project_backups(root: &Path) -> Result<(), String> {
+    let entries = backup_entries(root);
+    let mut keep: HashSet<PathBuf> = HashSet::new();
+    for (path, _, _, _) in entries.iter().take(8) {
+        keep.insert(path.clone());
+    }
+    let mut hours = HashSet::new();
+    let mut added_hours = 0usize;
+    for (path, _, created, _) in entries.iter().skip(8) {
+        if added_hours >= 6 {
+            break;
+        }
+        if hours.insert(created / 3600) {
+            keep.insert(path.clone());
+            added_hours += 1;
+        }
+    }
+    let mut days = HashSet::new();
+    let mut added_days = 0usize;
+    for (path, _, created, _) in entries.iter().skip(8) {
+        if added_days >= 6 {
+            break;
+        }
+        if keep.contains(path) {
+            continue;
+        }
+        if days.insert(created / 86400) {
+            keep.insert(path.clone());
+            added_days += 1;
+        }
+    }
+    for (path, _, _, _) in entries {
+        if !keep.contains(&path) {
+            let _ = fs::remove_file(path);
+        }
+    }
+    Ok(())
+}
+
+fn create_project_backup(dir: &Path, name: &str, old: &[u8]) -> Result<Option<String>, String> {
+    let root = backup_dir(dir, name);
+    fs::create_dir_all(&root).map_err(|e| format!("创建备份目录失败：{e}"))?;
+    let entries = backup_entries(&root);
+    let now = epoch_secs(SystemTime::now());
+    if let Some((_, _, created, _)) = entries.first() {
+        if now.saturating_sub(*created) < BACKUP_MIN_GAP_SECS {
+            return Ok(None);
+        }
+    }
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let millis = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    let seq = NEXT.fetch_add(1, Ordering::Relaxed);
+    let id = format!("backup-{millis}-{seq}.emprojects");
+    let target = root.join(&id);
+    let tmp = root.join(format!(".tmp-{id}"));
+    fs::write(&tmp, old).map_err(|e| format!("写入旧版本备份失败：{e}"))?;
+    if let Err(e) = fs::rename(&tmp, &target) {
+        let _ = fs::remove_file(&tmp);
+        return Err(format!("落盘旧版本备份失败：{e}"));
+    }
+    prune_project_backups(&root)?;
+    Ok(Some(id))
+}
+
+/// List automatic server-side backups of one project, newest first.
+pub(crate) fn list_project_backups(dir: &Path, name: &str) -> Vec<Value> {
+    backup_entries(&backup_dir(dir, name))
+        .into_iter()
+        .map(|(_, id, created, bytes)| json!({ "id": id, "bytes": bytes, "created": created }))
+        .collect()
+}
+
+/// Restore one backup as a new local project copy. Never overwrites an existing project.
+pub(crate) fn restore_project_backup(
+    dir: &Path,
+    name: &str,
+    id: &str,
+    as_name: &str,
+) -> Result<Value, String> {
+    if !valid_backup_id(id) {
+        return Err("备份编号不合法".into());
+    }
+    let source = backup_dir(dir, name).join(id);
+    if !source.is_file() {
+        return Err("磁盘备份不存在或已被清理".into());
+    }
+    let bytes = fs::read(&source).map_err(|e| format!("读取磁盘备份失败：{e}"))?;
+    let text = decode_emproject_container(&bytes).map_err(|e| format!("备份文件损坏：{e}"))?;
+    let bundle = parse_project_bundle(&text).map_err(|e| format!("备份工程无法解析：{e}"))?;
+    let target = if as_name.trim().is_empty() {
+        let base_name = safe_name(name);
+        let short: String = base_name.chars().take(52).collect();
+        let base = format!("{}-磁盘备份", short.trim_end_matches('-'));
+        let mut candidate = base.clone();
+        let mut seq = 2usize;
+        while emproject_path(dir, &candidate).exists() {
+            if seq > 999 {
+                return Err("同名备份副本过多，请先清理或指定副本名".into());
+            }
+            candidate = format!("{base}-{seq}");
+            seq += 1;
+        }
+        candidate
+    } else {
+        let candidate = safe_name(as_name);
+        if emproject_path(dir, &candidate).exists() {
+            return Err("同名工程已存在，请换一个名称".into());
+        }
+        candidate
+    };
+    let path = write_emproject_atomic(dir, &target, &bytes)?;
+    Ok(json!({
+        "ok": true,
+        "name": target,
+        "title": bundle.doc.meta.name,
+        "path": path,
+        "episodes": bundle.episodes,
+        "backup": id,
+    }))
+}
+
 pub(crate) fn write_emproject_atomic(dir: &Path, name: &str, bytes: &[u8]) -> Result<String, String> {
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let path = emproject_path(dir, name);
+    if path.is_file() {
+        let old = fs::read(&path).map_err(|e| format!("读取旧工程以便备份失败：{e}"))?;
+        if old != bytes {
+            let _ = create_project_backup(dir, name, &old)
+                .map_err(|e| format!("写入前备份旧工程失败，已中止保存：{e}"))?;
+        }
+    }
     static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let tmp = dir.join(format!(
         ".emproject-{}-{}.tmp",
@@ -643,5 +820,39 @@ pub(crate) fn update_project_bundle_episodes(
             Ok((bundle, true))
         }
         _ => Err("action 仅支持 reorder / delete".into()),
+    }
+}
+
+#[cfg(test)]
+mod backup_tests {
+    use super::*;
+
+    #[test]
+    fn rolling_project_backup_restores_as_copy_without_overwriting() {
+        let root = std::env::temp_dir().join(format!("mw-project-backup-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let mut doc = moworkshop_kernel::project::sample_doc();
+        doc.meta.name = "备份测试".into();
+        save_project(&root, "备份测试", &doc).unwrap();
+        let first_rgl = doc.rgl.clone();
+        doc.rgl.push_str("\n# 第二版");
+        save_project(&root, "备份测试", &doc).unwrap();
+
+        let backups = list_project_backups(&root, "备份测试");
+        assert_eq!(backups.len(), 1);
+        let id = backups[0]["id"].as_str().unwrap();
+        assert!(restore_project_backup(&root, "备份测试", id, "备份测试").is_err());
+
+        let restored = restore_project_backup(&root, "备份测试", id, "").unwrap();
+        let copy_name = restored["name"].as_str().unwrap();
+        assert!(copy_name.contains("备份"));
+        let loaded = load_project(&root, copy_name).unwrap();
+        assert_eq!(loaded.rgl, first_rgl);
+        let current = load_project(&root, "备份测试").unwrap();
+        assert!(current.rgl.contains("# 第二版"));
+        let listed = list_projects(&root);
+        assert_eq!(listed.len(), 2);
+        assert!(listed.iter().all(|p| p["name"].as_str() != Some(BACKUP_DIR)));
+        let _ = fs::remove_dir_all(&root);
     }
 }

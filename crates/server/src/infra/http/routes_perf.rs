@@ -2,7 +2,7 @@
 use super::super::super::*;
 
 pub(crate) fn owns(path: &str) -> bool {
-    matches!(path, "/api/perf/render" | "/api/perf/parse" | "/api/perf/save" | "/api/perf/delete" | "/api/perf/probe" | "/api/perf/rename-video" | "/api/perf/delete-video" | "/api/perf/video-key" | "/api/media/file-rename" | "/api/media/file-delete" | "/api/snippets" | "/api/project/save" | "/api/project/delete" | "/api/project/episodes" | "/api/fix" | "/api/audio/envelope" | "/api/audio/probe" | "/api/audio/convert" | "/api/asset/frames" | "/api/dialog/pick" | "/api/fs/list" | "/api/fs/preview" | "/api/mcp" | "/api/editor/sync")
+    matches!(path, "/api/perf/render" | "/api/perf/parse" | "/api/perf/save" | "/api/perf/delete" | "/api/perf/probe" | "/api/perf/rename-video" | "/api/perf/delete-video" | "/api/perf/video-key" | "/api/media/file-rename" | "/api/media/file-delete" | "/api/snippets" | "/api/project/save" | "/api/project/delete" | "/api/project/episodes" | "/api/project/backups" | "/api/fix" | "/api/audio/envelope" | "/api/audio/probe" | "/api/audio/convert" | "/api/asset/frames" | "/api/dialog/pick" | "/api/fs/list" | "/api/fs/preview" | "/api/mcp" | "/api/editor/sync")
 }
 
 pub(crate) fn handle(
@@ -456,6 +456,27 @@ pub(crate) fn handle(
                     };
                     json_err(status, code, e)
                 }
+            }
+        },
+        "/api/project/backups" => {
+            let name = req.get("name").and_then(|v| v.as_str()).unwrap_or("").trim();
+            if name.is_empty() {
+                return json_err(400, "E_ARGS", "缺少工程名");
+            }
+            match req.get("action").and_then(|v| v.as_str()).unwrap_or("list") {
+                "list" => json_ok(json!({
+                    "ok": true, "name": safe_name(name),
+                    "backups": list_project_backups(&app.projects, name),
+                })),
+                "restore" => {
+                    let id = req.get("id").and_then(|v| v.as_str()).unwrap_or("").trim();
+                    let as_name = req.get("asName").and_then(|v| v.as_str()).unwrap_or("");
+                    match restore_project_backup(&app.projects, name, id, as_name) {
+                        Ok(v) => json_ok(v),
+                        Err(e) => json_err(400, "E_BACKUP", e),
+                    }
+                },
+                _ => json_err(400, "E_ARGS", "action 仅支持 list / restore"),
             }
         },
         "/api/project/delete" => {

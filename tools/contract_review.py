@@ -1523,6 +1523,16 @@ ok("工程管理守护：删除/覆盖本地工程前自动逐集留恢复点，
    and (ROOT / "tools" / "test_round112_project_guard.py").is_file()
    and all(x in read(ROOT / "tools" / "test_round112_project_guard.py") for x in ("GUARD-A-OLD", "覆盖失败取消", "多集逐集留存", "deleteProject")))
 
+ok("服务端磁盘备份：覆盖前滚动留存 + 首页磁盘备份页 + 只读恢复为副本 + 旧内核降级",
+   all(x in read(ROOT / "crates" / "server" / "src" / "project_store.rs") for x in ('const BACKUP_DIR: &str = ".moworkshop-backups"', "fn create_project_backup(", "fn prune_project_backups(", "pub(crate) fn list_project_backups(", "pub(crate) fn restore_project_backup(", "rolling_project_backup_restores_as_copy_without_overwriting", "写入前备份旧工程失败，已中止保存"))
+   and all(x in read(ROOT / "crates" / "server" / "src" / "infra" / "http" / "routes_perf.rs") for x in ('"/api/project/backups"', "list_project_backups(&app.projects, name)", "restore_project_backup(&app.projects, name, id, as_name)"))
+   and all(x in read(JS / "core.js") for x in ("projectBackups: (name)", "projectRestoreBackup: (name, id, asName", r"project\/(save|pack|delete|backups)"))
+   and all(x in read(JS / "recovery.js") for x in ("async function renderDiskBackups(", 'data-rec-source="disk"', 'data-disk-action="restore"', "当前运行的内核还没有磁盘备份接口", "renderDiskBackups, currentKey"))
+   and all(x in read(ROOT / "docs" / "本机恢复点与错误恢复.md") for x in (".moworkshop-backups", "磁盘备份", "打开为副本", "第 113 轮"))
+   and "test_round113_disk_backups.py" in cloud_branch_js and "round113_disk_backups" in cloud_regression_js
+   and (ROOT / "tools" / "test_round113_disk_backups.py").is_file()
+   and all(x in read(ROOT / "tools" / "test_round113_disk_backups.py") for x in ("projectBackups('磁盘测试')", "服务端留存", "当前运行的内核还没有磁盘备份接口", "模拟恢复目标")))
+
 ok("Demo 0.2.0 统一契约：四处版本号一致 + 默认 echo 皮肤 + AVG 纯视频定位 + perf-stage 收口",
    (lambda: (
        (lambda core_v, cargo_v, tauri_cargo_v, tauri_conf_v: (
