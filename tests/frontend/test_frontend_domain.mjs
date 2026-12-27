@@ -551,8 +551,10 @@ ok('recovery: 工程身份 / 指纹 / UTF-8 大小 / 恢复副本名', () => {
   assert.equal(R.lineCount('a\nb\nc'), 3);
   assert.equal(R.lineCount(''), 0);
   const fixed = new Date(2026, 11, 28, 14, 32, 0);
-  const name = R.copyName('一个很长很长的工程名/带非法字符:*?"<>|', fixed);
-  assert.match(name, / · 恢复 261228-\d{4}$/);
+  const p2 = (n) => String(n).padStart(2, '0');
+  const stamp = String(fixed.getFullYear()).slice(-2) + p2(fixed.getMonth() + 1) + p2(fixed.getDate()) + '-' + p2(fixed.getHours()) + p2(fixed.getMinutes());
+  const name = R.copyName('一个很长很长的工程名/带非法字符:*?"<>|', fixed.getTime());
+  assert.ok(name.endsWith(' · 恢复 ' + stamp), name);
   assert.ok(Array.from(name).length <= 64, Array.from(name).length);
   assert.ok(!/[\\/:*?"<>|]/.test(name), name);
 });
