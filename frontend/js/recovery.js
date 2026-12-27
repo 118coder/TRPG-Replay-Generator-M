@@ -656,7 +656,18 @@
         const importFile = box.querySelector('#recImportFile');
         let diskLoaded = false;
         const drawDisk = () => renderDiskBackups(diskPanel, {
-          onRestore: async (r) => { MW.Dialogs.close(); await MW.loadProject(r.name); },
+          onRestore: async (r) => {
+            MW.Dialogs.close();
+            const before = MW.S.doc;
+            await MW.loadProject(r.name);
+            if (!MW.S.doc || MW.S.doc === before) return;
+            if (MW.S.doc.meta.name !== r.name) {
+              MW.S.doc.meta.name = r.name;
+              MW.S.ui.dirty = false;
+              MW.Home?.remember?.({ name: r.name, title: r.name });
+              MW.emit('meta'); MW.emit('doc'); MW.emit('save-state');
+            }
+          },
         }).catch((e) => { diskPanel.innerHTML = '<div class="empty rec-empty">读取磁盘备份失败：' + esc(e?.message || e) + '</div>'; });
         const showSource = (source) => {
           tabs.forEach((b) => { const on = b.dataset.recSource === source; b.classList.toggle('active', on); b.setAttribute('aria-selected', String(on)); });
