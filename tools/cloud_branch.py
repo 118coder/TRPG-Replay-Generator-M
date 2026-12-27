@@ -30,7 +30,7 @@ if __package__:
     from .builtin_portraits import PORTRAITS, RETIRED, verify
 else:
     from builtin_portraits import PORTRAITS, RETIRED, verify
-FILES += list(PORTRAITS) + ['tools/builtin_portraits.py', 'tools/test_round92_layout.py','tools/test_round92_guide.py','tools/test_round92_battle.py','tools/test_round92_gestures.py']
+FILES += list(PORTRAITS) + ['tools/builtin_portraits.py', 'tools/test_round92_layout.py','tools/test_round92_guide.py','tools/test_round92_battle.py','tools/test_round92_gestures.py','tools/test_guide_content.py']
 BUILTIN = ['src-tauri/icons/icon.ico']
 TEXT_SUFFIXES = {'.rs', '.toml', '.md', '.txt', '.js', '.mjs', '.css', '.html', '.json', '.svg', '.yml', '.yaml'}
 BINARY = {'tools/fixtures/ascent-test.ttf', 'frontend/assets/impact.webm', 'frontend/assets/moworkshop-rules.wasm', 'src-tauri/icons/icon.ico', 'src-tauri/icons/icon-moworkshop.ico', 'frontend/assets/moworkshop-echo-m.png', 'frontend/assets/echo/icons/save.png', 'frontend/assets/echo/icons/setting.png', 'frontend/assets/echo/icons/template.png', 'frontend/assets/echo/icons/import.png', 'frontend/assets/echo/icons/export.png', 'frontend/assets/echo/icons/close.png', 'frontend/assets/echo/icons/script.png', 'frontend/assets/echo/icons/display.png', 'frontend/assets/echo/icons/project.png', 'frontend/assets/echo/icons/open.png'} | set(PORTRAITS)
@@ -46,8 +46,8 @@ def source_files(only=None):
         path = ROOT/'crates'/crate
         paths.add(path/'Cargo.toml')
         paths.update((path/'src').rglob('*.rs'))
-    for folder, allowed in [('js', {'.js'}), ('css', {'.css'}), ('skins', {'.js', '.json', '.css', '.svg'})]:
-        paths.update(p for p in (ROOT/'frontend'/folder).rglob('*') if p.suffix in allowed)
+    for folder, allowed in [('js', {'.js'}), ('css', {'.css'}), ('skins', {'.js', '.json', '.css', '.svg'}), ('guide', {'.js', '.json', '.md', '.png', '.svg', '.jpg', '.jpeg', '.webp'})]:
+        paths.update(p for p in (ROOT/'frontend'/folder).rglob('*') if p.suffix.lower() in allowed)
     # 维护技能包和仓库文档只收 Markdown：技能正文与它指向的模块文档必须和源码同一棵树，
     # 否则云端只剩 tools/sync_skill.py 而没有可同步的 skills/。交接文档、截图、参考素材仍不进候选。
     for folder in ('skills', 'docs'):

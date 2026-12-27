@@ -61,6 +61,63 @@
     {id:'battle',section:'演出台',title:'把战斗记录排成一段演出',keywords:'跑团 战斗剧本 日志 回合 战棋 战旗 HP 技能 序列帧 镜头 导出',intro:'不算命中率，也不限制谁先动。按自己的记录排好动作，随时回到某一行修改。',
       notes:['到「演出台首页」点「战斗剧本 · 试用」。默认用小白和小黑；在「角色」改血量和站位，在「技能」选效果或导入序列图。','在「排演」点出手人和技能，填伤害、回合和镜头，最后点目标就会记录并播放。负数是回血。','点日志中的某一步，改完点「更新并回放」。同回合可上下移，后续血量会重算。','「放到演出台」只改草稿。选中战棋场景层，在图层属性里点「编辑战斗日志」可以改回合。想加入剧本，选「转到专业模式」并核对行号。','用自己的立牌或序列帧时，请用工程打包带走素材。只拷贝剧本没有图片。']},
     {id:'save',section:'保存',title:'保存模板、应用与另存',keywords:'剧本 工程 覆盖 草稿 更新 插入 副本 保存 退出',intro:'模板可以重复套用，应用才是把演出写回剧本。',notes:['保存模板会保留候场容器；应用到剧本只插入已上场的图层。确认前看清插入行。','从剧本已有演出进入，原位修改选「应用修改到剧本」，需要第二份才选「插入副本」。','练习中点结束练习，能用新名字另存；不保存会回到原处。教程点「返回目录」会放弃本次练习。']},
-    {id:'timeline',section:'专业模式',title:'只看选中的一段画面',keywords:'区间 回放 复看 播放 循环 剪辑 入点 出点 X I O',intro:'先圈范围再看效果，不必每次从片头播放。',notes:['选中要看的小节，按 X 设置复看范围。也可以分别按 I 和 O 设置起点和终点。','按 Shift + 空格播放这个范围。它不会裁短视频或改写剧本。','键盘没反应时先退出文字输入或弹窗，再点时间轴。']}
+    {id:'timeline',section:'专业模式',title:'只看选中的一段画面',keywords:'区间 回放 复看 播放 循环 剪辑 入点 出点 X I O',intro:'先圈范围再看效果，不必每次从片头播放。',notes:['选中要看的小节，按 X 设置复看范围。也可以分别按 I 和 O 设置起点和终点。','按 Shift + 空格播放这个范围。它不会裁短视频或改写剧本。','键盘没反应时先退出文字输入或弹窗，再点时间轴。']},
+    {id:'n-audio',mode:'normal',section:'普通模式',title:'分清音效和背景音乐',keywords:'普通模式 音频素材 音效 背景音乐 筛选',intro:'打开音频素材页，用类型筛选找出背景音乐和音效。只改界面筛选，不动剧本。',notes:['在普通模式的左栏点「音频」分类，打开音频素材页。','在「按素材类型筛选」下拉中选择背景音乐，只会保留 BGM 卡片。','再切回「音频」类型，看看音效卡片。筛选只是查看，不会删除素材。'],line:1,
+      steps:actions(
+        ['#echoNormal [data-open="media-Audio"]','打开音频素材页','在左栏点「音频」分类。',()=>window.MWEcho?.state.active==='media-Audio'],
+        ['#enFilter','筛选背景音乐','在类型下拉框选「背景音乐」。',()=>window.MWEcho?.state.filter==='BGM',{example:'BGM',fill(el){el.value='BGM';}}],
+        ['#enFilter','切回音效类型','再选「音频」类型，找到音效卡片。',()=>window.MWEcho?.state.filter==='Audio'&&!!document.querySelector('#echoNormal .en-card[title="音效_门"]'),{example:'Audio',fill(el){el.value='Audio';}}]
+      ),success:'你已经在普通模式分清背景音乐和音效。筛选只改变列表显示，没有改工程。'},
+    {id:'n-audio-use',mode:'normal',section:'普通模式',title:'给音效定义用途',keywords:'普通模式 音频 音效魔术 节奏音 用途',intro:'选中音频卡片，把它的「用途」临时定义为节奏音。',line:1,
+      steps:actions(
+        ['#echoNormal [data-open="media-Audio"]','打开音频素材页','在左栏点「音频」分类。',()=>window.MWEcho?.state.active==='media-Audio'],
+        ['#echoNormal .en-card[title="音效_门"]','选中音效_门','在素材页点「音效_门」这张卡片。',()=>window.MWEcho?.state.sel?.name==='音效_门'],
+        ['#enProps [data-audio-magic="mode"]','把用途设为节奏音','在右侧属性面板的用途下拉框选「定义为节奏音」。',()=>window.MWEcho?.state.audioMagic?.['音效_门']?.mode==='beat',{example:'beat',fill(el){el.value='beat';}}]
+      ),success:'「音效_门」已被标为节奏音用途。它还没有写进剧本；要生成指令，打开音效魔术师并确认写入。'},
+    {id:'layer-filter',mode:'stage',section:'演出台',title:'筛图层、清筛选、不误选',keywords:'演出台 图层 筛选 清除 撤销 行数',intro:'先造几个图层，在筛选框输入找不到的词，再点清除筛选把图层找回来。',line:1,
+      prepare:async()=>{const c=MW.Composer;await c.enter();if(document.body.dataset.cmPage!=='edit')await c.run('page:edit');for(const name of ['同组甲','同组乙','其他丙']){await c.run('binContainer:文字');c.layer.name=name;}c.reflow();},
+      steps:actions(
+        ['#cmTlFilter','筛选一个不存在的名字','在时间轴筛选框里输入「不存在」，观察无匹配提示。',()=>document.querySelector('#cmTlCount')?.textContent==='无匹配'&&!!document.querySelector('#cmTracks [data-cm="clearTlFilter"]'),{example:'不存在',fill(el){el.value='不存在';}}],
+        ['#cmTracks [data-cm="clearTlFilter"]','一键清除筛选，找回图层','点无匹配提示里的「清除筛选」，图层会回来，播放头不动。',()=>!document.querySelector('#cmTlFilter').value&&document.querySelectorAll('#cmTracks .cm-layer-row').length>=3]
+      ),success:'筛选词清空后，所有图层都回来了。清除筛选只改界面，不会删除、隐藏或移动图层。'},
+    {id:'export-preset',mode:'pro',section:'专业模式',title:'导出前选对场景预设',keywords:'导出 预设 PR 精剪 发 B 站 打包分享 SRT',intro:'打开导出面板，先选 PR 精剪，再切回 B 站成片；这里只选预设，不启动导出。',line:1,
+      notes:['右上角「导出」打开导出面板，不点最终导出。','「进 PR 精剪」是多轨 XML 加 SRT；确认对应选项出现。','再点「发 B 站 / 常规成片」，看输出格式回到 MP4 并带字幕。'],steps:actions(
+        ['#exportBtn','打开导出面板','点右上角的「导出」按钮。',()=>!!document.querySelector('#modalRoot.open [data-exp-preset="pr"]')],
+        ['#modalRoot.open [data-exp-preset="pr"]','选择「进 PR 精剪」','这个预设输出多轨 XML 和 SRT，方便交给 Premiere。',()=>!!document.querySelector('#expXmlSrt')?.checked&&!document.querySelector('#expXmlOpts')?.hidden],
+        ['#modalRoot.open [data-exp-preset="bilibili"]','切到「发 B 站 / 常规成片」','还没有导出文件。看清楚 MP4 和字幕选项即可。',()=>document.querySelector('#movieFormat')?.value==='mp4'&&!!document.querySelector('#movieSrt')?.checked]
+      ),success:'你认识了三个导出预设：发 B 站成片、进 PR 精剪和打包分享。练习到此结束，没有真正开始导出。'},
+    {id:'move-two-keys',mode:'stage',section:'演出台',title:'写两段位置关键帧',keywords:'演出台 关键帧 位置 变换 移动 两段',intro:'在同一角色上先记第 24 帧的位置，再记第 48 帧的位置，做成一段移动。',script:'<background>:bg_street\n[小白]:走到这里，刚好能看见那扇门。\n[小黑]:我在这儿等你。',line:2,
+      steps:actions(
+        ['#cmRack [data-cm="hubQuick:duet"]','打开双人镜头','点「双人立绘互动」。这是练习副本。',()=>document.body.dataset.cmPage==='edit'&&MW.Composer.doc?.layers.filter(l=>l.type==='角色').length===2],
+        ['#cmControls [data-cm="goProps"]','展开位置属性','点「位置与透明度」显示变换数值。',()=>!!$('#cmTracks [data-track-input][data-token="p:x"]')],
+        ['#cmFrame','把播放头移到第 24 帧','输入 24 按回车，先定第一个时间点。',()=>MW.Composer.head===24,number('24')],
+        ['#cmTracks [data-track-input][data-token="p:x"]','第 24 帧把位置 X 改为 960','输入 960 按回车，记下中间位置。',()=>MW.Composer.layer?.type==='角色'&&MW.Composer.layer.keys.some(k=>k.t===24&&k.x===960),number('960')],
+        ['#cmFrame','把播放头移到第 48 帧','输入 48 按回车，先移动时间，再改值。',()=>MW.Composer.head===48,number('48')],
+        ['#cmTracks [data-track-input][data-token="p:x"]','第 48 帧把位置 X 改为 1200','输入 1200 按回车，增加第二个移动目标。',()=>{const l=MW.Composer.layer;return l?.type==='角色'&&l.keys.some(k=>k.t===24&&k.x===960)&&l.keys.some(k=>k.t===48&&k.x===1200)&&MW.SceneEngine.pose(l,24).x===960&&MW.SceneEngine.pose(l,48).x===1200;},number('1200')]
+      ),success:'同一个角色在第 24 帧和第 48 帧各有一个位置关键帧。播放时它会从原位置走到中间，再走到右侧。'},
+    {id:'battle-log',mode:'stage',section:'演出台',title:'记一次战斗行动并回改伤害',keywords:'战斗剧本 日志 战棋 HP 回改 伤害 目标',intro:'按选角色、选技能、填伤害、点目标的顺序记录一次行动，再把伤害 25 改成 36。',script:'<background>:bg_street\n[小白]:准备出手。\n[小黑]:来吧。',line:2,
+      prepare:async()=>{const c=MW.Composer;await c.enter();if(document.body.dataset.cmPage!=='edit')await c.run('page:edit');await c.run('battleNew');},
+      steps:actions(
+        ['[data-bt-pick="actor"][data-id="1"]','第一步：选择小白出手','点出手人小白。',()=>document.querySelector('#btForm')?.innerText.includes('选择技能')],
+        ['[data-bt-pick="skill"][data-id="1"]','第二步：选择弧光斩','点技能「弧光斩」。',()=>document.querySelector('#btForm')?.innerText.includes('选择目标')],
+        ['#btDamage','第三步：填伤害 25','输入 25；先不点目标，伤害值还在输入框里。',()=>document.querySelector('#btDamage')?.value==='25',number('25')],
+        ['[data-bt-pick="target"][data-id="2"]','第四步：点目标小黑，记录行动','点目标后立即保存并回放；日志会显示 HP 75。',()=>document.querySelector('[data-bt-row="1"]')?.innerText.includes('HP 75')],
+        ['[data-bt-row="1"]','点日志第 1 行回改','选中这条行动，检查器会显示原来的伤害 25。',()=>document.querySelector('#btForm')?.innerText.includes('修改行动')],
+        ['#btDamage','把伤害改成 36','输入 36，还没有点保存。',()=>document.querySelector('#btDamage')?.value==='36',number('36')],
+        ['[data-bt="edit"]','点更新并回放','重算后面的 HP，日志仍只有一行，显示 HP 64。',()=>document.querySelectorAll('[data-bt-row]').length===1&&document.querySelector('[data-bt-row="1"]')?.innerText.includes('HP 64')]
+      ),success:'你记录了第一回合并在日志里回改了伤害。HP 自动从 75 重算到 64，没有写进原剧本。'},
+    {id:'review-range',mode:'pro',section:'专业模式',title:'用 X 键圈定复看范围',keywords:'专业 范围 复看 X 键 时间轴 Shift+空格',intro:'选一句话，按 X 把它设为临时复看范围，不裁切、不移动片段。',script:'[小白]:门开了。\n[小黑]:我去看一眼。',line:1,
+      prepare(){try{MW.S.ui.timelineMode='normal';MW.Timeline.render();}catch{}},
+      steps:actions(
+        ['#tlLanes [data-lane="main"] .clip[data-line="1"]','选中主轨第 1 句','点时间轴主轨的这句片段，不要点空白处。',()=>!!document.querySelector('#tlLanes [data-lane="main"] .clip.selected[data-line="1"]')],
+        ['#tlReview','按 X 设成复看范围','不用鼠标，直接按键盘 X；顶部范围按钮会显示帧数。',()=>document.querySelector('#tlReview')?.hasAttribute('data-range')&&!!document.querySelector('#tlRuler .tl-review-band'),{key:'x'}]
+      ),success:'你已经圈出临时复看范围。按 Shift+空格 可以只看这段，Alt+X 清除；原剧本不会被裁掉。'},
+    {id:'avg-source',mode:'avg',section:'AVG',title:'在源码里改背景，再回卡片',keywords:'AVG 源码 背景 卡片 切换',intro:'切到 AVG 源码视图，把第 3 行换成旧宅大厅的背景，再回卡片确认。',line:3,
+      steps:actions(
+        ['#avgBlocks [data-view="text"]','切到源码视图','在 AVG 卡片工具栏点「源码」。',()=>!!document.querySelector('#avgBlocks [data-avg-raw="3"]')],
+        ['#avgBlocks [data-avg-raw="3"]','把第 3 行改成旧宅大厅背景','把输入框内容改成 <background>:bg_hall，按回车或点别处提交。',()=>completed()&&MW.getLine(3)?.trim()==='<background>:bg_hall',{example:'<background>:bg_hall',fill(el){el.value='<background>:bg_hall';}}],
+        ['#avgBlocks [data-view="card"]','切回卡片视图确认','切回「卡片」，确认第 3 行仍是刚改的背景。',()=>!!document.querySelector('#avgBlocks .avg-blk')&&MW.getLine(3)?.trim()==='<background>:bg_hall']
+      ),success:'你在 AVG 源码里改了背景，并安全回到卡片。修改的是练习副本，没有污染原工程。'}
+
   ];
 })(window.MW);
