@@ -12,6 +12,7 @@
     const build=candidate=>B.build(candidate,fps,candidate.moves.length?original:null,board?.id);
     let log=B.editable(board?.extra?.battleLog),revision=build(log);
     const initial=JSON.stringify(log),line=MW.S.selection.line||1;
+    let planning=false,demoFrame=0,redrawDemo=null;
     let box,closed=false,busy=false,removeLoad,raf=0,frame=0,resumeFrom=null,drag=null;
     const s={page:board?'play':'home',back:'home',tab:'cast',member:0,skillIndex:0,owner:0,phase:'frames',index:0,
       selected:[...log.lineup],after:line,action:action(log),mode:'',path:[],edit:0,before:0,dirty:false};
@@ -22,10 +23,17 @@
     const currentCard=()=>log[s.tab][s.tab==='cast'?s.member:s.skillIndex];
     const held=id=>log.skills.filter(k=>log.cast.find(a=>a.id===id)?.skillIds.includes(k.id));
     const pending=()=>s.dirty||(!s.edit&&(s.path.length||s.mode));
-    function reset(){Object.assign(s,{action:action(log),mode:'',path:[],edit:0,before:0,dirty:false});}
+    function reset(){planning=false;Object.assign(s,{action:action(log),mode:'',path:[],edit:0,before:0,dirty:false});}
     function edit(id){
       const row=log.moves.find(m=>m.id===id);if(!row)return;
       reset();s.edit=id;s.action=structuredClone(row);s.mode=row.kind||'attack';s.path=s.action.path||[];
+    }
+    function guide(){
+      if(s.page==='lineup')return {tiles:log.cast.map(a=>[a.x,a.z]),hp:log.cast.map(a=>a.hp),active:log.cast.map((a,i)=>s.selected.includes(a.id)?i:-1).filter(i=>i>=0),actor:-1,target:-1,path:[]};
+      if(!planning||s.page!=='play'||!s.action.actor)return null;
+      const start=item(s.edit||s.before);
+      return {tiles:start?.tiles||plan().tiles,hp:start?.before||plan().hp,active:plan().active,
+        actor:log.cast.findIndex(a=>a.id===s.action.actor),target:log.cast.findIndex(a=>a.id===s.action.target),path:s.path};
     }
     function paint(t=frame){
       if(closed)return;
@@ -35,7 +43,10 @@
       const at=time(frame),pose=E.pose(stage,at);
       g.setTransform(1,0,0,1,0,0);g.fillStyle='#06111e';g.fillRect(0,0,1920,1080);
       g.save();g.translate(pose.x,pose.y);g.rotate(pose.r*Math.PI/180);g.scale((stage.flip?-1:1)*pose.s/100,(stage.flipY?-1:1)*pose.s/100);g.translate(-960-(+stage.extra?.anchor?.x||0),-540-(+stage.extra?.anchor?.y||0));g.globalAlpha=pose.o/100;
-      const missing=new Set();MW.BattleScene.draw(g,stage,at,doc.fps,missing,drag?.view);g.restore();
+      const missing=new Set(),guideState=guide();
+      if(guideState){g.setTransform(1,0,0,1,0,0);g.globalAlpha=1;MW.BattleScene.overview(g,log,guideState,drag?.view,missing);}
+      else MW.BattleScene.draw(g,stage,at,doc.fps,missing,drag?.view);
+      g.restore();
       q('#btMissing').textContent=missing.size?'缺少素材：'+[...missing].join('、'):'';
       const slider=q('#btSeek');slider.max=String(Math.max(0,plan.total-1));slider.value=String(frame);
       q('#btClock').textContent=`${(frame/fps).toFixed(2)} / ${(plan.total/fps).toFixed(2)} 秒`;
@@ -43,7 +54,7 @@
       for(const el of box.querySelectorAll('[data-bt-row]'))el.classList.toggle('is-playing',showing?.id===+el.dataset.btRow);
     }
     function play(start,end){
-      stop();if(end<=start)return;
+      stop();planning=false;if(end<=start)return;
       const since=performance.now();q('#btPlay').textContent='暂停';paint(start);
       function tick(now){
         if(closed)return;
@@ -84,7 +95,34 @@
       q('#btForm').innerHTML=P.actionForm(log,plan(),s);
       q('#btReset').hidden=true;
     }
+    function stopDemo(){cancelAnimationFrame(demoFrame);demoFrame=0;redrawDemo=null;}
+    // Preview even an unassigned skill, but never give it to a real actor or change HP.
+    function demo(){
+      stopDemo();
+      const skill=currentCard(),temp=B.blank(),actor=log.cast.find(a=>a.skillIds.includes(skill.id))||log.cast[0];
+      for(const [i,a] of [actor,log.cast.find(other=>other!==actor)].entries()){
+        Object.assign(temp.cast[i],{name:a.name,src:a.src,skillIds:[skill.id]});
+      }
+      temp.hud=false;temp.skills=[skill];temp.moves=[{id:1,kind:'attack',actor:1,target:2,round:1,ms:2400,skill:skill.id,shot:'wide',amount:0}];
+      const {board,plan}=B.build(temp,fps),el=q('#btDemo'),canvas=el.querySelector('canvas'),slider=el.querySelector('input');
+      el.hidden=false;slider.max=String(plan.total-1);q('#btForm').scrollTop=0;
+      const g=canvas.getContext('2d');g.setTransform(1/3,0,0,1/3,0,0);
+      function draw(n){
+        const missing=new Set(),scene=MW.BattleScene.draw(g,board,n,fps,missing);
+        slider.value=String(n);el.querySelector('output').textContent=missing.size?'缺少序列图':!scene.active?'准备 / 收招':`${{cast:'释放',flight:'途中',hit:'命中'}[scene.stage]} · 第 ${scene.frame+1} 帧`;
+      }
+      redrawDemo=()=>draw(+slider.value);
+      slider.oninput=()=>{cancelAnimationFrame(demoFrame);demoFrame=0;redrawDemo();};
+      const start=performance.now();
+      function tick(now){
+        const n=Math.max(0,Math.floor((now-start)*fps/1000));
+        if(n>=plan.total){demoFrame=0;draw(plan.items[0].hit);return;}
+        if(n!==+slider.value)draw(n);demoFrame=requestAnimationFrame(tick);
+      }
+      draw(0);demoFrame=requestAnimationFrame(tick);
+    }
     function cards(){
+      stopDemo();
       s.member=Math.min(s.member,log.cast.length-1);s.skillIndex=Math.min(s.skillIndex,log.skills.length-1);
       s.index=Math.min(s.index,Math.max(0,(currentCard()[s.phase]?.length||0)-1));
       q('#btLibrary').innerHTML=P.library(log,s);q('#btForm').innerHTML=P.card(log,s);
@@ -92,7 +130,7 @@
       q('.bt-strip [aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'nearest'});
     }
     function render(t=frame){
-      stop();const page=s.page,editing=page==='play';
+      stopDemo();stop();const page=s.page,editing=page==='play';
       q('#battleEditor').dataset.page=page;
       q('#modalTitle').textContent={home:'战斗剧本',cards:'角色卡与技能',lineup:'选择上场角色',play:'战棋战斗'}[page];
       q('#btNav').innerHTML=page==='home'?'':btn('home','返回首页','small ghost')+
@@ -198,7 +236,7 @@
       if(el.id==='btHud'){mutate(copy=>{copy.hud=el.checked;},{partial:true});return;}
       if(el.dataset.btOn){
         s.selected=[...box.querySelectorAll('[data-bt-on]:checked')].map(b=>+b.dataset.btOn);
-        const start=q('[data-bt=start]');start.disabled=s.selected.length<2;start.textContent=`进入战斗（${s.selected.length} 人）`;return;
+        const start=q('[data-bt=start]');start.disabled=s.selected.length<2;start.textContent=`进入战斗（${s.selected.length} 人）`;paint();return;
       }
       if(s.page==='play'){
         if(el.id==='btActor'){
@@ -208,6 +246,7 @@
           if(s.mode==='say')a.target=a.actor;
           controls();
         }else if(el.id==='btTarget'){s.action.target=+el.value;q('#btMap').innerHTML=P.map(log,plan(),s);}
+        if(planning)paint();
         return;
       }
       if(s.page!=='cards')return;
@@ -230,11 +269,11 @@
     }
     function pick(id){
       if(s.mode)return;
-      const a=s.action;stop();paint(plan().total-1);
+      const a=s.action;stop();planning=true;
       if(!a.actor)a.actor=id;
       else if(a.actor===id){if(!s.path.length)a.actor=0;a.target=0;}
       else a.target=a.target===id?0:id;
-      controls();tell();
+      controls();paint(plan().total-1);tell();
     }
     function selectMode(kind){
       const a=s.action;s.mode=kind;
@@ -283,6 +322,8 @@
       }
       if(cmd==='replay'){const m=item(id);play(m.start,m.end);return;}
       if(cmd==='reset'||cmd==='cancelStep'){reset();render(plan().total-1);tell('已取消这次编辑。');return;}
+      if(cmd==='demo')return demo();
+      if(cmd==='demoClose'){stopDemo();q('#btDemo').hidden=true;return;}
       if(cmd==='viewReset'){mutate(d=>{d.view=neutral();},{partial:true});return;}
       if(cmd==='viewIn'||cmd==='viewOut'){
         mutate(d=>{const v=d.view??=neutral();v.zoom=clamp(Math.round((v.zoom+(cmd==='viewIn'?0.1:-0.1))*10)/10,0.7,1.5);},{partial:true});return;
@@ -290,11 +331,11 @@
       if(b.dataset.btCell){
         if(b.dataset.unit){pick(+b.dataset.unit);return;}
         s.path.push(b.dataset.pos.split(',').map(Number));s.dirty=true;s.action.target=s.mode==='walk'?s.action.actor:0;
-        controls();tell();return;
+        stop();planning=true;controls();paint();tell();return;
       }
       if(cmd==='stepBack'||cmd==='emptyPath'){
         if(cmd==='stepBack')s.path.pop();else s.path=[];
-        s.dirty=!!s.edit||!!s.path.length;controls();return;
+        s.dirty=!!s.edit||!!s.path.length;stop();planning=true;controls();paint();return;
       }
       if(cmd==='edit'||cmd==='save'){saveAction();return;}
       if(cmd==='back'){s.mode='';s.dirty=!!s.path.length;if(s.action.actor===s.action.target)s.action.target=0;controls();return;}
@@ -353,6 +394,7 @@
       const key={btText:'text',btDamage:'amount',btRound:'round',btShot:'shot',btGesture:'gesture',btSkill:'skill',btSeconds:'ms'}[el.id];
       if(key)s.action[key]=key==='ms'?Math.round(+el.value*1000):['amount','round','skill'].includes(key)?+el.value:el.value;
       s.dirty=true;
+      if(s.edit)q('[data-bt=reset]').textContent='放弃修改';
     }
     D.open({title:'战斗剧本',size:'wide bt-dialog',body:`<section id="battleEditor">
       <div id="btToolbar" class="bt-row"><div id="btNav" class="bt-row"></div><button type="button" id="btUndo" class="btn small ghost">撤销</button><button type="button" id="btRedo" class="btn small ghost">重做</button></div>
@@ -375,12 +417,12 @@
         host.addEventListener('click',e=>click(e).catch(err=>{if(!closed)tell(err.message,true);}),opts);
         host.addEventListener('change',e=>{if(!busy&&!closed)change(e.target).catch(err=>{if(!closed){tell(err.message,true);if(s.page==='cards')cards();}});},opts);
         q('#btForm').oninput=e=>field(e.target);q('#btForm').onsubmit=e=>e.preventDefault();
-        q('#btSeek').oninput=e=>{stop();paint(+e.target.value);resumeFrom=frame;q('#btPlay').textContent='从这里播放';};
+        q('#btSeek').oninput=e=>{stop();planning=false;paint(+e.target.value);resumeFrom=frame;q('#btPlay').textContent='从这里播放';};
         q('#btFilter').oninput=e=>anchors(e.target.value);anchors();camera(q('#btCanvas'));
-        removeLoad=MW.on('asset-loaded',()=>{if(!closed&&!raf)paint();});render(plan().total-1);
+        removeLoad=MW.on('asset-loaded',()=>{if(!closed&&!raf)paint();if(!closed&&!demoFrame)redrawDemo?.();});render(plan().total-1);
       },
       beforeClose(){if(busy)return false;stop();return !pending()&&JSON.stringify(log)===initial||compare('放弃这次战斗修改？','卡片和行动尚未放到演出台。原剧本不会改变，导入的图片仍在素材库。','放弃修改');},
-      onClose(){closed=true;events.abort();stop();removeLoad?.();}
+      onClose(){closed=true;events.abort();stop();stopDemo();removeLoad?.();}
     });
   }
   MW.Features.Composer.openBattle=openBattle;

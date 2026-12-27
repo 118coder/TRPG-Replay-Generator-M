@@ -52,6 +52,11 @@ def battle(page,url):
     cmd('frameNext');cmd('framePrev')
     for field,color in [('castFrames','yellow'),('flightFrames','cyan')]:
         cmd('phase:'+field);el('#btFiles').set_input_files(image(field+'.png',color));el('.bt-strip button').wait_for()
+    cmd('demo');el('#btDemo canvas').wait_for()
+    for pos,label in [(0.1,'释放'),(0.3,'途中'),(0.6,'命中')]:
+        ev("p=>{let t=document.querySelector('#btDemo input');t.value=Math.round(t.max*p);t.dispatchEvent(new Event('input',{bubbles:true}))}",pos)
+        assert label in el('#btDemo output').inner_text()
+    cmd('demoClose');assert el('[data-bt-row]').count()==2
     el('[data-bt-give="1"]').check();snapshot(page,'battle-skill');cmd('doneCards');assert el('[data-unit="3"]').count()==0
     cmd('lineup');el('[data-bt-on="3"]').check();cmd('start');unit(3);unit(1);assert el('[data-bt="attack"]').is_disabled();cmd('reset')
     add(6,4,'wide',3);assert 'HP 94' in row(3).inner_text();cmd('row:3');cmd('up')

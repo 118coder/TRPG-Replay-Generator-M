@@ -82,7 +82,7 @@
   }
   function standee(g,log,scene,m,missing){
     const {index:i,x,y,height:h}=m,a=log.cast[i],ink=color(i),hp=scene.hp[i];
-    const active=scene.entry?.actor===i,hit=scene.entry?.target===i?scene.kick:0;
+    const active=(scene.director?.actor??scene.entry?.actor)===i,hit=scene.entry?.target===i?scene.kick:0;
     const img=image(a.src,missing,a.name);
     g.save();g.translate(x,y);g.scale(h/300,h/300);
     ellipse(g,0,4,115,24,'#04101cb3');ellipse(g,0,-4,84,21,'#061d2f');
@@ -171,6 +171,25 @@
     label(g,log.cast[entry.actor].name,252,y+43,30,color(entry.actor),'left',1390);
     lines.forEach((text,i)=>label(g,text,252,y+95+51*i,38,'#ffffff','left',1410));
   }
+  // Editor-only staging. Never paint tentative paths or benched actors into exports.
+  function overview(g,log,guide,view,missing){
+    const {tiles,active,actor,target,hp,path}=guide;
+    const scene=MW.Rules.call('battle.frame',{tiles,active_ids:active,actor:Math.max(0,actor),target:Math.max(0,target),
+      view:view||log.view,shot:'wide',progress:0,frames:0,staged:true,kind:'walk'});
+    scene.hp=hp;scene.director=guide;g.save();scenery(g,scene.grid);
+    function square([x,z],fill,edge){
+      const row=scene.grid[z+2],next=scene.grid[z+3],i=x+3,points=[row[i],row[i+1],next[i+1],next[i]];
+      g.lineWidth=5;polygon(g,points,fill,edge);
+      return [0,1].map(axis=>points.reduce((n,p)=>n+p[axis],0)/4);
+    }
+    if(actor>=0)square(tiles[actor],'#62dcd94d','#78eeea');
+    for(const [i,p] of path.entries()){
+      const [x,y]=square(p,'#6accc969','#8cf6ee');ellipse(g,x,y,23,23,'#102735');label(g,String(i+1),x,y,29,'#e4ffff','center');
+    }
+    if(target>=0&&actor!==target)square(tiles[target],'#f6b8686b','#ffc87c');
+    for(const m of scene.figures)standee(g,log,scene,m,missing);
+    g.restore();
+  }
   function draw(g,layer,t,fps,missing,view){
     const log=layer.extra.battleLog,plan=compile(log,fps);
     const frame=(t-layer.a)*Math.max(0,plan.total-1)/Math.max(1,layer.b-layer.a-1);
@@ -186,7 +205,7 @@
       label(g,`第 ${entry.round} 回合    /    行动 ${index+1}`,137,111,21,color(entry.actor));
       label(g,`${log.cast[entry.actor].name}   ·   ${title(log,entry,move)}${target}`,137,149,29,'#f3f9ff','left',528);
     }
-    g.restore();
+    g.restore();return scene;
   }
-  MW.BattleScene={compile,sample,draw,title,gestures};
+  MW.BattleScene={compile,sample,draw,overview,title,gestures};
 })(window.MW);

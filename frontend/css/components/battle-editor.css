@@ -102,6 +102,10 @@
 #btForm .bt-strip{display:flex;gap:6px;overflow-x:auto;padding:2px 0 6px}
 #btForm .bt-strip button{flex-direction:column;flex:none;gap:4px;font-size:11px}
 #btForm .bt-strip img{width:60px;height:52px;object-fit:contain;background:var(--bg-sunken)}
+#btDemo{display:grid;gap:6px;padding:8px;background:var(--bg-sunken);border-radius:var(--r-2)}
+#btDemo canvas{display:block;width:100%;height:auto;max-height:28vh;object-fit:contain;background:var(--preview-bg-black);border-radius:var(--r-1)}
+#btDemo input{flex:1}
+#btDemo output{font-size:12px;min-width:92px}
 #btLink{flex:1;max-width:700px;white-space:nowrap}
 #btLink .input{flex:0 1 130px}
 #btLink .select{flex:1;text-overflow:ellipsis}

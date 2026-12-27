@@ -83,14 +83,14 @@
       "id": "stage-battle-1280",
       "mode": "stage",
       "file": "assets/stage/battle-hit.png",
-      "title": "演出台 · 战斗剧本试用命中预览（1280×720）",
+      "title": "演出台 · 战棋命中与记录回改（1280×720）",
       "resolution": "1280×720"
     },
     {
       "id": "stage-battle-dialog-1024",
       "mode": "stage",
       "file": "assets/stage/battle-dialog-1024.png",
-      "title": "演出台 · 战斗日志编辑弹窗（1024×680）",
+      "title": "演出台 · 战棋顶视图和战斗记录（1024×680）",
       "resolution": "1024×680"
     },
     {

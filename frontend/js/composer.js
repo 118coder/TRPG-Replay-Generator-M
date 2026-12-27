@@ -1072,7 +1072,7 @@
       <button type="button" role="tab" aria-selected="${inspTab==='props'}" data-cm="inspTab:props" class="${inspTab==='props'?'on':''}">图层属性</button>
     </div>`;
     if(inspTab==='fx'){
-      box.innerHTML=tabs+`<div class="cm-insp-body is-fx">${l.lock?`<div class="cm-line cm-fx-lock">图层已锁定 ${btn('lock:'+l.id,'解锁','unlock')}</div>`:''}${fxMissingNotice(l)}${adjustmentStack(l)}${fxStack.length?'':`<div class="cm-line cm-fx-start">${btn('goProps',l.type==='音效'?'音量与倍速':'位置与透明度')}${btn('goPresets','浏览效果预设')}</div>`}</div>`;
+      box.innerHTML=tabs+`<div class="cm-insp-body is-fx">${l.lock?`<div class="cm-line cm-fx-lock">图层已锁定 ${btn('lock:'+l.id,'解锁','unlock')}</div>`:''}${l.extra?.battleLog?btn('openBattle','编辑战斗日志','film','cm-wide'):''}${fxMissingNotice(l)}${adjustmentStack(l)}${fxStack.length?'':`<div class="cm-line cm-fx-start">${btn('goProps',l.type==='音效'?'音量与倍速':'位置与透明度')}${btn('goPresets','浏览效果预设')}</div>`}</div>`;
       const nb=box.querySelector('.cm-insp-body');if(nb)nb.scrollTop=top;return;
     }
     const def=defs.get(l.fx),fx=l.type==='效果',video=l.type==='视频',isAdjust=l.fx==='adjust.layer',isSolid=isSolidLayer(l),isNull=!!(l.type==='组合'&&l.extra?.nullObject),isTransform=String(l.fx||'').startsWith('transform.');

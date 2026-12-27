@@ -47,7 +47,7 @@
       `${name}<div class="bt-phases">${phases.map(([key,label])=>`<button type="button" data-bt="phase:${key}" aria-pressed="${s.phase===key}"><b>${label}</b><small>${item[key]?.length?`${item[key].length} 帧`:key==='frames'?styleName(item):'可选 · 未添加'}</small></button>`).join('')}</div>
        ${sequence(item,s)}<div class="bt-row"><b>分配给角色</b>${s.owner?btn('returnRole','回到角色卡','small ghost'):''}</div>
        <div class="bt-checks">${log.cast.map(a=>`<label><input type="checkbox" data-bt-give="${a.id}" ${a.skillIds.includes(item.id)?'checked':''} ${log.moves.some(m=>m.actor===a.id&&m.skill===item.id)?'disabled':''}><span>${esc(a.name)}</span></label>`).join('')}</div>`;
-    return `<div class="bt-row"><b>${cast?'编辑角色卡':'编辑技能卡'}</b>${btn('remove',cast?'移除角色卡':'移除技能卡','small ghost',used||items.length<=(cast?2:1))}</div>${body}${used?note('这张卡正在使用。请先改掉引用它的记录，再移除卡片。'):''}`;
+    return `<div class="bt-row"><b>${cast?'编辑角色卡':'编辑技能卡'}</b>${cast?'':btn('demo','试播技能','small primary')}${btn('remove',cast?'移除角色卡':'移除技能卡','small ghost',used||items.length<=(cast?2:1))}</div>${cast?'':'<div id="btDemo" hidden><canvas width="640" height="360" aria-label="临时试播技能"></canvas><div class="bt-row"><output></output><input type="range" aria-label="技能试播帧" min="0" value="0"><button type="button" class="btn small" data-bt="demoClose">收起</button></div></div>'}${body}${used?note('这张卡正在使用。请先改掉引用它的记录，再移除卡片。'):''}`;
   }
   function sequence(item,s){
     const key=s.phase,list=item[key]||[],n=Math.min(s.index,Math.max(0,list.length-1));
@@ -75,7 +75,7 @@
     const a=s.action,active=plan.active.map(i=>log.cast[i]),actor=active.find(m=>m.id===a.actor),target=active.find(m=>m.id===a.target);
     const i=log.moves.findIndex(m=>m.id===s.edit),row=log.moves[i],kind=s.mode;
     const held=actor?log.skills.filter(x=>actor.skillIds.includes(x.id)):[];
-    const head=`<div class="bt-row"><b>${row?`修改行动 ${i+1}`:s.before?'在这步前插入对白':`第 ${a.round} 回合`}</b>${actor?btn('reset',row?'继续录入':'取消选择','small ghost'):btn('round','下一回合','small',a.round>=9999)}</div>`;
+    const head=`<div class="bt-row"><b>${row?`修改行动 ${i+1}`:s.before?'在这步前插入对白':`第 ${a.round} 回合`}</b>${actor?btn('reset',row?s.dirty?'放弃修改':'继续录入':'取消选择','small ghost'):btn('round','下一回合','small',a.round>=9999)}</div>`;
     if(!actor)return head+note('点棋子选角色。再点相邻空格规划路线，或点另一个角色攻击、互动。')+`<div class="bt-units">${active.map(m=>`<button type="button" data-bt="actor:${m.id}">${img(m.src)}<span>${esc(m.name)}<small>HP ${plan.hp[log.cast.indexOf(m)]}</small></span></button>`).join('')}</div>`;
     const pathNote=s.path.length?`<div class="bt-row"><b>走 ${s.path.length} 格 → ${address(s.path.at(-1))}</b>${btn('stepBack','退一格')}${btn('emptyPath','重画','small ghost')}</div>`:'';
     if(!kind)return head+`<strong>${esc(actor.name)}${target?' → '+esc(target.name):''}</strong>`+pathNote+`<div class="bt-choices">
