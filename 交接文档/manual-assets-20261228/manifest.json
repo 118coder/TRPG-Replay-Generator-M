@@ -1,0 +1,750 @@
+{
+ "schema": 1,
+ "name": "摸工坊手册配图集合包",
+ "version": "2026-12-28",
+ "generatedAt": "2026-12-28T04:21:35+08:00",
+ "compression": "WebP q=86",
+ "previewDir": "preview",
+ "packs": [
+  {
+   "id": "01-start-guide",
+   "title": "开始与引导模式",
+   "desc": "首页、第一次上手、引导模式与跟练、当前版本设置/导出/AI 界面",
+   "file": "packs/pack-01-start-guide.zip",
+   "images": 33,
+   "bytes": 1241846,
+   "sha256": "ec0f32ebc875596d53adc8c3eb1e2e2ac5029d63a0e616a27c17ebd677e463f4"
+  },
+  {
+   "id": "02-basic",
+   "title": "基础教程",
+   "desc": "普通模式、媒体、剧本、角色、语音、预览、骰子血量、导出与项目",
+   "file": "packs/pack-02-basic.zip",
+   "images": 8,
+   "bytes": 218601,
+   "sha256": "04c690fb1b64954d5ef5866ebe56d48352c3a9dd5536a2f2d990058380b53fdd"
+  },
+  {
+   "id": "03-pro-avg",
+   "title": "专业模式与 AVG",
+   "desc": "专业时间轴、AVG 卡片与站位、画布编辑、音源与文字样式",
+   "file": "packs/pack-03-pro-avg.zip",
+   "images": 4,
+   "bytes": 248038,
+   "sha256": "0f4b5ae9c563373bae0055ad19e6f28f03467bedf4712847bb876fd8959d1145"
+  },
+  {
+   "id": "04-stage",
+   "title": "演出台",
+   "desc": "演出台首页、容器、模板、AE 编辑、皮肤对照",
+   "file": "packs/pack-04-stage.zip",
+   "images": 8,
+   "bytes": 468646,
+   "sha256": "1f3545bbf905817417c4ef120b2b8e207a435626eb7408b8e8aeb34528e7ebd4"
+  },
+  {
+   "id": "05-battle",
+   "title": "战斗剧本",
+   "desc": "战斗数据库、布阵、走位、运镜、界面外观、五语脚本、技能音效",
+   "file": "packs/pack-05-battle.zip",
+   "images": 46,
+   "bytes": 2733609,
+   "sha256": "5282d38a74bb4b83a45cce75a3abdff41d656d75c7754418930179526fbf1601"
+  }
+ ],
+ "assets": {
+  "01-start-guide/fresh/ai-assistant.webp": {
+   "pack": "01-start-guide",
+   "member": "images/01-start-guide/fresh/ai-assistant.webp",
+   "caption": "AI 助手窗口（裁剪到对话框）：方案建议、MCP 工具与接口切换",
+   "bytes": 35688,
+   "sha256": "88011b0105a93952c2ed0af805e3eb252df2863e79a147d35bc2e4affb58a013"
+  },
+  "01-start-guide/fresh/avg-station-1280.webp": {
+   "pack": "01-start-guide",
+   "member": "images/01-start-guide/fresh/avg-station-1280.webp",
+   "caption": "AVG 模式（1280×720）：片段卡片、检查器与角色站位面板（小白·近景中右）",
+   "bytes": 64172,
+   "sha256": "d3c06a1201fdd96b3d5a305976245574a0aa26b9758705ac5bd634829372fc45"
+  },
+  "01-start-guide/fresh/avg-station-panel.webp": {
+   "pack": "01-start-guide",
+   "member": "images/01-start-guide/fresh/avg-station-panel.webp",
+   "caption": "AVG 角色站位面板局部：远/中/近 × 五列站位格、远近层级、左右偏移、缩放与位置数值",
+   "bytes": 23374,
+   "sha256": "9dac5a0e691c8aad79c4386a5eb126fd4513c7b3a218ff03f2dbe2063967104a"
+  },
+  "01-start-guide/fresh/export-default.webp": {
+   "pack": "01-start-guide",
+   "member": "images/01-start-guide/fresh/export-default.webp",
+   "caption": "导出窗口（裁剪到对话框）：工程/工程打包、出片设置、导出剧本、导出路径与 GPU/透明 Alpha/字幕选项",
+   "bytes": 41326,
+   "sha256": "44c6bf17c32b18712775d686ac808b842ff29872cd334b549c4bb707600f3f24"
+  },
+  "01-start-guide/fresh/export-pr.webp": {
+   "pack": "01-start-guide",
+   "member": "images/01-start-guide/fresh/export-pr.webp",
+   "caption": "导出窗口选择「进 PR 精剪」：PR 工程 XML 与导出轨道选择",
+   "bytes": 37478,
+   "sha256": "4605142897eb7bceaf61585218427ecd09c7b172c31843b1eec9c47f488b5cc4"
+  },
+  "01-start-guide/fresh/guide-doc-1280.webp": {
+   "pack": "01-start-guide",
+   "member": "images/01-start-guide/fresh/guide-doc-1280.webp",
+   "caption": "引导模式正文页（1280×720）：面包屑、本页目录、正文与 UI 案例配图",
+   "bytes": 56404,
+   "sha256": "f07ece09420bc83a164ac9c8294a1168b4a2da1153d4386bcd188bec48582e7f"
+  },
+  "01-start-guide/fresh/guide-home-1280.webp": {
+   "pack": "01-start-guide",
+   "member": "images/01-start-guide/fresh/guide-home-1280.webp",
+   "caption": "引导模式独立界面首页（1280×720）：标题栏、搜索框、左侧 35 篇目录树、右侧首页与快速入门实战区",
+   "bytes": 58250,
+   "sha256": "08cf2b0dd4ad6636d028f29b1c5e184c403986562b335960fd5108f94542d24c"
+  },
+  "01-start-guide/fresh/guide-search-1280.webp": {
+   "pack": "01-start-guide",
+   "member": "images/01-start-guide/fresh/guide-search-1280.webp",
+   "caption": "引导模式搜索 BGM 的结果分类列表（1280×720，裁剪至搜索栏与结果区）",
+   "bytes": 45726,
+   "sha256": "36e366d4afddf22e1f57a1a73246afebffeb833e3f0f316b0d3d1b6737439362"
+  },
+  "01-start-guide/fresh/home-1280.webp": {
+   "pack": "01-start-guide",
+   "member": "images/01-start-guide/fresh/home-1280.webp",
+   "caption": "摸工坊首页（1280×720）：打开工程、从对话稿新建、引导模式、新建空白工程与最近项目",
+   "bytes": 46508,
+   "sha256": "e21380617ae182e49cfff7fe70932040c3072ba4300b90167c67c4d1af6eb63d"
+  },
+  "01-start-guide/fresh/home-new-dialog.webp": {
+   "pack": "01-start-guide",
+   "member": "images/01-start-guide/fresh/home-new-dialog.webp",
+   "caption": "新建空白工程对话框：工程名、作者、封面、画布宽高、帧率与图层顺序",
+   "bytes": 29122,
+   "sha256": "47a6d01eadc45c46725e4b7d53c62cd5d3ed8a926c8c94b9aa128a5538a67f9a"
+  },
+  "01-start-guide/fresh/home-open-dialog.webp": {
+   "pack": "01-start-guide",
+   "member": "images/01-start-guide/fresh/home-open-dialog.webp",
+   "caption": "打开工程对话框：本地 .emprojects 列表与「打开工程文件」",
+   "bytes": 10282,
+   "sha256": "bda617c2c5e3d1e8282c82ada4c77eba3629f356206e30a09097bf44582b839a"
+  },
+  "01-start-guide/fresh/home-smart-dialog.webp": {
+   "pack": "01-start-guide",
+   "member": "images/01-start-guide/fresh/home-smart-dialog.webp",
+   "caption": "从对话稿新建工程对话框：稿件格式、每集字数、正文、画面模板与分集预览",
+   "bytes": 28312,
+   "sha256": "5a774fe874b6e505da21b083194e9c78824464a674064a0093e026ce04bcaa3e"
+  },
+  "01-start-guide/fresh/material-recover.webp": {
+   "pack": "01-start-guide",
+   "member": "images/01-start-guide/fresh/material-recover.webp",
+   "caption": "找回素材对话框（当前版本）：素材扫描范围、缺失 1 项筛选、逐行匹配与「脱机」按钮",
+   "bytes": 18518,
+   "sha256": "2b42f85db8a1dd6c03d6bcf65cede128a1959c5728c231fc846e7e25cf1a9b7a"
+  },
+  "01-start-guide/fresh/normal-audio-1280.webp": {
+   "pack": "01-start-guide",
+   "member": "images/01-start-guide/fresh/normal-audio-1280.webp",
+   "caption": "普通模式音频页：音效/背景音乐类型徽章、素材卡片与属性",
+   "bytes": 51664,
+   "sha256": "a0c408ccb0c3d0ed80885ad6de5593ad31f89ac2a16d92b75dac33c9f6a2a96b"
+  },
+  "01-start-guide/fresh/normal-char-1280.webp": {
+   "pack": "01-start-guide",
+   "member": "images/01-start-guide/fresh/normal-char-1280.webp",
+   "caption": "普通模式角色配置页：角色差分列表与媒体/语音绑定",
+   "bytes": 67108,
+   "sha256": "c574b7be3172480afccc20df26f21652bbdff3e470df70e7a262f3d0eb84b564"
+  },
+  "01-start-guide/fresh/normal-media-1280.webp": {
+   "pack": "01-start-guide",
+   "member": "images/01-start-guide/fresh/normal-media-1280.webp",
+   "caption": "普通模式主工作台（1280×720）：媒体库、素材卡片与右侧检查器",
+   "bytes": 44812,
+   "sha256": "d55318e74c3636336f13d6d88502c911a17fa7aa89575b51edec352760dd030f"
+  },
+  "01-start-guide/fresh/settings-about.webp": {
+   "pack": "01-start-guide",
+   "member": "images/01-start-guide/fresh/settings-about.webp",
+   "caption": "设置 · 关于：版本 0.2.0、检查更新、运行日志与导出日志入口",
+   "bytes": 21342,
+   "sha256": "5d0862a26ff74869a3c6a07f63cd44ced81ff01ce6f2903892c5791e539adbdd"
+  },
+  "01-start-guide/fresh/settings-appearance.webp": {
+   "pack": "01-start-guide",
+   "member": "images/01-start-guide/fresh/settings-appearance.webp",
+   "caption": "设置 · 外观：亮色/暗色/跟随系统与三套皮肤卡片",
+   "bytes": 37142,
+   "sha256": "5729285b9c7c78cb11e0778c4dee91e09777ea4592917f15bf0bfc5c8b3e4431"
+  },
+  "01-start-guide/fresh/settings-engine.webp": {
+   "pack": "01-start-guide",
+   "member": "images/01-start-guide/fresh/settings-engine.webp",
+   "caption": "设置 · 内核：Rust 内核信息、工程目录与 MCP 接入配置示例",
+   "bytes": 24198,
+   "sha256": "79ff60081e46dc469509e47a90f7508ad40154429c35b040020387ac6dafeb63"
+  },
+  "01-start-guide/fresh/settings-general.webp": {
+   "pack": "01-start-guide",
+   "member": "images/01-start-guide/fresh/settings-general.webp",
+   "caption": "设置 · 通用：自动保存、工程名、阅读设置、界面语言、指令显示语言",
+   "bytes": 20586,
+   "sha256": "9b35fa7552140ec60a09f84dc0e240301e5f798dd88705069803bfa19a798f09"
+  },
+  "01-start-guide/fresh/settings-play.webp": {
+   "pack": "01-start-guide",
+   "member": "images/01-start-guide/fresh/settings-play.webp",
+   "caption": "设置 · 播放：默认音量、对白语音朗读、循环播放、字幕烧录、时间轴吸附",
+   "bytes": 21700,
+   "sha256": "04b216a1ecac094c858c42deee4d5292cd0234d9e51500aacc78a68bbe4ff5ca"
+  },
+  "01-start-guide/fresh/stage-edit-1280.webp": {
+   "pack": "01-start-guide",
+   "member": "images/01-start-guide/fresh/stage-edit-1280.webp",
+   "caption": "演出台演出编辑页（1280×720）：AE 式图层/预览/时间轴三区",
+   "bytes": 68144,
+   "sha256": "fce611d045f9237e7b63b336d03cacea3f04880024ee655edd243aa23464648f"
+  },
+  "01-start-guide/fresh/stage-hub-1280.webp": {
+   "pack": "01-start-guide",
+   "member": "images/01-start-guide/fresh/stage-hub-1280.webp",
+   "caption": "演出台首页（1280×720）：继续编辑、新建演出项目、编辑容器、模板总览与快速开始",
+   "bytes": 41136,
+   "sha256": "0b23c158dd0482980cd85fe90de0df754e0b6be7f5ccee71de16ccb16ea90be1"
+  },
+  "01-start-guide/guidecenter/commands-bgm.webp": {
+   "pack": "01-start-guide",
+   "member": "images/01-start-guide/guidecenter/commands-bgm.webp",
+   "caption": "搜索 BGM 后打开指令语法表：表格对齐与列结构",
+   "bytes": 90596,
+   "sha256": "927442037287414b2bd17b3f5c59e6cf3d06dad599cffed8d16c26e5390f6639"
+  },
+  "01-start-guide/guidecenter/done-all.webp": {
+   "pack": "01-start-guide",
+   "member": "images/01-start-guide/guidecenter/done-all.webp",
+   "caption": "12 节实战课全部完成后的首页进度（12/12 课已完成）",
+   "bytes": 30480,
+   "sha256": "0d24af8b284eb25035ed6385dd8e95617e05bffa602d460b41edab57a7683474"
+  },
+  "01-start-guide/guidecenter/home-1024.webp": {
+   "pack": "01-start-guide",
+   "member": "images/01-start-guide/guidecenter/home-1024.webp",
+   "caption": "引导模式首页（1024×680 小窗）：目录树与三级实战课程卡片",
+   "bytes": 51510,
+   "sha256": "41ef695345a347166960302e699acb5def6b4c6e645c9b726ca59be6f9f97721"
+  },
+  "01-start-guide/guidecenter/lesson-avg-step1.webp": {
+   "pack": "01-start-guide",
+   "member": "images/01-start-guide/guidecenter/lesson-avg-step1.webp",
+   "caption": "AVG 跟练第 1/2 步：高亮近景中右站位格，练习副本不改原稿",
+   "bytes": 19210,
+   "sha256": "29f3e256d5c3636d5f232a0a137da751ff52d02e7eba0dac749bf42ae0b1dab9"
+  },
+  "01-start-guide/guidecenter/lesson-filter-step2.webp": {
+   "pack": "01-start-guide",
+   "member": "images/01-start-guide/guidecenter/lesson-filter-step2.webp",
+   "caption": "演出台跟练第 2/2 步：无匹配时一键「清除筛选」找回了图层",
+   "bytes": 12006,
+   "sha256": "db04f6a4a353f168061a556b45bffa77512794d4f174a3b58d7d541fe2d602c5"
+  },
+  "01-start-guide/guidecenter/lesson-move-1024.webp": {
+   "pack": "01-start-guide",
+   "member": "images/01-start-guide/guidecenter/lesson-move-1024.webp",
+   "caption": "1024 小窗下的跟练第 4 步：练习副本中直接操作真实的位置 X 输入框",
+   "bytes": 41574,
+   "sha256": "d47312318c4d1b92488f058591b9e694cb5216703d3fd44ef9fde22b09208e4c"
+  },
+  "01-start-guide/guidecenter/lesson-result.webp": {
+   "pack": "01-start-guide",
+   "member": "images/01-start-guide/guidecenter/lesson-result.webp",
+   "caption": "跟练完成提示与「返回目录 / 再练一次 / 自由练习」",
+   "bytes": 10152,
+   "sha256": "9d5baec43e5a0247e4c5249fcd337e30935ca537bfd58caa9d521461625ffe41"
+  },
+  "01-start-guide/guidecenter/lesson-step4.webp": {
+   "pack": "01-start-guide",
+   "member": "images/01-start-guide/guidecenter/lesson-step4.webp",
+   "caption": "跟练进行中：黑屏高亮位置 X 输入框，提示「把位置 X 改为 960」并给出「填入示例 960」",
+   "bytes": 26912,
+   "sha256": "7a6f6a916156aa81077d81033ea10ffe1dda2c2902dde6a7613b8b6b9f9db815"
+  },
+  "01-start-guide/guidecenter/lesson-voice-step3.webp": {
+   "pack": "01-start-guide",
+   "member": "images/01-start-guide/guidecenter/lesson-voice-step3.webp",
+   "caption": "专业模式跟练第 3/4 步：选中配音小节，提示按 Delete 只删配音",
+   "bytes": 21144,
+   "sha256": "bbb4365b32489c284b663b42f3db013e2f280a798b4eb80db7a72dcaa13c1080"
+  },
+  "01-start-guide/guidecenter/term-popup.webp": {
+   "pack": "01-start-guide",
+   "member": "images/01-start-guide/guidecenter/term-popup.webp",
+   "caption": "正文里的「配音」词条弹层：简短释义、详细说明、相关阅读与打开词条表",
+   "bytes": 49540,
+   "sha256": "d20da8ae9600ac85cfff4be04e7f31d29b409eba04afb5ffc64652d34efd1aa8"
+  },
+  "02-basic/echo/dice.webp": {
+   "pack": "02-basic",
+   "member": "images/02-basic/echo/dice.webp",
+   "caption": "回声工坊原版骰子检定动画参考图",
+   "bytes": 13320,
+   "sha256": "e711d0971d5ee417235f2c4fa3607d8df95c677266375124e119579b6079ba46"
+  },
+  "02-basic/echo/hp.webp": {
+   "pack": "02-basic",
+   "member": "images/02-basic/echo/hp.webp",
+   "caption": "回声工坊原版血条动画参考图",
+   "bytes": 15604,
+   "sha256": "6cf295a5fff4f201d0e8a02de05ca173c195c4b48ebfc62f8259f3853b598bf5"
+  },
+  "02-basic/echo/ipw-points.webp": {
+   "pack": "02-basic",
+   "member": "images/02-basic/echo/ipw-points.webp",
+   "caption": "回声工坊原版交互式预览窗（IPW）可交互点参考图：橙色孤立点",
+   "bytes": 638,
+   "sha256": "298f2895bdec540f4692278d3707fac5e60100f7de6db6bb4b1aaa0d91973b76"
+  },
+  "02-basic/echo/ipw-scale.webp": {
+   "pack": "02-basic",
+   "member": "images/02-basic/echo/ipw-scale.webp",
+   "caption": "回声工坊原版 IPW 参考图：绿色图形与缩放框",
+   "bytes": 9378,
+   "sha256": "f44b3af829fa4269182d869257b3b11e4fbf398f53ab2e0f7a812e21834b9ab0"
+  },
+  "02-basic/features/new-icon.webp": {
+   "pack": "02-basic",
+   "member": "images/02-basic/features/new-icon.webp",
+   "caption": "摸工坊新版应用图标（保留回声工坊原生图标并加入彩色字母 M）",
+   "bytes": 32486,
+   "sha256": "b18c97b1ab86e0a0376994cc0111ebe53691d5cc6360ea427efa50d179839fae"
+  },
+  "02-basic/guide/normal/media-1024.webp": {
+   "pack": "02-basic",
+   "member": "images/02-basic/guide/normal/media-1024.webp",
+   "caption": "引导模式配图「UI 案例：普通模式 · 小窗素材页与右侧属性（1024×680）」（1024×680）",
+   "bytes": 44500,
+   "sha256": "8685e652683eb455a94fcfee9fdcdd9cd1ccd959f534729a13c1b28b30b26b0b"
+  },
+  "02-basic/guide/normal/overview-1280.webp": {
+   "pack": "02-basic",
+   "member": "images/02-basic/guide/normal/overview-1280.webp",
+   "caption": "引导模式配图「UI 案例：普通模式 · 主工作台（1280×720）」（1280×720）",
+   "bytes": 47926,
+   "sha256": "35f8173f866669852193719ff635a91289f4cf16c076e1a84dd03203c781ef28"
+  },
+  "02-basic/modes/normal-compare-99.webp": {
+   "pack": "02-basic",
+   "member": "images/02-basic/modes/normal-compare-99.webp",
+   "caption": "普通模式与角色配置对照（1280×720）：媒体库、角色列表与检查器",
+   "bytes": 55688,
+   "sha256": "67cf34634ff051bbe56a428275cc218c48a70818a16284b92d672f2f13be24c2"
+  },
+  "03-pro-avg/guide/avg/overview-1024.webp": {
+   "pack": "03-pro-avg",
+   "member": "images/03-pro-avg/guide/avg/overview-1024.webp",
+   "caption": "引导模式配图「UI 案例：AVG 模式 · 小窗卡片与检查器（1024×680）」（1024×680）",
+   "bytes": 54970,
+   "sha256": "1035ef6f48f241755669f9a96daa029d6c60b1bd9246dba8a388becaa1e1b6b4"
+  },
+  "03-pro-avg/guide/avg/overview-1280.webp": {
+   "pack": "03-pro-avg",
+   "member": "images/03-pro-avg/guide/avg/overview-1280.webp",
+   "caption": "引导模式配图「UI 案例：AVG 模式 · 三栏四区（1280×720）」（1280×720）",
+   "bytes": 58942,
+   "sha256": "0c2907be6bc0826c237a35fd52dd6c9ca2d0f102edb5d47e27df699beb33bb6b"
+  },
+  "03-pro-avg/guide/pro/overview-1024.webp": {
+   "pack": "03-pro-avg",
+   "member": "images/03-pro-avg/guide/pro/overview-1024.webp",
+   "caption": "引导模式配图「UI 案例：专业模式 · 小窗时间轴（1024×680）」（1024×680）",
+   "bytes": 61722,
+   "sha256": "117d6dcd9ff56b354e9eecb4b3aa86054183ddf063fc816ea5ab5ed34f46c2c2"
+  },
+  "03-pro-avg/guide/pro/overview-1280.webp": {
+   "pack": "03-pro-avg",
+   "member": "images/03-pro-avg/guide/pro/overview-1280.webp",
+   "caption": "引导模式配图「UI 案例：专业模式 · 剧本与时间轴同屏（1280×720）」（1280×720）",
+   "bytes": 71446,
+   "sha256": "16d7b1c6442d92e053b4cef57c4b08e8a4411784b325d56a96fbcefe8a1f2bee"
+  },
+  "04-stage/guide/stage/duet-1024.webp": {
+   "pack": "04-stage",
+   "member": "images/04-stage/guide/stage/duet-1024.webp",
+   "caption": "引导模式配图「UI 案例：演出台 · 双人立绘互动（1024×680）」（1024×680）",
+   "bytes": 67460,
+   "sha256": "b3ec9fb9dc81d80fb9fd4c41fcbbf12e42a7ebff49af8585363c1e2b7a359fa7"
+  },
+  "04-stage/guide/stage/hub-1024.webp": {
+   "pack": "04-stage",
+   "member": "images/04-stage/guide/stage/hub-1024.webp",
+   "caption": "引导模式配图「UI 案例：演出台 · 1024 小窗首页（1024×680）」（1024×680）",
+   "bytes": 40588,
+   "sha256": "4227036747b216dea4c42ad925512adc6697ad165be1ad63153d4d0129ece8dc"
+  },
+  "04-stage/guide/stage/overview-1280.webp": {
+   "pack": "04-stage",
+   "member": "images/04-stage/guide/stage/overview-1280.webp",
+   "caption": "引导模式配图「UI 案例：演出台 · 编辑模式（1280×720）」（1280×720）",
+   "bytes": 65676,
+   "sha256": "7cd587b7e3c7464b9d6b3206a95109b39e93e11c26b999e0f0fd0386791b2663"
+  },
+  "04-stage/guide/stage/rack-1024.webp": {
+   "pack": "04-stage",
+   "member": "images/04-stage/guide/stage/rack-1024.webp",
+   "caption": "引导模式配图「UI 案例：演出台 · 编辑容器左右分栏（1024×680）」（1024×680）",
+   "bytes": 45620,
+   "sha256": "da3f73e9a78dfa4b7754e47806810c44e138fd1648ac25dfbeae4e72083e5e6a"
+  },
+  "04-stage/guide/stage/templates-1024.webp": {
+   "pack": "04-stage",
+   "member": "images/04-stage/guide/stage/templates-1024.webp",
+   "caption": "引导模式配图「UI 案例：演出台 · 模板总览（1024×680）」（1024×680）",
+   "bytes": 50882,
+   "sha256": "20f71930a71d0f4c70f694a4b1a21bf506043315691144a558b151d71cbc5c22"
+  },
+  "04-stage/modes/skin-echo-stage.webp": {
+   "pack": "04-stage",
+   "member": "images/04-stage/modes/skin-echo-stage.webp",
+   "caption": "演出台 AE 编辑界面 · 回声工坊皮肤（echo）：浅色外壳与蓝色主操作",
+   "bytes": 68460,
+   "sha256": "4feb35ec130b6c300952ed57e3f721849b99d58052eab97f7e941c93140ca67c"
+  },
+  "04-stage/modes/skin-macos-stage.webp": {
+   "pack": "04-stage",
+   "member": "images/04-stage/modes/skin-macos-stage.webp",
+   "caption": "演出台 AE 编辑界面 · macOS 桌面质感皮肤：毛玻璃顶栏与圆角控件",
+   "bytes": 62404,
+   "sha256": "51be0d603f1de1abfd0dbcc2e8e29e93fb0a6eb4ffcfee05fe8ba259c918ba67"
+  },
+  "04-stage/modes/skin-studio-stage.webp": {
+   "pack": "04-stage",
+   "member": "images/04-stage/modes/skin-studio-stage.webp",
+   "caption": "演出台 AE 编辑界面 · 剪辑台（PR/AE）皮肤：深色工作台与实心灰按钮",
+   "bytes": 66044,
+   "sha256": "90b1d431f7952e014d8a0a37c2aee092fb3ca7a70fc90c7a01f4570ff6510f29"
+  },
+  "05-battle/battle/action-edit-97.webp": {
+   "pack": "05-battle",
+   "member": "images/05-battle/battle/action-edit-97.webp",
+   "caption": "战斗剧本：行动回改",
+   "bytes": 93192,
+   "sha256": "b75273e2bc2f26f7b7459be082d75bec70468cf0ea80e042271dc3692a675124"
+  },
+  "05-battle/battle/camera-contrast.webp": {
+   "pack": "05-battle",
+   "member": "images/05-battle/battle/camera-contrast.webp",
+   "caption": "战斗剧本：越肩、第一人称、第三人称三种新机位对照",
+   "bytes": 37622,
+   "sha256": "f5ece735f938987697f2182e8182df3b7808d09cadbae6f732dd266833f8faf1"
+  },
+  "05-battle/battle/continue-battle-103.webp": {
+   "pack": "05-battle",
+   "member": "images/05-battle/battle/continue-battle-103.webp",
+   "caption": "战斗剧本：继续原战斗（保留排演状态）",
+   "bytes": 19514,
+   "sha256": "f94953717bdf96bada7db4639c3e4ce59cc0c86e189b78f32ef0e8d451bc6034"
+  },
+  "05-battle/battle/custom-map-102.webp": {
+   "pack": "05-battle",
+   "member": "images/05-battle/battle/custom-map-102.webp",
+   "caption": "战斗剧本：自定义地图底图",
+   "bytes": 108786,
+   "sha256": "871bd7bccf14c3d708f14d086b22b7298375d23d1229ca603a16cba4e6874fec"
+  },
+  "05-battle/battle/error-97.webp": {
+   "pack": "05-battle",
+   "member": "images/05-battle/battle/error-97.webp",
+   "caption": "战斗剧本：脚本错误定位",
+   "bytes": 16474,
+   "sha256": "f0532b7dca25e85212bdc615c83a225335c2e75794cc1aba5dece4bcb6a95e82"
+  },
+  "05-battle/battle/facing.webp": {
+   "pack": "05-battle",
+   "member": "images/05-battle/battle/facing.webp",
+   "caption": "战斗剧本：角色「盯着摄影机镜头」朝向",
+   "bytes": 53804,
+   "sha256": "fc356025e84de51f4ca923ea032843d4c75de05050966321697af0bf5671160f"
+  },
+  "05-battle/battle/first-person.webp": {
+   "pack": "05-battle",
+   "member": "images/05-battle/battle/first-person.webp",
+   "caption": "战斗剧本：第一人称镜头",
+   "bytes": 80342,
+   "sha256": "b881eb0e7655e8ececd7337a4c1db5d58c7c63757ba67c61dfb5e7b054f6622f"
+  },
+  "05-battle/battle/focus-102.webp": {
+   "pack": "05-battle",
+   "member": "images/05-battle/battle/focus-102.webp",
+   "caption": "战斗剧本：专注看镜头（临时收起棋盘与日志）",
+   "bytes": 48558,
+   "sha256": "f6855d134a64cdbe6beaa937be860b15913d26c140c7daaac4227d7a9879c8b0"
+  },
+  "05-battle/battle/follow-push.webp": {
+   "pack": "05-battle",
+   "member": "images/05-battle/battle/follow-push.webp",
+   "caption": "战斗剧本：跟随推进镜头",
+   "bytes": 78090,
+   "sha256": "caede2aa07346b65812862bac137fb54460e5043e067b6dda3a158833850ea5f"
+  },
+  "05-battle/battle/korean-code.webp": {
+   "pack": "05-battle",
+   "member": "images/05-battle/battle/korean-code.webp",
+   "caption": "战斗剧本：韩语脚本与实时预览",
+   "bytes": 62658,
+   "sha256": "c54bddb6a6eb15f85d099b19998ff279c0131e18a02546d0ae55f3497343d1bd"
+  },
+  "05-battle/battle/korean-error.webp": {
+   "pack": "05-battle",
+   "member": "images/05-battle/battle/korean-error.webp",
+   "caption": "战斗剧本：韩语脚本出错时定位到行并保留上次正确画面",
+   "bytes": 57984,
+   "sha256": "0172a25de8f9b4bf09a69e848cb996703f81f6adc6793c543d9c736d4091c99d"
+  },
+  "05-battle/battle/korean-export.webp": {
+   "pack": "05-battle",
+   "member": "images/05-battle/battle/korean-export.webp",
+   "caption": "战斗剧本：导出含韩文对白",
+   "bytes": 24274,
+   "sha256": "7142eb67f93a2d3b0334ca7a5d91039593be5927268c6b71e5672cf3daaa813e"
+  },
+  "05-battle/battle/korean-six-actions.webp": {
+   "pack": "05-battle",
+   "member": "images/05-battle/battle/korean-six-actions.webp",
+   "caption": "战斗剧本：韩语脚本六条动作示例",
+   "bytes": 59012,
+   "sha256": "715d1996cd74086a62a4b85bafb221a7a0a8ebc678d47698f6c7da13879f000a"
+  },
+  "05-battle/battle/log-160-102.webp": {
+   "pack": "05-battle",
+   "member": "images/05-battle/battle/log-160-102.webp",
+   "caption": "战斗剧本：160 步长日志",
+   "bytes": 65932,
+   "sha256": "9d9ee4cbfbed857541497180b730690d6170f174a1423e12890d5f5487d04b1e"
+  },
+  "05-battle/battle/map-align-97.webp": {
+   "pack": "05-battle",
+   "member": "images/05-battle/battle/map-align-97.webp",
+   "caption": "战斗剧本：地图对齐与网格",
+   "bytes": 23064,
+   "sha256": "b2d8e9a26980e392c4231edc7f1e6ea1264cadae216af46663e801c9c6dd631c"
+  },
+  "05-battle/battle/map-mixed.webp": {
+   "pack": "05-battle",
+   "member": "images/05-battle/battle/map-mixed.webp",
+   "caption": "战斗剧本：自定义地图与多语言混合对白",
+   "bytes": 84742,
+   "sha256": "42f9591fc513c9aba4af6bfe60b98f382846d1e996fca884f4574708efeb3951"
+  },
+  "05-battle/battle/multilang-97.webp": {
+   "pack": "05-battle",
+   "member": "images/05-battle/battle/multilang-97.webp",
+   "caption": "战斗剧本：五种语言指令混写",
+   "bytes": 19496,
+   "sha256": "00e48a16b9661d54fb949bf3aa8ca909c45c95d6611c6ac1630b4955178eead0"
+  },
+  "05-battle/battle/new-battle-103.webp": {
+   "pack": "05-battle",
+   "member": "images/05-battle/battle/new-battle-103.webp",
+   "caption": "战斗剧本：先新建一场战斗再进入工作区",
+   "bytes": 6794,
+   "sha256": "567cbc1059e2cc5115899e910d981d376c8868336e2b39bcd31937e911dae203"
+  },
+  "05-battle/battle/orbit.webp": {
+   "pack": "05-battle",
+   "member": "images/05-battle/battle/orbit.webp",
+   "caption": "战斗剧本：侧向环绕镜头",
+   "bytes": 82554,
+   "sha256": "30a59a1639550dd681c81a0c64ab849ee385088b0a4ce2baf131eb851a720764"
+  },
+  "05-battle/battle/rotate-map.webp": {
+   "pack": "05-battle",
+   "member": "images/05-battle/battle/rotate-map.webp",
+   "caption": "战斗剧本：旋转地图记录与回放",
+   "bytes": 76076,
+   "sha256": "ac79cc6f8444c5589cdd199048d50dbb80b192eb364ece8694a9c9828efa2471"
+  },
+  "05-battle/battle/shoulder.webp": {
+   "pack": "05-battle",
+   "member": "images/05-battle/battle/shoulder.webp",
+   "caption": "战斗剧本：越肩视角",
+   "bytes": 92868,
+   "sha256": "97db6e3caa238c1a033d4d41fc3776eb3e26f7d9fe997826912f5e44105736f5"
+  },
+  "05-battle/battle/sim-sync.webp": {
+   "pack": "05-battle",
+   "member": "images/05-battle/battle/sim-sync.webp",
+   "caption": "战斗剧本：同步到剧本",
+   "bytes": 79220,
+   "sha256": "4394954385ee2eda852b0cb393daca0b08f44f9f7b7d7d4fe6fa1eff7c1b89ea"
+  },
+  "05-battle/battle/skill-sound-1024.webp": {
+   "pack": "05-battle",
+   "member": "images/05-battle/battle/skill-sound-1024.webp",
+   "caption": "战斗剧本：1024 小窗下的技能卡与音效选择",
+   "bytes": 23360,
+   "sha256": "ee7b068f3bee0d898e9781add72e67a0d3902a68efee2eaa294a62cd023d9acd"
+  },
+  "05-battle/battle/skill-sound-frame.webp": {
+   "pack": "05-battle",
+   "member": "images/05-battle/battle/skill-sound-frame.webp",
+   "caption": "战斗剧本：导出版命中画面（技能音效随攻击动作起停）",
+   "bytes": 40894,
+   "sha256": "87e17930642052d503e63b9560c3d672bf964041e6ee08acd1caf6052e426533"
+  },
+  "05-battle/battle/skill-sound-run.webp": {
+   "pack": "05-battle",
+   "member": "images/05-battle/battle/skill-sound-run.webp",
+   "caption": "战斗剧本：实操战斗中同一技能连续释放两次",
+   "bytes": 61278,
+   "sha256": "21c3a3064a6293754059090b7412188cab8ddd3e395b9d045e767d683755bf05"
+  },
+  "05-battle/battle/skill-sound.webp": {
+   "pack": "05-battle",
+   "member": "images/05-battle/battle/skill-sound.webp",
+   "caption": "战斗剧本：技能卡「释放音效 · 媒体库」下拉与试播",
+   "bytes": 33048,
+   "sha256": "6d6e43b99151da4a2ec5d387934a4c1af70dcac4ebb0c887f0816e2a8161abe1"
+  },
+  "05-battle/battle/start-angle.webp": {
+   "pack": "05-battle",
+   "member": "images/05-battle/battle/start-angle.webp",
+   "caption": "战斗剧本：地图与网格里的开场角度",
+   "bytes": 64302,
+   "sha256": "cb1819cb971895d2d96dc106abf2a718e639f81acd79c5536c21dff1c151600f"
+  },
+  "05-battle/battle/third-person.webp": {
+   "pack": "05-battle",
+   "member": "images/05-battle/battle/third-person.webp",
+   "caption": "战斗剧本：第三人称镜头",
+   "bytes": 91412,
+   "sha256": "4c32b8c038e6c212767923712f1aaf8b2e10cad5c43e85f97ab5e5a7e6ebd16b"
+  },
+  "05-battle/battle/walk-back-98.webp": {
+   "pack": "05-battle",
+   "member": "images/05-battle/battle/walk-back-98.webp",
+   "caption": "战斗剧本：逐格走位与退一格",
+   "bytes": 67108,
+   "sha256": "01961fac56fa417264b7cf52651e1310328daae40757b294c6e8fa72c443e163"
+  },
+  "05-battle/battle/wide-fixed.webp": {
+   "pack": "05-battle",
+   "member": "images/05-battle/battle/wide-fixed.webp",
+   "caption": "战斗剧本：全景固定镜头",
+   "bytes": 77608,
+   "sha256": "8ec6340e106b8e47f19a0498fe2790c06832348bd3e92f2a774c4e1ac1e7e379"
+  },
+  "05-battle/guide/stage/battle-appearance.webp": {
+   "pack": "05-battle",
+   "member": "images/05-battle/guide/stage/battle-appearance.webp",
+   "caption": "引导模式配图「UI 案例：战斗剧本 · 远景、对白与回合提示（1600×900）」（1600×900）",
+   "bytes": 66986,
+   "sha256": "9927d6ddc1eef3c6094d5feecae597f94d3a15d5cea5d74e29642033c6a4e7f8"
+  },
+  "05-battle/guide/stage/battle-camera.webp": {
+   "pack": "05-battle",
+   "member": "images/05-battle/guide/stage/battle-camera.webp",
+   "caption": "引导模式配图「UI 案例：战斗剧本 · 越肩视角与镜头选择（1600×900）」（1600×900）",
+   "bytes": 92810,
+   "sha256": "293f65d11cfa77559949e58b67173b718107be8c5f252e2aa97245852a7d90d2"
+  },
+  "05-battle/guide/stage/battle-create.webp": {
+   "pack": "05-battle",
+   "member": "images/05-battle/guide/stage/battle-create.webp",
+   "caption": "引导模式配图「UI 案例：战斗剧本 · 工程数据库（1600×900）」（1600×900）",
+   "bytes": 34700,
+   "sha256": "8a015e117cbfc7cceac6532a22e62755389ad2df0303ac46a947945e43be6ad0"
+  },
+  "05-battle/guide/stage/battle-database.webp": {
+   "pack": "05-battle",
+   "member": "images/05-battle/guide/stage/battle-database.webp",
+   "caption": "引导模式配图「UI 案例：战斗剧本 · 角色卡与持有技能（1600×900）」（1600×900）",
+   "bytes": 51890,
+   "sha256": "61e63d73e01539a710e75cc6199c390c950dc471f6f6f8eb20f1923a2ac469be"
+  },
+  "05-battle/guide/stage/battle-dialog-1024.webp": {
+   "pack": "05-battle",
+   "member": "images/05-battle/guide/stage/battle-dialog-1024.webp",
+   "caption": "引导模式配图「UI 案例：战斗剧本 · 战棋顶视图和战斗记录（1024×680）」（1024×680）",
+   "bytes": 61658,
+   "sha256": "553247ab6cb2d08be21998a886972dfa5a03626e0f76e20a9451ac9757d7936e"
+  },
+  "05-battle/guide/stage/battle-doors.webp": {
+   "pack": "05-battle",
+   "member": "images/05-battle/guide/stage/battle-doors.webp",
+   "caption": "引导模式配图「UI 案例：战斗剧本 · 三个入口（1600×900）」（1600×900）",
+   "bytes": 52076,
+   "sha256": "ed1073a2a983ef377354ea4e575d5e5c3a07308fddc379993318364f82e9c579"
+  },
+  "05-battle/guide/stage/battle-health.webp": {
+   "pack": "05-battle",
+   "member": "images/05-battle/guide/stage/battle-health.webp",
+   "caption": "引导模式配图「UI 案例：战斗剧本 · 单独调整角色血槽（1600×900）」（1600×900）",
+   "bytes": 63106,
+   "sha256": "05a249e8939f1c25efb553f077dee003cbf25eed5285d25bca865ff52b64ce41"
+  },
+  "05-battle/guide/stage/battle-hit.webp": {
+   "pack": "05-battle",
+   "member": "images/05-battle/guide/stage/battle-hit.webp",
+   "caption": "引导模式配图「UI 案例：战斗剧本 · 战棋命中与记录回改（1280×720）」（1280×720）",
+   "bytes": 69798,
+   "sha256": "4d42ceaf4a6339d7e958bef755244ae4c57878dd9ab98371266ae2568563dcc8"
+  },
+  "05-battle/guide/stage/battle-lineup.webp": {
+   "pack": "05-battle",
+   "member": "images/05-battle/guide/stage/battle-lineup.webp",
+   "caption": "引导模式配图「UI 案例：战斗剧本 · 开场布阵（1600×900）」（1600×900）",
+   "bytes": 57180,
+   "sha256": "de7b0cb665f7867e4f8202c1104be777100720d3afc88325d6454870f5c97bcb"
+  },
+  "05-battle/guide/stage/battle-manual-walk.webp": {
+   "pack": "05-battle",
+   "member": "images/05-battle/guide/stage/battle-manual-walk.webp",
+   "caption": "引导模式配图「UI 案例：战斗剧本 · 逐格走位、退一格与结束本回合（1600×900）」（1600×900）",
+   "bytes": 72094,
+   "sha256": "1aacf8ec2eb91c2b1b8ec75c60be9bbca34df8865f4f9a448977bf6d74470b7a"
+  },
+  "05-battle/guide/stage/battle-picker.webp": {
+   "pack": "05-battle",
+   "member": "images/05-battle/guide/stage/battle-picker.webp",
+   "caption": "引导模式配图「UI 案例：战斗剧本 · 从媒体库新增角色卡（1600×900）」（1600×900）",
+   "bytes": 65126,
+   "sha256": "f67d17613ae4dd57c58ff9f6f647c4955c6296012c17f68da61ab4887ec97609"
+  },
+  "05-battle/guide/stage/battle-stage-1024.webp": {
+   "pack": "05-battle",
+   "member": "images/05-battle/guide/stage/battle-stage-1024.webp",
+   "caption": "引导模式配图「UI 案例：演出台 · 战棋场景层时间轴（1024×680）」（1024×680）",
+   "bytes": 72218,
+   "sha256": "845e1c9a34b3005975b4144e98ee305268cde3a4fc513a205d783208242f6977"
+  },
+  "05-battle/guide/stage/battle-studio.webp": {
+   "pack": "05-battle",
+   "member": "images/05-battle/guide/stage/battle-studio.webp",
+   "caption": "引导模式配图「UI 案例：战斗剧本 · 逐行预览和同步日志（1600×900）」（1600×900）",
+   "bytes": 79308,
+   "sha256": "3f1f04d63c0c36be6e43dc5ed9d82c979964c70062cad8f68f86d45643d9756e"
+  },
+  "05-battle/guide/stage/battle-widgets.webp": {
+   "pack": "05-battle",
+   "member": "images/05-battle/guide/stage/battle-widgets.webp",
+   "caption": "引导模式配图「UI 案例：战斗剧本 · 组合界面控件（1600×900）」（1600×900）",
+   "bytes": 70456,
+   "sha256": "be6e190ecff07c0939a9be9674806302a279946db281f7f341d3e48f147f01e8"
+  },
+  "05-battle/modes/battle-skin-macos-dark.webp": {
+   "pack": "05-battle",
+   "member": "images/05-battle/modes/battle-skin-macos-dark.webp",
+   "caption": "战斗剧本在 macOS 深色皮肤下的显示（界面皮肤不改视频画面）",
+   "bytes": 54964,
+   "sha256": "afcd57afba3244b6150dcd3daac29ddd3c2bf1cbadfc333c2832143117f447d7"
+  },
+  "05-battle/modes/battle-skin-studio.webp": {
+   "pack": "05-battle",
+   "member": "images/05-battle/modes/battle-skin-studio.webp",
+   "caption": "战斗剧本「界面与外观 · 画面外观」在工作室皮肤下的显示",
+   "bytes": 47038,
+   "sha256": "0ef4711079d964e5e4e7e231174d25efa41763100c3e05bc4285f1f4c7843a56"
+  }
+ }
+}
