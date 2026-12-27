@@ -1229,7 +1229,22 @@
     if (MW.S.tl) MW.seekFrame(mem.time, { select: false });
     return true;
   }
-  MW.ModeMemory = { remember: rememberModePosition, restore: restoreModePosition, get: (mode) => modeMemory.get(mode) || null, clear: () => modeMemory.clear() };
+  MW.ModeMemory = {
+    remember: rememberModePosition, restore: restoreModePosition, get: (mode) => modeMemory.get(mode) || null, clear: () => modeMemory.clear(),
+    // 跟练会发出 project 事件。浅拷贝保留原稿行锚的身份，不让练习里的行号覆盖它们。
+    suspend() {
+      const {doc,mode}=MW.S;
+      if(doc){rememberModePosition(mode);rememberPanes(mode);}
+      const positions=new Map(modeMemory), panes=new Map(panePositions);
+      return ()=>{
+        if(doc!==MW.S.doc)return;
+        modeMemory.clear();panePositions.clear();
+        if(!doc)return;
+        positions.forEach((v,k)=>modeMemory.set(k,v));panes.forEach((v,k)=>panePositions.set(k,v));
+        requestAnimationFrame(()=>{if(doc===MW.S.doc&&mode===MW.S.mode)restorePanes(mode);});
+      };
+    }
+  };
   MW.setMode = (mode) => {
     if (!MODES.includes(mode)) return;
     const prev = MW.S.mode;
@@ -1269,14 +1284,14 @@
       const saved=panePositions.get(mode);
       MW.AVG.enter(saved?.line===MW.S.selection.line);
     }
-    if (mode === 'stage') MW.Composer.enter();
+    const entering = mode === 'stage' ? MW.Composer.enter() : undefined;
     scheduleLayout();
     // 只在用户没调过缩放时给专业模式一个默认值，切模式不再覆盖用户的选择
     if (mode === 'pro' && !localStorage.getItem('mw.tlZoom')) MW.Timeline.setZoom(74);
     MW.Workbench?.sync();
     restorePanes(mode);
     syncModeURL(mode);
-
+    return entering;
   };
   MW.toggleView = toggleView;
 

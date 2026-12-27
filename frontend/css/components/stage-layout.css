@@ -1,0 +1,125 @@
+/* 演出台专用。主页/容器/模板不保留空的时间轴行，单合成不重复显示标题栏。 */
+@layer components {
+#composer {--cm-tabs-size:0px;--cm-height:var(--cm-rail);--cm-menu-w:326px;--cm-rail:clamp(196px,31vh,356px)}
+#composer #cmTracks .cm-no-matches{position:sticky;left:0;display:flex;align-items:center;gap:10px;width:max-content;max-width:100%;padding:14px 16px;font-size:13px;color:var(--fg-2)}
+#composer #cmTracks .cm-no-matches button{height:28px;padding-inline:12px;background:var(--accent-soft);color:var(--accent-ink);border:1px solid var(--accent-line);border-radius:var(--r-2)}
+#composer.cm-has-tabs{--cm-tabs-size:30px}
+#composer:not(.cm-has-tabs) #cmTabsBar{display:none}
+body:is([data-cm-page=hub],[data-cm-page=rack],[data-cm-page=templates]) #composer{grid-template-rows:44px var(--cm-tabs-size) minmax(0,1fr)}
+body[data-cm-page=edit] #composer{grid-template-rows:42px 34px var(--cm-tabs-size) 0px minmax(140px,1fr) clamp(148px,var(--cm-height,var(--cm-rail)),max(150px,100% - 270px));row-gap:0;overflow:auto}
+#composer #cmHead{gap:8px;padding:0 12px;align-items:center;border-bottom:1px solid var(--line-1)}
+#composer #cmHead .cm-mode{margin:0 6px 0 0;padding:0;background:transparent;gap:2px}
+#composer #cmHead .cm-mode button{height:30px;padding-inline:10px;background:transparent;color:var(--fg-2);font-weight:var(--fw-medium)}
+#composer #cmHead .cm-mode button:is(:hover,.on){color:var(--accent-ink);background:var(--accent-soft)}
+#composer #cmHead .cm-mode button.on{font-weight:var(--fw-semibold)}
+#composer #cmTitle{height:28px;width:clamp(112px,16vw,260px);min-width:88px;text-overflow:ellipsis}
+#composer #cmHead #cmDuration{width:70px;height:27px}
+#composer #cmIssue{max-width:12vw;overflow:hidden;text-overflow:ellipsis;display:block}
+#composer #cmIssue[hidden],#composer .cm-more-sheet[hidden]{display:none}
+#composer #cmMenuBar{grid-row:2;grid-column:1/-1;width:var(--cm-menu-w);padding:0 8px;gap:0;border-right:1px solid var(--line-1);box-sizing:border-box}
+#composer #cmMenuBar .cm-mb-btn{padding:0 8px;height:26px}
+#composer #cmToolStrip{grid-row:2;grid-column:1/-1;margin-left:var(--cm-menu-w);padding:0 10px;gap:4px;min-width:0}
+#composer #cmToolStrip .cm-ts-meta{background:transparent;border:0;color:var(--fg-2)}
+#composer #cmToolStrip .cm-ts-ov{height:24px;gap:4px}
+#composer #cmFocusPreview{margin-left:7px;color:var(--accent-ink);border-color:var(--accent-line)}
+#composer .cm-more-sheet{position:fixed;z-index:var(--z-popover);display:grid;gap:3px;min-width:166px;max-height:min(340px,75vh);overflow:auto;overscroll-behavior:contain;padding:6px;background:var(--bg-surface);color:var(--fg-1);border:1px solid var(--line-2);border-radius:var(--r-2);box-shadow:var(--shadow-2);font-size:13px;text-align:left}
+#composer .cm-more-sheet button,#composer .cm-more-sheet label{display:flex;align-items:center;justify-content:flex-start;height:32px;gap:8px;padding:0 10px}
+#composer .cm-more-sheet label{justify-content:space-between;color:var(--fg-2)}
+#composer .cm-player .cm-more-sheet :is(#cmPreviewRes,#cmViewZoomPreset){width:82px;height:25px}
+#composer .cm-more-btn[aria-expanded=true],#composer .cm-more-sheet button:hover{background:var(--accent-soft);color:var(--accent-ink)}
+#composer .cm-more-btn{gap:7px;padding-inline:9px}
+#composer .cm-more-btn span{width:5px;height:5px;flex:none;border-right:1px solid;border-bottom:1px solid;transform:translateY(-1px) rotate(45deg);color:var(--fg-2)}
+#composer .cm-more-btn[aria-expanded=true] span{transform:translateY(1px) rotate(225deg)}
+#composer .cm-fx-drop-pill{max-width:min(96%,510px);overflow:hidden;text-overflow:ellipsis}
+#composer #cmHead .cm-state{text-overflow:ellipsis;white-space:nowrap;flex:none}
+#composer #cmHead .cm-duration{flex:none}
+#composer #cmHead #cmTitle{flex-shrink:1;min-width:70px}
+#composer .cm-hub-card-main small{overflow-wrap:break-word;text-wrap:pretty}
+#composer .cm-hub-card-main .cm-hub-stat{margin-top:auto}
+#composer .cm-player{height:36px;min-height:36px;gap:8px;justify-content:safe center;overflow:auto}
+#composer .cm-player .cm-pl-group{gap:4px}
+#composer .cm-player .cm-pl-group>button{height:25px;min-width:24px;padding-inline:6px}
+#composer .cm-player #cmPlay{height:26px;width:36px}
+#composer .cm-player #cmFrame{width:60px}
+#composer .cm-player #cmPlaySpeed{width:60px;height:25px}
+#composer .cm-bottom .cm-tools{min-height:35px;height:35px;padding:0 10px;gap:5px}
+#composer .cm-bottom .cm-tools>button{height:25px;gap:4px;padding-inline:7px}
+#composer .cm-bottom .cm-tools #cmTlFilter{height:25px}
+#composer #cmResize{height:6px;flex:none;border-block:1px solid var(--line-1);background:var(--bg-sunken);position:relative}
+#composer #cmResize:before{content:'';display:block;width:56px;height:2px;margin:1px auto;background:var(--fg-3);border-radius:var(--r-pill)}
+#composer #cmResize:is(:hover,:focus-visible){background:var(--accent-soft);outline:1px solid var(--accent)}
+#composer .cm-jump-props button{width:100%;font-size:12px;color:var(--accent-ink);border-color:var(--accent-line);background:var(--accent-soft);margin-block:5px}
+#composer .cm-steps{margin:14px 10px 4px;white-space:normal;font-size:13px;line-height:1.6}
+#composer .cm-steps p{color:var(--fg-2);font-size:12px;margin:5px 0 0;line-height:1.65}
+#composer .cm-fx-start{padding:6px 10px 12px;display:grid;gap:5px;grid-template-columns:repeat(auto-fit,minmax(94px,1fr))}
+#composer .cm-fx-start button[data-cm]{height:30px;font-size:12px;color:var(--accent-ink);border:1px solid var(--accent-line);padding-inline:5px;background:var(--accent-soft)}
+#composer .cm-fx-start button:hover{border-color:var(--accent)}
+#composer .cm-hub{max-width:1052px;gap:18px;padding:clamp(18px,5vh,58px) 20px 28px}
+#composer .cm-hub-hero{gap:5px}
+#composer .cm-hub-resume{padding:16px 18px}
+#composer .cm-hub-resume-title b{max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#composer .cm-hub-grid{gap:14px}
+#composer .cm-hub-card{transition:none;min-height:168px}
+#composer .cm-hub-card-main{padding:20px;justify-content:flex-start;gap:10px;align-items:flex-start;white-space:normal}
+#composer .cm-hub-card-main b{font-size:16px}
+#composer .cm-hub-card-main small{font-size:13px;line-height:1.65}
+#composer .cm-hub-quick{padding:12px 16px;gap:8px;border:1px solid var(--line-1);background:var(--bg-surface);border-radius:var(--r-2);color:var(--fg-2)}
+#composer .cm-hub-quick button{height:29px;padding-inline:12px;border-radius:var(--r-2);font-size:12px}
+#composer #cmRack .cm-tpl-rail{overflow-y:auto;overscroll-behavior:contain}
+#composer #cmRack .cm-tpl-rail>*{flex-shrink:0}
+body[data-cm-page=edit] #composer.cm-focus-preview{grid-template-rows:42px 34px 0 0 minmax(0,1fr) 0;grid-template-columns:minmax(0,1fr)}
+body[data-cm-page=edit] #composer.cm-focus-preview .cm-preview{grid-column:1 / -1}
+body[data-cm-page=edit] #composer.cm-focus-preview :is(#cmControls,#cmLibrary,.cm-bottom,#cmTabsBar),body[data-cm-page=edit]:has(#composer.cm-focus-preview) #swDrawer{display:none}
+@media(max-width:1320px){
+  #composer #cmHead{padding-inline:8px;gap:5px}
+  #composer #cmHead .cm-mode button{padding-inline:6px}
+  #composer .cm-bottom .cm-tools{gap:3px;padding-inline:6px}
+  #composer .cm-player{gap:5px}
+  #composer .cm-player .cm-pl-group{gap:2px}
+}
+@media(max-width:1190px){
+  #composer #cmToolStrip .cm-ts-meta,#composer #cmToolStrip>.cm-ts-sep{display:none}
+  #composer #cmHead .cm-state{display:inline-flex;max-width:64px;overflow:hidden}
+  #composer #cmHead .cm-duration{margin:0;gap:3px}
+  #composer #cmHead #cmDuration{width:60px}
+  #composer .cm-bottom .cm-tools>button{padding-inline:5px}
+  #composer .cm-bottom .cm-tools #cmTlFilter{flex-basis:106px;min-width:80px}
+  #composer .cm-player .cm-pl-group>button{padding-inline:4px}
+  #composer .cm-player #cmFrame{width:48px}
+  #composer .cm-player #cmPlaySpeed{width:51px}
+}
+@media(max-width:1200px){
+  #composer #cmHead:has([data-cm=update],[data-cm=saveAs]) button{font-size:12px;padding-inline:6px}
+  #composer #cmHead:has([data-cm=update],[data-cm=saveAs]) svg{display:none}
+  #composer #cmHead:has([data-cm=update],[data-cm=saveAs]) #cmTitle{width:11vw}
+  #composer #cmHead:has([data-cm=update]) .cm-state{display:none}
+  #composer #cmHead:has(#cmIssue:not([hidden])) .cm-state{display:none}
+}
+/* 小笔记本上不再把两块大面板上下挤到只剩半张卡；分类仍走原有抽屉。 */
+@media(min-width:850px) and (max-width:1099px){
+  body[data-cm-page=rack] #composer #cmRack{grid-template-rows:minmax(0,1fr);grid-template-columns:minmax(0,1fr) clamp(294px,31vw,340px)}
+  #composer #cmRack .cr-main{grid-area:1/1}
+  #composer #cmRack #crDetails{grid-area:1/2;padding:12px;border-top:0;border-left:1px solid var(--line-1)}
+  #composer #cmRack .cr-filter-row{gap:5px}
+  #composer #cmRack .cr-filter-row .cr-mini-filter span{display:none}
+  #composer #cmRack .cr-filter-row select{padding-inline:5px;max-width:94px}
+  #composer #cmRack .cr-filter-row button{font-size:12px;padding-inline:7px}
+  #composer #cmRack .cr-seg{padding:2px;gap:0}
+  #composer #cmRack .cr-quick-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #composer #cmRack .cr-preview-bar{flex-wrap:wrap}
+  #composer #cmRack:not([data-density=compact]) .cr-cards{grid-template-columns:repeat(auto-fill,minmax(min(100%,155px),1fr));gap:10px}
+  #composer #cmRack .cr-tpl-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,170px),1fr));gap:10px}
+  #composer #cmRack #crGrid{padding:4px 12px 14px;gap:12px}
+}
+@media(max-width:1020px){
+  #composer{--cm-menu-w:274px}
+  #composer #cmHead .cm-state,#composer #cmHead svg,#composer .cm-bottom .cm-tools>i{display:none}
+  #composer #cmMenuBar .cm-mb-btn{padding:0 5px}
+  #composer #cmToolStrip{padding-inline:4px;gap:2px}
+  #composer #cmToolStrip .cm-ts-ov{padding-inline:4px}
+  #composer .cm-hub-grid{grid-template-columns:repeat(auto-fit,minmax(204px,1fr))}
+  #composer .cm-player .cm-clock-total,#composer .cm-player .cm-pl-sep{display:none}
+  #composer .cm-player #cmClock{min-width:60px;padding:0 4px}
+}
+@media(max-height:700px){#composer .cm-hub{padding-top:16px;gap:12px}#composer .cm-hub-card-main{padding:14px 16px;gap:6px}}
+}

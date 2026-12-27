@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "name": "MoWorkshop Guide",
+  "defaultLocale": "zh-CN",
+  "fallbackLocale": "zh-CN",
+  "locales": [
+    {
+      "code": "zh-CN",
+      "label": "简体中文",
+      "dir": "ltr",
+      "root": "zh-CN/",
+      "catalog": "zh-CN/catalog.json",
+      "ui": "zh-CN/ui.json",
+      "glossary": "zh-CN/glossary.json",
+      "cases": "zh-CN/assets/cases.json",
+      "status": "ready"
+    }
+  ],
+  "plannedLocales": [
+    {
+      "code": "zh-TW",
+      "label": "繁體中文",
+      "status": "planned"
+    },
+    {
+      "code": "en",
+      "label": "English",
+      "status": "planned"
+    }
+  ],
+  "pathPolicy": {
+    "docs": "<locale>/docs/",
+    "assets": "<locale>/assets/",
+    "catalog": "<locale>/catalog.json",
+    "ui": "<locale>/ui.json",
+    "glossary": "<locale>/glossary.json"
+  }
+}

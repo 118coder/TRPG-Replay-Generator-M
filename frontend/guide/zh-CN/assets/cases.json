@@ -1,0 +1,104 @@
+{
+  "schema": 1,
+  "locale": "zh-CN",
+  "cases": [
+    {
+      "id": "normal-main-1280",
+      "mode": "normal",
+      "file": "assets/normal/overview-1280.png",
+      "title": "普通模式 · 主工作台（1280×720）",
+      "resolution": "1280×720"
+    },
+    {
+      "id": "normal-media-1024",
+      "mode": "normal",
+      "file": "assets/normal/media-1024.png",
+      "title": "普通模式 · 小窗素材页与右侧属性（1024×680）",
+      "resolution": "1024×680"
+    },
+    {
+      "id": "pro-main-1280",
+      "mode": "pro",
+      "file": "assets/pro/overview-1280.png",
+      "title": "专业模式 · 剧本与时间轴同屏（1280×720）",
+      "resolution": "1280×720"
+    },
+    {
+      "id": "pro-main-1024",
+      "mode": "pro",
+      "file": "assets/pro/overview-1024.png",
+      "title": "专业模式 · 小窗时间轴（1024×680）",
+      "resolution": "1024×680"
+    },
+    {
+      "id": "avg-main-1280",
+      "mode": "avg",
+      "file": "assets/avg/overview-1280.png",
+      "title": "AVG 模式 · 三栏四区（1280×720）",
+      "resolution": "1280×720"
+    },
+    {
+      "id": "avg-main-1024",
+      "mode": "avg",
+      "file": "assets/avg/overview-1024.png",
+      "title": "AVG 模式 · 小窗卡片与检查器（1024×680）",
+      "resolution": "1024×680"
+    },
+    {
+      "id": "stage-main-1280",
+      "mode": "stage",
+      "file": "assets/stage/overview-1280.png",
+      "title": "演出台 · 编辑模式（1280×720）",
+      "resolution": "1280×720"
+    },
+    {
+      "id": "stage-hub-1024",
+      "mode": "stage",
+      "file": "assets/stage/hub-1024.png",
+      "title": "演出台 · 1024 小窗首页（1024×680）",
+      "resolution": "1024×680"
+    },
+    {
+      "id": "stage-rack-1024",
+      "mode": "stage",
+      "file": "assets/stage/rack-1024.png",
+      "title": "演出台 · 编辑容器左右分栏（1024×680）",
+      "resolution": "1024×680"
+    },
+    {
+      "id": "stage-templates-1024",
+      "mode": "stage",
+      "file": "assets/stage/templates-1024.png",
+      "title": "演出台 · 模板总览（1024×680）",
+      "resolution": "1024×680"
+    },
+    {
+      "id": "stage-duet-1024",
+      "mode": "stage",
+      "file": "assets/stage/duet-1024.png",
+      "title": "演出台 · 双人立绘互动（1024×680）",
+      "resolution": "1024×680"
+    },
+    {
+      "id": "stage-battle-1280",
+      "mode": "stage",
+      "file": "assets/stage/battle-hit.png",
+      "title": "演出台 · 战斗剧本试用命中预览（1280×720）",
+      "resolution": "1280×720"
+    },
+    {
+      "id": "stage-battle-dialog-1024",
+      "mode": "stage",
+      "file": "assets/stage/battle-dialog-1024.png",
+      "title": "演出台 · 战斗日志编辑弹窗（1024×680）",
+      "resolution": "1024×680"
+    },
+    {
+      "id": "stage-battle-stage-1024",
+      "mode": "stage",
+      "file": "assets/stage/battle-stage-1024.png",
+      "title": "演出台 · 战棋场景层时间轴（1024×680）",
+      "resolution": "1024×680"
+    }
+  ]
+}

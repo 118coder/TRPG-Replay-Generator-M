@@ -1,0 +1,950 @@
+{
+  "schema": 1,
+  "locale": "zh-CN",
+  "title": "摸工坊使用手册",
+  "kicker": "内置离线文档中心",
+  "tagline": "先照着实战课做一次，再按目录查功能、语法和词条。普通、专业、AVG 与演出台共用一份剧本，这里把三种核心模式和速查放在同一个地方。",
+  "glossaryDoc": "reference/glossary",
+  "homeLinks": [
+    {
+      "doc": "reference/commands",
+      "label": "指令语法表"
+    },
+    {
+      "doc": "reference/glossary",
+      "label": "词条表"
+    },
+    {
+      "doc": "reference/keyboard",
+      "label": "快捷键"
+    },
+    {
+      "doc": "start/readme",
+      "label": "手册使用说明"
+    }
+  ],
+  "levels": [
+    {
+      "id": "quick",
+      "title": "快速入门",
+      "summary": "一次简单操作的全流程：先熟悉按钮，再看结果。",
+      "courses": 4
+    },
+    {
+      "id": "function",
+      "title": "功能练习",
+      "summary": "指令、模块和常用工作流训练，把功能用起来。",
+      "courses": 4
+    },
+    {
+      "id": "advanced",
+      "title": "进阶练习",
+      "summary": "多步、多效果、回改与纠错，熟练后继续挑战。",
+      "courses": 4
+    }
+  ],
+  "sections": [
+    {
+      "id": "start",
+      "title": "开始使用",
+      "items": [
+        "start/readme"
+      ]
+    },
+    {
+      "id": "normal",
+      "title": "普通模式",
+      "items": [
+        "normal/overview",
+        "normal/script",
+        "normal/characters",
+        "normal/media",
+        "normal/audio",
+        "normal/project"
+      ]
+    },
+    {
+      "id": "pro",
+      "title": "专业模式",
+      "items": [
+        "pro/overview",
+        "pro/timeline",
+        "pro/sections",
+        "pro/keyframes",
+        "pro/review-export",
+        "pro/pr-handoff"
+      ]
+    },
+    {
+      "id": "avg",
+      "title": "AVG 模式",
+      "items": [
+        "avg/overview",
+        "avg/cards",
+        "avg/inspector",
+        "avg/playback"
+      ]
+    },
+    {
+      "id": "stage",
+      "title": "演出台",
+      "items": [
+        "stage/overview",
+        "stage/animation"
+      ]
+    },
+    {
+      "id": "reference",
+      "title": "指令与速查",
+      "items": [
+        "reference/commands",
+        "reference/keyboard",
+        "reference/glossary",
+        "reference/troubleshooting"
+      ]
+    },
+    {
+      "id": "courses",
+      "title": "实战课程",
+      "items": [
+        "courses/move",
+        "courses/n-audio",
+        "courses/pair",
+        "courses/position",
+        "courses/n-audio-use",
+        "courses/audio",
+        "courses/layer-filter",
+        "courses/export-preset",
+        "courses/move-two-keys",
+        "courses/battle-log",
+        "courses/review-range",
+        "courses/avg-source"
+      ]
+    }
+  ],
+  "docs": [
+    {
+      "id": "start/readme",
+      "file": "docs/start/readme.md",
+      "section": "start",
+      "title": "怎样使用手册中心",
+      "summary": "先看搜索、目录、词条、实战课程和离线约定。",
+      "tags": [
+        "开始",
+        "搜索",
+        "目录树",
+        "词条",
+        "实战",
+        "离线"
+      ],
+      "mode": "start",
+      "minutes": 2
+    },
+    {
+      "id": "normal/overview",
+      "file": "docs/normal/overview.md",
+      "section": "normal",
+      "title": "普通模式导览",
+      "summary": "了解普通模式的四栏布局、第一步操作和何时换模式。",
+      "tags": [
+        "普通模式",
+        "界面",
+        "新手",
+        "工作流程"
+      ],
+      "mode": "normal",
+      "minutes": 4
+    },
+    {
+      "id": "normal/script",
+      "file": "docs/normal/script.md",
+      "section": "normal",
+      "title": "剧本与对话",
+      "summary": "掌握 RGL 对白、多人同框、音效写法、编辑检查和防误操作。",
+      "tags": [
+        "RGL",
+        "剧本",
+        "对白",
+        "多人同框",
+        "音效",
+        "Tab 补全"
+      ],
+      "mode": "normal",
+      "minutes": 6
+    },
+    {
+      "id": "normal/characters",
+      "file": "docs/normal/characters.md",
+      "section": "normal",
+      "title": "角色与差分",
+      "summary": "新增角色与差分、绑定立绘/气泡/音源，批量整理多人同框。",
+      "tags": [
+        "角色",
+        "差分",
+        "立绘",
+        "批量",
+        "同框"
+      ],
+      "mode": "normal",
+      "minutes": 5
+    },
+    {
+      "id": "normal/media",
+      "file": "docs/normal/media.md",
+      "section": "normal",
+      "title": "素材与场景",
+      "summary": "导入、筛选、引用和复制素材，理解背景、立绘、文字、气泡、视频与超级键。",
+      "tags": [
+        "素材库",
+        "背景",
+        "立绘",
+        "视频",
+        "气泡",
+        "超级键",
+        "画布"
+      ],
+      "mode": "normal",
+      "minutes": 6
+    },
+    {
+      "id": "normal/audio",
+      "file": "docs/normal/audio.md",
+      "section": "normal",
+      "title": "配音和音效",
+      "summary": "配置音源与语音合成星标，理解句尾音效、BGM、音效魔术和节奏音。",
+      "tags": [
+        "配音",
+        "音效",
+        "BGM",
+        "音效魔术",
+        "节奏音",
+        "语音合成"
+      ],
+      "mode": "normal",
+      "minutes": 5
+    },
+    {
+      "id": "normal/project",
+      "file": "docs/normal/project.md",
+      "section": "normal",
+      "title": "保存、导出与备份",
+      "summary": "打开新建、保存工作流、导出视频/PR/工程/打包和找回素材。",
+      "tags": [
+        "保存",
+        "导出",
+        "备份",
+        "打包",
+        "PR",
+        "找回素材"
+      ],
+      "mode": "normal",
+      "minutes": 5
+    },
+    {
+      "id": "pro/overview",
+      "file": "docs/pro/overview.md",
+      "section": "pro",
+      "title": "专业模式导览",
+      "summary": "认识专业模式的工作区、轨道地图和三套常见任务。",
+      "tags": [
+        "专业模式",
+        "导览",
+        "轨道",
+        "工作区"
+      ],
+      "mode": "pro",
+      "minutes": 5
+    },
+    {
+      "id": "pro/timeline",
+      "file": "docs/pro/timeline.md",
+      "section": "pro",
+      "title": "时间轴与剪辑",
+      "summary": "拖素材、裁剪、切分、复制替换、吸附、波纹与快捷键定位。",
+      "tags": [
+        "时间轴",
+        "剪辑",
+        "拖放",
+        "吸附",
+        "波纹",
+        "替换"
+      ],
+      "mode": "pro",
+      "minutes": 8
+    },
+    {
+      "id": "pro/sections",
+      "file": "docs/pro/sections.md",
+      "section": "pro",
+      "title": "大节与小节",
+      "summary": "分清整段和声音小节，只删一条配音，只复看一段而不裁切。",
+      "tags": [
+        "大节",
+        "小节",
+        "只删配音",
+        "复看",
+        "X",
+        "I/O"
+      ],
+      "mode": "pro",
+      "minutes": 5
+    },
+    {
+      "id": "pro/keyframes",
+      "file": "docs/pro/keyframes.md",
+      "section": "pro",
+      "title": "关键帧、声音与特效",
+      "summary": "理解专业检查器的淡入/透明度曲线，处理音频和演出特效，并知道何时去演出台。",
+      "tags": [
+        "关键帧",
+        "透明度",
+        "音频",
+        "特效",
+        "演出台"
+      ],
+      "mode": "pro",
+      "minutes": 5
+    },
+    {
+      "id": "pro/review-export",
+      "file": "docs/pro/review-export.md",
+      "section": "pro",
+      "title": "预览、质量与导出",
+      "summary": "预览范围、质量、快捷导出预设和导出前检查。",
+      "tags": [
+        "预览",
+        "导出",
+        "SRT",
+        "MP4",
+        "打包"
+      ],
+      "mode": "pro",
+      "minutes": 5
+    },
+    {
+      "id": "pro/pr-handoff",
+      "file": "docs/pro/pr-handoff.md",
+      "section": "pro",
+      "title": "交给 Premiere Pro 精剪",
+      "summary": "导出 XML/SRT、收集素材、轨道与标记、交接清单和 MCP 协作边界。",
+      "tags": [
+        "Premiere",
+        "PR",
+        "XML",
+        "SRT",
+        "交接",
+        "MCP"
+      ],
+      "mode": "pro",
+      "minutes": 7
+    },
+    {
+      "id": "avg/overview",
+      "file": "docs/avg/overview.md",
+      "section": "avg",
+      "title": "AVG 模式导览",
+      "summary": "三栏四区、三个视图、基础/高级布局与推荐流程。",
+      "tags": [
+        "AVG",
+        "导览",
+        "卡片",
+        "源码",
+        "JSON",
+        "布局"
+      ],
+      "mode": "avg",
+      "minutes": 4
+    },
+    {
+      "id": "avg/cards",
+      "file": "docs/avg/cards.md",
+      "section": "avg",
+      "title": "片段与卡片操作",
+      "summary": "剧本/片段、选中与多选、插入菜单、搜索、移动复制、批量与剪贴板。",
+      "tags": [
+        "AVG",
+        "片段",
+        "卡片",
+        "插入",
+        "搜索",
+        "批量"
+      ],
+      "mode": "avg",
+      "minutes": 7
+    },
+    {
+      "id": "avg/inspector",
+      "file": "docs/avg/inspector.md",
+      "section": "avg",
+      "title": "检查器、表情与站位",
+      "summary": "角色表情、换角色、立绘淡入、远中近站位、恢复基准和声音动作。",
+      "tags": [
+        "AVG",
+        "检查器",
+        "表情",
+        "站位",
+        "淡入",
+        "恢复基准"
+      ],
+      "mode": "avg",
+      "minutes": 6
+    },
+    {
+      "id": "avg/playback",
+      "file": "docs/avg/playback.md",
+      "section": "avg",
+      "title": "预览、试播与调试",
+      "summary": "试播当前段、跟随播放、只读调试快照、切换模式和导出。",
+      "tags": [
+        "AVG",
+        "试播",
+        "跟随播放",
+        "调试",
+        "导出",
+        "快捷键"
+      ],
+      "mode": "avg",
+      "minutes": 5
+    },
+    {
+      "id": "stage/overview",
+      "file": "docs/stage/overview.md",
+      "section": "stage",
+      "title": "演出台导览",
+      "summary": "首页、容器和模板、特效控件为什么为空、小窗和草稿边界。",
+      "tags": [
+        "演出台",
+        "容器",
+        "模板",
+        "特效控件",
+        "草稿",
+        "小窗"
+      ],
+      "mode": "stage",
+      "minutes": 5
+    },
+    {
+      "id": "stage/animation",
+      "file": "docs/stage/animation.md",
+      "section": "stage",
+      "title": "图层动画与战斗剧本",
+      "summary": "图层排序与多选、变换关键帧、效果预设、预合成和战斗剧本试用。",
+      "tags": [
+        "演出台",
+        "图层",
+        "关键帧",
+        "预设",
+        "预合成",
+        "战斗剧本"
+      ],
+      "mode": "stage",
+      "minutes": 7
+    },
+    {
+      "id": "reference/commands",
+      "file": "docs/reference/commands.md",
+      "section": "reference",
+      "title": "指令语法表",
+      "summary": "按名称、规范写法、中文显示、参数、示例和所属模式速查三类主要指令与特效动作。",
+      "tags": [
+        "指令",
+        "语法",
+        "BGM",
+        "背景",
+        "对白",
+        "特效",
+        "at",
+        "compose",
+        "互动",
+        "音效魔术"
+      ],
+      "mode": "reference",
+      "minutes": 10
+    },
+    {
+      "id": "reference/keyboard",
+      "file": "docs/reference/keyboard.md",
+      "section": "reference",
+      "title": "快捷键速查",
+      "summary": "全局、普通、专业、AVG 和演出台常用键盘操作。",
+      "tags": [
+        "快捷键",
+        "键盘",
+        "K",
+        "X",
+        "S",
+        "Ctrl"
+      ],
+      "mode": "reference",
+      "minutes": 4
+    },
+    {
+      "id": "reference/glossary",
+      "file": "docs/reference/glossary.md",
+      "section": "reference",
+      "title": "词条表",
+      "summary": "按词条看简短释义、使用位置和相关阅读。",
+      "tags": [
+        "词条",
+        "术语",
+        "释义",
+        "RGL",
+        "配音",
+        "站位"
+      ],
+      "mode": "reference",
+      "minutes": 3
+    },
+    {
+      "id": "reference/troubleshooting",
+      "file": "docs/reference/troubleshooting.md",
+      "section": "reference",
+      "title": "常见问题与排错",
+      "summary": "手册加载、素材缺失、草稿校验、导出、旧语法与协作故障的排查顺序。",
+      "tags": [
+        "排错",
+        "FAQ",
+        "缺素材",
+        "草稿",
+        "导出",
+        "旧语法"
+      ],
+      "mode": "reference",
+      "minutes": 5
+    },
+    {
+      "id": "courses/move",
+      "file": "docs/courses/move.md",
+      "section": "courses",
+      "title": "让小白走到画面中间",
+      "summary": "在双人立绘里给小白加一个位置关键帧并播放。",
+      "tags": [
+        "位置",
+        "关键帧",
+        "播放",
+        "实战课",
+        "quick"
+      ],
+      "mode": "stage",
+      "minutes": 3,
+      "badge": "入门"
+    },
+    {
+      "id": "courses/n-audio",
+      "file": "docs/courses/n-audio.md",
+      "section": "courses",
+      "title": "分清音效和背景音乐",
+      "summary": "用类型筛选区分 BGM 和音效，学会打开普通音频素材页。",
+      "tags": [
+        "音效",
+        "BGM",
+        "普通模式",
+        "实战课",
+        "quick"
+      ],
+      "mode": "normal",
+      "minutes": 2,
+      "badge": "入门"
+    },
+    {
+      "id": "courses/pair",
+      "file": "docs/courses/pair.md",
+      "section": "courses",
+      "title": "一句话里放两个角色",
+      "summary": "在源码里用英文逗号让小白说话、小黑同框。",
+      "tags": [
+        "多人",
+        "同框",
+        "RGL",
+        "实战课",
+        "quick"
+      ],
+      "mode": "pro",
+      "minutes": 2,
+      "badge": "入门"
+    },
+    {
+      "id": "courses/position",
+      "file": "docs/courses/position.md",
+      "section": "courses",
+      "title": "换一个站位，再恢复原位",
+      "summary": "在 AVG 检查器中把小白调到近景中右，再恢复媒体库基准。",
+      "tags": [
+        "站位",
+        "AVG",
+        "缩放",
+        "实战课",
+        "quick"
+      ],
+      "mode": "avg",
+      "minutes": 2,
+      "badge": "入门"
+    },
+    {
+      "id": "courses/n-audio-use",
+      "file": "docs/courses/n-audio-use.md",
+      "section": "courses",
+      "title": "给音效定义用途",
+      "summary": "选中音效_门，把用途设为节奏音，理解素材草稿与写入剧本。",
+      "tags": [
+        "音频",
+        "用途",
+        "音效魔术",
+        "实战课",
+        "function"
+      ],
+      "mode": "normal",
+      "minutes": 2,
+      "badge": "功能"
+    },
+    {
+      "id": "courses/audio",
+      "file": "docs/courses/audio.md",
+      "section": "courses",
+      "title": "只删一段配音，保留对白",
+      "summary": "在专业全轨道选配音小节按 Delete，再撤销。",
+      "tags": [
+        "只删配音",
+        "配音",
+        "撤销",
+        "实战课",
+        "function"
+      ],
+      "mode": "pro",
+      "minutes": 3,
+      "badge": "功能"
+    },
+    {
+      "id": "courses/layer-filter",
+      "file": "docs/courses/layer-filter.md",
+      "section": "courses",
+      "title": "筛图层、清筛选、不误选",
+      "summary": "筛一个不存在的名字，再点清除筛选，所有图层都回来。",
+      "tags": [
+        "图层",
+        "筛选",
+        "清除筛选",
+        "实战课",
+        "function"
+      ],
+      "mode": "stage",
+      "minutes": 3,
+      "badge": "功能"
+    },
+    {
+      "id": "courses/export-preset",
+      "file": "docs/courses/export-preset.md",
+      "section": "courses",
+      "title": "导出前选对场景预设",
+      "summary": "认识 B 站成片、PR 精剪、打包分享三种导出起点。",
+      "tags": [
+        "导出",
+        "PR",
+        "B站",
+        "实战课",
+        "function"
+      ],
+      "mode": "pro",
+      "minutes": 2,
+      "badge": "功能"
+    },
+    {
+      "id": "courses/move-two-keys",
+      "file": "docs/courses/move-two-keys.md",
+      "section": "courses",
+      "title": "写两段位置关键帧",
+      "summary": "同一角色在第 24 帧到中间、第 48 帧到右侧。",
+      "tags": [
+        "位置",
+        "关键帧",
+        "移动",
+        "实战课",
+        "advanced"
+      ],
+      "mode": "stage",
+      "minutes": 5,
+      "badge": "进阶"
+    },
+    {
+      "id": "courses/battle-log",
+      "file": "docs/courses/battle-log.md",
+      "section": "courses",
+      "title": "记一次战斗行动并回改伤害",
+      "summary": "选角色、技能、填伤害、点目标，再把日志里的伤害从 25 改到 36。",
+      "tags": [
+        "战斗剧本",
+        "战棋",
+        "日志",
+        "实战课",
+        "advanced"
+      ],
+      "mode": "stage",
+      "minutes": 5,
+      "badge": "进阶"
+    },
+    {
+      "id": "courses/review-range",
+      "file": "docs/courses/review-range.md",
+      "section": "courses",
+      "title": "用 X 键圈定复看范围",
+      "summary": "选中一句按 X 设复看范围，不裁切原剧本。",
+      "tags": [
+        "复看",
+        "X",
+        "时间轴",
+        "实战课",
+        "advanced"
+      ],
+      "mode": "pro",
+      "minutes": 3,
+      "badge": "进阶"
+    },
+    {
+      "id": "courses/avg-source",
+      "file": "docs/courses/avg-source.md",
+      "section": "courses",
+      "title": "在源码里改背景，再回卡片",
+      "summary": "在 AVG 源码把第 3 行换成旧宅大厅背景，再切回卡片确认。",
+      "tags": [
+        "源码",
+        "背景",
+        "AVG",
+        "实战课",
+        "advanced"
+      ],
+      "mode": "avg",
+      "minutes": 3,
+      "badge": "进阶"
+    }
+  ],
+  "courses": [
+    {
+      "id": "move",
+      "doc": "courses/move",
+      "lesson": "move",
+      "level": "quick",
+      "mode": "stage",
+      "title": "让小白走到画面中间",
+      "summary": "在双人立绘里给小白加一个位置关键帧并播放。",
+      "minutes": 3,
+      "skills": [
+        "位置",
+        "关键帧"
+      ],
+      "tags": [
+        "位置",
+        "关键帧",
+        "播放"
+      ]
+    },
+    {
+      "id": "n-audio",
+      "doc": "courses/n-audio",
+      "lesson": "n-audio",
+      "level": "quick",
+      "mode": "normal",
+      "title": "分清音效和背景音乐",
+      "summary": "用类型筛选区分 BGM 和音效，学会打开普通音频素材页。",
+      "minutes": 2,
+      "skills": [
+        "音频素材",
+        "筛选"
+      ],
+      "tags": [
+        "音效",
+        "BGM",
+        "普通模式"
+      ]
+    },
+    {
+      "id": "pair",
+      "doc": "courses/pair",
+      "lesson": "pair",
+      "level": "quick",
+      "mode": "pro",
+      "title": "一句话里放两个角色",
+      "summary": "在源码里用英文逗号让小白说话、小黑同框。",
+      "minutes": 2,
+      "skills": [
+        "同框",
+        "源码"
+      ],
+      "tags": [
+        "多人",
+        "同框",
+        "RGL"
+      ]
+    },
+    {
+      "id": "position",
+      "doc": "courses/position",
+      "lesson": "position",
+      "level": "quick",
+      "mode": "avg",
+      "title": "换一个站位，再恢复原位",
+      "summary": "在 AVG 检查器中把小白调到近景中右，再恢复媒体库基准。",
+      "minutes": 2,
+      "skills": [
+        "AVG 站位",
+        "恢复"
+      ],
+      "tags": [
+        "站位",
+        "AVG",
+        "缩放"
+      ]
+    },
+    {
+      "id": "n-audio-use",
+      "doc": "courses/n-audio-use",
+      "lesson": "n-audio-use",
+      "level": "function",
+      "mode": "normal",
+      "title": "给音效定义用途",
+      "summary": "选中音效_门，把用途设为节奏音，理解素材草稿与写入剧本。",
+      "minutes": 2,
+      "skills": [
+        "音效魔术",
+        "用途"
+      ],
+      "tags": [
+        "音频",
+        "用途",
+        "音效魔术"
+      ]
+    },
+    {
+      "id": "audio",
+      "doc": "courses/audio",
+      "lesson": "audio",
+      "level": "function",
+      "mode": "pro",
+      "title": "只删一段配音，保留对白",
+      "summary": "在专业全轨道选配音小节按 Delete，再撤销。",
+      "minutes": 3,
+      "skills": [
+        "大节小节",
+        "配音"
+      ],
+      "tags": [
+        "只删配音",
+        "配音",
+        "撤销"
+      ]
+    },
+    {
+      "id": "layer-filter",
+      "doc": "courses/layer-filter",
+      "lesson": "layer-filter",
+      "level": "function",
+      "mode": "stage",
+      "title": "筛图层、清筛选、不误选",
+      "summary": "筛一个不存在的名字，再点清除筛选，所有图层都回来。",
+      "minutes": 3,
+      "skills": [
+        "图层筛选",
+        "清除"
+      ],
+      "tags": [
+        "图层",
+        "筛选",
+        "清除筛选"
+      ]
+    },
+    {
+      "id": "export-preset",
+      "doc": "courses/export-preset",
+      "lesson": "export-preset",
+      "level": "function",
+      "mode": "pro",
+      "title": "导出前选对场景预设",
+      "summary": "认识 B 站成片、PR 精剪、打包分享三种导出起点。",
+      "minutes": 2,
+      "skills": [
+        "导出",
+        "PR 预设"
+      ],
+      "tags": [
+        "导出",
+        "PR",
+        "B站"
+      ]
+    },
+    {
+      "id": "move-two-keys",
+      "doc": "courses/move-two-keys",
+      "lesson": "move-two-keys",
+      "level": "advanced",
+      "mode": "stage",
+      "title": "写两段位置关键帧",
+      "summary": "同一角色在第 24 帧到中间、第 48 帧到右侧。",
+      "minutes": 5,
+      "skills": [
+        "关键帧",
+        "多段动画"
+      ],
+      "tags": [
+        "位置",
+        "关键帧",
+        "移动"
+      ]
+    },
+    {
+      "id": "battle-log",
+      "doc": "courses/battle-log",
+      "lesson": "battle-log",
+      "level": "advanced",
+      "mode": "stage",
+      "title": "记一次战斗行动并回改伤害",
+      "summary": "选角色、技能、填伤害、点目标，再把日志里的伤害从 25 改到 36。",
+      "minutes": 5,
+      "skills": [
+        "战斗日志",
+        "回放"
+      ],
+      "tags": [
+        "战斗剧本",
+        "战棋",
+        "日志"
+      ]
+    },
+    {
+      "id": "review-range",
+      "doc": "courses/review-range",
+      "lesson": "review-range",
+      "level": "advanced",
+      "mode": "pro",
+      "title": "用 X 键圈定复看范围",
+      "summary": "选中一句按 X 设复看范围，不裁切原剧本。",
+      "minutes": 3,
+      "skills": [
+        "范围",
+        "快捷键"
+      ],
+      "tags": [
+        "复看",
+        "X",
+        "时间轴"
+      ]
+    },
+    {
+      "id": "avg-source",
+      "doc": "courses/avg-source",
+      "lesson": "avg-source",
+      "level": "advanced",
+      "mode": "avg",
+      "title": "在源码里改背景，再回卡片",
+      "summary": "在 AVG 源码把第 3 行换成旧宅大厅背景，再切回卡片确认。",
+      "minutes": 3,
+      "skills": [
+        "AVG 源码",
+        "背景"
+      ],
+      "tags": [
+        "源码",
+        "背景",
+        "AVG"
+      ]
+    }
+  ]
+}

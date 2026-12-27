@@ -1,0 +1,57 @@
+/* 演出台里的临时排演窗。画面常驻，日志和设置分别滚动。 */
+@layer components {
+#modalRoot .bt-dialog{width:min(1110px,96vw);max-height:96vh}
+#modalRoot .bt-dialog .modal-body{padding:14px 18px 8px}
+#battleEditor{display:grid;grid-template-columns:minmax(0,1fr) clamp(300px,29vw,344px);gap:18px;height:clamp(348px,calc(93vh - 194px),690px);font-size:13px}
+#battleEditor :is(aside,.bt-preview){min-width:0;min-height:0;display:flex;flex-direction:column;gap:10px}
+#battleEditor aside{border-left:1px solid var(--line-1);padding-left:16px}
+#btCanvas{display:block;width:100%;height:auto;max-height:63%;object-fit:contain;flex:none;background:var(--preview-bg-black);border-radius:var(--r-2)}
+#battleEditor :is(.bt-play,.bt-row,.bt-tabs){display:flex;align-items:center;gap:8px;flex:none;min-width:0}
+#battleEditor .bt-row>b{margin-right:auto;font-weight:var(--fw-semibold)}
+#battleEditor .bt-row>small,#btCount{font-weight:normal;color:var(--fg-3)}
+#battleEditor .bt-play{border-bottom:1px solid var(--line-1);padding-bottom:8px}
+#btClock{font-variant-numeric:tabular-nums;color:var(--fg-2);font-size:12px}
+#btSeek{flex:1;min-width:30px;min-height:25px;accent-color:var(--accent);cursor:pointer}
+#battleEditor :is(.bt-row,.bt-play) .btn{flex:none;padding:4px 8px;min-height:27px}
+#btLog,#btForm{min-height:0;min-width:0;flex:1;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;padding-right:4px}
+#battleEditor .bt-line{display:flex;align-items:center;min-width:0;border:1px solid transparent;border-left:3px solid transparent;border-radius:var(--r-2);padding-right:4px}
+#battleEditor .bt-line:is(:hover,:focus-within){background:var(--bg-sunken)}
+#battleEditor .bt-line.editing{background:var(--accent-soft);border-color:var(--accent-line)}
+#battleEditor .bt-line.is-playing{border-left-color:var(--accent)}
+#battleEditor .bt-line>button:first-child{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;flex:1;min-width:0;padding:9px;background:transparent;color:var(--fg-1);border:0;cursor:pointer;text-align:left;font-size:13px}
+#battleEditor .bt-line>button span{text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+#battleEditor .bt-line :is(small,b){font-size:12px;font-weight:var(--fw-medium);color:var(--fg-2);font-variant-numeric:tabular-nums}
+#battleEditor .bt-tabs{gap:0;border-bottom:1px solid var(--line-1)}
+#battleEditor .bt-tabs button{flex:1;border:0;border-bottom:2px solid transparent;cursor:pointer;padding:8px;color:var(--fg-2);background:transparent;font-weight:var(--fw-medium)}
+#battleEditor .bt-tabs button:is(:hover,:focus-visible){background:var(--bg-sunken)}
+#battleEditor .bt-tabs button[aria-pressed=true]{color:var(--accent-ink);border-bottom-color:var(--accent)}
+#btForm{display:flex;flex-direction:column;gap:12px;padding-top:3px}
+#btForm>*{flex:none}
+#btForm label{display:flex;flex-direction:column;gap:5px;color:var(--fg-2);font-size:12px;min-width:0}
+#btForm :is(input,select){width:100%;min-width:0;max-width:100%;font-variant-numeric:tabular-nums}
+#btForm .bt-file{padding:10px;background:var(--bg-sunken);border-radius:var(--r-2)}
+#btForm .bt-row>label{flex:1}
+#btForm .bt-row:has(>label){align-items:flex-end}
+#btForm :is(.bt-fields,.bt-picks){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#btForm .bt-picks button{display:grid;gap:5px;align-content:center;min-height:60px;padding:9px 10px;text-align:left;border:1px solid var(--line-2);border-radius:var(--r-2);background:var(--bg-surface);color:var(--fg-1);cursor:pointer}
+#btForm .bt-picks button:is(:hover,:focus-visible){border-color:var(--accent);background:var(--accent-soft);color:var(--accent-ink)}
+#btForm .bt-picks b{font-size:14px;overflow-wrap:anywhere;font-weight:var(--fw-semibold)}
+#btForm .bt-picks small{font-size:12px;color:var(--fg-2)}
+#battleEditor .bt-note{margin:0;line-height:1.6;color:var(--fg-2);font-size:12px;overflow-wrap:anywhere}
+#modalRoot .bt-notice{margin-top:8px;font-size:12px;color:var(--fg-2);line-height:1.55;overflow-wrap:anywhere}
+#btStatus.bt-error,#btMissing{color:var(--warn-ink)}
+#btMissing:not(:empty){margin-left:10px}
+#btReset[hidden]{display:none}
+#btReset{margin-right:10px}
+@media(max-height:760px){
+  #modalRoot .bt-dialog .modal-head{padding:10px 16px}
+  #modalRoot .bt-dialog .modal-foot{padding:8px 16px}
+  #modalRoot .bt-dialog .modal-body{padding:10px 14px 6px}
+  #battleEditor{height:max(335px,calc(94vh - 174px));gap:12px}
+  #battleEditor .bt-preview{gap:5px}
+  #battleEditor aside{padding-left:12px}
+  #btCanvas{max-height:60%}
+  #btForm{gap:9px}
+}
+@media(max-width:770px){#battleEditor{grid-template-columns:1fr;height:auto}#battleEditor aside{border-left:0;padding-left:0}#btForm,#btLog{flex:auto;max-height:42vh}#btCanvas{max-height:35vh}}
+}

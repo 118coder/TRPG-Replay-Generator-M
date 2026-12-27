@@ -82,7 +82,6 @@
     }
 
     function html(meta = {}) {
-      const name = esc(meta.name || '未命名演出');
       const res = esc(meta.res || '1920×1080');
       const fps = Number.isFinite(+meta.fps) ? +meta.fps : 30;
       const dur = esc(meta.dur || '0.00s');
@@ -95,12 +94,12 @@
       }).join('');
       return `<div class="cm-ts-tools" role="toolbar" aria-label="AE 合成工具">${btns}</div>
         <i class="cm-ts-sep" aria-hidden="true"></i>
-        <div class="cm-ts-crumb"><button type="button" class="cm-ts-link" data-cm="page:rack" title="回到容器总览">容器总览</button><span>▸</span><b>${name} [合成]</b></div>
         <span class="cm-ts-meta">${res} · ${fps}fps · ${dur} · ${layerCount} 层</span>
         <span class="grow"></span>
         <button type="button" class="cm-ts-ov${ov.safe ? ' on' : ''}" data-cm="aeOv:safe" aria-pressed="${ov.safe}" title="切换标题/动作安全区">安全区</button>
         <button type="button" class="cm-ts-ov${ov.grid ? ' on' : ''}" data-cm="aeOv:grid" aria-pressed="${ov.grid}" title="切换透明棋盘格底">透明格</button>
-        <button type="button" class="cm-ts-ov${ov.path ? ' on' : ''}" data-cm="aeOv:path" aria-pressed="${ov.path}" title="切换贝塞尔运动路径">路径</button>`;
+        <button type="button" class="cm-ts-ov${ov.path ? ' on' : ''}" data-cm="aeOv:path" aria-pressed="${ov.path}" title="切换贝塞尔运动路径">路径</button>
+        <button type="button" id="cmFocusPreview" class="cm-ts-ov" aria-pressed="${!!meta.focus}" data-cm="focusPreview" title="放大画面；按 Esc 返回编辑">${meta.focus?'返回编辑':'放大预览'}</button>`;
     }
 
     function handleKey(e) {

@@ -249,6 +249,7 @@ pub fn dispatch(op: &str, r: &Value) -> Result<Value, String> {
         "cut.arrange" => edit_plan::arrange(r),
         "cut.curve" => edit_plan::curve(r),
         "cut.align" => edit_plan::align(r),
+        "cut.reorder" => edit_plan::reorder(r),
         "cut.range" => preview(r),
         "cut.navigate" => navigate(r),
         "cut.keys" => move_keys(r),

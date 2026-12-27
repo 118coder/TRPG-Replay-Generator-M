@@ -1,0 +1,431 @@
+{
+  "schema": 1,
+  "locale": "zh-CN",
+  "terms": [
+    {
+      "id": "rgl",
+      "title": "RGL 剧本源码",
+      "abbr": "Reaction Game Language",
+      "brief": "摸工坊和回声工坊使用的纯文本剧本格式，一行一条指令或对白。",
+      "detail": "RGL 是工程的唯一正文来源；普通、专业、AVG、演出台只是不同的编辑外壳。保存和导出始终写规范语法，中文指令只是可回译的显示视图。",
+      "tags": [
+        "源码",
+        "语法",
+        "剧本"
+      ],
+      "reads": [
+        {
+          "doc": "normal/script",
+          "anchor": "rgl-format"
+        },
+        {
+          "doc": "reference/commands",
+          "anchor": "core-lines"
+        }
+      ]
+    },
+    {
+      "id": "voice",
+      "title": "配音",
+      "brief": "说话人的录音或语音合成，通常以 <语音> 槽或句尾声音的形式出现在时间轴上。",
+      "detail": "专业时间轴把配音和音效拆成不同小节；删除一条配音一般不会删除对白、立绘、音效和后面台词。自录音需按角色与句子顺序准备后导入。",
+      "tags": [
+        "声音",
+        "对白",
+        "删除"
+      ],
+      "reads": [
+        {
+          "doc": "pro/sections",
+          "anchor": "delete-one-voice"
+        },
+        {
+          "doc": "normal/audio",
+          "anchor": "voice-and-audio"
+        }
+      ]
+    },
+    {
+      "id": "sfx",
+      "title": "音效",
+      "brief": "短促的动作声、提示声或句尾效果音，写在花括号里或引用音频素材。",
+      "detail": "例如 {音效_门}、{音效_门;5}、{音效_门;*2}。它和角色配音可以属于同一句，但在时间轴上相互独立，可单删音效而保留对白。",
+      "tags": [
+        "音效",
+        "花括号",
+        "句尾音效"
+      ],
+      "reads": [
+        {
+          "doc": "normal/audio",
+          "anchor": "sfx-and-bgm"
+        },
+        {
+          "doc": "pro/sections",
+          "anchor": "delete-one-voice"
+        }
+      ]
+    },
+    {
+      "id": "bgm",
+      "title": "背景音乐",
+      "brief": "循环播放的背景曲，用 <BGM> 行开始或停止，用背景音乐淡入淡出特效控制过渡。",
+      "detail": "背景音乐通常铺在多个对白句下面；调整对白或音效不应连带裁掉背景曲。淡入淡出由 fx.bgm.fade 控制，并在预览与导出中生效。",
+      "tags": [
+        "背景音乐",
+        "BGM",
+        "循环"
+      ],
+      "reads": [
+        {
+          "doc": "normal/audio",
+          "anchor": "sfx-and-bgm"
+        },
+        {
+          "doc": "reference/commands",
+          "anchor": "bgm"
+        }
+      ]
+    },
+    {
+      "id": "method",
+      "title": "切换方法",
+      "brief": "写在尖括号标签后、控制画面或内容怎样切换的动画参数，例如交叉溶解=24。",
+      "detail": "统一写法是 <方法名=帧数>；不写帧数时使用该指令或设置的默认时长。方法名和帧数会显示为当前指令语言，保存时回到规范写法。",
+      "tags": [
+        "切换",
+        "交叉溶解",
+        "淡入"
+      ],
+      "reads": [
+        {
+          "doc": "normal/script",
+          "anchor": "method-and-text"
+        },
+        {
+          "doc": "reference/commands",
+          "anchor": "dialogue"
+        }
+      ]
+    },
+    {
+      "id": "at",
+      "title": "定时",
+      "brief": "<at>（显示为 <定时>）控制某段演出或等待在时间线上的起止，不直接改变台词文字。",
+      "detail": "可用 time=(开始,结束),track=轨道 指定段内位置，或用 duration=帧数 指定时长。段外相对上一条占时指令；同步轨道 0 是主线，1 以上是并行轴。",
+      "tags": [
+        "定时",
+        "等待",
+        "并行"
+      ],
+      "reads": [
+        {
+          "doc": "reference/commands",
+          "anchor": "at"
+        }
+      ]
+    },
+    {
+      "id": "compose",
+      "title": "演出模板",
+      "brief": "<compose> 行内嵌一份 JSON 演出草稿，是演出台的核心编辑对象。",
+      "detail": "它包含图层、关键帧和可选的互动/战斗日志。演出台修改先写草稿，确认「应用到剧本」后才替换或插入到原剧本。",
+      "tags": [
+        "模板",
+        "演出台",
+        "草稿"
+      ],
+      "reads": [
+        {
+          "doc": "stage/overview",
+          "anchor": "stage-home"
+        },
+        {
+          "doc": "reference/commands",
+          "anchor": "compose"
+        }
+      ]
+    },
+    {
+      "id": "keyframe",
+      "title": "关键帧",
+      "brief": "记录某个属性在指定帧的值；播放时在相邻关键帧之间按缓动计算。",
+      "detail": "位置、缩放、旋转、透明度、滤镜参数等都能打关键帧。选属性点后拖动或微调只改点，不移动整层；锁定层和冲突点会被拒绝而不是静默覆盖。",
+      "tags": [
+        "动画",
+        "属性",
+        "时间轴"
+      ],
+      "reads": [
+        {
+          "doc": "stage/animation",
+          "anchor": "transform-keys"
+        },
+        {
+          "doc": "pro/keyframes",
+          "anchor": "keyframes"
+        }
+      ]
+    },
+    {
+      "id": "track",
+      "title": "轨道",
+      "brief": "时间轴里同一类可编辑内容所在的横条，例如配音、音效、主轨道或叠加图层。",
+      "detail": "轨道可以折叠、筛选、锁定；同一条轨道上的片段按时间排列，不同轨道应尽量独立调整，不要把「缩短画面」误做成「剪掉对白」。",
+      "tags": [
+        "轨道",
+        "时间轴",
+        "多轨"
+      ],
+      "reads": [
+        {
+          "doc": "pro/timeline",
+          "anchor": "tracks-overview"
+        }
+      ]
+    },
+    {
+      "id": "section",
+      "title": "大节与小节",
+      "brief": "大节是剧本中一段完整内容的集合；小节是这段里面可以单独操作的一条轨道或片段。",
+      "detail": "例如一句台词连同它的配音、音效、画面和立绘属于大节；其中「这一句的配音」是小节。选中一个小节按 Delete 只改变它。",
+      "tags": [
+        "大节",
+        "小节",
+        "选中"
+      ],
+      "reads": [
+        {
+          "doc": "pro/sections",
+          "anchor": "big-vs-small"
+        }
+      ]
+    },
+    {
+      "id": "fragment",
+      "title": "AVG 片段",
+      "brief": "AVG 模式左侧剧本树里的可打开单元，通常以 # mw-fragment 标题 或换背景行划分。",
+      "detail": "卡片和源码视图都围绕当前片段显示；<<背景>> 自动换景会切片段，同景重铺不会。禁用剧本只在树里隐藏，不能当作停止播放。",
+      "tags": [
+        "AVG",
+        "片段",
+        "章节"
+      ],
+      "reads": [
+        {
+          "doc": "avg/cards",
+          "anchor": "fragments-and-blocks"
+        }
+      ]
+    },
+    {
+      "id": "card",
+      "title": "AVG 卡片",
+      "brief": "AVG 模式中把一条指令或对白以可视化形式展示的块。",
+      "detail": "单击选中，Ctrl 加选，Shift 连选；双击对白正文进入行内编辑。右侧检查器修改的字段会写回当前片段对应行。",
+      "tags": [
+        "AVG",
+        "卡片",
+        "多选"
+      ],
+      "reads": [
+        {
+          "doc": "avg/cards",
+          "anchor": "select-edit"
+        }
+      ]
+    },
+    {
+      "id": "inspector",
+      "title": "检查器",
+      "brief": "AVG 模式右侧的属性面板，显示当前卡片或当前所选卡片可修改的字段。",
+      "detail": "选中对白时会出现角色、正文、登场方式、演出以及角色表情、站位和立绘淡入等按钮；多选时会出现批量编辑区。",
+      "tags": [
+        "AVG",
+        "检查器",
+        "属性"
+      ],
+      "reads": [
+        {
+          "doc": "avg/inspector",
+          "anchor": "inspector-basics"
+        }
+      ]
+    },
+    {
+      "id": "position",
+      "title": "角色站位",
+      "brief": "AVG 里由「远/中/近」与「左/中左/中/中右/右」组合出的镜头站位；它只影响当前这句。",
+      "detail": "选择站位会写入该行的 # mw-pos 位置注释；恢复基准会删除该注释并回到媒体库坐标。站位不是修改角色原始立绘。",
+      "tags": [
+        "AVG",
+        "站位",
+        "缩放"
+      ],
+      "reads": [
+        {
+          "doc": "avg/inspector",
+          "anchor": "position-grid"
+        },
+        {
+          "doc": "reference/commands",
+          "anchor": "avg-metadata"
+        }
+      ]
+    },
+    {
+      "id": "character",
+      "title": "角色与差分",
+      "brief": "角色是一组立绘、气泡、语音和自定义属性的名字；差分是同一角色在不同表情或服装下的变体。",
+      "detail": "剧本中写 [角色.差分] 选择；同句写多人 [甲,乙] 时第一位发言，后面的人同框。",
+      "tags": [
+        "角色",
+        "差分",
+        "立绘"
+      ],
+      "reads": [
+        {
+          "doc": "normal/characters",
+          "anchor": "characters-and-diffs"
+        }
+      ]
+    },
+    {
+      "id": "media",
+      "title": "素材库",
+      "brief": "存放背景、立绘、音频、视频、字体与气泡等素材定义的区域，媒体名在指令中被引用。",
+      "detail": "新建媒体可能是引用原路径，批量新增或拖入会复制到本机素材库；重命名和移动素材文件前要考虑引用与缺失素材检查。",
+      "tags": [
+        "素材",
+        "媒体库",
+        "引用"
+      ],
+      "reads": [
+        {
+          "doc": "normal/media",
+          "anchor": "library-and-assets"
+        }
+      ]
+    },
+    {
+      "id": "container",
+      "title": "容器与预合成",
+      "brief": "演出台把可替换素材定义成容器，把一组图层打包成可进入的预合成，二者在时间轴上都是特殊图层。",
+      "detail": "容器可以在编辑容器页改素材和上场状态；预合成可双击进入独立时间轴，返回时恢复上一级的视图。空对象不是普通组合，删除后子层保留。",
+      "tags": [
+        "容器",
+        "预合成",
+        "空对象"
+      ],
+      "reads": [
+        {
+          "doc": "stage/overview",
+          "anchor": "rack-and-templates"
+        }
+      ]
+    },
+    {
+      "id": "pr-xml",
+      "title": "PR 工程 XML",
+      "brief": "向 Premiere Pro 交接的可编辑时间线中间文件，包含轨道和片段时间；同名 SRT 是配套字幕。",
+      "detail": "它是交换格式，不是实时双向联机。复杂特效可能需预渲染或人工映射；导出前先看预检清单，导入后核对帧率和素材相对路径。",
+      "tags": [
+        "Premiere",
+        "XML",
+        "交接",
+        "SRT"
+      ],
+      "reads": [
+        {
+          "doc": "pro/pr-handoff",
+          "anchor": "export-xml"
+        },
+        {
+          "doc": "normal/project",
+          "anchor": "export-and-backup"
+        }
+      ]
+    },
+    {
+      "id": "pack",
+      "title": "工程打包",
+      "brief": "把工程、剧本和引用到的本地素材收集为可移动 ZIP 的导出方式。",
+      "detail": "只拷工程文本常会缺少 textures、音频或视频；工程打包配合离线彩排告诉哪些素材缺失。收到包后仍需按说明合并 projects/.moworkshop 素材目录。",
+      "tags": [
+        "打包",
+        "素材",
+        "分享",
+        "备份"
+      ],
+      "reads": [
+        {
+          "doc": "normal/project",
+          "anchor": "export-and-backup"
+        },
+        {
+          "doc": "pro/pr-handoff",
+          "anchor": "handoff-checklist"
+        }
+      ]
+    },
+    {
+      "id": "voice-star",
+      "title": "语音合成星标",
+      "brief": "写在角色语音后的 {*} 标记，告诉语音合成流程这里可以生成配音。",
+      "detail": "星标不是音频本身；取消星标只是不再请求合成，已有录音或已导入素材不会被删除。它通常配合角色表里的 Voice 设置使用。",
+      "tags": [
+        "配音",
+        "语音合成",
+        "星标"
+      ],
+      "reads": [
+        {
+          "doc": "normal/audio",
+          "anchor": "voice-and-audio"
+        }
+      ]
+    },
+    {
+      "id": "preview",
+      "title": "预览与试播",
+      "brief": "在真正导出前查看当前画面、声音和字幕的播放；不同模式有各自的试播控件。",
+      "detail": "专业模式有全轨道与预览质量；AVG 有「试播」「剧本跟随播放」；演出台预览可放大。预览播放不等于导出，不修改原工程，除非同时做了编辑操作。",
+      "tags": [
+        "预览",
+        "试播",
+        "播放"
+      ],
+      "reads": [
+        {
+          "doc": "pro/review-export",
+          "anchor": "preview-and-quality"
+        },
+        {
+          "doc": "avg/playback",
+          "anchor": "try-play"
+        }
+      ]
+    },
+    {
+      "id": "draft",
+      "title": "草稿与撤销",
+      "brief": "尚未应用到剧本或尚未保存到文件的修改；它保留在内存和独立的演出草稿里。",
+      "detail": "演出台先改草稿，点「应用到剧本」才写回原稿；关闭或切换时草稿校验失败也不会覆盖上一次可读工程。普通保存和写回原始 .rgpj 是两件事。",
+      "tags": [
+        "草稿",
+        "撤销",
+        "保存"
+      ],
+      "reads": [
+        {
+          "doc": "stage/overview",
+          "anchor": "draft-boundary"
+        },
+        {
+          "doc": "normal/project",
+          "anchor": "save-workflow"
+        }
+      ]
+    }
+  ]
+}

@@ -8,7 +8,7 @@
   const descriptions={平滑:'轻起轻落，适合人物入场',匀速:'一直同速，适合横移',加速:'先慢后快，适合冲刺',减速:'先快后慢，适合刹车',急停:'快速到位，适合撞击',弹跳:'触底后弹起，适合落地',保持:'定住，到下一帧瞬间切换'};
   function create({root,doc,head,current,onStage,seek,stop,play,run,render,timeline,mark,remember,snapshot,commitSnapshot,setHead,cast,flush,acceptRemote}){
     const $=s=>root.querySelector(s);
-    let tutor=null,ghost=H.pref('ghost',true),fineTimer,fineBar,selection=null,marquee=false,gesture=null;
+    let tutor=null,ghost=H.pref('ghost',false),fineTimer,fineBar,selection=null,marquee=false,gesture=null;
     function fresh(d){
       if(!H.pref('learned',false))tutor={d,done:0,hidden:false};
     }

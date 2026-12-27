@@ -31,6 +31,9 @@ impl Link {
     }
     // 单独指令使用分隔符；模板 JSON 和带引号的媒体字段允许逗号、等号。
     pub fn accepts(&self, path: &str) -> bool {
+        if matches!(self.field.as_str(), "battle_actor" | "battle_frame") {
+            return moworkshop_kernel::is_battle_texture(path);
+        }
         !matches!(self.field.as_str(), "video" | "texture") || !path.contains([',', '|', '='])
     }
     pub fn replace(self, doc: &mut ProjectDoc, path: String) {
@@ -80,11 +83,18 @@ type Object<'a> = BTreeMap<String, &'a RawValue>;
 fn top_tokens(s: &str) -> Vec<&str> {
     let mut out = vec![];
     let mut start = 0usize;
+    let mut escaped = false;
     let mut quote = '\0';
     let mut depth = 0i32;
     for (i, ch) in s.char_indices() {
+        if escaped {
+            escaped = false;
+            continue;
+        }
         if quote != '\0' {
-            if ch == quote {
+            if ch == '\\' && quote == '"' {
+                escaped = true;
+            } else if ch == quote {
                 quote = '\0';
             }
             continue;
@@ -164,6 +174,45 @@ fn layers(text: &str, data: &str, line: usize, out: &mut Vec<Link>) {
                 for row in rows {
                     if let Some(v) = row.first() {
                         add("variant", v)
+                    }
+                }
+            }
+        }
+        // Do not recurse over arbitrary strings: action names and dialogue are not paths.
+        if let Some(log) = l
+            .get("battleLog")
+            .filter(|_| string("类型").as_deref() == Some("场景"))
+            .and_then(|raw| serde_json::from_str::<Object>(raw.get()).ok())
+        {
+            let mut texture = |field: &str, raw: &RawValue| {
+                if serde_json::from_str::<String>(raw.get())
+                    .is_ok_and(|path| moworkshop_kernel::is_battle_texture(&path))
+                {
+                    add(field, &raw);
+                }
+            };
+            if let Some(cast) = log
+                .get("cast")
+                .and_then(|r| serde_json::from_str::<Vec<Object>>(r.get()).ok())
+            {
+                for member in cast.iter().take(10) {
+                    if let Some(src) = member.get("src") {
+                        texture("battle_actor", src);
+                    }
+                }
+            }
+            if let Some(skills) = log
+                .get("skills")
+                .and_then(|r| serde_json::from_str::<Vec<Object>>(r.get()).ok())
+            {
+                for skill in skills.iter().take(16) {
+                    if let Some(rows) = skill
+                        .get("frames")
+                        .and_then(|r| serde_json::from_str::<Vec<&RawValue>>(r.get()).ok())
+                    {
+                        for frame in rows.iter().take(60) {
+                            texture("battle_frame", frame);
+                        }
                     }
                 }
             }
@@ -331,6 +380,38 @@ impl Link {
 #[cfg(test)]
 mod workspace_tests {
     use super::*;
+
+    #[test]
+    fn battle_paths_are_typed_and_include_inactive_drafts() {
+        let mut doc = moworkshop_kernel::project::sample_doc();
+        doc.media.clear();
+        doc.portraits.clear();
+        let log = serde_json::json!({"cast":[{"name":"@texture/omit.png","src":"@texture/role.png"},{"src":"bai-normal"}],
+            "skills":[{"name":"星\"环","frames":["@texture/1.png","@texture/2.png","@texture/../outside.png"]}]});
+        let board = serde_json::json!({"图层":[{"类型":"场景","battleLog":log}]});
+        let scene = format!("<compose>:name=战斗,time=(0,48),data={board}");
+        doc.rgl = format!("[小白]:@texture/role.png\n{scene}");
+        let data = serde_json::json!({"version":1,"active":"script","sources":{"timeline":{"rgl":"","draft":{"rgl":scene}}}});
+        doc.meta.describe = format!("{WORKSPACE}{data}");
+        let refs = collect(&doc);
+        assert_eq!(refs.len(), 6);
+        assert!(refs
+            .iter()
+            .all(|l| l.accepts(&l.value) && !l.accepts("@/picture.png")));
+        for l in refs.into_iter().rev() {
+            if l.value == "@texture/role.png" {
+                l.replace(&mut doc, "@texture/standee.png".into());
+            }
+        }
+        assert!(doc.rgl.starts_with("[小白]:@texture/role.png\n"));
+        assert_eq!(
+            collect(&doc)
+                .iter()
+                .filter(|r| r.value == "@texture/standee.png")
+                .count(),
+            2
+        );
+    }
 
     #[test]
     fn relink_inactive_and_draft_without_replacing_dialogue() {

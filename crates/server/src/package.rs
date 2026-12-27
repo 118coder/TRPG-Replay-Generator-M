@@ -355,6 +355,32 @@ mod tests {
             .flatten()
             .all(|e| !e.file_name().to_string_lossy().starts_with(".mw-check")));
 
+        // 自定义战斗立绘、每一帧序列图都要随工程走，缺一张也要指出。
+        let images = app.projects.join(".moworkshop/textures");
+        fs::create_dir_all(&images).unwrap();
+        let mut battle = moworkshop_kernel::project::sample_doc();
+        battle.media.clear();
+        battle.portraits.clear();
+        let log = json!({"version":1,"cast":[{"id":1,"name":"小白","src":"bai-normal","hp":100,"x":-1,"z":0},
+            {"id":2,"name":"立牌","src":"@texture/role.png","hp":80,"x":1,"z":0}],
+            "skills":[{"id":1,"name":"星环","style":"frames","frames":["@texture/1.png","@texture/2.png"]}],
+            "moves":[{"id":1,"round":1,"actor":1,"target":2,"skill":1,"amount":10,"ms":1800,"shot":"orbit"}]});
+        let board = json!({"版本":2,"帧率":30,"图层":[{"编号":1,"类型":"场景","素材":"black","关键帧":[[0,960,540]],"battleLog":log}]});
+        battle.rgl = format!("<compose>:name=战斗,time=(0,54),data={board}");
+        for n in ["role.png", "1.png"] {
+            fs::write(images.join(n), b"sample").unwrap();
+        }
+        let incomplete = pack(&app, battle.clone()).unwrap();
+        assert_eq!(
+            incomplete["skipped"],
+            json!(["@texture/2.png"]),
+            "{incomplete}"
+        );
+        fs::write(images.join("2.png"), b"sample").unwrap();
+        let complete = pack(&app, battle).unwrap();
+        assert_eq!(complete["files"], 3, "{complete}");
+        assert_eq!(complete["rehearsal"]["passed"], true, "{complete}");
+
         // 通配符帧序列打包与彩排验证
         let mut seq_doc = moworkshop_kernel::project::sample_doc();
         seq_doc.rgl = "[KP]:通配符序列测试\n".into();

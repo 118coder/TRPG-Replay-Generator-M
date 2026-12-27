@@ -136,7 +136,8 @@
     let w=W,h=H;const shift=['角色','常驻立绘'].includes(l.type)?l.dy||0:0;
     if(l.type==='场景'){
       g.translate(-960,-540);
-      if(/^#[0-9a-f]{6}$/i.test(String(src||''))){g.fillStyle=src;g.fillRect(0,0,W,H);}
+      if(l.extra?.battleLog)MW.BattleScene.draw(g,l,t,fps,missing);
+      else if(/^#[0-9a-f]{6}$/i.test(String(src||''))){g.fillStyle=src;g.fillRect(0,0,W,H);}
       else if(safeSource(src)){A.paintBg(g,src,t,A.look(),null);if(/\.(png|jpe?g|webp)$/i.test(src)&&A.getImage(src).error)missing.add(l.name);}
       else missing.add(l.name);
     }else if(l.type==='文字'&&l.fx.startsWith('cine.')){

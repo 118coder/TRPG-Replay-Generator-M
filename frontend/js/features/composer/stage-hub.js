@@ -30,14 +30,14 @@
         </div>
         <div class="cm-hub-resume-actions">
           <button type="button" class="cm-hub-btn-primary" data-cm="page:edit">${icon('play')}继续编辑</button>
-          <button type="button" class="cm-hub-btn-ghost" data-cm="newCompPreset">${icon('plus')}另建新演出</button>
+
         </div>
       </section>` : '';
 
     host.innerHTML = `<div class="cm-hub">
       <header class="cm-hub-hero">
         <h2>${icon('sparkle')}演出台</h2>
-        <p>先选择起点：新建演出直接进时间轴；或先管理容器素材、浏览全部模板。</p>
+        <p>先安排角色和场景，再到时间轴上编排动作。应用后才会写进剧本。</p>
       </header>
       ${resumeHTML}
       <div class="cm-hub-grid" role="list">
@@ -45,20 +45,14 @@
           <button type="button" class="cm-hub-card-main" data-cm="newCompPreset">
             <span class="cm-hub-card-ico">${icon('plus')}</span>
             <b>新建演出项目</b>
-            <small>设置名称与时长（默认跟随本工程画幅），创建后直接进入时间轴编排。</small>
+            <small>从空白时间轴开始。设置名称和时长，画幅跟随当前工程。</small>
           </button>
-          <div class="cm-hub-quick" role="group" aria-label="一秒快捷创建">
-            <span>快捷起手</span>
-            <button type="button" data-cm="hubQuick:blank">空白 5s</button>
-            <button type="button" data-cm="hubQuick:duet">双人立绘互动</button>
-            <button type="button" data-cm="hubQuick:impact">全屏震屏 / 闪烁</button>
-          </div>
         </article>
         <article class="cm-hub-card" role="listitem">
           <button type="button" class="cm-hub-card-main" data-cm="page:rack">
             <span class="cm-hub-card-ico">${icon('boxes')}</span>
             <b>编辑容器</b>
-            <small>专门新增、定义、预览和整理容器素材（角色 / 常驻立绘 / 场景 / 视频 / 文字）。</small>
+            <small>安排谁上场，替换立绘、背景、文字和视频。</small>
             <em class="cm-hub-stat">${stats.containers} 个容器 · ${stats.onStage} 个已上场</em>
           </button>
         </article>
@@ -66,11 +60,18 @@
           <button type="button" class="cm-hub-card-main" data-cm="page:templates">
             <span class="cm-hub-card-ico">${icon('layers')}</span>
             <b>模板总览</b>
-            <small>汇总全部我的模板、系统规则模板、内置示例与当前剧本已用演出。</small>
-            <em class="cm-hub-stat">共 ${totalTemplates} 个模板（我的 ${stats.mine} · 规则 ${stats.sys} · 内置 ${stats.builtin}）</em>
+            <small>从现有动作开始，或找回这份剧本中用过的演出。</small>
+            <em class="cm-hub-stat">${totalTemplates} 个模板 · 我的 ${stats.mine} 个</em>
           </button>
         </article>
       </div>
+          <div class="cm-hub-quick" role="group" aria-label="一秒快捷创建">
+            <span>快速开始</span>
+            <button type="button" data-cm="hubQuick:blank">5 秒空白</button>
+            <button type="button" data-cm="hubQuick:duet">双人立绘互动</button>
+            <button type="button" data-cm="hubQuick:impact">震屏与闪光</button>
+            <button type="button" data-cm="battleNew" title="手填行动和伤害，生成可调整的战棋镜头">战斗剧本 · 试用</button>
+          </div>
     </div>`;
   }
 

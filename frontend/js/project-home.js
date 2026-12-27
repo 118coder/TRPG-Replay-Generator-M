@@ -127,7 +127,7 @@
   $('#homeNew').onclick=()=>MW.Dialogs.openNewProject('normal');
   $('#homeSmart').onclick=()=>MW.Dialogs.openSmart();
   const homeDemo=$('#homeDemo');
-  if(homeDemo)homeDemo.onclick=()=>MW.Atelier?.practiceStart?.().catch(e=>MW.toast('打开示范工程失败：'+e.message,'err'));
+  if(homeDemo)homeDemo.onclick=()=>MW.Guide.open();
   $('#clearRecent').onclick=()=>{store([]);draw();};
   $('#recentList').onclick=async e=>{
     const b=e.target.closest('[data-recent]');if(!b)return;

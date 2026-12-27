@@ -201,7 +201,7 @@
     chrome=document.createElement('div');chrome.className='wb-chrome';chrome.style.display='contents';root.appendChild(chrome);draw();changed();
   }
   function refresh(force=false){
-    const key=context(),cfg=configs[key],root=cfg&&$(cfg.root),id=cfg?identifier(key):'';
+    const key=context(),cfg=configs[key],root=cfg&&$(cfg.root),id=cfg?(H.inLesson?'lesson.':'')+identifier(key):'';
     const same=profile===id&&view?.root===root;
     if(same&&!force&&(!tree||chrome?.isConnected&&targets.every(p=>p.els.every(el=>el.isConnected))))return;
     if(!same){closeMenu();undo=[];redo=[];}
@@ -211,7 +211,7 @@
     if(tree)mount();else MW.Stage?.resize();
   }
   function request(){if(!pending)pending=requestAnimationFrame(()=>{pending=0;refresh();});}
-  function save(){if(profile)H.save(profile,tree);}
+  function save(){if(profile&&!H.inLesson)H.save(profile,tree);}
   function commit(before){
     if(!valid(tree,view.cfg)){tree=before;draw();MW.toast('无法在这里停靠，已还原布局。','warn');return;}
     if(JSON.stringify(tree)!==JSON.stringify(before)){undo.push(before);if(undo.length>24)undo.shift();redo=[];}
