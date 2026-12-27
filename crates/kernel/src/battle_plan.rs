@@ -5,15 +5,19 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 
+mod camera;
+mod script;
+
 type Result<T> = std::result::Result<T, String>;
 type Tile = [i16; 2];
 const MAX_ACTIONS: usize = 160;
-const MAX_STEPS: usize = 32;
 const IMPACT: f64 = 0.48;
 
 #[derive(Deserialize)]
 struct Log {
     version: u8,
+    #[serde(default)]
+    map: Board,
     cast: Vec<Actor>,
     skills: Vec<Skill>,
     moves: Vec<Action>,
@@ -32,6 +36,8 @@ struct Actor {
     // Old logs have no loadout. An explicit empty list means no attacking skills.
     #[serde(rename = "skillIds")]
     skill_ids: Option<Vec<u32>>,
+    #[serde(rename = "faceCamera")]
+    face_camera: Option<bool>,
 }
 #[derive(Deserialize)]
 struct Skill {
@@ -51,6 +57,9 @@ enum Shot {
     Wide,
     Push,
     Orbit,
+    Shoulder,
+    First,
+    Third,
 }
 #[derive(Deserialize, Clone, Copy, Default, PartialEq)]
 #[serde(rename_all = "lowercase")]
@@ -60,6 +69,7 @@ enum Kind {
     Walk,
     Say,
     Interact,
+    Rotate,
 }
 #[derive(Deserialize)]
 struct Action {
@@ -79,6 +89,8 @@ struct Action {
     text: String,
     #[serde(default)]
     gesture: String,
+    #[serde(default)]
+    degrees: i16,
     ms: u32,
     shot: Shot,
 }
@@ -118,23 +130,116 @@ pub fn texture(src: &str) -> bool {
                     .all(|c| c.is_alphanumeric() || matches!(c, '-' | '_'))
         })
 }
-fn valid_position([x, z]: Tile) -> bool {
-    (-3..=3).contains(&x) && (-2..=2).contains(&z)
+// The origin of stored tiles stays compatible with v1/v2. User coordinates
+// start at (1,1) in the top left, independent of board size and camera angle.
+#[derive(Deserialize, Clone)]
+#[serde(default)]
+struct Board {
+    cols: i16,
+    rows: i16,
+    src: String,
+    width: i16,
+    height: i16,
+    dx: i16,
+    dy: i16,
+    lines: i16,
+    rotation: i16,
 }
-// The same neighbouring cells power the clickable map and replay validation.
-fn neighbours([x, z]: Tile, occupied: &[Tile]) -> Vec<Tile> {
-    [[x - 1, z], [x + 1, z], [x, z - 1], [x, z + 1]]
-        .into_iter()
-        .filter(|p| valid_position(*p) && !occupied.contains(p))
-        .collect()
+impl Default for Board {
+    fn default() -> Self {
+        Self {
+            cols: 7,
+            rows: 5,
+            src: String::new(),
+            width: 100,
+            height: 100,
+            dx: 0,
+            dy: 0,
+            lines: 52,
+            rotation: 0,
+        }
+    }
 }
-fn check_path(start: Tile, occupied: &[Tile], path: &[Tile]) -> Result<Tile> {
-    if path.len() > MAX_STEPS {
-        return Err("一次最多走 32 格，请分两次移动".into());
+impl Board {
+    fn check(&self) -> Result<()> {
+        if !(2..=20).contains(&self.cols) || !(2..=20).contains(&self.rows) {
+            return Err("地图的行数和列数需为 2–20 的整数".into());
+        }
+        if !(-360..=360).contains(&self.rotation) {
+            return Err("地图初始角度需在 -360° 到 360° 之间".into());
+        }
+        if !self.src.is_empty() && !texture(&self.src) {
+            return Err("地图必须使用已导入的本地图片".into());
+        }
+        if ![self.width, self.height]
+            .iter()
+            .all(|x| (25..=300).contains(x))
+            || ![self.dx, self.dy].iter().all(|x| (-100..=100).contains(x))
+            || !(0..=100).contains(&self.lines)
+        {
+            return Err("请检查地图宽高、偏移和格线浓度".into());
+        }
+        Ok(())
+    }
+    // The two most distant cells of a 20×20 map are 38 steps apart.
+    fn step_limit(&self) -> usize {
+        if self.cols > 7 || self.rows > 5 {
+            48
+        } else {
+            32
+        }
+    }
+    fn contains(&self, [x, z]: Tile) -> bool {
+        (-3..self.cols - 3).contains(&x) && (-2..self.rows - 2).contains(&z)
+    }
+    fn neighbours(&self, [x, z]: Tile, occupied: &[Tile]) -> Vec<Tile> {
+        [[x - 1, z], [x + 1, z], [x, z - 1], [x, z + 1]]
+            .into_iter()
+            .filter(|p| self.contains(*p) && !occupied.contains(p))
+            .collect()
+    }
+}
+// Only relocate stranded spawn points, never silently clip a recorded route.
+fn resize(r: &Value) -> Result<Value> {
+    let base = parse(&r["log"])?;
+    let map =
+        Board::deserialize(&r["map"]).map_err(|_| "请检查地图参数，行列必须为整数".to_owned())?;
+    map.check()?;
+    let mut next = r["log"].clone();
+    next["map"] = r["map"].clone();
+    next["version"] = json!(3);
+    let mut occupied = base
+        .log
+        .cast
+        .iter()
+        .map(|a| [a.x, a.z])
+        .filter(|&p| map.contains(p))
+        .collect::<BTreeSet<_>>();
+    let mut moved = Vec::new();
+    for (i, a) in base.log.cast.iter().enumerate() {
+        if map.contains([a.x, a.z]) {
+            continue;
+        }
+        let [x, z] = (-2..map.rows - 2)
+            .flat_map(|z| (-3..map.cols - 3).map(move |x| [x, z]))
+            .filter(|t| !occupied.contains(t))
+            .min_by_key(|[x, z]| (a.x - x).abs() + (a.z - z).abs())
+            .ok_or("地图格子少于角色数，请扩大棋盘")?;
+        occupied.insert([x, z]);
+        next["cast"][i]["x"] = json!(x);
+        next["cast"][i]["z"] = json!(z);
+        moved.push(format!("{} → ({},{})", a.name, x + 4, z + 3));
+    }
+    validate(&next)?;
+    Ok(json!({"log":next,"moved":moved}))
+}
+fn check_path(map: &Board, start: Tile, occupied: &[Tile], path: &[Tile]) -> Result<Tile> {
+    if path.len() > map.step_limit() {
+        return Err(format!("一次最多走 {} 格，请分两次移动", map.step_limit()));
     }
     let mut pos = start;
     for (step, p) in path.iter().enumerate() {
-        if !neighbours(pos, occupied).contains(p) {
+        if !map.neighbours(pos, occupied).contains(p) {
             return Err(format!(
                 "路线第 {} 步不通，只能走到上下左右相邻的空格",
                 step + 1
@@ -159,7 +264,8 @@ struct Replay {
 fn parse(data: &Value) -> Result<Replay> {
     let log = Log::deserialize(data)
         .map_err(|_| "战斗剧本字段不完整，请检查回合、角色和技能卡".to_owned())?;
-    if !matches!(log.version, 1 | 2)
+    log.map.check()?;
+    if !matches!(log.version, 1..=3)
         || !(2..=10).contains(&log.cast.len())
         || !(1..=16).contains(&log.skills.len())
         || log.moves.len() > MAX_ACTIONS
@@ -210,7 +316,7 @@ fn parse(data: &Value) -> Result<Replay> {
                 return Err(format!("{} 持有的技能不存在或重复", a.name));
             }
         }
-        if !valid_position([a.x, a.z]) || tiles.contains(&[a.x, a.z]) {
+        if !log.map.contains([a.x, a.z]) || tiles.contains(&[a.x, a.z]) {
             return Err("站位超出棋盘或重叠，请为每个角色选一个空格".into());
         }
         tiles.push([a.x, a.z]);
@@ -233,8 +339,29 @@ fn parse(data: &Value) -> Result<Replay> {
     let on_board = |id| active.iter().copied().find(|&j| log.cast[j].id == id);
     for (i, m) in log.moves.iter().enumerate() {
         let err = |why: &str| format!("第 {} 步：{why}", i + 1);
-        let actor = on_board(m.actor).ok_or_else(|| err("行动角色未上场"))?;
-        let target = on_board(m.target).ok_or_else(|| err("目标未上场"))?;
+        // A turn of the board has no owner. Index the first active tile only
+        // as an internal projection anchor, never as a reference to its card.
+        let (actor, target) = if m.kind == Kind::Rotate {
+            if m.actor != 0
+                || m.target != 0
+                || m.shot != Shot::Wide
+                || m.degrees == 0
+                || !(-360..=360).contains(&m.degrees)
+            {
+                return Err(err(
+                    "地图旋转请用非零整数 -360 到 360，全景镜头，不指定角色",
+                ));
+            }
+            (active[0], active[0])
+        } else {
+            if m.degrees != 0 {
+                return Err(err("只有地图旋转可指定角度"));
+            }
+            (
+                on_board(m.actor).ok_or_else(|| err("行动角色未上场"))?,
+                on_board(m.target).ok_or_else(|| err("目标未上场"))?,
+            )
+        };
         if m.id == 0
             || !seen.insert(m.id)
             || m.round < last
@@ -258,6 +385,7 @@ fn parse(data: &Value) -> Result<Replay> {
             tiles: tiles.clone(),
         };
         match m.kind {
+            Kind::Rotate => {}
             Kind::Attack => {
                 beat.skill = log.skills.iter().position(|s| s.id == m.skill);
                 if beat.skill.is_none()
@@ -278,8 +406,8 @@ fn parse(data: &Value) -> Result<Replay> {
                     .filter(|&&j| j != actor)
                     .map(|&j| tiles[j])
                     .collect::<Vec<_>>();
-                tiles[actor] =
-                    check_path(tiles[actor], &occupied, &m.path).map_err(|msg| err(&msg))?;
+                tiles[actor] = check_path(&log.map, tiles[actor], &occupied, &m.path)
+                    .map_err(|msg| err(&msg))?;
             }
             Kind::Say => {
                 if target != actor
@@ -328,6 +456,13 @@ fn plan(replay: Replay, fps: f64) -> Result<Value> {
     let mut hp: Vec<_> = log.cast.iter().map(|a| a.hp).collect();
     let mut rows = Vec::with_capacity(beats.len());
     let mut camera = Vec::new();
+    let mut old_camera = Vec::new();
+    let mut turn = 0i32;
+    let facing: Vec<_> = log
+        .cast
+        .iter()
+        .map(|a| a.face_camera.unwrap_or(true))
+        .collect();
     let (mut start, mut elapsed) = (0u32, 0u32);
     for (action, b) in log.moves.iter().zip(beats) {
         elapsed += action.ms;
@@ -337,52 +472,70 @@ fn plan(replay: Replay, fps: f64) -> Result<Value> {
         if action.kind == Kind::Attack {
             hp[b.target] = (hp[b.target] - action.amount).clamp(0, log.cast[b.target].hp);
         }
-        rows.push(json!({"id":action.id,"round":action.round,"actor":b.actor,"target":b.target,"skill":b.skill,"start":start,"hit":hit,"end":end,"before":before,"after":hp,"tiles":b.tiles}));
-        camera.push(json!([start, 960, 540, 100, 0]));
-        if hit > start && hit + 1 < end && action.shot != Shot::Wide {
+        rows.push(json!({"id":action.id,"round":action.round,"actor":b.actor,"target":b.target,"skill":b.skill,"start":start,"hit":hit,"end":end,"before":before,"after":hp,"tiles":b.tiles,"turn":turn,"degrees":action.degrees}));
+        turn += i32::from(action.degrees);
+        let neutral = |frame| json!([frame, 960, 540, 100, 0]);
+        camera.push(neutral(start));
+        old_camera.push(neutral(start));
+        // A walk is already framed by the lens. The pre-106 automatic layer
+        // also zoomed on every footstep; recognise it without touching custom keys.
+        if hit > start && hit + 1 < end && matches!(action.shot, Shot::Push | Shot::Orbit) {
             let side = if b.tiles[b.actor][0] > b.tiles[b.target][0] {
                 1
             } else {
                 -1
             };
-            camera.push(json!([
+            let key = json!([
                 hit,
                 960 + side * 16,
                 546,
                 if action.shot == Shot::Orbit { 105 } else { 108 },
                 0
-            ]));
+            ]);
+            old_camera.push(key.clone());
+            if action.kind != Kind::Walk {
+                camera.push(key);
+            }
         }
         if end > start + 1 {
-            camera.push(json!([end - 1, 960, 540, 100, 0]));
+            camera.push(neutral(end - 1));
+            old_camera.push(neutral(end - 1));
         }
         start = end;
     }
-    Ok(json!({"items":rows,"total":start,"camera":camera,"hp":hp,"tiles":tiles,"active":active}))
+    let legacy = (old_camera != camera).then_some(old_camera);
+    let turntable = log.moves.iter().any(|m| m.kind == Kind::Rotate);
+    Ok(
+        json!({"items":rows,"total":start,"camera":camera,"legacyCamera":legacy,"hp":hp,"tiles":tiles,"active":active,"turn":turn,"turntable":turntable,"facing":facing}),
+    )
 }
 #[derive(Deserialize)]
 struct Route {
+    #[serde(default)]
+    map: Board,
     start: Tile,
     occupied: Vec<Tile>,
     path: Vec<Tile>,
 }
 fn steps(route: Route) -> Result<Value> {
+    route.map.check()?;
     if route.occupied.len() > 9
-        || !valid_position(route.start)
-        || !route.occupied.iter().all(|&p| valid_position(p))
+        || !route.map.contains(route.start)
+        || !route.occupied.iter().all(|&p| route.map.contains(p))
     {
         return Err("棋盘位置无效".into());
     }
-    let end = check_path(route.start, &route.occupied, &route.path)?;
-    let cells = if route.path.len() == MAX_STEPS {
+    let end = check_path(&route.map, route.start, &route.occupied, &route.path)?;
+    let cells = if route.path.len() == route.map.step_limit() {
         vec![]
     } else {
-        neighbours(end, &route.occupied)
+        route.map.neighbours(end, &route.occupied)
     };
     Ok(json!({"end":end,"cells":cells}))
 }
 #[derive(Deserialize)]
 struct Frame {
+    map: Option<Board>,
     tiles: Vec<Tile>,
     actor: usize,
     target: usize,
@@ -402,6 +555,14 @@ struct Frame {
     flight: usize,
     #[serde(default)]
     staged: bool,
+    #[serde(default)]
+    turn: i32,
+    #[serde(default)]
+    turntable: bool,
+    #[serde(default)]
+    degrees: i16,
+    #[serde(default)]
+    facing: Vec<bool>,
 }
 fn smooth(t: f64) -> f64 {
     let t = t.clamp(0., 1.);
@@ -451,13 +612,18 @@ fn effect(f: &Frame) -> (&'static str, f64, usize, bool) {
 }
 /// Shared pinhole camera: project the same world-space grid, feet and moving path.
 fn project(f: Frame) -> Result<Value> {
+    let board = f.map.clone().unwrap_or_default();
+    board.check()?;
     if !(2..=10).contains(&f.tiles.len())
         || f.actor >= f.tiles.len()
         || f.target >= f.tiles.len()
         || !f.view.valid()
+        || f.turn.unsigned_abs() > MAX_ACTIONS as u32 * 360
+        || !(-360..=360).contains(&f.degrees)
+        || (!f.facing.is_empty() && f.facing.len() != f.tiles.len())
         || f.frames.max(f.cast).max(f.flight) > 60
-        || !f.tiles.iter().chain(&f.path).all(|&p| valid_position(p))
-        || f.path.len() > MAX_STEPS
+        || !f.tiles.iter().chain(&f.path).all(|&p| board.contains(p))
+        || f.path.len() > board.step_limit()
         || !(0.0..=1.0).contains(&f.progress)
         || f.active_ids
             .as_ref()
@@ -471,7 +637,6 @@ fn project(f: Frame) -> Result<Value> {
     } else {
         0.
     };
-    let focus = smooth(p / 0.45) * (1. - smooth((p - 0.64) / 0.36));
     let kick = if p < IMPACT || f.kind != Kind::Attack {
         0.
     } else {
@@ -481,42 +646,14 @@ fn project(f: Frame) -> Result<Value> {
     let (ax, az) = world(f.actor);
     let (tx, tz) = world(f.target);
     let walk = walk_at(f.tiles[f.actor], &f.path, p);
-    let (cx, cz) = match f.kind {
-        Kind::Walk => walk,
-        Kind::Interact => ((ax + tx) / 2., (az + tz) / 2.),
-        _ => (tx, tz),
-    };
-    let (yaw, tilt, distance, tracking) = match f.shot {
-        Shot::Wide => (0.0_f64, 0.60_f64, 11.9, 0.),
-        Shot::Push => (
-            0.08 * focus,
-            0.60 - focus * 0.19,
-            11.9 - 3.1 * focus,
-            0.61 * focus,
-        ),
-        Shot::Orbit => (
-            0.46 * (p * std::f64::consts::TAU).sin(),
-            0.60 - focus * 0.12,
-            11.9 - 1.6 * focus,
-            0.36 * focus,
-        ),
-    };
-    let (sy, cy) = (yaw + f.view.yaw.to_radians()).sin_cos();
-    let (st, ct) = (tilt + f.view.pitch.to_radians()).sin_cos();
-    let lens = |x: f64, y: f64, z: f64| {
-        let (dx, dz) = (x - cx * tracking, z - cz * tracking);
-        let side = cy * dx - sy * dz;
-        let front = sy * dx + cy * dz;
-        let depth = distance - front * ct - y * st;
-        let k = 1900. * f.view.zoom / depth.max(1.);
-        [960. + k * side, 635. + k * (front * st - y * ct), depth]
-    };
-    let pad = if f.staged { 0 } else { 1 };
-    let grid: Vec<_> = (0..6 + 2 * pad)
+    let rig = camera::Rig::new(&f, &board, walk);
+    let lens = rig.lens();
+    let pad = if f.staged || f.map.is_some() { 0 } else { 1 };
+    let grid: Vec<_> = (0..board.rows + 1 + 2 * pad)
         .map(|j| {
-            (0..8 + 2 * pad)
+            (0..board.cols + 1 + 2 * pad)
                 .map(|i| {
-                    let [x, y, _] = lens(f64::from(i - pad) - 3.5, 0., f64::from(j - pad) - 2.5);
+                    let [x, y, _] = lens(f64::from(i - pad) - 3.5, f64::from(j - pad) - 2.5);
                     [x.round(), y.round()]
                 })
                 .collect::<Vec<_>>()
@@ -531,7 +668,7 @@ fn project(f: Frame) -> Result<Value> {
         if i == f.actor {
             if f.kind == Kind::Walk {
                 (x, z) = walk;
-            } else if !f.staged || f.flight == 0 {
+            } else if (!f.staged || f.flight == 0) && !rig.close {
                 x += (tx - ax) * 0.56 * step;
                 z += (tz - az) * 0.56 * step;
             }
@@ -539,18 +676,36 @@ fn project(f: Frame) -> Result<Value> {
         if i == f.target && i != f.actor {
             x += (tx - ax).signum() * 0.22 * kick;
         }
-        let [u, v, depth] = lens(x, 0., z);
-        figures.push((depth,json!({"index":i,"x":u,"y":v,"height":3100.*f.view.zoom/depth,"depth":depth,"tile":[x,z]})));
+        let [u, v, depth] = lens(x, z);
+        let mut h = rig.height(depth);
+        let first = f.shot == Shot::First && i == f.actor;
+        let hidden =
+            first || (rig.close && (depth < 0.35 || (i != f.actor && depth < rig.foreground)));
+        // Keep a finite origin for projectiles and self-healing in first person.
+        let (u, v) = if first {
+            h = 480.;
+            (960., if f.target == i { 825. } else { 1200. })
+        } else {
+            (u, v)
+        };
+        let width = if f.facing.get(i) == Some(&false) {
+            rig.face_width()
+        } else {
+            1.
+        };
+        figures.push((depth,json!({"index":i,"x":u,"y":v,"height":h,"depth":depth,"tile":[x,z],"widthScale":width,"hidden":hidden})));
     }
     figures.sort_by(|a, b| b.0.total_cmp(&a.0));
     let ordered: Vec<Value> = figures.into_iter().map(|x| x.1).collect();
     let (stage, phase, frame, active) = effect(&f);
     Ok(
-        json!({"grid":grid,"figures":ordered,"step":step,"kick":kick,"stage":stage,"phase":phase,"frame":frame,"active":active}),
+        json!({"grid":grid,"figures":ordered,"camera":rig.info(),"step":step,"kick":kick,"stage":stage,"phase":phase,"frame":frame,"active":active}),
     )
 }
 pub(crate) fn dispatch(op: &str, r: &Value) -> Result<Value> {
     match op {
+        "battle.resize" => resize(r),
+        "battle.script" => script::dispatch(r),
         "battle.plan" => plan(parse(&r["log"])?, r["fps"].as_f64().unwrap_or(30.)),
         "battle.frame" => project(Frame::deserialize(r).map_err(|_| "镜头参数不完整".to_owned())?),
         "battle.steps" => {
@@ -618,6 +773,7 @@ mod tests {
     fn depth_order_perspective_and_repeatable_sampling() {
         let view = |p: f64| {
             project(Frame {
+                map: None,
                 tiles: vec![[-2, 2], [2, -2]],
                 actor: 0,
                 target: 1,
@@ -631,6 +787,10 @@ mod tests {
                 cast: 0,
                 flight: 0,
                 staged: false,
+                turn: 0,
+                turntable: false,
+                degrees: 0,
+                facing: vec![],
             })
             .unwrap()
         };
@@ -754,5 +914,221 @@ mod tests {
         )
         .unwrap();
         assert_eq!(cells["cells"], json!([[-3, 1]]));
+    }
+
+    #[test]
+    fn board_keeps_coordinates_and_only_moves_stranded_spawns() {
+        let log = example();
+        let resized =
+            resize(&json!({"log":log,"map":{"cols":12,"rows":8,"src":"@texture/场地-1.png"}}))
+                .unwrap();
+        assert_eq!(resized["log"]["cast"], log["cast"]);
+        assert_eq!(resized["moved"], json!([]));
+        let small = resize(&json!({"log":log,"map":{"cols":2,"rows":2}})).unwrap();
+        assert_eq!(small["moved"].as_array().unwrap().len(), 2);
+        assert!(validate(&small["log"]).is_ok());
+        for map in [
+            json!({"cols":21}),
+            json!({"rows":1}),
+            json!({"src":"../foo.png"}),
+            json!({"dx":-101}),
+            json!({"width":0}),
+            json!({"lines":101}),
+        ] {
+            assert!(resize(&json!({"log":log,"map":map})).is_err());
+        }
+        assert!(resize(&json!({"log":sequence(),"map":{"cols":3,"rows":3}})).is_err());
+        let scene=dispatch("battle.frame",&json!({"map":{"cols":12,"rows":8},"tiles":[[-3,-2],[8,5]],"actor":0,"target":1,"shot":"wide","progress":0,"frames":0})).unwrap();
+        assert_eq!(scene["grid"].as_array().unwrap().len(), 9);
+        assert_eq!(scene["grid"][0].as_array().unwrap().len(), 13);
+        assert_eq!(
+            dispatch(
+                "battle.steps",
+                &json!({"map":{"cols":12,"rows":8},"start":[8,5],"occupied":[],"path":[]})
+            )
+            .unwrap()["cells"],
+            json!([[7, 5], [8, 4]])
+        );
+    }
+    #[test]
+    fn multilingual_script_roundtrip_and_safe_names() {
+        let mut log = sequence();
+        log["cast"][1]["name"] = json!("小:黑; \"二\"");
+        log["skills"][0]["name"] = json!("#1,=斩");
+        log["moves"][0]["text"] = json!("⭐：先说；[先=别动]，\"Okay\"！");
+        log["moves"][3]["legacy"] = json!(true);
+        for lang in ["en", "zh", "ja", "zh-Hant"] {
+            let out = script::dispatch(&json!({"lang":lang,"log":log})).unwrap();
+            let parsed =
+                script::dispatch(&json!({"log":log,"text":out["text"],"lang":lang})).unwrap();
+            assert_eq!(parsed["moves"], log["moves"]);
+            assert_eq!(parsed["text"], out["text"]);
+        }
+        log["cast"][1]["name"] = json!("小白");
+        assert!(script::dispatch(&json!({"log":log,"text":"【小白:移动=(1,5)】"})).is_err());
+        let out = script::dispatch(&json!({"log":log})).unwrap();
+        assert!(out["text"].as_str().unwrap().contains("#4:"));
+        assert_eq!(
+            script::dispatch(&json!({"log":log,"text":out["text"]})).unwrap()["moves"],
+            log["moves"]
+        );
+    }
+    #[test]
+    fn mixed_languages_route_around_pieces_and_report_source_lines() {
+        let mut log = example();
+        log["cast"][0]["z"] = json!(-1);
+        let text="【小黑:移动=（1,5）】\n[小白:say=\"Hi!\";shot=wide]\n【小白：攻撃＝小黑，交锋，8；秒=1.234】\n【小黑:互動=小白,鞠躬;回合=2】";
+        let parsed = script::dispatch(&json!({"log":log,"text":text})).unwrap();
+        assert_eq!(
+            parsed["moves"][0]["path"]
+                .as_array()
+                .unwrap()
+                .last()
+                .unwrap(),
+            &json!([-3, 2])
+        );
+        assert!(!parsed["moves"][0]["path"]
+            .as_array()
+            .unwrap()
+            .contains(&json!([-2, -1])));
+        assert_eq!(parsed["moves"][2]["ms"], 1234);
+        for bad in [
+            "【小黑:移动=(2,2)】",
+            "【小黑:移动=(9,9)】",
+            "【小黑:移动=(1,0)】",
+            "【小黑:移动=(1,-32768)】",
+            "[小黑:attack=小白,交锋,xx]",
+            "【小黑:表演=飞】",
+            "【小黑:攻击=小白,交锋,0;秒=NaN】",
+            "【小黑:对白=\"未闭合】",
+            "【小白:互动=小白,欢呼】",
+        ] {
+            let source = format!("// note\n\n{bad}");
+            let e = script::dispatch(&json!({"log":log,"text":source})).unwrap_err();
+            assert!(e.starts_with("第 3 行"), "{e}");
+        }
+    }
+    #[test]
+    fn one_shorthand_move_reaches_the_opposite_corner() {
+        let mut log = example();
+        log["map"] = json!({"cols":20,"rows":20});
+        log["version"] = json!(3);
+        log["cast"][0]["x"] = json!(-3);
+        log["cast"][0]["z"] = json!(-2);
+        let data = script::dispatch(&json!({"log":log,"text":"[小白:move=(20,20)]"})).unwrap();
+        assert_eq!(data["moves"][0]["path"].as_array().unwrap().len(), 38);
+        assert_eq!(data["moves"][0]["path"][37], json!([16, 17]));
+    }
+
+    #[test]
+    fn walk_profiles_hold_one_step_and_cap_only_the_camera() {
+        let mut req = json!({"tiles":[[-2,1],[2,-1]],"actor":0,"target":0,"shot":"push","progress":0.5,"frames":0,"kind":"walk","staged":true});
+        let mut distances = vec![];
+        for n in 1..=32 {
+            let path: Vec<_> = (0..n)
+                .map(|i| [if i % 2 == 0 { -1 } else { -2 }, 1])
+                .collect();
+            req["path"] = json!(path);
+            req["progress"] = json!(0.5);
+            let mid = dispatch("battle.frame", &req).unwrap();
+            assert_eq!(mid["camera"]["walkTier"], n.min(12));
+            let distance = mid["camera"]["distance"].as_f64().unwrap();
+            if n > 12 {
+                assert_eq!(distance, distances[11]);
+            } else if n > 1 {
+                assert!(distance < distances[n - 2]);
+            }
+            distances.push(distance);
+            req["progress"] = json!(1.);
+            let end = dispatch("battle.frame", &req).unwrap();
+            if n == 1 {
+                assert_eq!(mid["grid"], end["grid"]);
+            }
+            assert_eq!(
+                end["figures"][1]["tile"][0].as_f64(),
+                Some(f64::from(path[n - 1][0]))
+            );
+        }
+        let mut log = example();
+        log["moves"] = json!([{"kind":"walk","id":1,"actor":4,"target":4,"path":[[-1,1]],"round":1,"shot":"push","ms":600}]);
+        let built = plan(parse(&log).unwrap(), 30.).unwrap();
+        assert_eq!(
+            built["camera"],
+            json!([[0, 960, 540, 100, 0], [17, 960, 540, 100, 0]])
+        );
+        assert_eq!(built["legacyCamera"][1][3], 108);
+    }
+    #[test]
+    fn rotations_are_relative_card_free_and_multilingual() {
+        let mut log = example();
+        log["map"] = json!({"rotation":-20});
+        log["cast"][0]["faceCamera"] = json!(false);
+        let text="【地图:旋转=90;秒=2】\n【小白:攻击=小黑,交锋,10;镜头=越肩】\n[map:rotate=-30]\n【小白:对白=\"你好\";镜头=第一人称】\n【小白:移动=(3,4);镜头=第三人称】";
+        log["moves"] =
+            dispatch("battle.script", &json!({"log":log,"text":text})).unwrap()["moves"].clone();
+        for lang in ["zh", "zh-Hant", "ja", "en"] {
+            let fmt = dispatch("battle.script", &json!({"log":log,"lang":lang})).unwrap();
+            let parsed = dispatch(
+                "battle.script",
+                &json!({"log":log,"lang":lang,"text":fmt["text"]}),
+            )
+            .unwrap();
+            assert_eq!(parsed["moves"], log["moves"]);
+        }
+        let built = plan(parse(&log).unwrap(), 30.).unwrap();
+        assert_eq!(built["facing"], json!([false, true]));
+        assert_eq!(built["items"][0]["after"], json!([80, 95]));
+        assert_eq!(built["items"][1]["turn"], 90);
+        assert_eq!(built["turn"], 60);
+        for text in [
+            "[map:rotate=0]",
+            "[map:rotate=-361]",
+            "[map:rotate=360;shot=first]",
+            "[map:rotate=1.2]",
+            "[#4:rotate=20]",
+        ] {
+            assert!(
+                dispatch("battle.script", &json!({"log":log,"text":text})).is_err(),
+                "{text}"
+            );
+        }
+        log["moves"][0]["actor"] = json!(4);
+        assert!(validate(&log).is_err());
+    }
+    #[test]
+    fn a_full_spin_keeps_the_rim_in_frame_without_zoom_pulses() {
+        let mut req = json!({"tiles":[[-3,-2],[3,2]],"actor":0,"target":0,"frames":0,"staged":true,"shot":"wide","kind":"rotate","degrees":360,"facing":[false,true]});
+        for i in 0..=72 {
+            req["progress"] = json!(f64::from(i) / 72.);
+            let scene = dispatch("battle.frame", &req).unwrap();
+            for row in scene["grid"].as_array().unwrap() {
+                for p in row.as_array().unwrap() {
+                    assert!((0.0..=1920.0).contains(&p[0].as_f64().unwrap()));
+                    assert!((0.0..=1040.0).contains(&p[1].as_f64().unwrap()));
+                }
+            }
+            assert_eq!(scene["camera"]["distance"], 12.9);
+        }
+    }
+    #[test]
+    fn near_rigs_keep_a_projectile_anchor_and_hide_only_the_pov_body() {
+        let mut req = json!({"tiles":[[0,0],[0,-1],[0,2]],"actor":0,"target":1,"progress":0.48,"frames":0,"kind":"attack","staged":true});
+        for shot in ["first", "third", "shoulder"] {
+            req["shot"] = json!(shot);
+            let scene = dispatch("battle.frame", &req).unwrap();
+            let figure = |i: u64| {
+                scene["figures"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|v| v["index"] == i)
+                    .unwrap()
+            };
+            assert_eq!(figure(0)["hidden"], shot == "first");
+            assert_eq!(figure(1)["hidden"], false);
+            assert_eq!(figure(2)["hidden"], true);
+            assert!(figure(0)["height"].as_f64().unwrap() > 0.);
+            assert!((300.0..=1600.0).contains(&figure(1)["x"].as_f64().unwrap()));
+        }
     }
 }

@@ -1450,6 +1450,7 @@
     if(MW.Atelier?.practicing){if(!silent)MW.Atelier.finish();return;}
     if (S.mode==='stage' && MW.Perf?.pending) await MW.Perf.pending;
     if (!S.doc) return;
+    if (!silent && MW.BattleWorkspace?.flushDatabase()===false) return;
     if (S.ui.previewDoc) return MW.toast('示例画面只是预览，没有需要保存的改动', 'warn');
     S.ui.saving = true; MW.emit('save-state');
     try {
@@ -1489,7 +1490,8 @@
       MW.Home?.remember({name:r.name||name,title:name});
       S.ui.saveError = null;
       MW.emit('save-state');
-      if (!silent) MW.toast(`已保存到 ${r.path || 'projects/' + name}`);
+      if (!silent && MW.BattleWorkspace?.unsaved) MW.toast('工程已保存，但战斗排演还没写入。请在战斗剧本中转到专业模式，再保存工程。','warn',5000);
+      else if (!silent) MW.toast(`已保存到 ${r.path || 'projects/' + name}`);
       return r;
     } catch (e) {
       S.ui.saving = false;
@@ -1503,7 +1505,7 @@
   MW.confirmReplace = async () => {
     if(MW.Atelier?.practicing){MW.Atelier.finish();return false;}
     const docDirty = MW.hasUnsavedDocChanges();
-    const what=[docDirty?'工程改动':'',MW.Composer?.unsaved?'演出草稿或候场内容':''].filter(Boolean);
+    const what=[docDirty?'工程改动':'',MW.Composer?.unsaved?'演出草稿或候场内容':'',MW.BattleWorkspace?.unsaved?'尚未提交的战斗排演':''].filter(Boolean);
     return !what.length || await MW.native.confirm(what.join('、')+'还未保存。继续会丢弃这些改动。要继续吗？', '未保存改动');
   };
   let replacing=false;

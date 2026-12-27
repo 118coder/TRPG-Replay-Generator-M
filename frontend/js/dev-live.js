@@ -10,7 +10,7 @@
   function busy(){
     const s=MW.S;
     return !s || s.ui.compileBusy || s.playing || s.ui.saving || s.ui.previewDoc || pressed ||
-      MW.hasUnsavedDocChanges?.() || MW.Composer?.unsaved || MW.Composer?.active || MW.Perf?.pending ||
+      MW.hasUnsavedDocChanges?.() || MW.BattleWorkspace?.unsaved || s.mode==='battle' || MW.Composer?.unsaved || MW.Composer?.active || MW.Perf?.pending ||
       MW.Atelier?.practicing || document.querySelector('#modalRoot.open,dialog[open],#tlClipPop.open') ||
       document.activeElement?.matches('textarea,input,[contenteditable=true]');
   }
@@ -28,7 +28,8 @@
     if(!s.ready||!s.doc||MW.Home?.active){sessionStorage.removeItem(key);return;}
     // Tab-only checkpoint, never overwrite project files. Do not discard edits on quota failure.
     const {doc,mode,time,selection,source,mediaSource,episodes,localBundle}=s;
-    const saved={doc,mode,time,line:selection.line,source,mediaSource,episodes,localBundle,when:Date.now()};
+    // WeakMap 中的工程卡库、自由编排和演出草稿也要随开发页重载恢复。
+    const saved={doc:MW.EditWorkspace?.pack(doc)??doc,mode,time,line:selection.line,source,mediaSource,episodes,localBundle,when:Date.now()};
     // Keep native undo history for small projects. Do not copy a giant project 60 times.
     const minimal=JSON.stringify(saved);
     if(minimal.length*(s.undo.length+s.redo.length+1)<1500000){
@@ -42,6 +43,7 @@
       // Re-register media permissions after a Rust restart, before compiling the restored document.
       if(saved.source?.path)await MW.api.rgpjOpen(saved.source.path,saved.source.episode);
       else if(saved.localBundle?.name)await MW.api.load(saved.localBundle.name,saved.localBundle.episode);
+      MW.EditWorkspace?.restore(saved.doc);
       return {...r,...saved};
     };
     MW.DevPosition=async()=>{

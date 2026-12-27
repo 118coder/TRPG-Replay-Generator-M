@@ -835,7 +835,7 @@
     $('#cmHead').innerHTML=`<div class="cm-mode" role="group" aria-label="演出台页面">${nav}</div>
       <input id="cmTitle" maxlength="72" aria-label="模板名称" value="${esc(doc.name)}" title="修改模板名称"><span class="cm-state" data-state="${clean?(selectedTemplate?'saved':instance?'linked':'draft'):'dirty'}" title="${clean?(instance?'当前演出独立编辑，点击应用后才更新原剧本':'草稿已保存或未修改'):'当前草稿有未保存修改'}">${clean?(selectedTemplate?'已保存':instance?'剧本实例':'草稿'):'有修改'}</span>
       <button id="cmIssue" type="button" hidden></button><label class="cm-duration">${icon('clock')}<input id="cmDuration" type="number" step="0.1" min="0.1" max="600" value="${displayTime(doc.n)}" title="调整时长，可选择整体缩放、延长末尾或固定碰撞点">秒</label>
-      <span class="grow"></span>${layout.group('cmCreateMore','新建与工具',btn('new','新建演出','plus')+btn('recipes','组合模板','sparkle')+btn('dialogue','多人互动','duet')+btn('battleLog',doc.layers.some(l=>l.extra?.battleLog)?'编辑战斗日志':'战斗剧本 · 试用','film'))}${btn('save',selectedTemplate?'更新模板':'保存模板','save','','保存全部容器、候场素材和动作')}${selectedTemplate?btn('saveAs','另存为'):''}
+      <span class="grow"></span>${layout.group('cmCreateMore','新建与工具',btn('new','新建演出','plus')+btn('recipes','组合模板','sparkle')+btn('dialogue','多人互动','duet')+btn('battleLog',doc.layers.some(l=>l.extra?.battleLog)?'编辑战斗日志':'战斗剧本','film'))}${btn('save',selectedTemplate?'更新模板':'保存模板','save','','保存全部容器、候场素材和动作')}${selectedTemplate?btn('saveAs','另存为'):''}
       ${instance?btn('update',`应用修改到剧本`,'check','primary'):''}${btn('apply',instance?'插入副本':'应用到剧本','send',instance?'':'primary',`只插入上场内容，放在第 ${S.selection.line||1} 行之后。候场内容请另存模板`)} `;
     MW.$('#undoBtn').disabled=!undoStack.length;MW.$('#redoBtn').disabled=!redoStack.length;paintLink();
     if(encoded==null)desk.diagnose('校验未通过');else if(draftWarning)desk.check();
@@ -1972,44 +1972,68 @@
   }
   function editBattle(createNew){
     const board=createNew?null:current()?.extra?.battleLog?current():doc.layers.find(l=>l.extra?.battleLog);
+    stop();return MW.BattleWorkspace.open(board);
+  }
+  // 只查询可继续的原层。切到战斗模式不克隆草稿，也不新建战斗。
+  function currentBattle(){
+    const layer=current();
+    if(!Array.isArray(layer?.extra?.battleLog?.moves)||layer.lock)return null;
+    if(instance&&(instance.warning||MW.locateRef(instance.ref)!==S.selection.line||MW.getLine(S.selection.line)!==instance.raw))return null;
+    return layer;
+  }
+  // 仅在明确新建或编辑原层后才取得快照。新建传 null，永不复用旧日志。
+  function battleSource(board){
     if(board?.lock)throw Error('请先解锁战棋场景层');
-    stop();const owner=S.doc,script=owner.rgl,source=doc,sourceState=draftText(doc),origin=instance;
-    const original=board?source:null,update=!!(original&&origin),line=S.selection.line;
-    const currentOwner=()=>active&&S.doc===owner&&owner.rgl===script&&doc===source&&instance===origin&&draftText(doc)===sourceState&&S.selection.line===line;
-    MW.Features.Composer.openBattle({fps:doc.fps,original,board,update,compare:desk.compare,
-      async commit(result,post,afterLine=line){
-        const {doc:next,board:track,plan}=result;
+    const key=workspaceKey(),original=board?structuredClone(doc):null,sourceState=board&&draftText(doc);
+    const origin=board&&instance,update=!!origin,rate=original?.fps||fps();
+    const matches=()=>{
+      if(!original)return true;
+      const prior=!doc&&drafts.get(key);
+      return sourceState!==null&&draftText(doc||prior?.doc)===sourceState&&(doc?instance:prior?.instance)===origin;
+    };
+    return {fps:rate,original,board,update,compare:desk.compare,matches,
+      async commit(result,post,afterLine){
+        const {doc:next,board:track,plan}=result,owner=S.doc,script=owner?.rgl;
+        const currentOwner=()=>owner&&S.doc===owner&&owner.rgl===script&&workspaceKey()===key&&matches()&&fps()===rate;
         if(!plan.items.length)throw Error('先记录一次行动。');
-        if(!currentOwner())throw Error('打开日志后原稿有变化，未覆盖原稿。请重新打开。');
+        if(!currentOwner())throw Error('演出台原稿或帧率已变化，未覆盖原稿。请先核对演出台。');
         checkedLine(next);checkedLine(E.project(next));
-        if(!original&&MW.Composer.unsaved){
-          if(!await desk.compare('切换到战斗演出？','当前草稿还没保存。换稿后可在演出台撤销恢复，也可以取消，先保存模板。','切换草稿'))return false;
+        const prior=doc,priorState=doc&&draftText(doc);
+        if(!original&&(MW.Composer.unsaved||!doc&&MW.EditWorkspace.draft)){
+          if(!await desk.compare('切换到战斗演出？','演出台已有草稿。换稿后可在演出台撤销恢复，也可以取消，先保存模板。','切换草稿'))return false;
           if(!currentOwner())throw Error('当前剧本已变化，未覆盖原稿。');
         }
         if(post){
           if(track.off||track.hidden||!MW.Containers.enabled(track,next))throw Error('战棋层未上场或被隐藏，请先在演出台打开它。');
-          let idx=clamp(afterLine||1,0,MW.lines().length);const lines=MW.lines();
+          const lines=MW.lines();let idx=clamp(afterLine||1,0,lines.length);
           while(idx>0&&/^(?:#e\b|<at>)/.test(lines[idx-1].trim()))idx--;
           const at=update?MW.locateRef(origin.ref):idx+1;
           if(update&&(!at||MW.getLine(at)!==origin.raw||origin.warning))throw Error('剧本原行有变化，已停止写入。');
           if(!await desk.compare('转到专业模式前核对',`${update?'更新':'新建'}第 ${at} 行 · ${plan.items.length} 次行动 · ${next.n} 帧\n${update?'只替换原来的演出行':'插入一段可编辑演出，其他剧本内容顺延'}。`,'确认并前往'))return false;
-          if(!currentOwner())throw Error('当前剧本已变化，未覆盖原稿。');
+        }
+        if(!currentOwner()||S.mode!=='battle')throw Error('当前剧本已变化，未覆盖原稿。');
+        // 仅在用户确认后才接管演出台。其异步加载期间切模式、换工程或更改原稿都要取消写入。
+        await MW.setMode('stage');
+        if(!active||S.mode!=='stage'||!currentOwner()||prior&&(doc!==prior||draftText(doc)!==priorState)){
+          if(S.mode==='stage'&&S.doc===owner)await MW.setMode('battle');
+          throw Error('演出台未就绪或原稿已变化，战斗排演已保留。');
         }
         layout.reset();
         if(original){remember();doc=next;}
         else {replace(next);savedState='';}
         head=track.a;selected=track.id;selectedIds=new Set([track.id]);page='edit';compScope=track.parent||0;
+        if(compTabs?.active()==='home')compTabs.openMain(doc.name);
         expanded.add(track.id);transformClosed.delete(track.id);tlCat='all';tlFilter='';inspTab='props';group='效果预设';
         render();keepDraft();
         if(post){
           await apply(update,afterLine);if(pendingWrite)await pendingWrite;
           const at=instance&&MW.locateRef(instance.ref);
           if(S.doc!==owner||!at||instance.warning||MW.getLine(at)!==instance.raw)throw Error('已保留演出台草稿，剧本原行不可用。');
-          await MW.setMode('pro');if(S.doc===owner)MW.selectLine(at,{seek:true});
+          if(S.mode==='stage'&&doc===next){await MW.setMode('pro');if(S.doc===owner)MW.selectLine(at,{seek:true});}
         }else MW.toast('已放入演出台，点「应用到剧本」才写入剧本。','ok');
         return true;
       }
-    });
+    };
   }
   async function action(a){
     // 只按第一个冒号切分：后面的参数里允许再带冒号（如 sysSpeaker:编号:座位）。
@@ -3474,10 +3498,10 @@
       if(k===' '||k==='enter'||k==='delete'){e.preventDefault();rack.keyAction(k);return true;}
     }
     if(page==='rack'&&!mod&&k==='a'){e.preventDefault();run('rackAdd:角色');return true;}
-    if(page==='rack'&&!mod&&['1','2','3','4'].includes(k))return false;
+    if(page==='rack'&&!mod&&['1','2','3','4','5'].includes(k))return false;
     if(page==='rack'&&!(mod&&['z','y'].includes(k)))return true;
     const cmd=e.altKey&&['arrowup','arrowdown'].includes(k)?(k==='arrowup'?'up':'down'):mod?({z:e.shiftKey?'redo':'undo',y:'redo',c:'copyKey',v:'pasteKey',d:'copy'})[k]:({' ':'play',arrowleft:'prev',arrowright:'next',delete:'remove',i:'markIn',o:'markOut'})[k];
-    if(!cmd)return !['1','2','3','4'].includes(k)&&!(mod&&k==='k');
+    if(!cmd)return !['1','2','3','4','5'].includes(k)&&!(mod&&k==='k');
     e.preventDefault();run(cmd);return true;
   }
   function suspend(){
@@ -3505,7 +3529,7 @@
     if (!active) return;
     return replace(raw, '');
   }
-  MW.Composer={stop,persistDraft:()=>keepDraft(true),stackRecipe(recipe,after=false,preview){
+  MW.Composer={stop,currentBattle,battleSource,persistDraft:()=>keepDraft(true),stackRecipe(recipe,after=false,preview){
     if(!doc||!recipe)throw Error('请先打开演出台和模板');
     const at=after?Math.max(0,...doc.layers.filter(l=>!l.off).map(l=>l.b)):now();
     const draft=MW.ShowRecipes.stack(doc,recipe,{at,preview,selected:current()?.id});checkedLine(draft);

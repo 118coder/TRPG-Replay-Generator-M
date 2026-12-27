@@ -2547,7 +2547,7 @@
       box._previewState = null;
       if (typeof onClose === 'function') onClose();
     },
-    compositeTools:{ease,look,getImage,spineFrame,gifFrame,gifWhen: (key) => Gif?.when?.(key) || null,paintBg,getVideo,syncVideo,trackVideo,keepFrame,keyedVideo,sampleKeyColor,sampleKeyBorder,releaseVideos,actFor,drawEmo,drawTitleFx,
+    compositeTools:{ease,look,drawBubble,getImage,spineFrame,gifFrame,gifWhen: (key) => Gif?.when?.(key) || null,paintBg,getVideo,syncVideo,trackVideo,keepFrame,keyedVideo,sampleKeyColor,sampleKeyBorder,releaseVideos,actFor,drawEmo,drawTitleFx,
       drawParticles,drawCurtain,drawLens,drawChannels,drawFxShot,lensFilterString,aux,compositeTransition},
     propThumb(cv,key){drawProp(cv.getContext('2d'),{name:'',key,x:cv.width/2,y:cv.height/2+8,scale:cv.height/260,alpha:100},look());},
     backgroundThumb: (key, w = 160, h = 90) => {

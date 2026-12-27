@@ -249,6 +249,33 @@ with tempfile.TemporaryDirectory(dir=base,prefix='movie-ci-') as name:
         deltas.append(round(diff(frames[t*1728:(t+1)*1728],image),3))
     assert max(deltas)<6 and len(set(stills))==6,deltas
     print('PASS 战棋对白、移动、释放、途中、命中、互动：48 帧 MP4 对 6 次独立 PNG，平均色差',deltas,flush=True)
+    # v3: the projected ground is a real local texture, including cold PNG seeks.
+    battle.update(version=3,map=dict(cols=9,rows=6,width=115,height=110,dx=5,dy=-4,lines=30))
+    battle['cast'][1].update(x=5,z=-1)
+    def map_scene():
+        return {'config':{'frameRate':10},'rgl':'<compose>:name=地图,time=(0,48),data='+json.dumps({'版本':2,'帧率':10,'图层':[board]},ensure_ascii=False,separators=(',',':'))}
+    plain=rgb(render(doc=map_scene(),generate=True,format='png',start=14,width=320)['path'])
+    run('ffmpeg','-v','error','-f','lavfi','-i','color=c=yellow:s=180x120','-frames:v','1',str(textures/'arena.png'))
+    battle['map']['src']='@texture/arena.png'
+    clip=rgb(render(doc=map_scene(),generate=True,start=10,end=18,width=320,audio=False,crf=10)['path'])
+    still=rgb(render(doc=map_scene(),generate=True,format='png',start=14,width=320)['path'])
+    assert len(clip)==8*1728 and diff(plain,still)>8 and diff(clip[4*1728:5*1728],still)<6
+    print('PASS 自定义地图离线出片，底图差值、MP4 对 PNG 平均色差',round(diff(plain,still),3),round(diff(clip[4*1728:5*1728],still),3),flush=True)
+    # Independent map turn, POV travel, shoulder attack and third-person interaction.
+    # A standalone image has no earlier frames from which to inherit the angle.
+    battle['map']['rotation']=-30
+    battle['cast'][1]['faceCamera']=False
+    battle['moves']=[dict(id=1,round=1,kind='rotate',actor=0,target=0,degrees=120,ms=1200,shot='wide'),
+        dict(id=2,round=1,kind='walk',actor=1,target=1,path=[[-1,1]],ms=1000,shot='first'),
+        dict(battle['moves'][2],id=3,ms=1400,shot='shoulder'),dict(battle['moves'][3],ms=1200,shot='third')]
+    multi=map_scene();frames=rgb(render(doc=multi,generate=True,start=0,end=48,width=320,audio=False,crf=10)['path'])
+    assert len(frames)==48*1728
+    samples=[5,16,29,40];deltas=[];stills=[]
+    for t in samples:
+        image=rgb(render(doc=multi,generate=True,format='png',start=t,width=320)['path']);stills.append(image)
+        deltas.append(round(diff(frames[t*1728:(t+1)*1728],image),3))
+    assert len(set(stills))==4 and max(deltas)<6,deltas
+    print('PASS 地图旋转、第一人称、越肩和第三人称：48 帧 MP4 对 4 次冷启动 PNG',deltas,flush=True)
     # 两份剧本共享音乐、视频和全局字幕。选段在第一条剧本内部开始，在第二条剧本内部结束。
     def meta(tag,**data):return '# mw-'+tag+':'+json.dumps(data,ensure_ascii=False,separators=(',',':'))
     track=[meta('global',id='bg',kind='music',start=0,frames=20,value='@/tone.wav',volume=85,fadeIn=5,fadeOut=5),

@@ -11,6 +11,7 @@ enum Place {
     Portrait(String, String),
     Override(String),
     Workspace(String, String, Box<Link>),
+    BattleCard(String),
 }
 pub(super) struct Link {
     pub line: usize,
@@ -25,13 +26,17 @@ impl Link {
             Place::Media(r) | Place::Script(r) | Place::Json(r) => r.start.to_string(),
             Place::Portrait(n, s) => serde_json::to_string(&(n, s)).unwrap(),
             Place::Override(k) => k.clone(),
+            Place::BattleCard(pointer) => pointer.clone(),
             Place::Workspace(source, field, inner) => format!("{source}/{field}/{}", inner.id()),
         };
         format!("{}:{}:{offset}", self.line, self.field)
     }
     // 单独指令使用分隔符；模板 JSON 和带引号的媒体字段允许逗号、等号。
     pub fn accepts(&self, path: &str) -> bool {
-        if matches!(self.field.as_str(), "battle_actor" | "battle_frame") {
+        if matches!(
+            self.field.as_str(),
+            "battle_actor" | "battle_frame" | "battle_map"
+        ) {
             return moworkshop_kernel::is_battle_texture(path);
         }
         !matches!(self.field.as_str(), "video" | "texture") || !path.contains([',', '|', '='])
@@ -54,6 +59,14 @@ impl Link {
                 doc.portraits.entry(n).or_default().insert(s, path);
             }
             Place::Override(k) => doc.overrides.lines.entry(k).or_default().music = Some(path),
+            Place::BattleCard(pointer) => {
+                if let Some((prefix, mut data)) = workspace(doc) {
+                    if let Some(slot) = data.pointer_mut(&pointer) {
+                        *slot = serde_json::Value::String(path);
+                        doc.meta.describe = format!("{prefix}{WORKSPACE}{data}");
+                    }
+                }
+            }
             Place::Workspace(source, field, inner) => {
                 if let Some((prefix, mut data)) = workspace(doc) {
                     if let Some(row) = data
@@ -209,6 +222,14 @@ fn layers(text: &str, data: &str, line: usize, out: &mut Vec<Link>) {
                     add(field, &raw);
                 }
             };
+            if let Some(map) = log
+                .get("map")
+                .and_then(|raw| serde_json::from_str::<Object>(raw.get()).ok())
+            {
+                if let Some(src) = map.get("src") {
+                    texture("battle_map", src);
+                }
+            }
             if let Some(cast) = log
                 .get("cast")
                 .and_then(|r| serde_json::from_str::<Vec<Object>>(r.get()).ok())
@@ -319,6 +340,51 @@ fn workspace(doc: &ProjectDoc) -> Option<(String, serde_json::Value)> {
     }
     Some((prefix.to_owned(), data))
 }
+// 工程数据库不是演出行。尚未创建战斗时，立绘和三段序列帧也要随工程搬家。
+// 仅索引允许的纹理字段，不能把角色名、技能名等任意文本当作文件路径。
+fn collect_battle_cards(cards: &serde_json::Value, out: &mut Vec<Link>) {
+    let mut add = |value: &serde_json::Value, field: &str, name: &str, slot: String| {
+        if let Some(path) = value
+            .as_str()
+            .filter(|s| moworkshop_kernel::is_battle_texture(s))
+        {
+            out.push(Link {
+                line: 0,
+                name: format!("战斗数据库 · {name}"),
+                field: field.into(),
+                value: path.into(),
+                place: Place::BattleCard(format!("/battleLibrary/{slot}")),
+            });
+        }
+    };
+    if let Some(cast) = cards["cast"].as_array() {
+        for (i, actor) in cast.iter().take(10).enumerate() {
+            add(
+                &actor["src"],
+                "battle_actor",
+                actor["name"].as_str().unwrap_or("角色卡"),
+                format!("cast/{i}/src"),
+            );
+        }
+    }
+    if let Some(skills) = cards["skills"].as_array() {
+        for (i, skill) in skills.iter().take(16).enumerate() {
+            for phase in ["castFrames", "flightFrames", "frames"] {
+                if let Some(frames) = skill[phase].as_array() {
+                    for (j, path) in frames.iter().take(60).enumerate() {
+                        add(
+                            path,
+                            "battle_frame",
+                            skill["name"].as_str().unwrap_or("技能卡"),
+                            format!("skills/{i}/{phase}/{j}"),
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
 // 在每份源文本内按字节偏移排序，提交时倒序编辑，所有坐标始终对应初始快照。
 pub(super) fn collect(doc: &ProjectDoc) -> Vec<Link> {
     let mut out = vec![];
@@ -374,6 +440,9 @@ pub(super) fn collect(doc: &ProjectDoc) -> Vec<Link> {
     }
     // Inactive sources and retained composer drafts need the same copy/relink/pack traversal.
     if let Some((_, data)) = workspace(doc) {
+        if let Some(cards) = data.get("battleLibrary") {
+            collect_battle_cards(cards, &mut out);
+        }
         if let Some(sources) = data.get("sources").and_then(|v| v.as_object()) {
             for (source, row) in sources {
                 if !["script", "timeline"].contains(&source.as_str()) {
@@ -436,11 +505,47 @@ mod workspace_tests {
     use super::*;
 
     #[test]
+    fn library_assets_without_a_battle_are_portable_and_relinked_independently() {
+        let mut doc = ProjectDoc {
+            rgl: "[甲]:@texture/a.png".into(),
+            ..Default::default()
+        };
+        let data = serde_json::json!({"version":1,"active":"script","sources":{},"battleLibrary":{
+            "cast":[{"name":"@texture/a.png","src":"@texture/a.png"},{"src":"hei-normal"}],
+            "skills":[{"castFrames":["@texture/a.png"],"flightFrames":["@texture/b.png"],
+                "frames":["@texture/c.png","@texture/../skip.png"],"name":"@texture/ignore.png"}]}});
+        doc.meta.describe = format!("说明{WORKSPACE}{data}");
+        let refs = collect(&doc);
+        assert_eq!(refs.len(), 4);
+        assert_eq!(
+            refs.iter()
+                .map(Link::id)
+                .collect::<std::collections::BTreeSet<_>>()
+                .len(),
+            4
+        );
+        assert!(refs
+            .iter()
+            .all(|r| r.accepts(&r.value) && !r.accepts("@/video.mp4")));
+        for item in refs.into_iter().rev() {
+            if item.field == "battle_actor" {
+                item.replace(&mut doc, "@texture/new.png".into());
+            }
+        }
+        let (prefix, result) = workspace(&doc).unwrap();
+        assert_eq!(prefix, "说明");
+        assert_eq!(doc.rgl, "[甲]:@texture/a.png");
+        let mut expected = data;
+        expected["battleLibrary"]["cast"][0]["src"] = serde_json::json!("@texture/new.png");
+        assert_eq!(result, expected);
+    }
+
+    #[test]
     fn battle_paths_are_typed_and_include_inactive_drafts() {
         let mut doc = moworkshop_kernel::project::sample_doc();
         doc.media.clear();
         doc.portraits.clear();
-        let log = serde_json::json!({"cast":[{"name":"@texture/omit.png","src":"@texture/role.png"},{"src":"bai-normal"}],
+        let log = serde_json::json!({"map":{"src":"@texture/arena.png"},"cast":[{"name":"@texture/omit.png","src":"@texture/role.png"},{"src":"bai-normal"}],
             "skills":[{"name":"星\"环","castFrames":["@texture/start.png"],"flightFrames":["@texture/fly.png"],"frames":["@texture/1.png","@texture/2.png","@texture/../outside.png"]}]});
         let board = serde_json::json!({"图层":[{"类型":"场景","battleLog":log}]});
         let scene = format!("<compose>:name=战斗,time=(0,48),data={board}");
@@ -448,7 +553,8 @@ mod workspace_tests {
         let data = serde_json::json!({"version":1,"active":"script","sources":{"timeline":{"rgl":"","draft":{"rgl":scene}}}});
         doc.meta.describe = format!("{WORKSPACE}{data}");
         let refs = collect(&doc);
-        assert_eq!(refs.len(), 10);
+        assert_eq!(refs.len(), 12);
+        assert_eq!(refs.iter().filter(|r| r.field == "battle_map").count(), 2);
         assert!(refs
             .iter()
             .all(|l| l.accepts(&l.value) && !l.accepts("@/picture.png")));

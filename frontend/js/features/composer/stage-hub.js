@@ -70,7 +70,7 @@
             <button type="button" data-cm="hubQuick:blank">5 秒空白</button>
             <button type="button" data-cm="hubQuick:duet">双人立绘互动</button>
             <button type="button" data-cm="hubQuick:impact">震屏与闪光</button>
-            <button type="button" data-cm="battleNew" title="手填行动和伤害，生成可调整的战棋镜头">战斗剧本 · 试用</button>
+            <button type="button" data-cm="battleNew" title="切到战斗剧本模式，排演走位、技能与对白">战斗剧本</button>
           </div>
     </div>`;
   }

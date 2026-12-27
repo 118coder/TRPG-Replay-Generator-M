@@ -372,6 +372,7 @@ pub(super) fn run(
         if current(app) != root {
             return Err("版本冲突：工程目录已切换，请重新检测".into());
         }
+        let prior_description = doc.meta.describe.clone();
         for (item, next) in edits.into_iter().rev() {
             item.replace(doc, next);
         }
@@ -381,7 +382,10 @@ pub(super) fn run(
                 .lock()
                 .map_err(|_| "素材登记失败")?
                 .extend(files);
-            result["updated"] = json!({"media":doc.media,"rgl":doc.rgl,"portraits":doc.portraits,"overrides":doc.overrides})
+            result["updated"] = json!({"media":doc.media,"rgl":doc.rgl,"portraits":doc.portraits,"overrides":doc.overrides});
+            if doc.meta.describe != prior_description {
+                result["updated"]["meta"] = json!(doc.meta);
+            }
         }
     }
     Ok(result)

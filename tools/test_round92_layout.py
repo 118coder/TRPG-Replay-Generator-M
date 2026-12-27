@@ -1,4 +1,4 @@
-"""Exercise the real four workspaces at laptop sizes using a disposable sample."""
+"""Exercise the five workspaces at laptop sizes using a disposable sample."""
 import json
 import tempfile
 from playwright.sync_api import sync_playwright
@@ -38,12 +38,19 @@ def exercise(page,url):
     if page.locator('#modalRoot.open').count():page.locator('#modalRoot .modal-close').first.click()
     page.evaluate('()=>{delete document.body.dataset.home}')
     result={};original=page.evaluate('()=>MW.S.doc.rgl')
-    for mode in ('normal','pro','avg','stage'):
+    for mode in ('normal','pro','avg','battle','stage'):
         open_mode(page,mode)
         for w,h in [(1600,900),(1280,720),(1024,680)]:
             page.set_viewport_size({'width':w,'height':h});name=mode+str(w)
             result[name]=snapshot(page,name)
             assert result[name]['mode']==mode
+            if mode=='battle':
+                assert page.locator('#btDatabase #btCreate').is_visible()
+                assert page.locator('#btDatabase [data-bt-tab]').count()==2
+                assert not page.locator('#battleEditor, #btCanvas').count()
+                assert not page.evaluate('()=>MW.BattleWorkspace.started||MW.BattleWorkspace.unsaved')
+                assert not page.locator('#modalRoot.open, #workspace:visible').count()
+                assert not next(r for r in result[name]['rows'] if r['id']=='topbar')['masked']
     wait=page.wait_for_function;loc=page.locator
     wait("()=>document.body.dataset.cmPage==='edit'")
     for w in [1024,1280,1600]:
@@ -81,7 +88,7 @@ def exercise(page,url):
     wait("()=>MW.S.mode==='normal'&&!MW.Composer.active&&!document.body.dataset.composer")
     assert original==page.evaluate('()=>MW.S.doc.rgl')
     (REPORT / 'geometry.json').write_text(json.dumps(result,ensure_ascii=False,indent=1),encoding='utf-8')
-    print('PASS four real workspaces at 1600, 1280 and 1024 px')
+    print('PASS five real workspaces at 1600, 1280 and 1024 px')
 
 
 def run(test=exercise):

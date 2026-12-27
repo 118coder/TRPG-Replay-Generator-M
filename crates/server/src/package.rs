@@ -98,7 +98,8 @@ fn portable_key(src: &str, i: usize) -> String {
         .to_string_lossy()
         .to_ascii_lowercase();
     let group = match ext.as_str() {
-        "mp3" | "ogg" | "wav" | "m4a" | "m4b" | "flac" | "aac" | "opus" | "wma" | "aiff" | "aif" => "声音",
+        "mp3" | "ogg" | "wav" | "m4a" | "m4b" | "flac" | "aac" | "opus" | "wma" | "aiff"
+        | "aif" => "声音",
         "ttf" | "otf" | "ttc" | "woff" | "woff2" => "字体",
         "mp4" | "mkv" | "webm" | "mov" | "avi" | "ogv" | "m4v" => "视频",
         _ => "图片",
@@ -181,10 +182,7 @@ fn rehearse(zip: &Path, skipped: &[String]) -> Result<Value> {
                         && fs::read_dir(&dir).is_ok_and(|rd| {
                             rd.flatten().any(|e| {
                                 e.metadata().is_ok_and(|m| m.is_file() && m.len() > 0)
-                                    && wildcard_match(
-                                        pat_name,
-                                        &e.file_name().to_string_lossy(),
-                                    )
+                                    && wildcard_match(pat_name, &e.file_name().to_string_lossy())
                             })
                         })
                 });
@@ -345,7 +343,10 @@ mod tests {
         };
         let before = pack(&app, doc.clone()).unwrap();
         assert_eq!(before["rehearsal"]["passed"], false);
-        assert!(!before["rehearsal"]["missing"].as_array().unwrap().is_empty());
+        assert!(!before["rehearsal"]["missing"]
+            .as_array()
+            .unwrap()
+            .is_empty());
         fs::write(root.0.join("海报.png"), b"test-media").unwrap();
         doc.media = doc.media.replace("D:/offline/", "@/");
         let after = pack(&app, doc).unwrap();
@@ -361,13 +362,13 @@ mod tests {
         let mut battle = moworkshop_kernel::project::sample_doc();
         battle.media.clear();
         battle.portraits.clear();
-        let log = json!({"version":1,"cast":[{"id":1,"name":"小白","src":"bai-normal","hp":100,"x":-1,"z":0},
+        let log = json!({"version":3,"map":{"cols":9,"rows":6,"src":"@texture/arena.png"},"cast":[{"id":1,"name":"小白","src":"bai-normal","hp":100,"x":-1,"z":0},
             {"id":2,"name":"立牌","src":"@texture/role.png","hp":80,"x":1,"z":0}],
             "skills":[{"id":1,"name":"星环","style":"frames","castFrames":["@texture/pre.png"],"flightFrames":["@texture/fly.png"],"frames":["@texture/1.png","@texture/2.png"]}],
             "moves":[{"id":1,"round":1,"actor":1,"target":2,"skill":1,"amount":10,"ms":1800,"shot":"orbit"}]});
         let board = json!({"版本":2,"帧率":30,"图层":[{"编号":1,"类型":"场景","素材":"black","关键帧":[[0,960,540]],"battleLog":log}]});
         battle.rgl = format!("<compose>:name=战斗,time=(0,54),data={board}");
-        for n in ["role.png", "1.png", "pre.png", "fly.png"] {
+        for n in ["arena.png", "role.png", "1.png", "pre.png", "fly.png"] {
             fs::write(images.join(n), b"sample").unwrap();
         }
         let incomplete = pack(&app, battle.clone()).unwrap();
@@ -378,7 +379,7 @@ mod tests {
         );
         fs::write(images.join("2.png"), b"sample").unwrap();
         let complete = pack(&app, battle).unwrap();
-        assert_eq!(complete["files"], 5, "{complete}");
+        assert_eq!(complete["files"], 6, "{complete}");
         assert_eq!(complete["rehearsal"]["passed"], true, "{complete}");
 
         // 通配符帧序列打包与彩排验证

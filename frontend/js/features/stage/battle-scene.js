@@ -1,7 +1,7 @@
 /* 战斗日志的画笔。无播放计数器、无网络图片：随时跳帧、倒回和离线出片使用同一帧。 */
 (function(MW){
   'use strict';
-  const cache=new WeakMap(), {clamp}=MW;
+  const cache=new WeakMap(), {clamp,BattleAppearance:A,BattleWidgets:W}=MW;
   const colors=['#64e3dc','#ffb66a','#c4a1ff','#97ccff','#ff8caa'];
   const color=i=>colors[i%colors.length];
   const font='"Source Han Sans CN","Microsoft YaHei",sans-serif';
@@ -17,6 +17,7 @@
   const gestures={nod:'点头',bow:'鞠躬',cheer:'欢呼'};
   function title(log,entry,move){
     switch(move.kind){
+      case 'rotate':return `地图${move.degrees<0?'逆时针':'顺时针'} ${Math.abs(move.degrees)}°`;
       case 'say':return '对白';
       case 'walk':return `移动 ${move.path.length} 格`;
       case 'interact':return gestures[move.gesture];
@@ -31,11 +32,13 @@
     let progress=0;
     if(entry){
       // Match the integer contact frame used by HP, even at low or fractional fps.
-      if(!skill)progress=(time-entry.start)/Math.max(1,entry.end-1-entry.start);
+      if(move.kind==='rotate'&&entry.end-entry.start===1)progress=1;
+      else if(!skill)progress=(time-entry.start)/Math.max(1,entry.end-1-entry.start);
       else progress=time<entry.hit?0.48*(time-entry.start)/Math.max(1,entry.hit-entry.start):0.48+0.52*(time-entry.hit)/Math.max(1,entry.end-1-entry.hit);
     }
     progress=clamp(progress,0,1);
-    const scene=MW.Rules.call('battle.frame',{tiles:entry?.tiles||plan.tiles,active_ids:plan.active,view,
+    const scene=MW.Rules.call('battle.frame',{map:log.map,tiles:entry?.tiles||plan.tiles,active_ids:plan.active,view,
+      turntable:plan.turntable,turn:entry?.turn??plan.turn??0,degrees:entry?.degrees||0,facing:plan.facing,
       actor:entry?.actor??plan.active[0],target:entry?.target??plan.active[1],shot:move?.shot||'wide',progress,
       kind:move?.kind||'attack',path:move?.path||[],staged:log.version>=2&&(!move?.legacy||!!skill?.castFrames?.length||!!skill?.flightFrames?.length),
       cast:skill?.castFrames?.length||0,flight:skill?.flightFrames?.length||0,frames:skill?.frames?.length||0});
@@ -53,7 +56,39 @@
     g.beginPath();g.ellipse(x,y,w,h,0,0,Math.PI*2);
     if(fill){g.fillStyle=fill;g.fill();}if(edge){g.strokeStyle=edge;g.stroke();}
   }
-  function scenery(g,grid){
+  // The texture sits on the board, not on the screen. Use the same projected
+  // vertices for the image, the grid lines and the preview route. Crop once
+  // per surface instead of rescaling the original bitmap for every triangle.
+  const surfaces=new WeakMap();
+  function surface(img,map){
+    const key=[map.cols,map.rows,map.width,map.height,map.dx,map.dy].join();
+    const prior=surfaces.get(img);if(prior?.key===key)return prior.tile;
+    const tile=document.createElement('canvas'),cols=map.cols??7,rows=map.rows??5;
+    const unit=Math.floor(1800/Math.max(cols,rows));tile.width=unit*cols;tile.height=unit*rows;
+    const ctx=tile.getContext('2d'),w=tile.width*(map.width??100)/100,h=tile.height*(map.height??100)/100;
+    ctx.fillStyle='#19364b';ctx.fillRect(0,0,tile.width,tile.height);
+    ctx.drawImage(img,(tile.width-w)/2+tile.width*(map.dx||0)/100,(tile.height-h)/2+tile.height*(map.dy||0)/100,w,h);
+    surfaces.set(img,{key,tile});return tile;
+  }
+  function terrain(g,grid,tile){
+    const size=tile.width/(grid[0].length-1);
+    // Both triangles are expressed in local pixel coordinates. A tiny overlap
+    // prevents hairline cracks along anti-aliased diagonal clips.
+    function triangle(a,b,c,x,y,d){
+      g.save();g.transform((b[0]-a[0])/d,(b[1]-a[1])/d,(c[0]-a[0])/d,(c[1]-a[1])/d,a[0],a[1]);
+      const pad=Math.sign(d)*1.4;
+      g.beginPath();g.moveTo(-pad,-pad);g.lineTo(d+pad*2,-pad);g.lineTo(-pad,d+pad*2);g.closePath();g.clip();
+      const left=Math.max(0,x+Math.min(0,d)-3),top=Math.max(0,y+Math.min(0,d)-3);
+      const w=Math.min(tile.width-left,size+6),h=Math.min(tile.height-top,size+6);
+      g.drawImage(tile,left,top,w,h,left-x,top-y,w,h);g.restore();
+    }
+    for(let j=0;j<grid.length-1;j++)for(let i=0;i<grid[j].length-1;i++){
+      const a=grid[j],b=grid[j+1];
+      triangle(a[i],a[i+1],b[i],i*size,j*size,size);
+      triangle(b[i+1],b[i],a[i+1],(i+1)*size,(j+1)*size,-size);
+    }
+  }
+  function moonlight(g){
     const sky=g.createLinearGradient(0,0,0,1080);sky.addColorStop(0,'#08142a');sky.addColorStop(0.48,'#27546a');sky.addColorStop(1,'#07121d');g.fillStyle=sky;g.fillRect(0,0,1920,1080);
     const light=g.createRadialGradient(1390,220,28,1390,220,390);light.addColorStop(0,'#b4f7f433');light.addColorStop(1,'#7abade00');g.fillStyle=light;g.fillRect(980,0,840,650);
     ellipse(g,1390,220,64,64,'#d8f6ef');
@@ -63,17 +98,30 @@
       for(let x=-20;x<2000;x+=52)ridge.push([x,315+j*87+Math.sin(x/115+j)*73+Math.cos(x/31+j)*27]);
       ridge.push([2000,820]);polygon(g,ridge,['#183850','#102e43','#0b2237'][j]);
     }
-    // Raised front and side faces share the projected board vertices.
+  }
+  function scenery(g,grid,log,missing,src=log.backdrop){
+    const {map}=log;
+    if(!A.background(g,log.appearance,src,missing))moonlight(g);
+    // All four sides can face the camera during a turn.
     g.lineWidth=2;
-    const rim=[...grid.map(row=>row[0]),...grid.at(-1).slice(1),...grid.slice(0,-1).reverse().map(row=>row.at(-1))];
+    const rim=[...grid.map(row=>row[0]),...grid.at(-1).slice(1),...grid.slice(0,-1).reverse().map(row=>row.at(-1)),...grid[0].slice(0,-1).reverse()];
     for(let i=1;i<rim.length;i++){
       const a=rim[i-1],b=rim[i];polygon(g,[a,b,[b[0],b[1]+38],[a[0],a[1]+38]],'#071a2b','#24485c');
     }
-    for(let z=0;z<grid.length-1;z++)for(let x=0;x<grid[z].length-1;x++){
+    const img=map?.src&&image(map.src,missing,'战斗地图');
+    if(img)terrain(g,grid,surface(img,map));
+    if(map){
+      if(!img)polygon(g,rim,'#19364b');
+      g.save();g.globalAlpha*=(map.lines??52)/100;g.strokeStyle=img?'#e2f6ff':'#7297b3';
+      // Follow the actual mesh, including the near plane in a first-person shot.
+      const line=points=>{g.beginPath();for(const p of points)g.lineTo(...p);g.stroke();};
+      for(const row of grid)line(row);
+      grid[0].forEach((_,i)=>line(grid.map(row=>row[i])));g.restore();
+    }else for(let z=0;z<grid.length-1;z++)for(let x=0;x<grid[z].length-1;x++){
       const a=grid[z],b=grid[z+1];
       polygon(g,[a[x],a[x+1],b[x+1],b[x]],(x+z)%2?'#19364b':'#203e53','#456278');
     }
-    g.lineWidth=3;polygon(g,[grid[0][0],grid[0].at(-1),grid.at(-1).at(-1),grid.at(-1)[0]],null,'#88c1c3');
+    g.lineWidth=3;polygon(g,rim,null,'#88c1c3');
   }
   function image(src,missing,label){
     const rec=MW.Stage.compositeTools.getImage(src);
@@ -81,8 +129,9 @@
     return rec?.ready?rec.img:null;
   }
   function standee(g,log,scene,m,missing){
+    if(m.hidden)return;
     const {index:i,x,y,height:h}=m,a=log.cast[i],ink=color(i),hp=scene.hp[i];
-    const active=(scene.director?.actor??scene.entry?.actor)===i,hit=scene.entry?.target===i?scene.kick:0;
+    const active=scene.move?.kind!=='rotate'&&(scene.director?.actor??scene.entry?.actor)===i,hit=scene.entry?.target===i?scene.kick:0;
     const img=image(a.src,missing,a.name);
     g.save();g.translate(x,y);g.scale(h/300,h/300);
     ellipse(g,0,4,115,24,'#04101cb3');ellipse(g,0,-4,84,21,'#061d2f');
@@ -99,6 +148,7 @@
       else {g.scale(1,1-0.13*Math.abs(Math.sin(p*2*Math.PI)));g.rotate(direction*0.055*t);}
     }
     g.rotate((active?-0.05*scene.step:0)+hit*0.045);
+    g.scale(m.widthScale??1,1);
     if(img){
       const scale=Math.min(312/img.naturalHeight,306/img.naturalWidth),w=img.naturalWidth*scale,ih=img.naturalHeight*scale;
       g.drawImage(img,-w/2,-ih-10,w,ih);
@@ -106,9 +156,13 @@
     }else{polygon(g,[[-58,-12],[0,-216],[58,-12]],ink);label(g,a.name,0,-75,24,'#081b29','center',75);}
     g.restore();
     if(log.hud!==false){
-      box(g,-113,21,226,58,8,'#061325ed');label(g,a.name,-99,43,22,'#f1fbff','left',121);
-      label(g,String(hp),99,43,21,ink,'right',74);box(g,-98,63,196,6,3,'#385066');
-      if(hp>0)box(g,-98,63,196*hp/a.hp,6,3,ink);
+      // Close-ups enlarge the art, not the typography. Keep the bar at its
+      // selected edge and out of the shoulder foreground.
+      if(scene.camera?.close){
+        const head=A.barStyle(log,a).position==='head',k=Math.min(1,340/h);
+        g.translate(0,head?-344*(1-k):0);g.scale(k,k);
+      }
+      A.health(g,log,a,hp,ink,box,label);
     }
     g.restore();
   }
@@ -172,40 +226,78 @@
     lines.forEach((text,i)=>label(g,text,252,y+95+51*i,38,'#ffffff','left',1410));
   }
   // Editor-only staging. Never paint tentative paths or benched actors into exports.
-  function overview(g,log,guide,view,missing){
-    const {tiles,active,actor,target,hp,path}=guide;
-    const scene=MW.Rules.call('battle.frame',{tiles,active_ids:active,actor:Math.max(0,actor),target:Math.max(0,target),
-      view:view||log.view,shot:'wide',progress:0,frames:0,staged:true,kind:'walk'});
-    scene.hp=hp;scene.director=guide;g.save();scenery(g,scene.grid);
+  function overview(g,log,guide,view,missing,src){
+    const {tiles,active,actor,target,hp,path,progress=1,turn=0,degrees=0,shot='wide'}=guide;
+    const kind=degrees?'rotate':path.length?'walk':'say';
+    const scene=MW.Rules.call('battle.frame',{map:log.map,tiles,active_ids:active,actor:Math.max(0,actor),
+      target:target<0?Math.max(0,actor):target,view:view||log.view,shot,path,progress,frames:0,staged:true,kind,
+      turntable:log.moves.some(m=>m.kind==='rotate'),turn,degrees,facing:log.cast.map(a=>a.faceCamera!==false)});
+    scene.move={kind,path};scene.progress=progress;
+    scene.hp=hp;scene.director=guide;g.save();scenery(g,scene.grid,log,missing,src);
     function square([x,z],fill,edge){
       const row=scene.grid[z+2],next=scene.grid[z+3],i=x+3,points=[row[i],row[i+1],next[i+1],next[i]];
       g.lineWidth=5;polygon(g,points,fill,edge);
       return [0,1].map(axis=>points.reduce((n,p)=>n+p[axis],0)/4);
     }
-    if(actor>=0)square(tiles[actor],'#62dcd94d','#78eeea');
-    for(const [i,p] of path.entries()){
-      const [x,y]=square(p,'#6accc969','#8cf6ee');ellipse(g,x,y,23,23,'#102735');label(g,String(i+1),x,y,29,'#e4ffff','center');
+    // Route labels belong on the planning grid, not in the eye or behind it.
+    if(!scene.camera?.close){
+      if(actor>=0)square(tiles[actor],'#62dcd94d','#78eeea');
+      // Revisited tiles get the latest number only. On a dense grid use dots
+      // between milestones; the top view keeps every number and the full trail.
+      const dense=scene.grid.length>11||scene.grid[0].length>15;
+      const visits=new Map(path.map((p,i)=>[p.join(),{p,n:i+1}]));
+      for(const {p,n} of visits.values()){
+        const [x,y]=square(p,'#6accc969','#8cf6ee');
+        const number=!dense||n===1||n===path.length||n%5===0,r=dense?(number?16:6):23;
+        ellipse(g,x,y,r,r,'#102735');
+        if(number)label(g,String(n),x,y,dense?20:29,'#e4ffff','center');
+      }
+      if(target>=0&&actor!==target)square(tiles[target],'#f6b8686b','#ffc87c');
     }
-    if(target>=0&&actor!==target)square(tiles[target],'#f6b8686b','#ffc87c');
     for(const m of scene.figures)standee(g,log,scene,m,missing);
     g.restore();
   }
+  const matchKeys=(l,keys)=>!!keys&&l.keys.length===keys.length&&l.keys.every((k,i)=>{
+    const [t,x,y,s,r]=keys[i];return k.t===t&&k.x===x&&k.y===y&&k.s===s&&k.r===r&&k.o===100&&k.e==='平滑'&&!Object.keys(k.v||{}).length&&!k.extraTail&&!k.extraValues;
+  });
+  const sameCamera=(l,plan,legacy=false)=>matchKeys(l,plan.camera)||(legacy&&matchKeys(l,plan.legacyCamera));
   function draw(g,layer,t,fps,missing,view){
     const log=layer.extra.battleLog,plan=compile(log,fps);
     const frame=(t-layer.a)*Math.max(0,plan.total-1)/Math.max(1,layer.b-layer.a-1);
     const scene=sample(log,fps,frame,view);g.save();
-    scenery(g,scene.grid);
+    // An old unedited composition may still carry a second automatic push.
+    // Cancel it only on the affected walks; never override a custom transform.
+    const canCompensate=layer.a===0&&layer.b===plan.total&&layer.keys?.length&&
+      !layer.flip&&!layer.flipY&&!layer.extra?.anchor&&!MW.Features.Scene.PropTracks.hasAny(layer);
+    const oldPush=canCompensate&&scene.move?.kind==='walk'&&matchKeys(layer,plan.legacyCamera);
+    function undoPose(){
+      const pose=MW.SceneEngine.pose(layer,t);
+      g.translate(960,540);g.scale(100/pose.s,100/pose.s);g.translate(-pose.x,-pose.y);
+    }
+    if(oldPush)undoPose();
+    scenery(g,scene.grid,log,missing,layer.src);
     for(const m of scene.figures)standee(g,log,scene,m,missing);
     skillFrame(g,scene,missing);
-    if(scene.move?.kind==='say')dialogue(g,log,scene);
-    if(scene.entry&&log.hud!==false){
-      const {entry,move,index}=scene;
-      const target=entry.actor===entry.target?'':` → ${log.cast[entry.target].name}`;
-      box(g,108,84,590,94,12,'#061426e6');box(g,108,84,7,94,3,color(entry.actor));
-      label(g,`第 ${entry.round} 回合    /    行动 ${index+1}`,137,111,21,color(entry.actor));
-      label(g,`${log.cast[entry.actor].name}   ·   ${title(log,entry,move)}${target}`,137,149,29,'#f3f9ff','left',528);
-    }
+    // Imported dialogue art often fills the entire screen. Keep its media
+    // coordinates during automatic pushes, but respect hand-edited transforms.
+    const style=log.appearance;
+    if(!oldPush&&canCompensate&&(style?.bubble||style?.roundBubble||W.active(style))&&sameCamera(layer,plan,true))undoPose();
+    overlay(g,log,scene,missing,Math.floor(frame));
     g.restore();return scene;
   }
-  MW.BattleScene={compile,sample,draw,overview,title,gestures};
+  function overlay(g,log,scene,missing,frame=0){
+    const {entry,move,index}=scene,style=log.appearance||{};
+    W.draw(g,log,scene,missing);
+    if(!entry)return;
+    const name=move.kind==='rotate'?'':log.cast[entry.actor].name;
+    if(move.kind==='say'&&style.dialogue!==false&&!A.bubble(g,style.bubble,name,move.text,scene.hp[entry.actor],frame,missing))dialogue(g,log,scene);
+    if(!(style.round??log.hud??true)||style.widgets?.round?.enabled===true)return;
+    const target=entry.actor===entry.target?'':` → ${log.cast[entry.target].name}`;
+    const heading=`第 ${entry.round} 回合    /    行动 ${index+1}`,line=move.kind==='rotate'?title(log,entry,move):`${name}   ·   ${title(log,entry,move)}${target}`;
+    if(A.bubble(g,style.roundBubble,heading,line,null,frame,missing))return;
+    const ink=move.kind==='rotate'?'#a7d8ff':color(entry.actor);
+    box(g,108,84,590,94,12,'#061426e6');box(g,108,84,7,94,3,ink);
+    label(g,heading,137,111,21,ink);label(g,line,137,149,29,'#f3f9ff','left',528);
+  }
+  MW.BattleScene={compile,sample,draw,overview,overlay,title,gestures,sameCamera,color};
 })(window.MW);
