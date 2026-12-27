@@ -38,7 +38,7 @@ def main():
     assert mds==set(docs), ('unlisted/missing md', sorted(mds-set(docs)), sorted(set(docs)-mds))
     # Required modes and breadth.
     for mode in ('normal','pro','avg'): assert len([x for x in docs.values() if x['mode']==mode])>=4, mode
-    for mode in ('normal','pro','avg','stage'):
+    for mode in ('normal','pro','avg','stage','battle'):
         for d in [x for x in docs.values() if x['mode']==mode]:
             if not d['id'].startswith('courses/'): assert '![' in read(base/d['file']), f'no UI illustration in {d["id"]}'
     # Glossary and anchors.
@@ -111,8 +111,10 @@ def main():
     js=read(ROOT/'frontend/js/features/guide/lessons.js'); runtime=re.findall(r"\{id:'([a-z0-9-]+)'",js); assert len(runtime)==len(set(runtime)), 'duplicate lesson ids'
     for lev in ('quick','function','advanced'): assert len([c for c in catalog['courses'] if c['level']==lev])>=3, lev
     for c in catalog['courses']:
-        assert c['doc'] in docs and docs[c['doc']]['section']=='courses'; assert c['lesson'] in runtime, c['lesson']; assert c['mode'] in ('normal','pro','avg','stage')
+        assert c['doc'] in docs and docs[c['doc']]['section']=='courses'; assert c['lesson'] in runtime, c['lesson']; assert c['mode'] in ('normal','pro','avg','stage','battle')
         assert c['title'] in texts[c['doc']] and 'steps' in anchors[c['doc']]
+    battle=next(c for c in catalog['courses'] if c['lesson']=='battle-log')
+    assert battle['mode']==docs[battle['doc']]['mode']=='battle' and ui['modes']['battle']=='战斗剧本'
     # UI strings and i18n metadata.
     for key in ('dialogSub','searchPlaceholder','quickTitle','startLesson','replayLesson','freePractice','openTerm','noResults','modes','searchKinds'):
         assert ui.get(key), 'missing UI key '+key

@@ -53,8 +53,8 @@
       if(mode==='avg')MW.AVG?.exit();
       MW.Perf.exit();if(inEdit)MW.Composer.exit();
       const norm=window.MWEcho?.state;
-      const workspace=MW.Composer.suspend();
-      practice={token:Symbol('练习'),resumePositions,doc:owner,source:S.source,episodes:S.episodes,localBundle:S.localBundle,mediaSource:S.mediaSource,
+      const workspace=MW.Composer.suspend(),resumeBattle=MW.BattleWorkspace.suspend();
+      practice={token:Symbol('练习'),resumePositions,resumeBattle,doc:owner,source:S.source,episodes:S.episodes,localBundle:S.localBundle,mediaSource:S.mediaSource,
         tl:S.tl,summary:S.summary,diags:S.diags,selection:{...S.selection},time:S.time,mode,inEdit,page,wasHome:!!MW.Home?.active,
         url:location.href,title:document.title,zoom:MW.Timeline.zoom,stored:['mw.mode','mw.tlZoom','mw.avgFragment','mw.avgView','mw.avgLayout'].map(k=>[k,localStorage.getItem(k)]),
         ui:{...S.ui},undo:S.undo,redo:S.redo,workspace,lesson,collapsed:$('#scriptDock')?.classList.contains('collapsed'),
@@ -95,6 +95,7 @@
     MW.Composer.resume(p.workspace);practice=null;
     delete document.body.dataset.practice;$('#swExercise').hidden=true;
     if(p.wasHome)MW.emit('project-closed');else MW.emit('project',{});
+    p.resumeBattle();
     if(S.avg&&p.avg)Object.assign(S.avg,p.avg);
     if(p.normal&&window.MWEcho?.state)Object.assign(window.MWEcho.state,p.normal);
     if(p.wasHome)await MW.Home.show();
@@ -205,7 +206,7 @@
   function helpOn(){
     focusBefore=document.activeElement;shown=true;
     const map={'#undoBtn':'Ctrl Z','#redoBtn':'Ctrl Y','#exportBtn':'Ctrl E','#playBtn':'空格','#cmPlay':'空格','[data-cm="up"]':'Alt ↑','[data-cm="down"]':'Alt ↓','[data-cm="prev"]':'←','[data-cm="next"]':'→','[data-cm="marquee"]':'Shift 拖','[data-cm="save"]':'Ctrl S','[data-cm="rackAdd:角色"]':'A','#libTabs [data-tab=video]':'Alt V','[data-cm="copy"]':'Ctrl D'};
-    for(let i=1;i<=4;i++)map[`#modeSwitch button:nth-child(${i})`]=String(i);
+    document.querySelectorAll('#modeSwitch button').forEach((_,i)=>{map[`#modeSwitch button:nth-child(${i+1})`]=String(i+1);});
     const hints=document.createElement('div');hints.id='swKeys';document.body.append(hints);
     for(const [q,k] of Object.entries(map)){
       if(MW.Composer.active&&q==='#exportBtn')continue;

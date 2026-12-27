@@ -10,7 +10,7 @@
   window.addEventListener('unhandledrejection', (e) => { errors.push(String(e.reason && e.reason.message || e.reason)); });
 
   /* ---------------- 布局调度 / DOM 顺序 / 焦点（Phase2 共用基础设施） ---------------- */
-  const MODES = ['normal', 'pro', 'avg', 'stage'];
+  const MODES = ['normal', 'pro', 'avg', 'stage', 'battle'];
   const CENTER_IDS = ['stageArea', 'proQuick', 'scriptDock', 'transport', 'timelineWrap'];
   const CENTER_PRO = ['proQuick', 'stageArea', 'transport', 'scriptDock', 'timelineWrap'];
   // pro 下 .script-toolbar 被 CSS 隐藏，会把绝对定位的搜索浮层一起吞掉；
@@ -253,6 +253,8 @@
     if (MW.S.mode !== 'avg') MW.setMode('avg');
     await new Promise((r) => setTimeout(r, 0));
   }
+  // 顶栏、命令面板和键盘必须撤销同一份内容，不能误改隐藏的剧本。
+  const historyTarget = () => MW.S.mode === 'battle' ? MW.BattleWorkspace : MW.Composer?.active ? MW.Composer : MW;
   function registerCoreCommands() {
     if (!MW.Commands?.registerBulk) return;
     MW.Commands.registerBulk([
@@ -261,13 +263,14 @@
       { id: 'app.cmdk', title: '命令 / 全局搜索', desc: '搜索台词、资源，或执行注册表里的命令', category: '导航', scope: 'global', keys: ['Ctrl+Shift+P'], run: () => MW.GlobalSearch?.open?.() },
       { id: 'app.save', title: '保存工程', desc: '保存当前剧本和工程设置', category: '工程', scope: 'global', keys: ['Ctrl+S'], run: () => MW.saveProject?.() },
       { id: 'app.export', title: '导出工程 / 视频', desc: '打开导出弹窗（含快捷场景预设）', category: '工程', scope: 'global', keys: ['Ctrl+E'], when: () => !(MW.S.mode === 'normal' && window.MWEcho?.state?.active?.startsWith('media-')), run: () => MW.Dialogs?.openExport?.() },
-      { id: 'app.undo', title: '撤销', desc: '撤销上一步工程修改', category: '编辑', scope: 'global', keys: ['Ctrl+Z'], when: notTypingKey, run: () => MW.undo?.() },
-      { id: 'app.redo', title: '重做', desc: '重做上一步已撤销修改', category: '编辑', scope: 'global', keys: ['Ctrl+Y'], when: notTypingKey, run: () => MW.redo?.() },
+      { id: 'app.undo', title: '撤销', desc: '撤销上一步工程修改', category: '编辑', scope: 'global', keys: ['Ctrl+Z'], when: notTypingKey, run: () => historyTarget().undo() },
+      { id: 'app.redo', title: '重做', desc: '重做上一步已撤销修改', category: '编辑', scope: 'global', keys: ['Ctrl+Y'], when: notTypingKey, run: () => historyTarget().redo() },
       { id: 'mode.normal', title: '切到普通模式（回声兼容）', desc: '打开 .rgpj 与管理媒体/角色/剧本', category: '模式', scope: 'global', keys: ['1'], when: notTypingKey, run: () => MW.setMode?.('normal') },
       { id: 'mode.pro', title: '切到专业模式（剪辑与出片）', desc: '多轨时间轴、精细参数与导出', category: '模式', scope: 'global', keys: ['2'], when: notTypingKey, run: () => MW.setMode?.('pro') },
       { id: 'mode.avg', title: '切到 AVG 模式（写视频剧本）', desc: '线性卡片/源码编写对话', category: '模式', scope: 'global', keys: ['3'], when: notTypingKey, run: () => MW.setMode?.('avg') },
       { id: 'mode.stage', title: '切到演出台（容器与 AE 合成）', desc: '容器首页、关键帧时间轴与我的模板', category: '模式', scope: 'global', keys: ['4'], when: notTypingKey, run: () => MW.setMode?.('stage') },
-      { id: 'app.togglePlay', title: '播放 / 暂停', desc: '播放或暂停当前演出/预览（普通模式不触发；聚焦按钮时归按钮）', category: '播放', scope: 'global', keys: ['Space'], when: canTogglePlayKey, run: () => MW.togglePlay?.() },
+      { id: 'mode.battle', title: '切到战斗剧本', desc: '角色卡、技能卡、战棋走位与对白排演', category: '模式', scope: 'global', keys: ['5'], when: notTypingKey, run: () => MW.setMode('battle') },
+      { id: 'app.togglePlay', title: '播放 / 暂停', desc: '播放或暂停当前演出/预览（普通模式不触发；聚焦按钮时归按钮）', category: '播放', scope: 'global', keys: ['Space'], when: canTogglePlayKey, run: () => MW.S.mode==='battle' ? MW.BattleWorkspace.play() : MW.togglePlay?.() },
       { id: 'stage.rack.open', title: '演出台：打开容器设置', desc: '管理上场/候场容器、系统容器和素材', category: '演出台', scope: 'global', keys: [], run: goRackCommand },
       { id: 'stage.rack.density', title: '容器设置：切换大图/紧凑密度', desc: '在大图网格和紧凑列表之间切换', category: '演出台', scope: 'global', keys: [], run: async () => { await goRackCommand(); await MW.Composer.run?.('rackDensity'); } },
       { id: 'stage.rack.side', title: '容器设置：收起/展开分类栏', desc: '窄窗口下变成抽屉式分类栏', category: '演出台', scope: 'global', keys: [], run: async () => { await goRackCommand(); await MW.Composer.run?.('rackSideToggle'); } },
@@ -366,6 +369,7 @@
           segs.find((s) => (s.scene?.bubbles || []).length);
         if (firstSeg) MW.selectLine(firstSeg.line, { seek: true });
       }
+      if (MW.S.mode === 'battle') MW.BattleWorkspace.enter();
       MW.emit('doc');
       updateChrome();
       if(MW.DevPosition){await MW.DevPosition();return;}
@@ -437,8 +441,8 @@
     $('#projectChip').onclick = () => MW.Dialogs.openProject();
     $('#problemsBtn').onclick = () => MW.Dialogs.openProblems();
     $('#historyBtn').onclick = () => MW.Dialogs.openHistory();
-    $('#undoBtn').onclick = () => MW.Composer?.active ? MW.Composer.undo() : MW.undo();
-    $('#redoBtn').onclick = () => MW.Composer?.active ? MW.Composer.redo() : MW.redo();
+    $('#undoBtn').onclick = () => historyTarget().undo();
+    $('#redoBtn').onclick = () => historyTarget().redo();
     $('#aiBtn').onclick = () => MW.Dialogs.openAI();
     $('#mcpBtn').onclick = () => MW.Dialogs.openAI();
     $('#settingsBtn').onclick = () => MW.Dialogs.openSettings();
@@ -681,7 +685,7 @@
     window.addEventListener('beforeunload', (e) => {
       if (allowUnload) return;
       const dirty = MW.hasUnsavedDocChanges ? MW.hasUnsavedDocChanges() : !!(MW.S.ui.dirty || MW.Composer?.unsaved);
-      if (dirty) { e.preventDefault(); e.returnValue = ''; }
+      if (dirty || MW.BattleWorkspace.unsaved) { e.preventDefault(); e.returnValue = ''; }
     });
     window.__mwAllowUnload = (v) => { allowUnload = !!v; };
   }
@@ -829,8 +833,8 @@
     if (mod && (k === 'f' || k === 'p') && MW.S.mode === 'avg' && MW.AVG && MW.AVG.handleKey(e)) return;
     if (mod && k==='f' && MW.S.mode!=='pro') { e.preventDefault();MW.GlobalSearch.open();return; }
     if (mod && k === 'f') { e.preventDefault(); $('#scriptSearchWrap').hidden = false; $('#scriptSearch').focus(); return; }
-    if (mod && k === 'z') { e.preventDefault(); if (e.shiftKey) MW.redo(); else MW.undo(); return; }
-    if (mod && k === 'y') { e.preventDefault(); MW.redo(); return; }
+    if (mod && k === 'z') { e.preventDefault(); if (e.shiftKey) historyTarget().redo(); else historyTarget().undo(); return; }
+    if (mod && k === 'y') { e.preventDefault(); historyTarget().redo(); return; }
     // 焦点是「用键盘走到」的按钮 / 开关时，空格和回车归控件自己（否则按一下会同时触发播放）。
     // 鼠标点过的按钮不会匹配 :focus-visible，所以「点一下界面再按空格播放」的老习惯不受影响。
     if ((e.key === ' ' || e.key === 'Enter') && e.target.matches && e.target.matches(':focus-visible') &&
@@ -839,6 +843,12 @@
     if (typing && mod && !['s', 'e', 'k', 'enter'].includes(k)) return;
     if (typing) { if (e.key === 'Escape' && !mod) { e.target.blur(); } return; }
 
+    if (MW.S.mode === 'battle') {
+      if (!mod && !e.altKey && !e.shiftKey && /^[1-5]$/.test(e.key)) MW.setMode(MODES[Number(e.key)-1]);
+      else if (e.key === ' ') { e.preventDefault(); MW.BattleWorkspace.play(); }
+      else if (['Delete','Backspace'].includes(e.key)) e.preventDefault();
+      return;
+    }
     // 演出台的快捷键（Delete = 撤销上一条试用、[ ] 换锚点、R 重播）
     if (MW.S.mode === 'stage' && MW.Perf && MW.Perf.handleKey(e)) return;
 
@@ -872,6 +882,7 @@
     else if (e.key === '2') MW.setMode('pro');
     else if (e.key === '3') MW.setMode('avg');
     else if (e.key === '4') MW.setMode('stage');
+    else if (e.key === '5') MW.setMode('battle');
     else if (e.key === 'Delete' || e.key === 'Backspace') {
       if (normal) return;
       if (MW.Timeline?.ownsDelete?.()) { e.preventDefault(); return; }
@@ -1108,10 +1119,12 @@
           ? 'Ctrl+K 命令 · Ctrl+S 保存 · ? 快捷键'
           : S.mode === 'avg'
             ? 'Space 播放 · Ctrl+F 搜索 · Ctrl+Enter 调试 · ? 快捷键'
+            : S.mode === 'battle' ? (MW.BattleWorkspace.started ? '切换模式保留排演 · 写入剧本后再保存工程' : '工程数据库 · Ctrl+S 随工程保存 · 新建时复制卡片')
             : 'Space 播放 · [ ] 换锚点 · R 重播 · ? 快捷键';
     }
-    $('#undoBtn').disabled = MW.Composer?.active ? !MW.Composer.canUndo : !S.undo.length;
-    $('#redoBtn').disabled = MW.Composer?.active ? !MW.Composer.canRedo : !S.redo.length;
+    const target = historyTarget();
+    $('#undoBtn').disabled = target === MW ? !S.undo.length : !target.canUndo;
+    $('#redoBtn').disabled = target === MW ? !S.redo.length : !target.canRedo;
     const status = $('#stStatus');
     const avgStatus = S.mode === 'avg' ? (document.body.dataset.avgStatus || '') : '';
     if (status) status.textContent = avgStatus || (S.ui.compileBusy ? '编译中' : errs ? `${errs} 个错误` : '就绪');
@@ -1256,6 +1269,7 @@
     if (prev !== mode && MEMORY_MODES.includes(prev)) rememberModePosition(prev);
     if(prev==='avg'&&MW.Composer?.active)MW.Composer.exit();
     if (prev === 'avg' && mode !== 'avg' && MW.AVG) MW.AVG.exit();
+    if (prev === 'battle' && mode !== 'battle') MW.BattleWorkspace.exit();
     if (prev === 'stage' && mode !== 'stage') { MW.Composer.exit(); MW.Perf.exit(); }
     // 切模式清除所有焦点态；暂停播放。位置按模式记忆：回得到就回到这个模式上次停的那一行、那一帧
     // 切模式时收起悬着的行预览：它是某一行在某个模式里的临时浮窗，跟着模式走不会串到别的界面
@@ -1285,6 +1299,8 @@
       MW.AVG.enter(saved?.line===MW.S.selection.line);
     }
     const entering = mode === 'stage' ? MW.Composer.enter() : undefined;
+    if (mode === 'battle') MW.BattleWorkspace.enter();
+    if (mode === 'battle' || prev === 'battle') updateChrome();
     scheduleLayout();
     // 只在用户没调过缩放时给专业模式一个默认值，切模式不再覆盖用户的选择
     if (mode === 'pro' && !localStorage.getItem('mw.tlZoom')) MW.Timeline.setZoom(74);

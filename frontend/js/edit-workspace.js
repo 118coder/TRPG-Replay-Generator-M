@@ -19,7 +19,8 @@
     if(!s)return doc;
     if(s===state())capture(MW.S.doc,s);
     const sources=clone(s.sources);sources[s.active]={...sources[s.active],rgl:doc.rgl,overrides:clone(doc.overrides||{})};
-    const payload=JSON.stringify({version:1,active:s.active,sources});
+    // 工程卡库独立于剧本和自由编排。两边新建时都只取一份副本。
+    const payload=JSON.stringify({version:1,active:s.active,sources,battleLibrary:s.battleLibrary});
     if(new TextEncoder().encode(payload).length>maxBytes)throw Error('剧本与自由编排合计超过 12 MB，请拆分剧集后保存');
     return {...doc,meta:{...doc.meta,describe:cleanDescribe(doc)+marker+payload}};
   }
@@ -31,7 +32,7 @@
       const raw=text.slice(at+marker.length);if(new TextEncoder().encode(raw).length>maxBytes)throw Error();
       const data=JSON.parse(raw);
       if(data.version!==1||!['script','timeline'].includes(data.active)||!valid(data.sources?.script)||!valid(data.sources[data.active])||(data.sources?.timeline&&!valid(data.sources.timeline)))throw Error();
-      const s={active:data.active,sources:data.sources,history:{}};
+      const s={active:data.active,sources:data.sources,history:{},battleLibrary:data.battleLibrary};
       // The outer document is authoritative for the source that was saved.
       s.sources[s.active]={...s.sources[s.active],rgl:doc.rgl,overrides:clone(doc.overrides||{})};
       doc.meta={...doc.meta,describe:text.slice(0,at)};bindings.set(doc,s);
@@ -62,9 +63,10 @@
       S.ui.dirty=true;S.ui.libPick=null;S.ui.selectedClip=null;
       MW.emit('edit-source');MW.emit('doc',{workspace:true,willCompile:true});MW.emit('history');MW.emit('save-state');
       await MW.compileNow();if(S.doc!==owner)return;MW.Stage?.invalidate();if(S.mode==='stage')await MW.Composer?.enter();
+      if(S.mode==='battle')MW.BattleWorkspace.enter();
     }finally{changing=false;render();}
   }
-  function signature(doc){const s=state(doc);if(!s)return '';return JSON.stringify([s.active,s.sources[s.active]?.draft,s.sources[s.active==='script'?'timeline':'script']]);}
+  function signature(doc){const s=state(doc);if(!s)return '';return JSON.stringify([s.active,s.battleLibrary,s.sources[s.active]?.draft,s.sources[s.active==='script'?'timeline':'script']]);}
   function render(){
     const bar=document.getElementById('editSourceBar');if(!bar)return;
     const s=state(),source=s?.active||'script';bar.dataset.source=source;
@@ -75,6 +77,11 @@
   }
   MW.EditWorkspace={ensure,restorePosition(doc){const s=state(doc),row=s?.sources[s.active];if(!row)return;
     MW.S.time=Math.max(0,Number(row.time)||0);MW.S.selection.line=Math.min(doc.rgl.split('\n').length,Math.max(0,Math.trunc(row.line)||0));},
+    get battleLibrary(){return state()?.battleLibrary;},
+    saveBattleLibrary(cards){
+      const s=ensure();if(!s)throw Error('请先打开工程。');
+      s.battleLibrary=clone(cards);MW.S.ui.dirty=true;MW.emit('save-state');MW.autosave();
+    },
     saveDraft(draft){const s=ensure();if(!s)return;const row=s.sources[s.active];if(JSON.stringify(row.draft)!==JSON.stringify(draft)){row.draft=clone(draft);MW.S.ui.dirty=true;}},get draft(){const s=state();return s?.sources[s.active]?.draft;},pack:encode,restore,switchTo,state,signature,get active(){return state()?.active||'script';},
     bindCopy(copy,from){const s=state(from);if(s)bindings.set(copy,s);},
     transport(path,body){

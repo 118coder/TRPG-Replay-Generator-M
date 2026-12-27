@@ -6,7 +6,7 @@
 <link rel="icon" type="image/svg+xml" href="assets/moworkshop-echo-m-small.svg">
 <link rel="alternate icon" type="image/png" href="assets/moworkshop-echo-m.png">
 <title>摸工坊 · 跑团 Replay 工作台</title>
-<meta name="description" content="摸工坊：把跑团日志变成有画面的视频。四档模式（普通 / 专业 / AVG / 演出台）、实时预览、时间轴、AI 与 MCP。">
+<meta name="description" content="摸工坊：把跑团日志变成有画面的视频。五种模式（普通 / 专业 / AVG / 演出台 / 战斗剧本）、实时预览、时间轴、AI 与 MCP。">
 <!-- GPU 加速模式默认全程开启：首帧绘制前就挂上，避免启动时先按软件合成画一遍 -->
 <script>try{document.documentElement.dataset.gpu=localStorage.getItem('mw.gpuMode')==='0'?'0':'1';}catch(e){document.documentElement.dataset.gpu='1';}</script>
 <!-- 层顺序声明 + 元素默认值 -->
@@ -82,6 +82,7 @@
 <link rel="stylesheet" href="css/components/stage-layout.css">
 <link rel="stylesheet" href="css/components/guide.css">
 <link rel="stylesheet" href="css/components/battle-editor.css">
+<link rel="stylesheet" href="css/components/battle-workbench.css">
 </head>
 <body data-mode="normal" data-home="1">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -644,6 +645,7 @@
       <button data-mode="pro" role="tab" aria-selected="false" title="专业模式 · 全轨道与精细参数（2）"><svg aria-hidden="true"><use href="#i-reel"/></svg>专业</button>
       <button data-mode="avg" role="tab" aria-selected="false" title="AVG 模式 · 剧本、片段与指令卡（3）"><svg aria-hidden="true"><use href="#i-duet"/></svg>AVG</button>
       <button data-mode="stage" role="tab" aria-selected="false" title="演出台 · 图层、关键帧与模板（4）"><svg aria-hidden="true"><use href="#i-kite"/></svg>演出台</button>
+      <button id="battleTab" data-mode="battle" role="tab" aria-selected="false" aria-controls="battleWorkspace" title="战斗剧本 · 角色与技能、战棋排演（5）"><svg aria-hidden="true"><use href="#i-crosshair"/></svg>战斗剧本</button>
     </div>
 
     <button id="backToScript" class="btn small" type="button" data-edit-source="script" hidden title="当前编辑自由编排，点击切回原剧本">自由编排 · 回剧本</button>
@@ -876,6 +878,8 @@
     </aside>
   </main>
 
+  <section id="battleWorkspace" role="tabpanel" aria-labelledby="battleTab"></section>
+
   <footer class="statusbar">
     <span class="st"><span class="dot ok"></span><span id="stStatus">就绪</span></span>
     <span class="st" id="stProject">51 行 · 22 句 · 02:27</span>
@@ -1074,7 +1078,10 @@
 <script src="js/domain/system-panels.js"></script>
 <script src="js/features/stage/interactive-preview.js"></script>
 <script src="js/features/stage/scene-prop-tracks.js"></script>
+<script src="js/features/stage/battle-appearance.js"></script>
+<script src="js/features/stage/battle-widgets.js"></script>
 <script src="js/features/stage/battle-scene.js"></script>
+<script src="js/features/stage/battle-sound.js"></script>
 <script src="js/scene-engine.js"></script>
 <script src="js/features/composer/scrub-number.js"></script>
 <script src="js/features/composer/comp-tabs.js"></script>
@@ -1109,6 +1116,15 @@
 <script src="js/features/composer/key-workbench.js"></script>
 <script src="js/features/composer/stage-workbench.js"></script>
 <script src="js/features/composer/battle-document.js"></script>
+<script src="js/features/composer/battle-deployment.js"></script>
+<script src="js/features/composer/battle-workbench.js"></script>
+<script src="js/features/composer/battle-panels.js"></script>
+<script src="js/features/composer/battle-tools.js"></script>
+<script src="js/features/composer/battle-widget-editor.js"></script>
+<script src="js/features/composer/battle-appearance-editor.js"></script>
+<script src="js/features/composer/battle-portrait-picker.js"></script>
+<script src="js/features/composer/battle-cards.js"></script>
+<script src="js/features/composer/battle-database.js"></script>
 <script src="js/features/composer/battle-editor.js"></script>
 <script src="js/features/composer/layer-order.js"></script>
 <script src="js/features/composer/stage-layout.js"></script>

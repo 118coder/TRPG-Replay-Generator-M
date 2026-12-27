@@ -1152,6 +1152,8 @@ pub fn revision() -> String {
         include_str!("rules.rs"),
         include_str!("cut_rules.rs"),
         include_str!("battle_plan.rs"),
+        include_str!("battle_plan/script.rs"),
+        include_str!("battle_plan/camera.rs"),
         include_str!("builtin_cast.rs"),
         include_str!("edit_plan.rs"),
         include_str!("richtext.rs"),

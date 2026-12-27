@@ -35,6 +35,7 @@
           if(MW.S.mode!=='normal') await MW.setMode('normal');
           window.MWEcho.open({id:'media-Background',kind:'media',type:'Background'});return;
         }
+        if(btn.dataset.hit==='#playBtn' && MW.S.mode==='battle') {MW.BattleWorkspace.play();return;}
         if(btn.dataset.hit==='#playBtn' && MW.S.mode==='normal') {await MW.setMode('pro');MW.play();return;}
         const target = document.querySelector(btn.dataset.hit);
         if (target) {

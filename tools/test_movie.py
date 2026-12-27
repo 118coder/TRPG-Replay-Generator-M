@@ -231,6 +231,70 @@ with tempfile.TemporaryDirectory(dir=base,prefix='movie-ci-') as name:
     diff=lambda a,b:sum(abs(x-y) for x,y in zip(a,b))/len(a)
     assert diff(hit,image)<6 and diff(hit,frames[:1728])>diff(hit,image)+2,(diff(hit,image),diff(hit,frames[:1728]))
     print('战棋透视、环绕镜头与命中：18 帧 MP4 和冷启动 PNG 通过，平均色差',diff(hit,image),flush=True)
+    # Repeated casts use the Audio entry, not a second echo from video rendering.
+    def skill_clip(sound, **opts):
+        skill=dict(battle['skills'][0]);move=battle['moves'][0]
+        if sound:skill['sound']=sound
+        log=dict(battle,skills=[skill],moves=[move,dict(move,id=2)])
+        data={'版本':2,'帧率':10,'图层':[dict(board,battleLog=log)]}
+        d=dict(scene,media="翻页 = Audio(filepath='sfx:paper')\n试音 = Audio(filepath='@/tone.wav')",
+               rgl='<compose>:name=两次释放,time=(0,36),data='+json.dumps(data,ensure_ascii=False,separators=(',',':')))
+        args=dict(generate=True,format='audio',audioFormat='wav',audio=True,start=0,end=36,width=320)
+        return pcm(render(doc=d,**{**args,**opts})['path'])
+    def peaks(samples):
+        return [max(map(abs,samples[a*1600:b*1600])) for a,b in [(0,3),(16,18),(18,21),(34,36)]]
+    wav=skill_clip('翻页');mp4=skill_clip('翻页',format='mp4')
+    for check in (wav,mp4):
+        a,b,c,d=peaks(check);assert min(a,c)>100 and max(b,d)<50,(a,b,c,d)
+    crop=skill_clip('试音',start=15,end=22)
+    assert max(map(abs,crop[1800:4500]))<50 and max(map(abs,crop[5000:10000]))>100
+    assert max(map(abs,skill_clip(None)))<10
+    print('PASS 两次释放音效 · WAV / MP4 峰值、项目音效选段偏移、取消后静音',peaks(wav),peaks(mp4),flush=True)
+    # v2: cold seek and continuous render must agree within each stage, not just on impact.
+    textures=tmp/'.moworkshop'/'textures';textures.mkdir(parents=True,exist_ok=True)
+    for phase,color in [('charge','yellow'),('flight','cyan'),('hit','red')]:
+        run('ffmpeg','-v','error','-f','lavfi','-i',f'color=c={color}:s=32x32','-frames:v','1',str(textures/f'{phase}.png'))
+    battle.update(version=2,lineup=[1,2],view=dict(yaw=12,pitch=4,zoom=1.05))
+    battle['skills'][0].update(style='frames',castFrames=['@texture/charge.png'],flightFrames=['@texture/flight.png'],frames=['@texture/hit.png'])
+    battle['moves']=[dict(id=2,round=1,kind='say',actor=1,target=1,text='轮到我了！',ms=1000,shot='wide'),
+        dict(id=3,round=1,kind='walk',actor=1,target=1,path=[[-1,1],[0,1]],ms=1000,shot='push'),
+        dict(battle['moves'][0],kind='attack'),dict(id=4,round=1,kind='interact',actor=2,target=1,gesture='bow',ms=1000,shot='wide')]
+    scene['rgl']='<compose>:name=对白与连续动作,time=(0,48),data='+json.dumps({'版本':2,'帧率':10,'图层':[board]},ensure_ascii=False,separators=(',',':'))
+    frames=rgb(render(doc=scene,generate=True,start=0,end=48,width=320,audio=False,crf=10)['path'])
+    assert len(frames)==48*1728
+    stills=[];deltas=[]
+    for t in [5,14,21,26,28,42]:
+        image=rgb(render(doc=scene,generate=True,format='png',start=t,width=320)['path']);stills.append(image)
+        deltas.append(round(diff(frames[t*1728:(t+1)*1728],image),3))
+    assert max(deltas)<6 and len(set(stills))==6,deltas
+    print('PASS 战棋对白、移动、释放、途中、命中、互动：48 帧 MP4 对 6 次独立 PNG，平均色差',deltas,flush=True)
+    # v3: the projected ground is a real local texture, including cold PNG seeks.
+    battle.update(version=3,map=dict(cols=9,rows=6,width=115,height=110,dx=5,dy=-4,lines=30))
+    battle['cast'][1].update(x=5,z=-1)
+    def map_scene():
+        return {'config':{'frameRate':10},'rgl':'<compose>:name=地图,time=(0,48),data='+json.dumps({'版本':2,'帧率':10,'图层':[board]},ensure_ascii=False,separators=(',',':'))}
+    plain=rgb(render(doc=map_scene(),generate=True,format='png',start=14,width=320)['path'])
+    run('ffmpeg','-v','error','-f','lavfi','-i','color=c=yellow:s=180x120','-frames:v','1',str(textures/'arena.png'))
+    battle['map']['src']='@texture/arena.png'
+    clip=rgb(render(doc=map_scene(),generate=True,start=10,end=18,width=320,audio=False,crf=10)['path'])
+    still=rgb(render(doc=map_scene(),generate=True,format='png',start=14,width=320)['path'])
+    assert len(clip)==8*1728 and diff(plain,still)>8 and diff(clip[4*1728:5*1728],still)<6
+    print('PASS 自定义地图离线出片，底图差值、MP4 对 PNG 平均色差',round(diff(plain,still),3),round(diff(clip[4*1728:5*1728],still),3),flush=True)
+    # Independent map turn, POV travel, shoulder attack and third-person interaction.
+    # A standalone image has no earlier frames from which to inherit the angle.
+    battle['map']['rotation']=-30
+    battle['cast'][1]['faceCamera']=False
+    battle['moves']=[dict(id=1,round=1,kind='rotate',actor=0,target=0,degrees=120,ms=1200,shot='wide'),
+        dict(id=2,round=1,kind='walk',actor=1,target=1,path=[[-1,1]],ms=1000,shot='first'),
+        dict(battle['moves'][2],id=3,ms=1400,shot='shoulder'),dict(battle['moves'][3],ms=1200,shot='third')]
+    multi=map_scene();frames=rgb(render(doc=multi,generate=True,start=0,end=48,width=320,audio=False,crf=10)['path'])
+    assert len(frames)==48*1728
+    samples=[5,16,29,40];deltas=[];stills=[]
+    for t in samples:
+        image=rgb(render(doc=multi,generate=True,format='png',start=t,width=320)['path']);stills.append(image)
+        deltas.append(round(diff(frames[t*1728:(t+1)*1728],image),3))
+    assert len(set(stills))==4 and max(deltas)<6,deltas
+    print('PASS 地图旋转、第一人称、越肩和第三人称：48 帧 MP4 对 4 次冷启动 PNG',deltas,flush=True)
     # 两份剧本共享音乐、视频和全局字幕。选段在第一条剧本内部开始，在第二条剧本内部结束。
     def meta(tag,**data):return '# mw-'+tag+':'+json.dumps(data,ensure_ascii=False,separators=(',',':'))
     track=[meta('global',id='bg',kind='music',start=0,frames=20,value='@/tone.wav',volume=85,fadeIn=5,fadeOut=5),

@@ -1,57 +1,242 @@
-/* 演出台里的临时排演窗。画面常驻，日志和设置分别滚动。 */
-@layer components {
-#modalRoot .bt-dialog{width:min(1110px,96vw);max-height:96vh}
-#modalRoot .bt-dialog .modal-body{padding:14px 18px 8px}
-#battleEditor{display:grid;grid-template-columns:minmax(0,1fr) clamp(300px,29vw,344px);gap:18px;height:clamp(348px,calc(93vh - 194px),690px);font-size:13px}
-#battleEditor :is(aside,.bt-preview){min-width:0;min-height:0;display:flex;flex-direction:column;gap:10px}
-#battleEditor aside{border-left:1px solid var(--line-1);padding-left:16px}
-#btCanvas{display:block;width:100%;height:auto;max-height:63%;object-fit:contain;flex:none;background:var(--preview-bg-black);border-radius:var(--r-2)}
-#battleEditor :is(.bt-play,.bt-row,.bt-tabs){display:flex;align-items:center;gap:8px;flex:none;min-width:0}
-#battleEditor .bt-row>b{margin-right:auto;font-weight:var(--fw-semibold)}
-#battleEditor .bt-row>small,#btCount{font-weight:normal;color:var(--fg-3)}
-#battleEditor .bt-play{border-bottom:1px solid var(--line-1);padding-bottom:8px}
-#btClock{font-variant-numeric:tabular-nums;color:var(--fg-2);font-size:12px}
-#btSeek{flex:1;min-width:30px;min-height:25px;accent-color:var(--accent);cursor:pointer}
-#battleEditor :is(.bt-row,.bt-play) .btn{flex:none;padding:4px 8px;min-height:27px}
-#btLog,#btForm{min-height:0;min-width:0;flex:1;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;padding-right:4px}
-#battleEditor .bt-line{display:flex;align-items:center;min-width:0;border:1px solid transparent;border-left:3px solid transparent;border-radius:var(--r-2);padding-right:4px}
-#battleEditor .bt-line:is(:hover,:focus-within){background:var(--bg-sunken)}
-#battleEditor .bt-line.editing{background:var(--accent-soft);border-color:var(--accent-line)}
-#battleEditor .bt-line.is-playing{border-left-color:var(--accent)}
-#battleEditor .bt-line>button:first-child{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;flex:1;min-width:0;padding:9px;background:transparent;color:var(--fg-1);border:0;cursor:pointer;text-align:left;font-size:13px}
-#battleEditor .bt-line>button span{text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
-#battleEditor .bt-line :is(small,b){font-size:12px;font-weight:var(--fw-medium);color:var(--fg-2);font-variant-numeric:tabular-nums}
-#battleEditor .bt-tabs{gap:0;border-bottom:1px solid var(--line-1)}
-#battleEditor .bt-tabs button{flex:1;border:0;border-bottom:2px solid transparent;cursor:pointer;padding:8px;color:var(--fg-2);background:transparent;font-weight:var(--fw-medium)}
-#battleEditor .bt-tabs button:is(:hover,:focus-visible){background:var(--bg-sunken)}
-#battleEditor .bt-tabs button[aria-pressed=true]{color:var(--accent-ink);border-bottom-color:var(--accent)}
-#btForm{display:flex;flex-direction:column;gap:12px;padding-top:3px}
-#btForm>*{flex:none}
-#btForm label{display:flex;flex-direction:column;gap:5px;color:var(--fg-2);font-size:12px;min-width:0}
-#btForm :is(input,select){width:100%;min-width:0;max-width:100%;font-variant-numeric:tabular-nums}
-#btForm .bt-file{padding:10px;background:var(--bg-sunken);border-radius:var(--r-2)}
-#btForm .bt-row>label{flex:1}
-#btForm .bt-row:has(>label){align-items:flex-end}
-#btForm :is(.bt-fields,.bt-picks){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-#btForm .bt-picks button{display:grid;gap:5px;align-content:center;min-height:60px;padding:9px 10px;text-align:left;border:1px solid var(--line-2);border-radius:var(--r-2);background:var(--bg-surface);color:var(--fg-1);cursor:pointer}
-#btForm .bt-picks button:is(:hover,:focus-visible){border-color:var(--accent);background:var(--accent-soft);color:var(--accent-ink)}
-#btForm .bt-picks b{font-size:14px;overflow-wrap:anywhere;font-weight:var(--fw-semibold)}
-#btForm .bt-picks small{font-size:12px;color:var(--fg-2)}
-#battleEditor .bt-note{margin:0;line-height:1.6;color:var(--fg-2);font-size:12px;overflow-wrap:anywhere}
-#modalRoot .bt-notice{margin-top:8px;font-size:12px;color:var(--fg-2);line-height:1.55;overflow-wrap:anywhere}
-#btStatus.bt-error,#btMissing{color:var(--warn-ink)}
-#btMissing:not(:empty){margin-left:10px}
-#btReset[hidden]{display:none}
-#btReset{margin-right:10px}
-@media(max-height:760px){
-  #modalRoot .bt-dialog .modal-head{padding:10px 16px}
-  #modalRoot .bt-dialog .modal-foot{padding:8px 16px}
-  #modalRoot .bt-dialog .modal-body{padding:10px 14px 6px}
-  #battleEditor{height:max(335px,calc(94vh - 174px));gap:12px}
-  #battleEditor .bt-preview{gap:5px}
-  #battleEditor aside{padding-left:12px}
-  #btCanvas{max-height:60%}
-  #btForm{gap:9px}
+/* 战斗剧本只使用皮肤变量。棋盘始终面向北，镜头可独立环绕。 */
+@layer structure {
+/* 与剧本编辑器共用主窗口的工作区格子。模式栏和状态栏始终属于主窗口。 */
+#battleWorkspace{display:none;grid-column:2;grid-row:2;min-width:0;min-height:0;overflow:hidden}
+body[data-mode=battle]:not([data-home]) #battleWorkspace{display:flex}
+body[data-mode=battle] #app #workspace{display:none}
 }
-@media(max-width:770px){#battleEditor{grid-template-columns:1fr;height:auto}#battleEditor aside{border-left:0;padding-left:0}#btForm,#btLog{flex:auto;max-height:42vh}#btCanvas{max-height:35vh}}
+@layer components {
+body[data-mode=battle] #app #swWork{display:none}
+/* 提示消息避开底部的写回按钮。 */
+body[data-mode=battle] #toastRoot{bottom:calc(var(--status-h) + 68px);right:auto;left:calc(var(--rail-w) + 12px);align-items:flex-start}
+#btTitle{font-size:15px;padding-right:8px;white-space:nowrap}
+#battleEditor #btFooter{padding:9px 16px;gap:12px;background:var(--bg-surface);border-top:1px solid var(--line-1)}
+#btCommit{margin-left:auto}
+:is(#battleEditor,#btDatabase) [hidden],:is(#battleEditor,#btDatabase):not([data-page=play]) :is(.bt-play,.bt-lens,#btHistory),:is(#battleEditor,#btDatabase):not([data-page=play],[data-page=lineup]) #btMap,:is(#battleEditor,#btDatabase):not([data-page=cards]) #btLibrary,:is(#battleEditor,#btDatabase)[data-page=cards] .bt-preview{display:none}
+:is(#battleEditor,#btDatabase){--bt-left:clamp(166px,15vw,254px);--bt-right:clamp(326px,28vw,446px);--bt-cols:7;--bt-rows:5;--bt-aspect:1.4;--bt-ink:1;display:flex;flex-direction:column;flex:1;min-width:0;min-height:0;background:var(--bg-app);color:var(--fg-1);font-size:13px;text-align:left}
+:is(#battleEditor,#btDatabase) :is(.bt-row,.bt-play,.bt-tabs),#btLink{display:flex;align-items:center;gap:8px;flex:none;min-width:0}
+:is(#battleEditor,#btDatabase) :is(.bt-row>b,.bt-lens>small),#btNav{margin-right:auto}
+:is(#battleEditor,#btDatabase) :is(b,strong){font-weight:var(--fw-semibold)}
+:is(#battleEditor,#btDatabase) :is(small,.bt-note),:is(#battleEditor,#btDatabase) #btLink{font-size:12px;color:var(--fg-2)}
+:is(#battleEditor,#btDatabase) .bt-note{margin:0;line-height:1.65;overflow-wrap:anywhere}
+:is(#battleEditor,#btDatabase) :is(button,label,input,select){min-width:0;max-width:100%;font-family:inherit}
+:is(#battleEditor,#btDatabase) button:not(:disabled){cursor:pointer}
+:is(#battleEditor,#btDatabase) :is(input[type=checkbox],input[type=range]){accent-color:var(--accent);cursor:pointer}
+:is(#battleEditor,#btDatabase) :is(.btn.small,.bt-row .btn){padding:4px 9px;min-height:28px;font-size:12px}
+:is(#battleEditor,#btDatabase) :is(button,input,select):focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+#btToolbar{padding:8px 16px;background:var(--bg-surface);border-bottom:1px solid var(--line-1)}
+#btWorkspace{display:grid;flex:1;grid-template-columns:minmax(0,1fr) var(--bt-right);min-height:0;grid-template-rows:minmax(0,1fr)}
+#btWorkspace>*{min-width:0;min-height:0;display:flex;flex-direction:column;gap:12px;padding:14px}
+/* Appearance inspector */
+#btTool .bt-appearance nav{display:flex;flex-direction:column;gap:0;padding:0;min-height:0;min-width:0;background:var(--bg-surface);border-right:1px solid var(--line-1);overflow:auto;scrollbar-width:thin}
+#btTool .bt-appearance nav>*{flex:none;min-width:0}
+#battleEditor .bt-project strong{font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 0 4px var(--bg-surface)}
+#battleEditor .bt-appearance nav button{display:flex;align-items:center;gap:4px;min-height:34px;width:100%;padding:6px 12px;border:0;border-left:3px solid transparent;border-radius:0;color:var(--fg-1);background:none;font-size:13px;text-align:left}
+#battleEditor .bt-appearance nav button span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}
+#battleEditor .bt-appearance nav button small{margin-left:auto;font-size:11px;white-space:nowrap}
+#battleEditor .bt-appearance nav button:is(:hover,[aria-current=page],[aria-pressed=true]){background:var(--accent-soft);border-left-color:var(--accent);color:var(--accent-ink)}
+#battleEditor .bt-section{padding-block:5px;border-bottom:1px solid var(--accent-line);color:var(--accent-ink);font-size:13px;overflow-wrap:anywhere}
+.bt-items,#btDrawer,#btForm{min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.bt-items{flex:1;min-width:0}
+#btLog .bt-line :is(b,span,small),#battleEditor .bt-role :is(b,small),#battleEditor .bt-units span{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;min-width:0}
+#battleEditor[data-page=play] #btCanvas{cursor:grab;touch-action:none}
+#battleEditor[data-page=play] #btCanvas:active{cursor:grabbing}
+#battleEditor .bt-lens label{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--fg-2)}
+#btClock{font-variant-numeric:tabular-nums;color:var(--fg-2);font-size:12px;white-space:nowrap}
+#btSeek{flex:1;min-height:26px}
+#btDrawer{border-left:1px solid var(--line-1);background:var(--bg-surface)}
+#btForm,:is(#battleEditor,#btDatabase) .bt-stack,:is(#battleEditor,#btDatabase) .bt-seq{display:flex;flex-direction:column;min-width:0;gap:12px}
+#btForm{flex:1;margin:0;padding:2px 4px 4px;overflow-wrap:anywhere}
+#btForm>*{flex:none}
+#btForm label:not(.bt-role){display:flex;flex-direction:column;gap:5px;color:var(--fg-2);font-size:12px}
+#btForm :is(.input,.select,input[type=file]),#btLink :is(.input,.select){width:100%;min-width:0;max-width:100%;font-size:13px;font-variant-numeric:tabular-nums}
+#btForm :is(.input,.select){height:32px;padding-block:4px}
+#btForm .bt-fields,#btForm .bt-checks,#battleEditor .bt-units,#btForm .bt-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#btForm .bt-times{display:grid;grid-template-columns:1fr 1.15fr 1.55fr;gap:7px}
+#btForm .bt-row:has(>.primary) .primary{margin-left:auto;flex:1}
+#btForm .bt-turn:has(>.primary) .primary{flex:none}
+#btForm .bt-path{display:grid;gap:5px;min-width:0;grid-template-columns:minmax(0,1fr)}
+#btForm .bt-path b{font-variant-numeric:tabular-nums}
+#btForm .bt-path kbd{color:var(--fg-2);font:11px var(--font-mono);margin-left:5px}
+#btForm .bt-trail{overflow:auto;white-space:nowrap;font:12px/1.6 var(--font-mono);color:var(--accent-ink);scrollbar-width:thin}
+#btForm .bt-order{gap:4px;flex-wrap:wrap}
+#btMap{flex:none;padding:0 4px 10px;border-bottom:1px solid var(--line-1)}
+#btMap .bt-grid{display:grid}
+#btMap .bt-cell{display:grid;place-items:center;position:relative;padding:0;overflow:hidden;height:100%;border-radius:var(--r-1);border:1px solid var(--line-1);font:11px var(--font-mono);background:var(--bg-sunken);color:var(--fg-3)}
+#btMap .bt-cell:disabled{opacity:1}
+#btMap .bt-cell img{position:absolute;pointer-events:none}
+#btMap .bt-cell span{position:absolute;inset:auto 0 0;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;background:var(--bg-raised);color:var(--fg-1);font:11px/1.25 var(--font-ui);pointer-events:none}
+:is(#battleEditor,#btDatabase) .bt-units button,:is(#battleEditor,#btDatabase) .bt-role,:is(#battleEditor,#btDatabase) .bt-phases button,:is(#battleEditor,#btDatabase) .bt-strip button{display:flex;align-items:center;gap:9px;min-width:0;padding:8px;text-align:left;background:var(--bg-surface);border:1px solid var(--line-1);border-radius:var(--r-2);color:var(--fg-1);font:13px var(--font-ui)}
+:is(#battleEditor,#btDatabase) :is(.bt-role,.bt-units button,.bt-phases button,.bt-strip button):is(:hover,[aria-pressed=true],:has(input:checked)){border-color:var(--accent-line);background:var(--accent-soft);color:var(--accent-ink)}
+#battleEditor .bt-units img{height:36px;width:32px;object-fit:cover;object-position:top}
+#battleEditor .bt-units small{display:block;margin-top:3px}
+#battleEditor:is([data-page=home],[data-page=lineup]) #btForm{padding:4px 6px}
+:is(#battleEditor,#btDatabase)[data-page=cards] #btForm{max-width:1024px;width:100%;align-self:center}
+#battleEditor .bt-role{width:100%;margin-bottom:6px;cursor:pointer}
+#battleEditor .bt-role span{min-width:0;flex:1}
+#battleEditor .bt-role small{margin-top:5px}
+#battleEditor .bt-role img{width:44px;height:54px;object-fit:contain;border-radius:var(--r-1)}
+:is(#battleEditor,#btDatabase) .bt-tabs{border-bottom:1px solid var(--line-1)}
+:is(#battleEditor,#btDatabase) .bt-tabs button{flex:1;padding:9px 2px;border:0;border-bottom:2px solid transparent;background:transparent;color:var(--fg-2);font-size:13px}
+:is(#battleEditor,#btDatabase) .bt-tabs button[aria-pressed=true]{border-color:var(--accent);color:var(--accent-ink)}
+:is(#battleEditor,#btDatabase) .bt-character{display:grid;grid-template-columns:minmax(140px,36%) minmax(0,1fr);gap:20px}
+:is(#battleEditor,#btDatabase) .bt-picture{position:relative;background:var(--bg-sunken);border:1px solid var(--line-1);border-radius:var(--r-2)}
+:is(#battleEditor,#btDatabase) .bt-picture img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#btForm .bt-checks label{flex-direction:row;align-items:center;gap:8px;background:var(--bg-sunken);padding:10px;border-radius:var(--r-2);font-size:13px;cursor:pointer}
+#btForm .bt-checks label:has(input:checked){color:var(--accent-ink);background:var(--accent-soft)}
+#btForm .bt-file{background:var(--bg-sunken);padding:10px;border-radius:var(--r-2)}
+#btForm .bt-file input{cursor:pointer}
+#btForm .bt-phases{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#btForm .bt-phases button{flex-direction:column;align-items:flex-start;padding:12px}
+#btForm .bt-strip{display:flex;gap:6px;overflow-x:auto;padding:2px 0 6px}
+#btForm .bt-strip button{flex-direction:column;flex:none;gap:4px;font-size:11px}
+#btForm .bt-strip img{width:60px;height:52px;object-fit:contain;background:var(--bg-sunken)}
+#btDemo{display:grid;gap:6px;padding:8px;background:var(--bg-sunken);border-radius:var(--r-2)}
+#btDemo canvas{display:block;width:100%;height:auto;max-height:28vh;object-fit:contain;background:var(--preview-bg-black);border-radius:var(--r-1)}
+#btDemo input{flex:1}
+#btDemo output{font-size:12px;min-width:92px}
+#battleEditor #btLink{flex:1;max-width:760px;min-width:0;white-space:nowrap}
+#btLink .input{flex:0 1 130px}
+#btLink .select{flex:1;text-overflow:ellipsis}
+:is(#battleEditor,#btDatabase) .bt-notice{font-size:12px;line-height:1.5;color:var(--fg-2);display:flex;gap:8px;align-items:center;padding-inline:12px;overflow-wrap:anywhere;max-height:74px;overflow:auto;flex:none}
+#battleEditor .bt-notice:has(#btReset[hidden]):has(#btStatus:empty):has(#btMissing:empty){display:none}
+:is(#battleEditor,#btDatabase) .bt-notice span:not(:empty){padding:6px 0}
+#btReset{flex:none}
+#btStatus.bt-error,#btMissing{color:var(--warn-ink)}
+@media(max-width:1160px){
+  #btToolbar>small{display:none}
+  #battleEditor .bt-appearance nav button{padding-inline:8px}
+}
+@media(max-height:780px){
+  #btWorkspace>*{padding:9px;gap:8px}
+  #btMap{padding-bottom:7px}
+  #btForm{gap:7px}
+  #btToolbar{padding-block:5px}
+  #battleEditor #btFooter{padding-block:7px}
+  #battleEditor[data-page=play] #btForm :is(.input,.select){height:28px;font-size:12px}
+  #battleEditor[data-page=play] #btForm label{gap:2px}
+}
+@media(max-width:820px){
+  #battleEditor #btFooter{flex-wrap:wrap;padding:6px 9px;gap:6px}
+  #btWorkspace,:is(#battleEditor,#btDatabase):is([data-page=home],[data-page=lineup],[data-page=cards]) #btWorkspace{display:flex;flex-direction:column;overflow:auto}
+  #btWorkspace>*,#battleEditor[data-page=play] .bt-preview{flex:none;width:100%;height:auto}
+  #btWorkspace .bt-preview{order:-1}
+  #btHistory,#btLibrary{max-height:210px}
+  #btToolbar,#btNav{flex-wrap:wrap}
+  #battleEditor #btLink{flex-basis:100%;order:-1}
+  #btForm .bt-character{grid-template-columns:1fr}
+  #btForm .bt-picture{min-height:180px}
+}
+/* Card shelf first; the inspector is mounted only while a card is selected. */
+:is(#battleEditor,#btDatabase)[data-page=cards] #btWorkspace{grid-template-columns:minmax(0,1fr)}
+:is(#battleEditor,#btDatabase)[data-page=cards]:not([data-drawer]) #btDrawer{display:none}
+:is(#battleEditor,#btDatabase)[data-page=cards][data-drawer] #btWorkspace{grid-template-columns:minmax(0,1fr) clamp(394px,35%,540px)}
+:is(#battleEditor,#btDatabase)[data-page=cards] #btDrawer{border-left:1px solid var(--line-1);padding:12px 14px}
+:is(#battleEditor,#btDatabase)[data-page=cards] #btForm{gap:12px;padding:2px 6px 14px}
+#btLibrary{border:0;background:var(--bg-app)}
+#btLibrary .bt-tabs{gap:22px}
+#btLibrary .bt-tabs button{flex:none;padding:7px 3px 11px;font-weight:var(--fw-semibold);font-size:14px}
+#btLibrary .bt-tabs small{padding-inline:4px;font-variant-numeric:tabular-nums}
+#btLibrary .bt-items{display:grid;align-content:start;padding:2px 4px 12px 2px}
+#btLibrary .bt-card{background:var(--bg-surface);color:var(--fg-1);border:1px solid var(--line-1);border-radius:var(--r-2);display:flex;flex-direction:column;text-align:left;gap:6px;padding:8px 8px 13px;overflow:hidden;font:14px var(--font-ui)}
+#btLibrary .bt-card:is(:hover,[aria-pressed=true]){border-color:var(--accent);background:var(--accent-soft)}
+#btLibrary .bt-cover{width:100%;display:grid;place-items:center;margin-bottom:4px}
+#btLibrary .bt-cover img{display:block;width:100%;height:100%;min-height:0;object-fit:contain}
+#btLibrary .bt-cover>svg{stroke:currentColor;fill:none;stroke-linecap:round;stroke-linejoin:round}
+
+#btLibrary .bt-card :is(b,small){padding-inline:4px;overflow:hidden;max-width:100%;text-overflow:ellipsis;white-space:nowrap}
+#btLibrary .bt-add{align-items:center;justify-content:center;color:var(--accent-ink);border:1px dashed var(--accent-line);background:transparent;min-height:182px}
+:is(#battleEditor,#btDatabase)[data-page=cards] .bt-character{grid-template-columns:32% minmax(0,1fr);gap:12px}
+:is(#battleEditor,#btDatabase)[data-page=cards] .bt-row{flex-wrap:wrap}
+:is(#battleEditor,#btDatabase)[data-page=cards] .bt-phases button{padding:9px;gap:4px;font-size:12px}
+:is(#battleEditor,#btDatabase)[data-page=cards] #btForm>.bt-row:first-child{position:sticky;top:-2px;z-index:2;background:var(--bg-surface);padding-bottom:8px;border-bottom:1px solid var(--line-1)}
+#btMap .bt-map-scroll{container-type:inline-size;max-height:clamp(168px,30vh,346px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;margin-top:5px}
+#btMap .bt-grid{position:relative;grid-template-columns:repeat(var(--bt-cols),minmax(0,1fr));margin:0;overflow:hidden;isolation:isolate}
+#battleEditor img.bt-ground{position:absolute;transform:translate(-50%,-50%);pointer-events:none;max-width:none;max-height:none;user-select:none;object-fit:fill}
+#btMap .bt-grid.is-map{gap:0;background:color-mix(in srgb,var(--bg-inverse) 78%,var(--accent))}
+#btMap .is-map .bt-cell:not([data-unit],.visited,.available){background:color-mix(in srgb,var(--preview-bg-black) 27%,transparent);color:var(--fg-inverse);border:1px solid color-mix(in srgb,var(--fg-inverse) 35%,transparent);border-radius:0;text-shadow:0 1px 2px var(--preview-bg-black)}
+/* Maps and script are dedicated pages of this same session, not dialogs. */
+#battleEditor:not([data-tool]) #btTool,#battleEditor[data-tool]>:not(#btTool){display:none}
+#btTool{display:flex;flex-direction:column;flex:1;min-height:0;min-width:0}
+#btTool header{padding:9px 16px;border-bottom:1px solid var(--line-1);background:var(--bg-surface)}
+#btTool header b{font-size:15px;white-space:nowrap;flex:none}
+#btTool #btLang{width:144px;flex:none}
+#btTool .bt-tool-body{display:grid;flex:1;min-height:0;grid-template-columns:minmax(0,1fr) clamp(310px,29%,420px)}
+#btTool .bt-tool-body.bt-appearance{grid-template-columns:var(--bt-left) minmax(0,1fr) var(--bt-right)}
+#btTool .bt-appearance section{justify-content:center}
+#btLookCanvas{width:100%;height:auto;aspect-ratio:16/9;object-fit:contain;min-height:0}
+#btLookForm .select{width:100%;min-width:0;text-overflow:ellipsis}
+#btTool .bt-appearance :is(.bt-toggle,.bt-color){flex-direction:row;align-items:center;cursor:pointer}
+#btLookForm .bt-swatches{display:flex;gap:14px;flex-wrap:wrap}
+#btLookForm input[type=color]{width:34px;height:28px;padding:2px;border:1px solid var(--line-2);border-radius:var(--r-1);cursor:pointer;background:var(--bg-surface)}
+#btTool :is(aside,section){min-width:0;min-height:0;display:flex;flex-direction:column;gap:14px;padding:clamp(12px,1.5vw,24px)}
+#btTool aside{border-left:1px solid var(--line-1);background:var(--bg-surface);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+#btTool aside>*{flex:none}
+#btTool label{display:flex;flex-direction:column;color:var(--fg-2);gap:6px;min-width:0}
+#btTool .bt-config{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#btTool :is(.input,.select){font-size:13px;height:32px}
+#btTool small{line-height:1.65}
+#btTool .bt-import{padding:12px;background:var(--bg-sunken);border-radius:var(--r-2);cursor:pointer}
+#btTool .bt-import input{font-size:12px;cursor:pointer}
+#btTool .bt-slide{display:grid;grid-template-columns:64px minmax(0,1fr) 48px;gap:6px;align-items:center}
+#btTool .bt-slide output{text-align:right;font-variant-numeric:tabular-nums}
+#btTool .bt-viewport{position:relative;container-type:size;flex:1;display:grid;place-items:center;min-height:0;overflow:hidden;border-radius:var(--r-2);background:var(--bg-sunken)}
+#btMapLens{width:100%;height:100%;object-fit:contain;position:absolute;inset:0}
+#btTerrain{position:relative;isolation:isolate;background:color-mix(in srgb,var(--bg-inverse) 78%,var(--accent));width:min(98cqw,calc(98cqh * var(--bt-aspect)));aspect-ratio:var(--bt-aspect);overflow:hidden;touch-action:none;user-select:none;cursor:grab}
+#btTerrain:active{cursor:grabbing}
+#btTerrain .bt-net{position:absolute;inset:0;pointer-events:none;background-image:linear-gradient(to right,var(--fg-inverse) 1px,transparent 1px),linear-gradient(to bottom,var(--fg-inverse) 1px,transparent 1px);background-size:calc(100% / var(--bt-cols)) calc(100% / var(--bt-rows));box-shadow:inset 0 0 0 1px var(--fg-inverse);opacity:var(--bt-ink)}
+#btTerrain span{position:absolute;transform:translate(-50%,-50%);pointer-events:none;background:color-mix(in srgb,var(--bg-inverse) 92%,transparent);color:var(--fg-inverse);padding:3px 7px;border:1px solid var(--accent);border-radius:var(--r-1);font-size:12px;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+#btTool .bt-code{display:flex;flex:1;min-height:0;background:var(--bg-surface);border:1px solid var(--line-1);border-radius:var(--r-2);overflow:hidden}
+#btTool .bt-code:focus-within{border-color:var(--accent)}
+#btTool :is(pre,textarea){font:14px/26px var(--font-mono);padding:12px;margin:0;color:var(--fg-1);white-space:pre}
+#btTool pre{overflow:hidden;background:var(--bg-sunken);color:var(--fg-3);text-align:right;min-width:46px;user-select:none}
+#btCode{flex:1;min-width:0;resize:none;outline:0;border:0;background:transparent;overflow:auto;tab-size:2}
+#btTool .bt-snippets{display:grid;gap:8px}
+#btTool .bt-neighbours{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+#btTool .bt-neighbours button{justify-content:center;font:13px var(--font-mono)}
+#btTool .bt-tool-status [data-tool=expand]{margin-left:10px}
+#btTool .bt-snippets button{display:flex;align-items:center;text-align:left;gap:5px;padding:11px 8px;background:var(--bg-app);color:var(--fg-1);border:1px solid var(--line-1);border-radius:var(--r-1)}
+#btTool .bt-snippets button:hover{background:var(--accent-soft);border-color:var(--accent-line)}
+#btTool code{font:13px/1.6 var(--font-mono);overflow-wrap:anywhere}
+#btTool .bt-snippets span{margin-left:auto;color:var(--accent-ink)}
+#btTool .bt-tool-status:not(:empty){padding:10px 16px;color:var(--accent-ink);border-top:1px solid var(--line-1);background:var(--bg-surface);overflow:auto;max-height:80px;overflow-wrap:anywhere}
+#btTool .bt-tool-status.bt-error:not(:empty){color:var(--warn-ink)}
+@media(max-width:900px){#btToolbar,#btNav{flex-wrap:wrap}#btTool .bt-tool-body{grid-template-columns:minmax(0,1fr) 280px}}
+@media(max-width:820px){
+#btTool .bt-appearance nav .bt-project,#btTool .bt-appearance nav .bt-band{display:none}
+#btTool .bt-appearance nav,#btBarOwners{display:flex;flex-flow:row wrap}
+#battleEditor .bt-appearance nav button{width:auto}
+:is(#battleEditor,#btDatabase)[data-page=cards] #btLibrary{max-height:none;flex:1;min-height:210px}:is(#battleEditor,#btDatabase)[data-page=cards][data-drawer] #btDrawer{flex:1;min-height:320px}#btTool .bt-tool-body{display:flex;flex-direction:column;overflow:auto}#btTool .bt-tool-body>*{overflow:visible}#btTool section{min-height:360px}#btTool header{flex-wrap:wrap}}
+/* Three routes, with no hidden duplicate actions in the sidebar. */
+#battleEditor[data-page=home] :is(#btToolbar,.bt-notice),#battleEditor:not([data-page=home]) #btRoster,#battleEditor:not([data-page=home],[data-page=lineup]) .bt-home-lens{display:none}
+#battleEditor[data-page=lineup] #btWorkspace{grid-template-columns:minmax(0,1fr) clamp(348px,32vw,508px)}
+#btLibrary #btFind{max-width:240px;margin-left:auto;height:32px;margin-bottom:5px;flex:1}
+#btLibrary .bt-items [hidden]{display:none}
+@media(max-width:820px){
+  #btLibrary .bt-tabs{flex-wrap:wrap;gap:10px}
+  #btLibrary #btFind{min-width:120px}
+}
+#btTool .bt-studio-head b{margin-right:8px}
+#btTool .bt-studio-head #btLang{margin-left:auto;width:126px}
+#btTool .bt-studio .bt-config{grid-template-columns:repeat(3,minmax(0,1fr))}
+#btTool .bt-studio .bt-snippets{grid-template-columns:repeat(2,minmax(0,1fr))}
+#btTool .bt-studio .bt-neighbours{grid-column:1/-1}
+#btTool .bt-studio .bt-code{min-height:140px}
+#btTool .bt-studio .bt-source{overflow:auto}
+#btTool .bt-source>*:not(.bt-code){flex:none}
+#btTool .bt-studio aside{justify-content:safe center}
+#btCodeCanvas{display:block;width:100%;height:auto;aspect-ratio:16/9;border-radius:var(--r-2);background:var(--preview-bg-black)}
+#btCodeSeek{flex:1}
+#btCodeTime,#btCodeFrame{color:var(--fg-2);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#btTool .bt-studio aside code{color:var(--fg-2);border-top:1px solid var(--line-1);padding-top:12px}
+@media(max-width:820px){#btTool .bt-studio .bt-source{overflow:visible;min-height:480px}#btTool .bt-studio aside{padding-top:0}#btTool .bt-studio-head #btLang{width:110px}}
+#btWidgetList>div{display:flex;align-items:center;padding-left:12px;gap:4px}
+#btWidgetList input{cursor:pointer;flex:none}
+#btTool #btWidgetList button{flex:1;padding-left:7px}
+#btTool #btLookForm .bt-config input[type=number]{width:100%}
+#btTool #btLookForm .bt-import input{max-width:100%}
+#btLookCanvas.bt-place{cursor:grab;touch-action:none}
+#btLookCanvas.bt-place:active{cursor:grabbing}
+#btTool .bt-appearance [hidden]{display:none}
+@media(max-width:820px){#btWidgetList{display:flex;flex-wrap:wrap}}
 }

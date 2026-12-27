@@ -127,7 +127,7 @@
       const kindName = kindLabel(info.kind);
       const eps = info.episodes || [];
       const title = info.title || file.name;
-      const dirty = !!(MW.hasUnsavedDocChanges && MW.hasUnsavedDocChanges()) || !!MW.Composer?.unsaved;
+      const dirty = !!(MW.hasUnsavedDocChanges && MW.hasUnsavedDocChanges()) || !!MW.Composer?.unsaved || !!MW.BattleWorkspace?.unsaved;
       const more = projects.length > 1 ? `（一次拖入 ${projects.length} 个工程，先处理「${file.name}」）` : '';
       const msg = `识别到${kindName}「${title}」${eps.length > 1 ? `，共 ${eps.length} 集` : ''}${more}。`
         + (dirty ? '当前工程有未保存改动，打开后会丢弃这些改动。' : '')

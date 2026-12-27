@@ -1603,7 +1603,7 @@
         <tr><td><span class="kbd">Ctrl+Z</span></td><td>撤销（在输入框里是浏览器原生撤销）</td></tr>
         <tr><td><span class="kbd">Ctrl+Shift+Z</span></td><td>重做</td></tr>
         <tr><td><span class="kbd">←→ / Shift+←→</span></td><td>前后 1 帧 / 5 帧；Alt+←→ 前后 5 秒</td></tr>
-        <tr><td><span class="kbd">1 / 2 / 3 / 4</span></td><td>普通 / 专业 / AVG / 演出台</td></tr>
+        <tr><td><span class="kbd">1 / 2 / 3 / 4 / 5</span></td><td>普通 / 专业 / AVG / 演出台 / 战斗剧本</td></tr>
         <tr><td><span class="kbd">?</span></td><td>按住查看当前可用的快捷键，Esc 返回</td></tr></table></div>`,
     });
   }

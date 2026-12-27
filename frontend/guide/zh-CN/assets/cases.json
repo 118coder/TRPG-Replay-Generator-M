@@ -80,17 +80,94 @@
       "resolution": "1024×680"
     },
     {
+      "id": "battle-create-1600",
+      "mode": "battle",
+      "file": "assets/stage/battle-create.png",
+      "title": "战斗剧本 · 工程数据库（1600×900）",
+      "resolution": "1600×900"
+    },
+    {
+      "id": "battle-picker-1600",
+      "mode": "battle",
+      "file": "assets/stage/battle-picker.png",
+      "title": "战斗剧本 · 从媒体库新增角色卡（1600×900）",
+      "resolution": "1600×900"
+    },
+    {
+      "id": "battle-database-1600",
+      "mode": "battle",
+      "file": "assets/stage/battle-database.png",
+      "title": "战斗剧本 · 角色卡与持有技能（1600×900）",
+      "resolution": "1600×900"
+    },
+    {
+      "id": "battle-doors-1600",
+      "mode": "battle",
+      "file": "assets/stage/battle-doors.png",
+      "title": "战斗剧本 · 三个入口（1600×900）",
+      "resolution": "1600×900"
+    },
+    {
+      "id": "battle-lineup-1600",
+      "mode": "battle",
+      "file": "assets/stage/battle-lineup.png",
+      "title": "战斗剧本 · 开场布阵（1600×900）",
+      "resolution": "1600×900"
+    },
+    {
+      "id": "battle-widgets-1600",
+      "mode": "battle",
+      "file": "assets/stage/battle-widgets.png",
+      "title": "战斗剧本 · 组合界面控件（1600×900）",
+      "resolution": "1600×900"
+    },
+    {
+      "id": "battle-studio-1600",
+      "mode": "battle",
+      "file": "assets/stage/battle-studio.png",
+      "title": "战斗剧本 · 逐行预览和同步日志（1600×900）",
+      "resolution": "1600×900"
+    },
+    {
+      "id": "battle-appearance-1600",
+      "mode": "battle",
+      "file": "assets/stage/battle-appearance.png",
+      "title": "战斗剧本 · 远景、对白与回合提示（1600×900）",
+      "resolution": "1600×900"
+    },
+    {
+      "id": "battle-health-1600",
+      "mode": "battle",
+      "file": "assets/stage/battle-health.png",
+      "title": "战斗剧本 · 单独调整角色血槽（1600×900）",
+      "resolution": "1600×900"
+    },
+    {
+      "id": "battle-camera-1600",
+      "mode": "battle",
+      "file": "assets/stage/battle-camera.png",
+      "title": "战斗剧本 · 越肩视角与镜头选择（1600×900）",
+      "resolution": "1600×900"
+    },
+    {
+      "id": "battle-manual-walk-1600",
+      "mode": "battle",
+      "file": "assets/stage/battle-manual-walk.png",
+      "title": "战斗剧本 · 逐格走位、退一格与结束本回合（1600×900）",
+      "resolution": "1600×900"
+    },
+    {
       "id": "stage-battle-1280",
-      "mode": "stage",
+      "mode": "battle",
       "file": "assets/stage/battle-hit.png",
-      "title": "演出台 · 战斗剧本试用命中预览（1280×720）",
+      "title": "战斗剧本 · 战棋命中与记录回改（1280×720）",
       "resolution": "1280×720"
     },
     {
       "id": "stage-battle-dialog-1024",
-      "mode": "stage",
+      "mode": "battle",
       "file": "assets/stage/battle-dialog-1024.png",
-      "title": "演出台 · 战斗日志编辑弹窗（1024×680）",
+      "title": "战斗剧本 · 战棋顶视图和战斗记录（1024×680）",
       "resolution": "1024×680"
     },
     {

@@ -1,254 +1,649 @@
-/* 演出台专属战斗日志。全部编辑先留在弹窗副本里，确认时才生成一次演出历史。 */
+/* 战斗剧本。排演始终操作副本；每次提交完整重放，非法路线、引用和台词不会写回。 */
 (function(MW){
   'use strict';
-  const {esc,clamp,Dialogs:D,SceneEngine:E}=MW,B=MW.Features.Composer.BattleDocument;
-  const shots=[['push','跟随推进'],['orbit','侧向环绕'],['wide','全景固定']];
-  const graphics=[['slash','斩击'],['pulse','星环'],['heal','回春']];
-  const portrait=[['bai-normal','小白 · 默认'],['bai-angry','小白 · 生气'],['hei-normal','小黑 · 默认'],['hei-cold','小黑 · 冷淡']];
-  const opts=(arr,v)=>arr.map(([k,name])=>`<option value="${esc(String(k))}"${String(v)===String(k)?' selected':''}>${esc(name)}</option>`).join('');
-  const choices=arr=>arr.map(a=>[a.id,a.name]);
-  const tile=a=>`${a.x},${a.z}`;
-  const allTiles=Array.from({length:35},(_,i)=>{const x=i%7-3,z=Math.floor(i/7)-2;return [`${x},${z}`,`${String.fromCharCode(65+x+3)}${z+3} · ${z<0?'后排':z>0?'前排':'中排'}`];});
-  const roundOf=log=>log.moves.at(-1)?.round||1;
-  const btn=(cmd,s,cl='',disabled=false)=>`<button type="button" class="btn ${cl}" data-bt="${cmd}" ${disabled?'disabled':''}>${esc(s)}</button>`;
-  const input=(id,label,min,max,value,step=1)=>`<label>${label}<input class="input" type="number" id="${id}" min="${min}" max="${max}" step="${step}" value="${value}" required></label>`;
-  const select=(id,label,items,v)=>`<label>${label}<select class="select" id="${id}">${opts(items,v)}</select></label>`;
-  const delta=n=>n===0?'0':`${n<0?'+':'−'}${Math.abs(n)}`;
-  const sequenceOrder=(a,b)=>a.name.localeCompare(b.name,'zh-CN',{numeric:true});
-  function openBattle({fps,original,board,update,compare,commit}){
-    if(document.querySelector('#modalRoot.open #battleEditor'))return;
-    const events=new AbortController();
-    let log=structuredClone(board?.extra?.battleLog||B.blank()),revision=B.build(log,fps,original,board?.id);
-    const initial=JSON.stringify(log),undo=[],redo=[];
-    let tab='act',busy=false,closed=false,removeLoad,raf=0,frame=0,focusId=0,editId=0,member=0,skillIndex=0,box;
-    const fresh=()=>({round:roundOf(log),amount:0,ms:1800,shot:'push',actor:0,skill:0,target:0});
-    let action=fresh(),pendingFields=false,resumeFrom=null;
-    const q=s=>box.querySelector(s);
-    const tell=(s,error=false)=>{q('#btStatus').textContent=s;q('#btStatus').classList.toggle('bt-error',error);};
-    const stop=()=>{resumeFrom=null;cancelAnimationFrame(raf);raf=0;if(!closed&&box)q('#btPlay').textContent='播放全部';};
-    const selected=()=>revision.plan.items.find(m=>m.id===focusId);
-    const next=()=>{editId=0;action=fresh();};
+  const {clamp}=MW,{BattleDocument:B,BattlePanels:P,BattleDeployment:D}=MW.Features.Composer;
+  const {icon,bind}=MW.Features.Composer.BattleWorkbench;
+  const {btn}=P,neutral=()=>({yaw:0,pitch:0,zoom:1});
+  const action=log=>({round:B.currentRound(log),actor:0,target:0,shot:'push',ms:1800,amount:0,skill:0});
+  function createSession({fps,original,board,update,compare,commit,matches},onCommitted){
+    const events=new AbortController(),undo=[],redo=[];
+    const build=candidate=>B.build(candidate,fps,candidate.moves.length?original:null,board?.id);
+    let log=board?B.editable(board.extra.battleLog,board.src):B.blank(B.projectCards()),revision=build(log);
+    const initial=JSON.stringify(log),box=document.createElement('section');
+    box.id='battleEditor';
+    let line=MW.S.selection.line||1,script=MW.S.doc.rgl,anchor=MW.lineRef(line);
+    let planning=false,motion=null,typingCard=false;
+    let tool=null,closed=false,busy=false,removeLoad,raf=0,frame=0,resumeFrom=null,drag=null;
+    const retrace=[];
+    const s={page:board?'play':'home',back:'home',tab:'cast',find:'',drawer:false,member:0,skillIndex:0,owner:0,phase:'frames',index:0,
+      setup:board?null:{pieces:new Map(),locked:false},placeId:0,after:line,action:action(log),mode:'',path:[],edit:0,before:0,dirty:false};
+    const q=sel=>box.querySelector(sel),plan=()=>revision.plan;
+    const tell=(t='',error=false)=>{q('#btStatus').textContent=t;q('#btStatus').classList.toggle('bt-error',error);};
+    const sound=MW.BattleSound.player();
+    const stop=()=>{sound.stop();resumeFrom=null;cancelAnimationFrame(raf);raf=0;if(!closed&&box)q('#btPlay').textContent='播放全部';};
+    const item=id=>plan().items.find(m=>m.id===id);
+    const cardUI=MW.Features.Composer.BattleCards.create({box,s,fps,read:()=>log,publish,tell,setBusy:v=>busy=v,signal:events.signal});
+    const {render:cards,stopDemo}=cardUI;
+    const held=id=>log.skills.filter(k=>log.cast.find(a=>a.id===id)?.skillIds.includes(k.id));
+    const pending=()=>s.dirty||(!s.edit&&(s.path.length||s.mode));
+    const canDraw=()=>s.page==='play'&&s.action.actor&&(!s.mode||s.mode==='walk');
+    const canStepBack=()=>canDraw()&&s.path.length&&(!s.edit||s.dirty);
+    const canRetrace=()=>canDraw()&&retrace.length;
+    function stopMotion(){if(motion)cancelAnimationFrame(motion.raf);motion=null;}
+    // Store distance in cells, not a fraction of a changing route. Rapid clicks
+    // append to the same preview; always show each corner even on a slow frame.
+    function follow(){
+      if(motion||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+      const run=motion={step:s.path.length-1,at:performance.now(),path:s.path};
+      function tick(now){
+        if(run!==motion)return;
+        run.step=Math.min(run.path.length,Math.floor(run.step)+1,run.step+Math.max(0,now-run.at)/155);
+        run.at=now;
+        if(run.step>=run.path.length)motion=null;
+        else run.raf=requestAnimationFrame(tick);
+        paint();
+      }
+      run.raf=requestAnimationFrame(tick);
+    }
+    function reset(keepMotion=false){
+      if(!keepMotion)stopMotion();
+      retrace.length=0;planning=false;Object.assign(s,{action:action(log),walkShot:null,mode:'',path:[],edit:0,before:0,dirty:false});
+    }
+    function edit(id){
+      const row=log.moves.find(m=>m.id===id);if(!row)return;
+      reset();s.edit=id;s.action=structuredClone(row);s.mode=row.kind||'attack';s.path=s.action.path||[];planning=s.mode==='walk'||s.mode==='rotate';
+    }
+    function guide(){
+      if(motion?.tail)return motion.tail;
+      if(s.page==='lineup'||s.page==='home'&&s.setup)return D.view(log,s.setup,s.page==='lineup'?s.placeId:0);
+      if(s.page==='home'){
+        const {tiles,hp,active,turn}=plan();
+        return {tiles,hp,active,turn,actor:-1,target:-1,path:[]};
+      }
+      if(!planning||s.page!=='play')return null;
+      const start=item(s.edit||s.before),a=s.action;
+      const state={round:a.round,turn:start?.turn??plan().turn??0,tiles:start?.tiles||plan().tiles,hp:start?.before||plan().hp,active:plan().active};
+      if(s.mode==='rotate')return {...state,actor:-1,target:-1,path:[],degrees:a.degrees};
+      if(!a.actor)return null;
+      const actor=log.cast.findIndex(m=>m.id===a.actor),target=log.cast.findIndex(m=>m.id===a.target);
+      const shot=a.shot;
+      if(s.path.length&&['attack','interact'].includes(s.mode)&&!motion){
+        // Plan the attack from the final cell, never from the start of the walk.
+        return {...state,actor,target,shot,path:[],tiles:state.tiles.map((p,i)=>i===actor?s.path.at(-1):p)};
+      }
+      return {...state,actor,target,shot,path:s.path};
+    }
     function paint(t=frame){
-      if(closed)return;
-      const {doc,board:stage,plan,time}=revision;
+      if(closed||s.page==='cards'||(s.page==='home'&&tool))return;
+      const plan=revision.plan;
       frame=clamp(Math.round(t),0,Math.max(0,plan.total-1));
-      const g=q('#btCanvas').getContext('2d');
-      const at=time(frame),pose=E.pose(stage,at);
-      g.setTransform(1,0,0,1,0,0);g.fillStyle='#06111e';g.fillRect(0,0,1920,1080);
-      g.save();g.translate(pose.x,pose.y);g.rotate(pose.r*Math.PI/180);g.scale((stage.flip?-1:1)*pose.s/100,(stage.flipY?-1:1)*pose.s/100);g.translate(-960-(+stage.extra?.anchor?.x||0),-540-(+stage.extra?.anchor?.y||0));g.globalAlpha=pose.o/100;
-      const missing=new Set();MW.BattleScene.draw(g,stage,at,doc.fps,missing);g.restore();
+      const guideState=guide();
+      if(guideState)guideState.progress=motion?motion.step/motion.path.length:1;
+      const missing=B.preview(q('#btCanvas'),revision,frame,guideState,drag?.view);
       q('#btMissing').textContent=missing.size?'缺少素材：'+[...missing].join('、'):'';
       const slider=q('#btSeek');slider.max=String(Math.max(0,plan.total-1));slider.value=String(frame);
       q('#btClock').textContent=`${(frame/fps).toFixed(2)} / ${(plan.total/fps).toFixed(2)} 秒`;
-      const showing=plan.items.find(m=>frame<m.end);
-      for(const el of box.querySelectorAll('[data-bt-row]'))el.classList.toggle('is-playing',showing?.id===+el.dataset.btRow);
+      if(s.page==='play'){
+        const i=plan.items.findIndex(m=>frame<m.end),move=guideState||log.moves[i];
+        const angle=move?.degrees? '旋转地图':P.shots.find(([key])=>key===move?.shot)?.[1]||'透视镜头';
+        const badge=q('#btLensName');if(badge.textContent!==angle)badge.textContent=angle;
+        desk.follow(plan.items[i],frame);
+      }
     }
     function play(start,end){
-      stop();if(end<=start)return;
-      const since=performance.now();q('#btPlay').textContent='暂停';paint(start);
+      stopMotion();stop();planning=false;if(end<=start)return;
+      const since=performance.now();q('#btPlay').textContent='暂停';paint(start);sound.sync(plan(),start);desk.reveal(q('.bt-line.is-playing'));
       function tick(now){
         if(closed)return;
-        const at=start+Math.floor((now-since)*fps/1000);
+        const at=start+Math.max(0,Math.floor((now-since)*fps/1000));
         if(at>=end){stop();paint(end-1);return;}
-        if(at!==frame)paint(at);raf=requestAnimationFrame(tick);
+        if(at!==frame)paint(at);sound.sync(plan(),at);raf=requestAnimationFrame(tick);
       }
       raf=requestAnimationFrame(tick);
     }
-    function historyList(){
-      const list=q('#btLog');const {plan}=revision;
-      q('#btCount').textContent=`${log.moves.length} 次行动`;
-      q('#btUndo').disabled=!undo.length;q('#btRedo').disabled=!redo.length;
-      for(const el of box.querySelectorAll('#btPlay,#btSeek,#btApply,#btPost'))el.disabled=!plan.total;
-      q('#btHud').checked=log.hud!==false;
-      list.innerHTML=plan.items.map((m,i)=>{
-        const a=log.cast[m.actor],b=log.cast[m.target],move=log.moves[i];
-        const title=`${a.name} · ${log.skills[m.skill].name} → ${b.name}`;
-        return `<div data-bt-row="${m.id}" class="bt-line${editId===m.id?' editing':''}">
-          <button type="button" data-bt="row:${m.id}" title="修改第 ${i+1} 次行动：${esc(title)}"><b>第 ${m.round} 回合</b><span>${esc(title)}</span><small>${delta(move.amount)}　HP ${m.after[m.target]}</small></button>
-          ${btn('replay:'+m.id,'回放','small ghost')}
-        </div>`;
-      }).join('')||'<p class="bt-note">还没有行动。先选出手人和技能，填好伤害，再点目标。点日志可以返回修改。</p>';
-      if(focusId)list.querySelector(`[data-bt-row="${focusId}"]`)?.scrollIntoView({block:'nearest'});
-    }
-    function fields(){return `<div class="bt-fields">
-      ${input('btRound','回合',1,9999,action.round)}${input('btDamage','伤害（负数回血）',-999999,999999,action.amount)}
-      ${input('btSeconds','时长（秒）',0.6,8,action.ms/1000,0.001)}${select('btShot','镜头',shots,action.shot)}</div>`;}
-    function actions(){
-      if(editId){
-        const i=log.moves.findIndex(x=>x.id===editId),move=log.moves[i];
-        return `<div class="bt-row"><b>修改行动 ${i+1}</b>${btn('new','＋ 继续录入','small ghost')}</div>
-          <div class="bt-fields">${select('btActor','出手人',choices(log.cast),action.actor)}${select('btTarget','目标',choices(log.cast),action.target)}</div>
-          ${select('btSkill','技能',choices(log.skills),action.skill)}${fields()}
-          <div class="bt-row">${btn('up','上移','small',log.moves[i-1]?.round!==move.round)}${btn('down','下移','small',log.moves[i+1]?.round!==move.round)}${btn('delete','删除这次','small ghost')}</div>
-          ${btn('edit','更新并回放','primary bt-wide')}<p class="bt-note">同回合可以上下调换。修改回合数后，日志会按回合重排并重算后面的 HP。</p>`;
+
+    // Only inspect compiled dialogue rows. Preserve the actual line (including audio)
+    // by inserting the composition after it, not copying text into a second bubble.
+    function anchors(query=''){
+      if(update)return;
+      const options=[[line,`当前选中行 · 第 ${line} 行`]],seen=new Set();
+      const filter=query.trim().toLowerCase();let found=0;
+      for(const seg of MW.S.tl?.segments||[]){
+        const d=seg.dialogue,n=seg.line;if(!d?.text||!n||seen.has(n))continue;
+        seen.add(n);
+        const name=d.speakers?.[0]?.name||'旁白',desc=`第 ${n} 行 · ${name}：${d.text}`;
+        if(n===line){options[0][1]=desc.slice(0,80);continue;}
+        if(s.after!==n&&(found>=100||filter&&!desc.toLowerCase().includes(filter)))continue;
+        options.push([n,desc.slice(0,80)]);found++;
+        if(found>=100&&seen.has(s.after))break;
       }
-      const i=action.actor?action.skill?2:1:0;
-      const rows=i===1?log.skills:log.cast;
-      const heading=['谁先行动？','选择技能','选择目标，记录并播放'][i];
-      const status=action.actor?`${log.cast.find(a=>a.id===action.actor)?.name||''}${action.skill?'  /  '+log.skills.find(a=>a.id===action.skill)?.name:''}`:'自由决定顺序';
-      return `<div class="bt-row"><b>第 ${i+1} 步 · ${heading}</b>${i?btn('back','上一步','small ghost'):''}</div>
-        <p class="bt-note">${esc(status)}</p>${i===2?fields():''}
-        <div class="bt-picks">${rows.map((a,n)=>`<button type="button" data-bt-pick="${['actor','skill','target'][i]}" data-id="${a.id}"><b>${esc(a.name)}</b><small>${i===1?(a.style==='frames'?`${a.frames.length} 张序列帧`:graphics.find(([key])=>key===a.style)?.[1]):`HP ${revision.plan.hp[n]} / ${a.hp}`}</small></button>`).join('')}</div>
-        ${i===0?`<div class="bt-row"><b>第 ${action.round} 回合</b>${btn('round','下一回合','small',action.round>=9999)}</div>`:''}
-        <p class="bt-note">${['不用计算行动力。选人后挑动画，再填数值。','只选动画，不自动判定伤害和命中。','先填伤害，再点目标。正数扣血，负数回血，0 只演出。'][i]}</p>`;
+      q('#btAnchor').innerHTML=P.opts(options,s.after);
     }
-    function settings(cast){
-      const list=cast?log.cast:log.skills,index=cast?member:skillIndex,item=list[index];
-      const used=log.moves.some(m=>cast?m.actor===item.id||m.target===item.id:m.skill===item.id);
-      const spots=allTiles.filter(([v])=>!log.cast.some(a=>a!==item&&tile(a)===v));
-      return `<div class="bt-row">${select('btMember',cast?'角色卡':'技能',choices(list),item.id)}${btn('add',cast?'添加角色':'添加技能','small',list.length>=(cast?10:16))}</div>
-        <label>名称<input id="btName" class="input" maxlength="24" value="${esc(item.name)}"></label>
-        ${cast?`<div class="bt-fields">${input('btHp','初始 HP',1,999999,item.hp)}${select('btTile','棋盘站位',spots,tile(item))}</div>
-        ${select('btPortrait','人物图片',portrait.some(([v])=>v===item.src)?portrait:[...portrait,[item.src,'当前图片']],item.src)}`:
-        select('btStyle','动画',item.style==='frames'?[...graphics,['frames',`已导入 ${item.frames.length} 帧`]]:graphics,item.style)}
-        <label class="bt-file">${cast?'导入人物图片':'按文件名导入序列帧'}<input id="btFiles" type="file" accept="image/png,image/jpeg,image/webp" ${cast?'':'multiple'}></label>
-        <p class="bt-note">${cast?'立绘建议使用透明 PNG。左上角是 A1，每格只放一人。':'每组 1–60 张，按文件名中的数字排序，例如 2 在 10 之前。支持 PNG、JPEG、WebP。'} 导入会加入本机素材库。</p>
-        ${btn('remove',cast?'移除角色':'移除技能','small ghost',used||list.length<=(cast?2:1))}
-        ${used?'<p class="bt-note">日志里已使用，请先修改对应行动再移除。</p>':''}`;
+    function historyList(){
+      desk.cancelSort();syncHistory();
+      q('#btCount').textContent=`${log.moves.length} 步`;
+      q('.bt-track').innerHTML=P.history(log,plan(),s);
+      q('#btHud').checked=log.hud!==false;
+      q('#btRoundHud').checked=log.appearance?.round??log.hud??true;
+      for(const el of box.querySelectorAll('#btPlay,#btSeek,#btApply,#btPost'))el.disabled=!plan().total;
+      q('#btReset').hidden=true;
     }
-    function form(){
-      pendingFields=false;q('#btReset').hidden=true;
-      for(const el of box.querySelectorAll('[data-bt-tab]'))el.setAttribute('aria-pressed',String(tab===el.dataset.btTab));
-      q('#btForm').innerHTML=tab==='act'?actions():settings(tab==='cast');q('#btForm').scrollTop=0;
+    function syncHistory(){
+      q('#btUndo').disabled=!canStepBack()&&!undo.length;q('#btRedo').disabled=!canRetrace()&&!redo.length;
+      q('#btUndo').title=canStepBack()?'退一格 · Backspace / Ctrl+Z':undo.at(-1)?.kind==='place'?'撤回摆棋 · Backspace / Ctrl+Z':'撤销上一次记录';
+      q('#btRedo').title=canRetrace()?'恢复一格 · Ctrl+Y':redo.at(-1)?.kind==='place'?'恢复摆棋 · Ctrl+Y':'恢复上一次记录';
+      if(box.isConnected)MW.emit('history');
     }
-    function refresh(playOne=false){
-      stop();historyList();form();const row=selected();paint(row?.hit??0);
-      if(row&&playOne)play(row.start,row.end);
+    function mapCells(){
+      const prior=q('.bt-map-scroll'),x=prior?.scrollLeft||0,y=prior?.scrollTop||0;
+      q('#btMap').innerHTML=P.map(log,plan(),s);
+      const now=q('.bt-map-scroll');now.scrollLeft=x;now.scrollTop=y;
     }
-    function publish(candidate,{id=0,playOne=false,editing=false,refreshForm=true}={}){
-      const draft=B.build(candidate,fps,candidate.moves.length?original:null,board?.id);
-      undo.push(log);if(undo.length>50)undo.shift();redo.length=0;
-      log=candidate;revision=draft;focusId=id;
-      if(!refreshForm){focusId=editId||id;}
-      else if(editing){editId=id;action={...log.moves.find(m=>m.id===id)};}else next();
-      if(refreshForm)refresh(playOne);else{stop();historyList();paint(frame);}
-      tell(revision.regenerate?'已更新预览。日志只在确认后写入演出台。':'已保留手调的镜头关键帧。');
+    function lineup(){
+      const setup=D.current(log,s.setup);
+      if(!log.cast.some(a=>a.id===s.placeId)||D.fixed(log,setup,s.placeId))s.placeId=D.next(log,setup);
+      const scroll=q('.bt-roster')?.scrollTop||0;
+      mapCells();q('#btForm').innerHTML=P.lineup(log,s);
+      const list=q('.bt-roster');list.scrollTop=scroll;
+      const selected=list.querySelector('[aria-pressed=true]');
+      if(selected){
+        const row=selected.getBoundingClientRect(),clip=list.getBoundingClientRect();
+        if(row.top<clip.top)list.scrollTop+=row.top-clip.top;
+        else if(row.bottom>clip.bottom)list.scrollTop+=row.bottom-clip.bottom;
+      }
+      q('#btPosition').textContent=`开场布阵 · 已放置 ${setup.pieces.size} 人`;
+    }
+    function deploy(id,pos){
+      const setup=D.current(log,s.setup);
+      if(id){s.placeId=id;}
+      else{
+        const draft=D.place(log,setup,s.placeId,pos);
+        remember('place');s.setup=draft;
+        if(pos)s.placeId=D.next(log,draft);
+      }
+      lineup();syncHistory();paint();tell();
+    }
+    function controls(){
+      mapCells();
+      const form=q('#btForm');form.innerHTML=P.actionForm(log,plan(),s);form.scrollTop=0;
+      const trail=q('.bt-trail');if(trail)trail.scrollLeft=trail.scrollWidth;
+      // A drafted route belongs to its mover, even when a skill is being set up.
+      if(s.path.length&&q('#btActor'))q('#btActor').disabled=true;
+      syncHistory();
+      q('#btReset').hidden=true;
+    }
+    function overview(){
+      q('#btForm').innerHTML=P.home(log,plan(),s.setup);
+      q('#btRoster').innerHTML=P.roster(log,plan(),s.setup);
+      q('#btPosition').textContent=s.setup?s.setup.pieces.size?`已放置 ${s.setup.pieces.size} 人`:'等待布阵':log.moves.length?`第 ${B.currentRound(log)} 回合 · 下一步站位`:'开场站位';
+    }
+    function render(t=frame){
+      stopDemo();stop();const page=s.page,editing=page==='play';
+      box.dataset.page=page;if(!editing)desk.focus(false);
+      q('#btTitle').textContent={home:'战斗剧本',cards:'本场角色与技能',lineup:'开场布阵',play:'战斗演出'}[page];
+      q('#btShelf').innerHTML=P.shelf(log,s);
+      q('#btNav').innerHTML=page==='home'?'':btn('home','战斗首页','small ghost')+
+        (page==='cards'?btn('database','工程数据库','small ghost')+btn('doneCards',s.back==='play'&&!s.setup?'返回战斗':'去布阵','small primary'):page==='lineup'?btn('map','地图与网格','small ghost'):'');
+      q('#btFooter').hidden=!editing;q('#btLink').hidden=!editing||update;
+      if(!editing)q('#btMap').innerHTML='';
+      q('#btForm').innerHTML='';q('#btLibrary').innerHTML='';
+      q('#btCanvas').setAttribute('aria-label',editing?'战棋立绘透视预览，拖动调整整段镜头角度':'当前排演站位预览');
+      q('#btRoster').replaceChildren();
+      if(page==='home')overview();
+      else if(page==='lineup')lineup();
+      else if(page==='cards')cards();else controls();
+      historyList();paint(t);
+    }
+    function show(page,tab='cast',member=null){
+      if(page==='cards'){
+        if(s.page!=='cards')s.back=s.page;
+        s.tab=tab;s.find='';s.drawer=member!==null;s.owner=0;s.member=member??Math.max(0,log.cast.findIndex(a=>a.id===s.action.actor));
+      }
+      if(page==='lineup')s.placeId=D.next(log,D.current(log,s.setup));
+      s.page=page;reset();render();tell();
+    }
+    // 卡片、布阵、日志按同一时间顺序撤销。摆棋只存小地图，不生成战斗帧或行动。
+    const snapshot=kind=>({kind,log,setup:s.setup,placeId:s.placeId});
+    function remember(kind){undo.push(snapshot(kind));if(undo.length>50)undo.shift();redo.length=0;}
+    // Build first. A failed edit must not change the working copy or consume undo.
+    function publish(copy,{partial=false,focus=0,first=0,editing=false,carry=false,start=false}={}){
+      if(copy.endedRound!=null&&copy.endedRound!==copy.moves.at(-1)?.round){copy={...copy};delete copy.endedRound;}
+      const result=build(copy);stop();
+      const setup=start?null:D.reconcile(copy,s.setup,log);
+      if(setup!==s.setup||JSON.stringify(log)!==JSON.stringify(copy))remember(start?'start':'edit');
+      if(setup&&setup!==s.setup)s.placeId=D.next(copy,setup);
+      s.setup=setup;
+      if(start)s.page='play';
+      // Committing during a burst of clicks must not restart or cut the preview.
+      if(carry&&motion)motion.tail=guide();
+      log=copy;revision=result;
+      if(partial){
+        syncHistory();
+        if(s.page==='cards')cardUI.updateRow();
+        paint();
+      }else{
+        reset(carry);if(editing)edit(focus);
+        render(item(focus)?.hit??Math.max(0,plan().total-1));
+        if(focus)desk.reveal(q(`[data-bt-row="${focus}"]`));
+        if(first)play(item(first).start,item(focus).end);
+      }
+      tell(revision.regenerate?'':'保留了手调镜头。时长变化后，请复核关键帧和叠加层。');
     }
     function mutate(fn,options){const copy=structuredClone(log);fn(copy);publish(copy,options);}
     function travel(from,to){
-      if(!from.length)return;to.push(log);log=from.pop();revision=B.build(log,fps,log.moves.length?original:null,board?.id);
-      member=skillIndex=0;focusId=0;next();refresh();tell('已恢复日志和人物状态。');
-    }
-    function saveAction(target){
-      if(!q('#btForm').reportValidity())return;
-      const id=editId||B.nextId(log.moves);
-      const row={...action,id,round:+q('#btRound').value,amount:+q('#btDamage').value,ms:Math.round(+q('#btSeconds').value*1000),shot:q('#btShot').value,target};
-      if(editId)Object.assign(row,{actor:+q('#btActor').value,skill:+q('#btSkill').value,target:+q('#btTarget').value});
-      mutate(copy=>{
-        const i=copy.moves.findIndex(a=>a.id===id);if(i<0)copy.moves.push(row);else copy.moves[i]=row;
-        copy.moves.sort((a,b)=>a.round-b.round);
-      },{id,playOne:true,editing:!!editId});
-    }
-    function pick(kind,id){
-      if(kind==='target'){saveAction(id);return;}
-      action[kind]=id;form();if(kind==='skill')q('#btDamage').select();
-    }
-    function record(cmd,id){
-      stop();const row=log.moves.find(a=>a.id===id),i=log.moves.findIndex(a=>a.id===editId);
-      if(cmd==='row'&&row){focusId=editId=id;tab='act';action={...row};refresh();return;}
-      if(cmd==='replay'&&row){const take=revision.plan.items.find(m=>m.id===id);play(take.start,take.end);return;}
-      if(cmd==='edit'&&i>=0)saveAction(action.target);
-      if(cmd==='delete'&&i>=0)mutate(copy=>copy.moves.splice(i,1));
-      if((cmd==='up'||cmd==='down')&&i>=0){
-        const j=i+(cmd==='up'?-1:1);if(log.moves[j]?.round!==log.moves[i].round)return;
-        mutate(copy=>{[copy.moves[i],copy.moves[j]]=[copy.moves[j],copy.moves[i]];},{id:editId,editing:true});
+      if(!from.length)return;
+      const target=from.at(-1),draft=target.log===log?revision:build(target.log);
+      to.push(snapshot(target.kind));from.pop();log=target.log;revision=draft;
+      s.setup=target.setup;s.placeId=target.placeId;s.owner=0;s.index=0;reset();
+      if(target.kind==='place'&&s.page==='lineup'){
+        lineup();syncHistory();paint();tell(from===undo?'已撤回摆棋。':'已恢复摆棋。');return;
       }
-    }
-    function changeList(add){
-      const cast=tab==='cast',items=cast?log.cast:log.skills,id=B.nextId(items),index=cast?member:skillIndex;
-      const spot=allTiles.find(([v])=>!log.cast.some(a=>tile(a)===v))[0].split(',').map(Number);
-      const item=cast?{id,name:`角色 ${id}`,hp:100,src:'bai-normal',x:spot[0],z:spot[1]}:{id,name:`技能 ${id}`,style:'pulse',frames:[]};
-      const copy=structuredClone(log);if(add)copy[tab].push(item);else copy[tab].splice(index,1);
-      if(cast)member=add?items.length:0;else skillIndex=add?items.length:0;
-      publish(copy);
-    }
-    async function importFiles(el){
-      const files=[...el.files].sort(sequenceOrder);if(!files.length)return;
-      const cast=tab==='cast';
-      if(files.length>(cast?1:60)||files.some(f=>!/^image\/(png|jpeg|webp)$/.test(f.type)||f.size>16*1024*1024))throw Error('请选择有效的本地图片，每张不超过 16 MB，序列不超过 60 帧。');
-      if(MW.Atelier.practicing)throw Error('练习副本仅用内置图片，请在自己的工程里导入。');
-      const paths=[];busy=true;box.querySelector('#battleEditor').inert=true;
-      try{
-        for(const file of files){
-          if(closed)return;tell(`正在导入 ${paths.length+1} / ${files.length}…`);paths.push(await MW.Casting.store(file));
-        }
-        if(closed)return;
-        mutate(copy=>{if(cast)copy.cast[member].src=paths[0];else Object.assign(copy.skills[skillIndex],{style:'frames',frames:paths});});
-      }finally{busy=false;if(!closed)q('#battleEditor').inert=false;}
+      if(s.page==='play'&&s.setup)s.page='lineup';
+      else if(s.page==='lineup'&&target.kind==='start'&&!s.setup)s.page='play';
+      render(plan().total-1);tell('已恢复卡片、站位与战斗记录。');
     }
     async function change(el){
-      if(el.id==='btFiles')return importFiles(el);
-      if(el.id==='btHud'){mutate(copy=>{copy.hud=el.checked;},{refreshForm:false,id:focusId});return;}
-      if(tab==='act')return;
-      const at=tab==='cast'?member:skillIndex;
-      if(el.id==='btMember'){
-        const n=log[tab].findIndex(a=>a.id===+el.value);if(tab==='cast')member=n;else skillIndex=n;form();return;
+      if(el.id==='btAnchor'){s.after=+el.value;anchor=MW.lineRef(s.after);return;}
+      if(el.id==='btHud'||el.id==='btRoundHud'){
+        mutate(copy=>{(copy.appearance??={}).round=q('#btRoundHud').checked;copy.hud=q('#btHud').checked;},{partial:true});return;
       }
-      if(!['btName','btHp','btTile','btPortrait','btStyle'].includes(el.id))return;
-      if(!el.checkValidity())throw Error('请检查输入的数字。');
-      mutate(copy=>{
-        const m=copy[tab][at];
-        if(el.id==='btName')m.name=el.value.trim();
-        if(el.id==='btHp')m.hp=+el.value;
-        if(el.id==='btTile')[m.x,m.z]=el.value.split(',').map(Number);
-        if(el.id==='btPortrait')m.src=el.value;
-        if(el.id==='btStyle'){m.style=el.value;if(m.style!=='frames')m.frames=[];}
-      },{refreshForm:false});
-      if(['btStyle','btPortrait'].includes(el.id))form();
-      q('#btMember').selectedOptions[0].textContent=log[tab][at].name;
+      if(s.page==='play'){
+        if(el.id==='btShot'){
+          s.action.shot=el.value;
+          // A combined take inherits the attack camera only if the player
+          // hasn't chosen a separate lens on the route first.
+          if(!s.mode||s.mode==='walk')s.walkShot=el.value;
+          stopMotion();stop();planning=true;
+        }
+        if(el.id==='btActor'){
+          const a=s.action;retrace.length=0;a.actor=+el.value;
+          if(s.mode==='attack'){const list=held(a.actor);if(!list.some(k=>k.id===a.skill))a.skill=list[0]?.id||0;}
+          if(s.mode==='interact'&&a.target===a.actor)a.target=log.lineup.find(n=>n!==a.actor);
+          if(s.mode==='say')a.target=a.actor;
+          controls();
+        }else if(el.id==='btTarget'){s.action.target=+el.value;mapCells();}
+        if(planning)paint();
+        return;
+      }
+      if(s.page!=='cards')return;
+      typingCard=false;return cardUI.change(el);
+    }
+    function pick(id){
+      if(s.mode)return;
+      if(motion?.tail)stopMotion();
+      const a=s.action;stop();planning=true;
+      if(!a.actor)a.actor=id;
+      else if(a.actor===id){if(!s.path.length)a.actor=0;a.target=0;}
+      else a.target=a.target===id?0:id;
+      if(!a.actor){retrace.length=0;s.walkShot=null;a.shot='push';}
+      controls();paint(plan().total-1);tell();
+    }
+    function step(cmd,pos){
+      if(!canDraw())return;
+      if(cmd==='stepBack'||cmd==='emptyPath'){
+        if(!s.path.length)return;
+        do{retrace.push(s.path.pop());}while(cmd==='emptyPath'&&s.path.length);
+        if(motion&&motion.step>=s.path.length)stopMotion();
+      }else{
+        if(pos)retrace.length=0;
+        const next=pos||retrace.pop();if(!next)return;
+        s.path.push(next);follow();
+      }
+      s.dirty=!!s.edit||!!s.path.length;s.action.target=s.mode==='walk'?s.action.actor:0;
+      stop();planning=true;controls();paint();tell();
+    }
+    function endRound(){
+      if(s.edit||s.before||s.mode)return;
+      const copy=B.endRound(log,s.action.actor,s.path,walkTime(),s.action.shot);
+      publish(copy,{carry:!!s.path.length});
+      desk.reveal(q('.bt-line:last-child'));
+      tell(`第 ${log.endedRound} 回合结束。请点选下一位行动角色。`+(revision.regenerate?'':' 已保留手调镜头，请复核关键帧。'));
+    }
+    function selectMode(kind){
+      const a=s.action;s.mode=kind;
+      if(kind==='rotate'){stopMotion();stop();planning=true;a.shot='wide';a.ms=1500;a.degrees=90;}
+      if(kind==='say'){a.target=a.actor;a.ms=2400;a.text='';}
+      if(kind==='walk'){a.target=a.actor;a.ms=walkTime();}
+      if(kind==='attack'){a.skill=held(a.actor)[0]?.id;a.ms=1800;}
+      if(kind==='interact'){a.gesture='nod';a.ms=1200;}
+      controls();paint();if(kind==='say')q('#btText').focus();
+    }
+    const walkTime=()=>clamp(s.path.length*420,600,8000);
+    function saveAction(){
+      if(!q('#btForm').reportValidity())return;
+      const kind=s.mode,a=s.action,actor=a.actor;
+      const row={kind,actor,target:a.target,round:+q('#btRound').value,ms:Math.round(+q('#btSeconds').value*1000),shot:kind==='rotate'?'wide':q('#btShot').value};
+      if(kind==='rotate')row.degrees=+q('#btDegrees').value;
+      if(kind==='attack'){
+        row.amount=+q('#btDamage').value;row.skill=+q('#btSkill').value;
+        if(a.legacy&&!log.skills.find(k=>k.id===row.skill)?.castFrames?.length&&!log.skills.find(k=>k.id===row.skill)?.flightFrames?.length)row.legacy=true;
+      }
+      if(kind==='say'){row.target=actor;row.text=q('#btText').value.trim();}
+      if(kind==='walk'){row.target=actor;row.path=s.path;}
+      if(kind==='interact')row.gesture=q('#btGesture').value;
+      const walk=s.path.length&&(kind==='attack'||kind==='interact')?{kind:'walk',round:row.round,actor,target:actor,path:s.path,shot:s.walkShot??row.shot,ms:walkTime()}:null;
+      const {copy,id,first}=B.record(log,row,{edit:s.edit,before:s.before,walk});
+      publish(copy,{focus:id,first,editing:!!s.edit});
+    }
+    function moveClip(id,anchorId,after){
+      if(closed||busy||tool||s.page!=='play')return;
+      if(pending()){
+        tell('这一步还没记录。请先确认，或点「取消这一步」。',true);q('#btReset').hidden=false;return;
+      }
+      const from=log.moves.findIndex(m=>m.id===id),anchor=log.moves.findIndex(m=>m.id===anchorId);
+      if(from<0||anchor<0||from===anchor||log.moves[from].round!==log.moves[anchor].round)return;
+      const to=anchor+Number(after)-Number(from<anchor);if(from===to)return;
+      try{
+        mutate(copy=>{const [clip]=copy.moves.splice(from,1);copy.moves.splice(to,0,clip);},{focus:id,editing:true});
+      }catch(err){tell(err.message,true);}
+    }
+    function reorder(cmd){
+      const i=log.moves.findIndex(m=>m.id===s.edit);if(i<0)return;
+      if(cmd==='delete'){mutate(copy=>copy.moves.splice(i,1));return;}
+      if(cmd==='before'){
+        const row=log.moves[i];reset();s.before=row.id;s.action.actor=row.actor||log.lineup[0];s.action.round=row.round;selectMode('say');return;
+      }
+      const j=i+(cmd==='up'?-1:1);if(log.moves[j]?.round!==log.moves[i].round)return;
+      moveClip(s.edit,log.moves[j].id,j>i);
     }
     async function finish(post){
-      if(busy||!log.moves.length)return;
+      if(!log.moves.length||s.page!=='play')return;
+      if(post&&!update&&script!==MW.S.doc.rgl){refreshAnchors();return;}
       busy=true;stop();
-      try{if(await commit(revision,post))D.close(true);}finally{busy=false;}
+      try{if(await commit(revision,post,s.after))onCommitted();}
+      catch(err){if(!box.isConnected)MW.toast(err.message,'warn');else throw err;}
+      finally{busy=false;}
+    }
+    function openTool(kind,initial={},returnToScript=null){
+      stopMotion();stop();stopDemo();const host=q('#btTool');
+      const close=()=>{tool?.dispose();tool=null;host.replaceChildren();delete box.dataset.tool;syncHistory();paint();};
+      // Keep the uncommitted text (including comments and invalid lines) while
+      // editing layout or terrain. Those tools only commit their own changes.
+      const back=()=>{
+        close();
+        if(returnToScript)openTool('script',returnToScript);
+      };
+      const switchTo=(name,state)=>{
+        close();openTool(name,{page:'widgets',sample:state.sample},state);
+      };
+      const apply=copy=>{
+        if(closed)return;
+        const page=s.page;if(kind==='script')s.page=s.setup?'lineup':'play';
+        if(kind==='appearance'){
+          // The appearance page never replaces an unconfirmed path or dialogue.
+          publish(copy,{partial:true});back();
+          if(s.page==='cards')cards();
+          if(s.page==='home')overview();
+          q('#btHud').checked=log.hud!==false;q('#btRoundHud').checked=log.appearance?.round??log.hud??true;
+          tell('画面外观已应用，可撤销。');return;
+        }
+        try{publish(copy);}catch(err){s.page=page;throw err;}
+        back();tell(kind==='script'?(s.setup?'剧本已就绪。请摆好剧本中的角色，再进入战斗。':`已更新 ${log.moves.length} 条行动，可播放检查或撤销。`):'地图已应用，可撤销。');
+      };
+      const cancel=async()=>{
+        const current=tool;
+        if(tool.dirty&&!await compare('放弃未应用的修改？','只放弃当前编辑页的改动，原战斗记录和卡片不变。','放弃修改'))return;
+        if(!closed&&current===tool)back();
+      };
+      const lineup=()=>{close();show('lineup');};
+      // Widget previews may use an unconfirmed route. Only commit appearance changes.
+      const sample=returnToScript?.sample;
+      const preview=kind==='appearance'&&sample&&s.setup?
+        copy=>build({...copy,cast:sample.cast,lineup:sample.lineup}):build;
+      tool=MW.Features.Composer.BattleTools[kind](host,log,apply,cancel,fps,{...initial,build:preview,switchTo,lineup,setup:s.setup,fromPlay:s.page==='play'});
+      tool.sourceDirty=!!returnToScript?.dirty;box.dataset.tool=kind;syncHistory();
     }
     async function click(e){
+      if(tool||e.target.closest('#btTool')||e.target.closest('[data-tool]'))return;
       const b=e.target.closest('button');if(!b||b.disabled||closed||busy)return;
-      if(pendingFields&&!b.dataset.close&&!b.dataset.btPick&&b.dataset.bt!=='edit'&&!b.dataset.bt?.startsWith('replay:')&&b.id!=='btPlay'){
-        if(b.dataset.bt==='reset'){form();tell('已放弃还未提交的数值。');return;}
-        tell(editId?'请先点「更新并回放」，或放弃未提交的修改。':'还没记录这次行动，请先点目标，或放弃未提交的修改。',true);
-        q('#btReset').hidden=false;return;
+      if(b.id==='btNew')return MW.BattleWorkspace.open(null,true);
+      const [cmd,value]=(b.dataset.bt||'').split(':'),id=+value;
+      if(b.id==='btFocus')return desk.focus(!box.hasAttribute('data-monitor'));
+      if(b.id==='btPlay'){
+        if(!raf)return play(resumeFrom??0,plan().total);
+        stop();resumeFrom=frame;q('#btPlay').textContent='继续';return;
       }
-      if(b.dataset.btTab){tab=b.dataset.btTab;form();return;}
-      if(b.dataset.btPick)return pick(b.dataset.btPick,+b.dataset.id);
-      const [cmd,id]=(b.dataset.bt||'').split(':');
+      if(cmd==='replay'){const m=item(id);play(m.start,m.end);return;}
+      if(cmd==='reset'||cmd==='cancelStep'){reset();render(plan().total-1);tell('已取消这次编辑。');return;}
+      if(cmd==='viewReset'){mutate(d=>{d.view=neutral();},{partial:true});return;}
+      if(cmd==='viewIn'||cmd==='viewOut'){
+        mutate(d=>{const v=d.view??=neutral();v.zoom=clamp(Math.round((v.zoom+(cmd==='viewIn'?0.1:-0.1))*10)/10,0.7,1.5);},{partial:true});return;
+      }
+      if(s.page==='lineup'){
+        if(cmd==='place'||b.dataset.unit)return deploy(id||+b.dataset.unit);
+        if(cmd==='recall')return deploy(0,null);
+        if(b.dataset.btCell)return deploy(0,b.dataset.pos.split(',').map(Number));
+      }
+      if(b.dataset.btCell){
+        if(b.dataset.unit){pick(+b.dataset.unit);return;}
+        return step('forward',b.dataset.pos.split(',').map(Number));
+      }
+      if(cmd==='stepBack'||cmd==='emptyPath')return step(cmd);
+      if(b.id==='btUndo'&&canStepBack())return step('stepBack');
+      if(b.id==='btRedo'&&canRetrace())return step('forward');
+      if(cmd==='round')return endRound();
+      if(cmd==='rotate')return selectMode('rotate');
+      if(cmd==='edit'||cmd==='save'){saveAction();return;}
+      if(cmd==='back'){
+        s.mode='';s.action.round=B.currentRound(log);s.dirty=!!s.path.length;
+        if(s.action.actor===s.action.target)s.action.target=0;
+        if(s.walkShot)s.action.shot=s.walkShot;
+        controls();paint();return;
+      }
+      if(cmd==='appearance'||cmd==='bar')return openTool('appearance',cmd==='bar'?{page:'bars',actor:id}:{page:'widgets',sample:{moves:log.moves,frame}});
+      if(cmd==='self'){s.action.target=s.action.actor;selectMode('attack');return;}
+      if(['attack','walk','say','interact'].includes(cmd)){selectMode(cmd);return;}
+      if(pending()){
+        tell('这一步还没记录。请先确认，或点「取消这一步」。',true);q('#btReset').hidden=false;return;
+      }
+      tell();
       switch(b.id){
-        case 'btPlay':
-          if(!raf)return play(resumeFrom??0,revision.plan.total);
-          stop();resumeFrom=frame;q('#btPlay').textContent='继续';return;
         case 'btUndo':return travel(undo,redo);
         case 'btRedo':return travel(redo,undo);
         case 'btApply':return finish(false);
         case 'btPost':return finish(true);
       }
-      if(cmd==='new'){next();focusId=0;refresh();return;}
-      if(cmd==='back'){if(action.skill)action.skill=0;else action.actor=0;form();return;}
-      if(cmd==='round'){action.round++;form();return;}
-      if(['add','remove'].includes(cmd))return changeList(cmd==='add');
-      if(cmd)record(cmd,+id);
+      if(cmd==='database'){MW.BattleWorkspace.showDatabase();return;}
+      if(cmd==='row'){
+        edit(id);render(item(id).hit);
+        if(!e.detail)q(`[data-bt="row:${id}"]`)?.focus({preventScroll:true});
+        return;
+      }
+      if(cmd==='actor'){pick(id);return;}
+      if(['up','down','before','delete'].includes(cmd))return reorder(cmd);
+      if(cmd==='map'||cmd==='script')return openTool(cmd);
+      if(['cards','manage','role'].includes(cmd)){
+        return show('cards','cast',cmd==='role'?id:null);
+      }
+      if(['home','lineup'].includes(cmd)&&s.page!==cmd)return show(cmd);
+      if(cmd==='doneCards')return show(s.back==='play'&&!s.setup?'play':'lineup');
+      if(cmd==='start')return publish(D.confirm(log,s.setup),{start:true});
+      if(s.page==='cards')cardUI.click(b,cmd,value,id);
     }
-    D.open({title:'战斗剧本 · 试用',size:'wide bt-dialog',sub:'照跑团记录排镜头。行动顺序和伤害由你填写，后面的 HP 会自动重算。',
-      body:`<section id="battleEditor"><section class="bt-preview"><canvas width="1920" height="1080" id="btCanvas" aria-label="战棋场景预览"></canvas>
-        <div class="bt-play"><button type="button" class="btn small" id="btPlay">播放全部</button><input id="btSeek" aria-label="跳到战斗帧" type="range" min="0" value="0"><output id="btClock"></output></div>
-        <div class="bt-row"><b>战斗日志 <small id="btCount"></small></b><label><input type="checkbox" id="btHud"> 显示血条和回合</label><button id="btUndo" type="button" class="btn small ghost">撤销</button><button id="btRedo" type="button" class="btn small ghost">重做</button></div>
-        <div id="btLog" aria-label="按顺序排列的行动"></div></section>
-        <aside><div class="bt-tabs">${[['act','排演'],['cast','角色'],['skills','技能']].map(([k,v])=>`<button type="button" data-bt-tab="${k}">${v}</button>`).join('')}</div>
-        <form id="btForm"></form></aside></section><div class="bt-notice"><button type="button" id="btReset" data-bt="reset" class="btn small ghost" hidden>放弃未提交的修改</button><span role="status" id="btStatus"></span><span role="status" id="btMissing"></span></div>`,
-      footer:`<button class="btn ghost" data-close="1">取消</button><div class="right"><button class="btn" id="btApply">放到演出台</button><button class="btn primary" id="btPost">${update?'更新并回专业模式':'转到专业模式'}</button></div>`,
-      mount(host){
-        box=host;
-        const opts={signal:events.signal};
-        host.addEventListener('click',e=>click(e).catch(err=>{if(!closed)tell(err.message,true);}),opts);
-        q('#btForm').oninput=e=>{if(tab==='act'){pendingFields=true;q('#btReset').hidden=false;}};
-        host.addEventListener('change',e=>{if(!busy&&!closed)change(e.target).catch(err=>{if(!closed){tell(err.message,true);form();}});},opts);
-        q('#btForm').onsubmit=e=>e.preventDefault();
-        q('#btSeek').oninput=e=>{stop();paint(+e.target.value);resumeFrom=frame;q('#btPlay').textContent='从这里播放';};
-        removeLoad=MW.on('asset-loaded',()=>{if(!closed&&!raf)paint();});
-        refresh();tell('本窗口只预览战棋层。可在演出台继续调镜头、加字幕和特效。');
+    function camera(canvas){
+      canvas.onpointerdown=e=>{
+        if(s.page!=='play'||e.button!==0||drag||busy)return;
+        stop();canvas.setPointerCapture(e.pointerId);
+        const view=log.view||neutral();drag={id:e.pointerId,x:e.clientX,y:e.clientY,from:view,view};
+      };
+      canvas.onpointermove=e=>{
+        if(drag?.id!==e.pointerId)return;
+        const {x,y,from}=drag,dx=e.clientX-x,dy=e.clientY-y;
+        drag.view={...from,yaw:clamp(Math.round(from.yaw+dx*0.32),-180,180),pitch:clamp(Math.round(from.pitch-dy*0.18),-15,35)};
+        paint();
+      };
+      canvas.onpointerup=e=>{
+        if(drag?.id!==e.pointerId)return;
+        const {from,view}=drag;drag=null;
+        if(view.yaw!==from.yaw||view.pitch!==from.pitch)mutate(d=>{d.view=view;},{partial:true});
+      };
+      canvas.onlostpointercapture=canvas.onpointercancel=e=>{if(drag?.id===e.pointerId){drag=null;paint();}};
+    }
+    function field(el){
+      if(s.page==='cards'&&['btName','btHp'].includes(el.id))typingCard=true;
+      if(s.page!=='play')return;
+      if(el.id==='btDegrees'){
+        el.setCustomValidity(el.valueAsNumber===0?'旋转角度不能为 0。':'');
+        if(el.validity.valid){s.action.degrees=el.valueAsNumber;stop();planning=true;paint();}
+      }
+      const key={btText:'text',btDamage:'amount',btRound:'round',btShot:'shot',btGesture:'gesture',btSkill:'skill',btSeconds:'ms'}[el.id];
+      if(key)s.action[key]=key==='ms'?Math.round(+el.value*1000):['amount','round','skill'].includes(key)?+el.value:el.value;
+      s.dirty=true;
+      if(s.edit)q('[data-bt=reset]').textContent='放弃修改';
+    }
+    function refreshAnchors(){
+      if(update||script===MW.S.doc.rgl)return;
+      script=MW.S.doc.rgl;line=MW.S.selection.line||1;
+      s.after=MW.locateRef(anchor)||line;anchor=MW.lineRef(s.after);
+      anchors(q('#btFilter').value);tell('原剧本有修改，请核对底部的对白和插入位置。',true);
+    }
+    box.innerHTML=`<div id="btToolbar" class="bt-row">
+        <strong id="btTitle"></strong><div id="btNav" class="bt-row"></div><nav id="btShelf" aria-label="战斗工程"></nav>
+        <small>临时排演 · 尚未写入剧本</small>
+        <button type="button" id="btUndo" class="btn small ghost">撤销</button><button type="button" id="btRedo" class="btn small ghost">重做</button>
+        <button type="button" id="btNew" class="btn small" title="另起一场空白战斗，不删除剧本里的演出">新建战斗剧本</button>
+      </div>
+      <section id="btTool"></section>
+      <div id="btWorkspace">
+        <section id="btLibrary" aria-label="卡片列表"></section>
+        <section class="bt-preview">
+          <div class="bt-bar bt-home-lens">${icon('camera')}排演预览<small id="btPosition"></small></div>
+          <div class="bt-row bt-lens"><b>${icon('camera')}<span id="btLensName">透视镜头</span></b><small>拖动调整视角</small>
+            <label><input type="checkbox" id="btHud"> 血槽</label><label><input type="checkbox" id="btRoundHud"> 回合提示</label>
+            <div class="bt-zoom">${btn('viewOut','缩小')}${btn('viewIn','放大')}${btn('viewReset','复位')}</div>
+            <button type="button" id="btFocus" class="btn small ghost"></button>
+          </div>
+          <div class="bt-screen"><canvas width="1920" height="1080" id="btCanvas"></canvas></div>
+        </section>
+        <section id="btHistory" aria-label="战斗日志">
+          <div class="bt-play"><b>${icon('log')}战斗日志</b><small id="btCount"></small>
+            <button type="button" class="btn small primary" id="btPlay">播放全部</button><input id="btSeek" aria-label="跳到战斗帧" type="range" min="0" value="0"><output id="btClock"></output>
+          </div>
+          <div id="btLog"><div class="bt-track" role="group" aria-label="按顺序播放的战斗记录"></div></div>
+        </section>
+        <section id="btRoster"></section>
+        <aside id="btDrawer"><section id="btMap"></section><form id="btForm"></form></aside>
+      </div>
+      <div class="bt-notice"><button type="button" id="btReset" data-bt="cancelStep" class="btn small ghost" hidden>取消这一步</button><span role="status" id="btStatus"></span><span role="status" id="btMissing"></span></div>
+      <div id="btFooter" class="bt-row">
+        <div id="btLink"><label for="btAnchor">转专业时接在</label><input type="search" class="input" id="btFilter" placeholder="搜对白或行号" aria-label="搜索原剧本对白或行号"><select id="btAnchor" class="select" aria-label="接在这句对白后"></select><span>之后</span></div>
+        <div class="bt-row" id="btCommit"><button class="btn" id="btApply">放到演出台</button><button class="btn primary" id="btPost">${update?'更新并回专业模式':'转到专业模式'}</button></div>
+      </div>`;
+    const opts={signal:events.signal},desk=bind(box,events.signal,moveClip);
+    box.addEventListener('click',e=>click(e).catch(err=>{if(!closed)tell(err.message,true);}),opts);
+    box.addEventListener('change',e=>{if(!busy&&!closed&&!tool)change(e.target).catch(err=>{if(!closed){tell(err.message,true);if(s.page==='cards')cards();}});},opts);
+    document.addEventListener('keydown',e=>{
+      if(!box.isConnected||busy||tool||e.isComposing||e.keyCode===229||MW.S.mode!=='battle')return;
+      if(document.querySelector('#modalRoot.open,dialog[open],#cmdkRoot .cmdk-panel,#nativeDialogRoot .native-dialog,#ctxRoot .ctx-menu,#mwRelink[open],[data-modal-overlay]'))return;
+      if(e.key==='Escape'&&box.hasAttribute('data-monitor')){e.stopPropagation();e.preventDefault();desk.focus(false);q('#btFocus').focus();return;}
+      if(e.key==='Backspace'&&(canDraw()&&s.path.length||s.page==='lineup'&&undo.at(-1)?.kind==='place')){
+        if(e.altKey||e.metaKey||e.ctrlKey||e.shiftKey||e.target.isContentEditable||e.target.closest?.('input,textarea,select,[role=textbox]'))return;
+        e.preventDefault();if(e.repeat)return;
+        if(s.page==='lineup')travel(undo,redo);else step('stepBack');return;
+      }
+      if(e.key!=='Escape'||s.page!=='cards'||!s.drawer)return;
+      e.stopPropagation();e.preventDefault();document.activeElement.blur();s.drawer=false;cards();
+      q(`[data-bt="item:${s.tab==='cast'?s.member:s.skillIndex}"]`)?.focus();
+    },opts);
+    q('#btForm').oninput=e=>field(e.target);q('#btForm').onsubmit=e=>e.preventDefault();
+    q('#btSeek').oninput=e=>{stopMotion();stop();planning=false;paint(+e.target.value);resumeFrom=frame;q('#btPlay').textContent='从这里播放';};
+    q('#btFilter').oninput=e=>anchors(e.target.value);anchors();camera(q('#btCanvas'));
+    render(plan().total-1);
+    function hide(){
+      if(box.contains(document.activeElement))document.activeElement.blur();
+      desk.cancelSort();stopMotion();drag=null;tool?.hide?.();
+      if(raf){stop();resumeFrom=frame;q('#btPlay').textContent='继续';}
+      cardUI.pause();
+      removeLoad?.();removeLoad=null;box.remove();
+    }
+    return {
+      board,matches,hide,
+      get unsaved(){return !!(tool?.dirty||tool?.sourceDirty||busy||typingCard||pending()||JSON.stringify(log)!==initial||s.setup?.pieces.size||!board&&!s.setup);},
+      get canUndo(){return !tool&&!!(canStepBack()||undo.length);},get canRedo(){return !tool&&!!(canRetrace()||redo.length);},
+      undo:()=>q('#btUndo').click(),redo:()=>q('#btRedo').click(),play:()=>{if(tool)tool.play?.();else if(s.page==='play')q('#btPlay').click();},
+      show(root){
+        root.replaceChildren(box);refreshAnchors();
+        removeLoad=MW.on('asset-loaded',()=>{if(!raf)paint();cardUI.redraw();tool?.redraw?.();});
+        if(!matches())tell('演出台的原稿已变动。为保护原稿，不能直接覆盖它。',true);
+        paint();cardUI.redraw();tool?.redraw?.();
       },
-      beforeClose(){if(busy)return false;stop();return !pendingFields&&JSON.stringify(log)===initial||compare('放弃这次战斗日志修改？','演出台和原剧本不会改变。已导入的素材仍在本机。','放弃修改');},
-      onClose(){closed=true;events.abort();stop();removeLoad?.();}
-    });
+      async mayReplace(){
+        if(busy||tool?.busy)return false;
+        return !this.unsaved||await compare('放弃这次战斗修改？','卡片和行动尚未放到演出台。原剧本不会改变，导入的图片仍在素材库。','放弃修改');
+      },
+      dispose(){hide();closed=true;tool?.dispose();events.abort();stop();stopDemo();}
+    };
   }
-  MW.Features.Composer.openBattle=openBattle;
+
+  // 一份剧本和它的自由编排分别保留排演。切模式只摘下工作区，未确认的输入、路径和撤销栈原样保留。
+  const root=document.getElementById('battleWorkspace');
+  let sessions=new Map(),visible=null,database=null;
+  function exit(){visible?.hide();visible=null;root.replaceChildren();}
+  function clear(){
+    // 工程切换发生在新文档载入后，不让旧输入框的失焦事件写进下一份工程。
+    if(visible===database)visible=null;
+    database?.dispose();database=null;exit();
+    for(const item of sessions.values())item.dispose();sessions.clear();
+  }
+  function start(board){
+    const source=MW.EditWorkspace.active,group=sessions;
+    const session=createSession(MW.Composer.battleSource(board),()=>{
+      if(group.get(source)!==session)return;
+      const returned=visible===session;
+      if(returned)exit();
+      group.delete(source);session.dispose();
+      if(returned)enter();
+    });
+    const old=group.get(source);
+    if(visible===old)exit();
+    old?.dispose();group.set(source,session);return session;
+  }
+  // 卡库属于工程，排演属于各自编排。查看卡库不丢弃进行中的排演。
+  function showDatabase(){
+    const session=sessions.get(MW.EditWorkspace.active);
+    if(session)session.browsing=true;
+    enter();
+  }
+  function enter(){
+    if(!MW.S.doc||MW.S.mode!=='battle')return;
+    try{
+      const session=sessions.get(MW.EditWorkspace.active);
+      if(session&&!session.browsing&&visible===session)return;
+      exit();
+      if(!session||session.browsing){
+        const board=MW.Composer.currentBattle();
+        database??=MW.Features.Composer.BattleDatabase.create();visible=database;
+        database.show(root,session,board,()=>{
+          if(session){session.browsing=false;return enter();}
+          if(!board||board!==MW.Composer.currentBattle())return enter();
+          return open(board);
+        });
+      }else{visible=session;session.show(root);}
+      MW.emit('history');
+    }catch(err){
+      exit();root.textContent='战斗剧本加载失败：'+err.message;MW.toast(err.message,'warn');
+    }
+  }
+  async function open(board,restart=false){
+    // 演出台的「战斗剧本」是模式入口；「编辑战斗日志」才传入已有层。
+    if(!board&&!restart)return MW.setMode('battle');
+    if(database?.busy)return MW.toast('请等待卡片图片导入完成。','warn');
+    const source=MW.EditWorkspace.active,old=sessions.get(source),owner=MW.S.doc;
+    if(!old||restart||board&&(old.board!==board||!old.matches())){
+      if(old&&!await old.mayReplace())return;
+      if(owner!==MW.S.doc||source!==MW.EditWorkspace.active||sessions.get(source)!==old)return;
+      start(board||null);
+    }else old.browsing=false;
+    return MW.setMode('battle');
+  }
+  MW.on('edit-source-before',exit);
+  MW.on('project',clear);MW.on('project-closed',clear);
+  MW.BattleWorkspace={enter,exit,open,showDatabase,
+    flushDatabase:()=>database?.flush()??true,
+    get started(){return !!visible&&visible!==database;},
+    get unsaved(){return !!database?.pending||[...sessions.values()].some(s=>s.unsaved);},
+    get canUndo(){return !!visible?.canUndo;},get canRedo(){return !!visible?.canRedo;},
+    undo:()=>visible?.undo(),redo:()=>visible?.redo(),play:()=>visible?.play?.(),
+    suspend(){exit();const previous=sessions,library=database;database=null;sessions=new Map();return ()=>{clear();sessions=previous;database=library;};}
+  };
 })(window.MW);
