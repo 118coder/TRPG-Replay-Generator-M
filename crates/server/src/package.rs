@@ -1,13 +1,13 @@
 //! 在副本上改写路径。彩排重新打开刚生成的 zip；解析时完全不访问当前工程的素材目录。
 use super::{
-    asset_target, has_wildcard, kernel_build, media_links, resolve_wildcard_files, safe_name,
-    urlencode, wildcard_match, App, ProjectDoc,
+    asset_target, emproject_path, has_wildcard, kernel_build, media_links,
+    resolve_wildcard_files, safe_name, urlencode, wildcard_match, App, ProjectDoc,
 };
 use serde_json::{json, Value};
 use std::{
     collections::{BTreeSet, HashMap},
     fs::{self, File},
-    io::{self, Write},
+    io::{self, Cursor, Read, Write},
     path::{Component, Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -121,6 +121,153 @@ fn remap(doc: &mut ProjectDoc, map: &HashMap<String, String>) {
         }
     }
 }
+const MAX_ARCHIVE_UNPACK_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+
+fn unpack_zip_bytes(root: &Path, bytes: &[u8]) -> Result<usize> {
+    let mut arch = ZipArchive::new(Cursor::new(bytes))?;
+    let mut total = 0u64;
+    for i in 0..arch.len() {
+        let mut f = arch.by_index(i)?;
+        let relative = f.enclosed_name().ok_or("压缩包路径不合法")?;
+        if f.is_symlink()
+            || relative
+                .components()
+                .any(|c| !matches!(c, Component::Normal(_)))
+            || f.name().contains([':', '\\'])
+        {
+            return Err("工程包内出现非法路径".into());
+        }
+        total = total.checked_add(f.size()).ok_or("压缩包过大")?;
+        if total > MAX_ARCHIVE_UNPACK_BYTES {
+            return Err("工程包解压后超过 2 GB，已拒绝导入".into());
+        }
+        let dest = root.join(relative);
+        if f.is_dir() {
+            fs::create_dir_all(&dest)?;
+            continue;
+        }
+        fs::create_dir_all(dest.parent().ok_or("目录错误")?)?;
+        let mut target = File::create_new(dest)?;
+        if io::copy(&mut f, &mut target)? != f.size() {
+            return Err("文件未完整解压".into());
+        }
+    }
+    Ok(arch.len())
+}
+
+fn collect_archive_files(root: &Path, dir: &Path, out: &mut Vec<PathBuf>) -> Result<()> {
+    if !dir.is_dir() {
+        return Ok(());
+    }
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        let path = entry.path();
+        let kind = entry.file_type()?;
+        if kind.is_dir() {
+            collect_archive_files(root, &path, out)?;
+        } else if kind.is_file() {
+            out.push(path.strip_prefix(root)?.to_path_buf());
+        }
+    }
+    Ok(())
+}
+
+/// Read only the title from a full archive without extracting anything.
+pub(crate) fn inspect_archive(bytes: &[u8]) -> Result<Value> {
+    let mut arch = ZipArchive::new(Cursor::new(bytes))?;
+    let mut file = arch
+        .by_name("project/project.json")
+        .map_err(|_| "不是摸工坊完整工程包：缺少 project/project.json")?;
+    if file.size() > 16 * 1024 * 1024 {
+        return Err("归档中的 project.json 过大，已拒绝".into());
+    }
+    let mut raw = Vec::new();
+    file.read_to_end(&mut raw)?;
+    let doc: ProjectDoc = serde_json::from_slice(&raw).map_err(|e| format!("归档工程无法解析：{e}"))?;
+    Ok(json!({ "ok": true, "title": doc.meta.name, "kind": "packzip" }))
+}
+
+/// Import a full pack ZIP as a new legacy-folder project copy. Existing projects and
+/// conflicting shared-library assets are never overwritten.
+pub(crate) fn import_archive(app: &App, bytes: &[u8]) -> Result<Value> {
+    let temp = Temporary(app.projects.join(format!(
+        ".mw-archive-{}-{}",
+        std::process::id(),
+        stamp()
+    )));
+    fs::create_dir(&temp.0)?;
+    unpack_zip_bytes(&temp.0, bytes)?;
+    let src = temp.0.join("project");
+    let doc_path = src.join("project.json");
+    if !doc_path.is_file() {
+        return Err("不是摸工坊完整工程包：缺少 project/project.json".into());
+    }
+    let mut doc: ProjectDoc =
+        serde_json::from_slice(&fs::read(&doc_path)?).map_err(|e| format!("归档工程无法解析：{e}"))?;
+    let base_name = safe_name(&doc.meta.name);
+    let short: String = base_name.chars().take(52).collect();
+    let base = format!("{}-完整归档", short.trim_end_matches('-'));
+    let mut target = base.clone();
+    let mut seq = 2usize;
+    while emproject_path(&app.projects, &target).exists() || app.projects.join(&target).exists() {
+        if seq > 999 {
+            return Err("同名归档副本过多，请先清理 projects 目录".into());
+        }
+        target = format!("{base}-{seq}");
+        seq += 1;
+    }
+
+    let internal_root = src.join("projects").join(".moworkshop");
+    let mut rels = Vec::new();
+    collect_archive_files(&internal_root, &internal_root, &mut rels)?;
+    let mut copies = Vec::new();
+    for rel in rels {
+        let from = internal_root.join(&rel);
+        let dest = app.projects.join(".moworkshop").join(&rel);
+        if dest.is_file() {
+            if fs::read(&from)? != fs::read(&dest)? {
+                return Err(format!(
+                    "完整归档里的素材库文件 {} 与本机已有文件内容不同，请先备份或重命名本机同名文件再导入",
+                    rel.display()
+                ).into());
+            }
+        } else if dest.exists() {
+            return Err(format!("素材库目标路径被占用：{}", rel.display()).into());
+        } else {
+            copies.push((from, dest));
+        }
+    }
+    let mut created = Vec::new();
+    for (from, dest) in copies {
+        if let Some(parent) = dest.parent() {
+            if let Err(e) = fs::create_dir_all(parent) {
+                for p in &created {
+                    let _ = fs::remove_file(p);
+                }
+                return Err(format!("创建素材库目录失败：{e}").into());
+            }
+        }
+        if let Err(e) = fs::copy(&from, &dest) {
+            for p in &created {
+                let _ = fs::remove_file(p);
+            }
+            return Err(format!("复制归档素材库文件失败：{e}").into());
+        }
+        created.push(dest);
+    }
+    doc.meta.name = target.clone();
+    fs::write(&doc_path, serde_json::to_vec_pretty(&doc)?)?;
+    let _ = fs::remove_dir_all(src.join("projects"));
+    let dest_dir = app.projects.join(&target);
+    if let Err(e) = fs::rename(&src, &dest_dir) {
+        for p in &created {
+            let _ = fs::remove_file(p);
+        }
+        return Err(format!("放置完整归档工程失败：{e}").into());
+    }
+    Ok(json!({ "ok": true, "name": target, "title": target, "path": dest_dir.to_string_lossy() }))
+}
+
 struct Temporary(PathBuf);
 impl Drop for Temporary {
     fn drop(&mut self) {
@@ -349,12 +496,30 @@ mod tests {
             .is_empty());
         fs::write(root.0.join("海报.png"), b"test-media").unwrap();
         doc.media = doc.media.replace("D:/offline/", "@/");
+        let expected_title = doc.meta.name.clone();
+        let expected_rgl = doc.rgl.clone();
         let after = pack(&app, doc).unwrap();
         assert_eq!(after["rehearsal"]["passed"], true, "{after}");
         assert!(fs::read_dir(&root.0)
             .unwrap()
             .flatten()
             .all(|e| !e.file_name().to_string_lossy().starts_with(".mw-check")));
+
+        // 完整归档 ZIP：只看标题不落盘；导入时生成新副本，原工程和同名目标不被覆盖。
+        let archive_bytes = fs::read(after["path"].as_str().unwrap()).unwrap();
+        let inspected = inspect_archive(&archive_bytes).unwrap();
+        assert_eq!(inspected["title"], json!(expected_title));
+        let imported = import_archive(&app, &archive_bytes).unwrap();
+        let imported_name = imported["name"].as_str().unwrap();
+        assert!(imported_name.contains("完整归档"), "{imported}");
+        let loaded = crate::load_project(&app.projects, imported_name).unwrap();
+        assert_eq!(loaded.meta.name, imported_name);
+        assert_eq!(loaded.rgl, expected_rgl);
+        let imported_dir = app.projects.join(imported_name);
+        assert!(imported_dir.join("project.json").is_file());
+        assert!(imported_dir.join("media").is_dir());
+        assert!(!imported_dir.join("projects").exists());
+        assert!(inspect_archive(b"not a zip").is_err());
 
         // 自定义战斗立绘、每一帧序列图都要随工程走，缺一张也要指出。
         let images = app.projects.join(".moworkshop/textures");
@@ -381,6 +546,12 @@ mod tests {
         let complete = pack(&app, battle).unwrap();
         assert_eq!(complete["files"], 6, "{complete}");
         assert_eq!(complete["rehearsal"]["passed"], true, "{complete}");
+        let internal_bytes = fs::read(complete["path"].as_str().unwrap()).unwrap();
+        let imported_internal = import_archive(&app, &internal_bytes).unwrap();
+        let internal_name = imported_internal["name"].as_str().unwrap();
+        assert!(internal_name.contains("完整归档"), "{imported_internal}");
+        assert!(app.projects.join(internal_name).join("project.json").is_file());
+        assert!(images.join("arena.png").is_file());
 
         // 通配符帧序列打包与彩排验证
         let mut seq_doc = moworkshop_kernel::project::sample_doc();

@@ -639,14 +639,14 @@
     if (!MW.Dialogs?.open) { MW.toast?.('恢复点界面尚未准备好', 'warn'); return; }
     MW.Dialogs.open({
       title: '恢复点', eyebrow: 'Recovery', size: 'wide',
-      sub: '本机恢复点保存在这台电脑并可导出 .mwrecovery；「磁盘备份」来自 projects/.moworkshop-backups。所有恢复都只作为副本打开，不覆盖原工程。',
+      sub: '本机恢复点可导出 .mwrecovery；「磁盘备份」来自 projects/.moworkshop-backups；「打开完整归档」可直接导入含素材 ZIP。所有恢复都先开副本，不覆盖原工程。',
       body: `<div class="seg recovery-source-tabs" id="recSourceTabs" role="tablist" aria-label="恢复点来源">
           <button type="button" class="active" role="tab" aria-selected="true" data-rec-source="local">本机恢复点</button>
           <button type="button" role="tab" aria-selected="false" data-rec-source="disk">磁盘备份</button>
         </div>
         <div id="recAllPanel" class="recovery-panel" data-rec-scope="all"><div class="rec-loading">正在读取恢复点…</div></div>
         <div id="recDiskPanel" class="recovery-panel" data-rec-scope="disk" hidden><div class="rec-loading">正在读取磁盘备份…</div></div>`,
-      footer: '<button class="btn ghost" id="recImportBtn" type="button">导入恢复包</button><input type="file" id="recImportFile" accept=".mwrecovery,.json,application/json" hidden><button class="btn ghost danger" id="recClearAll" disabled>清空全部恢复点</button><div class="right"><button class="btn primary" data-close="1">关闭</button></div>',
+      footer: '<button class="btn ghost" id="recImportBtn" type="button">导入恢复包</button><input type="file" id="recImportFile" accept=".mwrecovery,.json,application/json" hidden><button class="btn ghost" id="recArchiveBtn" type="button" title="打开由「工程打包（含素材）」生成的 ZIP，自动生成新副本">打开完整归档</button><input type="file" id="recArchiveFile" accept=".zip,application/zip" hidden><button class="btn ghost danger" id="recClearAll" disabled>清空全部恢复点</button><div class="right"><button class="btn primary" data-close="1">关闭</button></div>',
       mount(box) {
         const panel = box.querySelector('#recAllPanel');
         const diskPanel = box.querySelector('#recDiskPanel');
@@ -654,6 +654,8 @@
         const clearBtn = box.querySelector('#recClearAll');
         const importBtn = box.querySelector('#recImportBtn');
         const importFile = box.querySelector('#recImportFile');
+        const archiveBtn = box.querySelector('#recArchiveBtn');
+        const archiveFile = box.querySelector('#recArchiveFile');
         let diskLoaded = false;
         const drawDisk = () => renderDiskBackups(diskPanel, {
           onRestore: async (r) => {
@@ -690,6 +692,15 @@
           } catch (e) { MW.toast('清空失败：' + (e?.message || e), 'err'); }
         };
         importBtn.onclick = () => importFile.click();
+        archiveBtn.onclick = () => archiveFile.click();
+        archiveFile.onchange = async () => {
+          const file = archiveFile.files && archiveFile.files[0];
+          archiveFile.value = '';
+          if (!file) return;
+          if (!MW.DropOpen?.handleFiles) { MW.toast('归档导入组件尚未准备好', 'warn'); return; }
+          MW.Dialogs.close();
+          await MW.DropOpen.handleFiles([file]);
+        };
         importFile.onchange = async () => {
           const file = importFile.files && importFile.files[0];
           importFile.value = '';

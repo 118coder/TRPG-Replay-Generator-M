@@ -146,15 +146,15 @@
     const def = fileName(picked || cur.path || MW.Atelier?.pref('lastRgpj','') || '');
     const episodes = picked?[]:MW.S.episodes || [];
     open({
-      title: '打开工程文件', eyebrow: '摸工坊 · .emprojects / 回声工坊 · .rgpj', size: 'wide',
-      sub: '两种工程都支持，按文件内容自动识别。读取剧本、媒体、角色表与立绘路径；只读原文件。',
+      title: '打开工程文件', eyebrow: '摸工坊 · .emprojects / 完整归档 .zip / 回声工坊 · .rgpj', size: 'wide',
+      sub: '工程文件和含素材完整归档都支持，按文件内容自动识别；归档会生成新副本，不覆盖已有工程。',
       body: `
-        <div class="field"><label>工程文件路径（.emprojects / .rgpj）</label>
+        <div class="field"><label>工程文件路径（.emprojects / .rgpj / .zip 完整归档）</label>
           <div style="display:flex;gap:8px;align-items:center">
-            <input class="input mono" id="rgpjPath" value="${esc(def)}" placeholder="D:/.../工程.emprojects 或 工程.rgpj" spellcheck="false" style="flex:1">
+            <input class="input mono" id="rgpjPath" value="${esc(def)}" placeholder="D:/.../工程.emprojects、工程.rgpj 或 完整归档.zip" spellcheck="false" style="flex:1">
             <button type="button" class="btn small" id="rgpjBrowse">浏览…</button>
           </div></div>
-        <div class="form-note">点「浏览…」选择摸工坊工程（.emprojects）或回声工坊工程（.rgpj），也可以直接拖文件进窗口；粘贴路径后按回车查看剧集。</div>
+        <div class="form-note">点「浏览…」选择摸工坊工程（.emprojects）、回声工坊工程（.rgpj）或含素材完整归档（.zip）；也可以直接拖文件进窗口。完整归档会导入成新副本。</div>
         <div class="section-label">剧集<span class="line"></span></div>
         <div class="pill-row" id="rgpjEps">${episodes.length ? episodes.map((e) => `<button class="pill ${cur.episode === e ? 'active' : ''}" data-ep="${esc(e)}">${esc(e)}</button>`).join('') : '<span class="dim">输入路径后点「读取剧集」</span>'}</div>
         <div class="error-banner dlg-error-inline" id="rgpjErr" hidden></div>
@@ -175,12 +175,12 @@
         let seq=0;
         const pathValue=()=>{const path=fileName(pathEl.value);pathEl.value=path;return path;};
         pathEl.oninput=()=>{seq++;err.hidden=true;box.querySelector('#rgpjEps').textContent='读取剧集后可指定打开哪一集';};
-        const kindText = (kind) => kind === 'rgpj' ? '回声工坊工程' : '摸工坊工程';
+        const kindText = (kind) => kind === 'rgpj' ? '回声工坊工程' : kind === 'packzip' ? '摸工坊完整归档' : '摸工坊工程';
         pathEl.onpaste=()=>{setTimeout(()=>{const cleaned=fileName(pathEl.value);if(cleaned!==pathEl.value)pathEl.value=cleaned;},0);};
         pathEl.onblur=()=>{const cleaned=fileName(pathEl.value);if(cleaned!==pathEl.value)pathEl.value=cleaned;};
         pathEl.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();box.querySelector('#rgpjList').click();}};
         const list = async (ep) => {
-          const path=pathValue();if(!path){pathEl.focus();return MW.toast('请先填写工程文件路径（.emprojects 或 .rgpj）','warn');}
+          const path=pathValue();if(!path){pathEl.focus();return MW.toast('请先填写工程文件路径（.emprojects / .rgpj / .zip）','warn');}
           if (!await confirmDiscard()) return;
           err.hidden = true;
           try {
@@ -202,7 +202,7 @@
         box.querySelector('#rgpjList').onclick = async () => {
           err.hidden = true;
           try {
-            const path=pathValue();if(!path){pathEl.focus();return MW.toast('请先填写工程文件路径（.emprojects 或 .rgpj）','warn');}
+            const path=pathValue();if(!path){pathEl.focus();return MW.toast('请先填写工程文件路径（.emprojects / .rgpj / .zip）','warn');}
             const n=++seq;const r=await MW.api.rgpjOpen(path,null,true);
             if(n!==seq||!pathEl.isConnected||fileName(pathEl.value)!==path)return;
             const found = r.episodes || [];
@@ -213,7 +213,7 @@
         };
         box.querySelector('#rgpjBrowse')?.addEventListener('click', async () => {
           try {
-            const paths = await MW.native.pickFiles('any', false, { title: '选择工程文件（.emprojects / .rgpj）', initialDir: pathValue(), filter: '工程文件 (*.emprojects;*.rgpj)|*.emprojects;*.rgpj|摸工坊工程 (*.emprojects)|*.emprojects|回声工坊工程 (*.rgpj)|*.rgpj|所有文件 (*.*)|*.*' });
+            const paths = await MW.native.pickFiles('any', false, { title: '选择工程文件（.emprojects / .rgpj / .zip）', initialDir: pathValue(), filter: '工程与完整归档 (*.emprojects;*.rgpj;*.zip)|*.emprojects;*.rgpj;*.zip|摸工坊工程 (*.emprojects)|*.emprojects|回声工坊工程 (*.rgpj)|*.rgpj|完整归档 (*.zip)|*.zip|所有文件 (*.*)|*.*' });
             if (paths && paths[0] && pathEl.isConnected) { pathEl.value = fileName(paths[0]); box.querySelector('#rgpjList')?.click(); }
           } catch (e) { MW.toast('未能调用系统选择器：' + (e && e.message ? e.message : e), 'warn'); }
         });
