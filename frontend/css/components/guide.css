@@ -238,4 +238,9 @@
 .mg-panel-open[hidden]{display:none}
 .mg-app[data-side=closed] .mg-shell{grid-template-columns:minmax(0,1fr)}
 .mg-app[data-toc=closed] .mg-main{grid-template-columns:minmax(0,1fr)}
+/* 折叠侧栏后正文/卷页/首页自适应放大，利用回收出来的宽度；两侧都收起时边距随窗口缩放 */
+.mg-app[data-side=closed] .mg-article,.mg-app[data-toc=closed] .mg-article,
+.mg-app[data-side=closed] .mg-volume,.mg-app[data-toc=closed] .mg-volume,
+.mg-app[data-side=closed] .mg-home,.mg-app[data-toc=closed] .mg-home{max-width:min(1400px,100%)}
+.mg-app[data-side=closed][data-toc=closed] .mg-scroll{padding-inline:clamp(28px,5vw,96px)}
 }

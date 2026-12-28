@@ -138,26 +138,33 @@ def guide(page, url):
     assert ev('()=>!!document.querySelector("#guideHeadings .mg-heading-link.active")')
     click('#guideCatalog .mg-brand'); home()
     print('PASS 右侧标题目录：层级编号、点击跳转与高亮', flush=True)
-    # 左右栏折叠：沉浸式阅读时两栏可收起，需要时从顶栏按钮再打开，状态记在本机。
+    # 左右栏折叠：沉浸式阅读时两栏可收起，正文/卷页自适应放大；需要时从顶栏按钮再打开，状态记在本机。
     click('#guideCatalog [data-guide-volume="advanced"]'); volume('advanced')
     click('#guideTree [data-guide-doc="advanced/pro-sections"]'); doc('advanced/pro-sections')
-    click('#guideSideHide'); idle(page,120)
-    fold = ev("""()=>({side:document.querySelector('.mg-side').hidden,sideW:document.querySelector('.mg-side').getBoundingClientRect().width,
-      open:!document.querySelector('#guideSideOpen').hidden,closed:document.querySelector('#guideCatalog').dataset.side})""")
-    assert fold['side'] and fold['sideW']==0 and fold['open'] and fold['closed']=='closed', fold
-    click('#guideSideOpen'); idle(page,120)
-    fold = ev("""()=>({side:document.querySelector('.mg-side').hidden,open:!document.querySelector('#guideSideOpen').hidden,
-      w:document.querySelector('.mg-side').getBoundingClientRect().width})""")
-    assert not fold['side'] and not fold['open'] and fold['w']>150, fold
-    click('#guideTocHide'); idle(page,120)
-    fold = ev("""()=>({toc:document.querySelector('#guideAside').hidden,open:!document.querySelector('#guideTocOpen').hidden,
-      closed:document.querySelector('#guideCatalog').dataset.toc})""")
-    assert fold['toc'] and fold['open'] and fold['closed']=='closed', fold
-    click('#guideTocOpen'); idle(page,120)
-    fold = ev("""()=>({toc:document.querySelector('#guideAside').hidden,open:!document.querySelector('#guideTocOpen').hidden})""")
-    assert not fold['toc'] and not fold['open'], fold
+    art = "document.querySelector('#guideScroll .mg-article').getBoundingClientRect().width"
+    base = ev('()=>' + art)
+    click('#guideSideHide'); idle(page, 120)
+    fold = ev("()=>({side:document.querySelector('.mg-side').hidden,sideW:document.querySelector('.mg-side').getBoundingClientRect().width,"
+              "open:!document.querySelector('#guideSideOpen').hidden,closed:document.querySelector('#guideCatalog').dataset.side,artW:" + art + "})")
+    assert fold['side'] and fold['sideW'] == 0 and fold['open'] and fold['closed'] == 'closed', fold
+    assert fold['artW'] > base + 180, (base, fold)
+    click('#guideTocHide'); idle(page, 120)
+    fold = ev("()=>({toc:document.querySelector('#guideAside').hidden,open:!document.querySelector('#guideTocOpen').hidden,"
+              "closed:document.querySelector('#guideCatalog').dataset.toc,artW:" + art + "})")
+    assert fold['toc'] and fold['open'] and fold['closed'] == 'closed', fold
+    assert fold['artW'] > 1000 and fold['artW'] > base + 380, (base, fold)
+    click('#guideSideOpen'); click('#guideTocOpen'); idle(page, 120)
+    fold = ev("()=>({side:document.querySelector('.mg-side').hidden,toc:document.querySelector('#guideAside').hidden,"
+              "still:!document.querySelector('#guideSideOpen').hidden||!document.querySelector('#guideTocOpen').hidden,artW:" + art + "})")
+    assert not fold['side'] and not fold['toc'] and not fold['still'] and abs(fold['artW'] - base) < 3, (base, fold)
+    # 折叠状态记在本机：回到首页再进卷页仍保持收起，顶栏按钮可再打开。
+    click('#guideSideHide'); idle(page, 80); click('#guideCatalog .mg-brand'); home()
+    click('#guideCatalog [data-guide-volume="advanced"]'); volume('advanced')
+    assert ev("()=>document.querySelector('.mg-side').hidden && !document.querySelector('#guideSideOpen').hidden")
+    click('#guideSideOpen'); idle(page, 80)
+    assert ev("()=>!document.querySelector('.mg-side').hidden && document.querySelector('#guideSideOpen').hidden")
     click('#guideCatalog .mg-brand'); home()
-    print('PASS 左右栏折叠：目录与标题目录可收起/再打开，沉浸式阅读', flush=True)
+    print('PASS 左右栏折叠：目录与标题目录可收起/再打开，正文自适应放大，沉浸式阅读', flush=True)
     # Each hands-on lesson uses only real DOM controls. Keep the original four deep checks.
     begin('move'); snapshot(page, 'guidecenter-move'); click('#cmRack [data-cm="hubQuick:duet"]'); step(2)
     click('#cmControls [data-cm=goProps]'); step(3)
