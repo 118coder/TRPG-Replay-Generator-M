@@ -19,8 +19,63 @@
   "back": "返回上一页",
   "forward": "前进到下一页",
   "backHome": "回到手册首页",
+  "backToWorkshop": "返回摸工坊",
+  "headingToc": "标题目录",
   "treeTitle": "完整目录",
   "pagesUnit": "篇",
+  "tocTitle": "目录",
+  "tocLead": "按「第一次上手 → 基础教程 → 进阶教程 → 实战训练 → 细节」的顺序学习；遇到问题再查常见问题Q&A。",
+  "tocColumns": [
+    {
+      "title": "教程",
+      "items": [
+        {
+          "volume": "first",
+          "icon": "首",
+          "label": "第一次上手"
+        },
+        {
+          "volume": "basic",
+          "icon": "B",
+          "label": "基础教程"
+        },
+        {
+          "volume": "advanced",
+          "icon": "A",
+          "label": "进阶教程"
+        },
+        {
+          "volume": "courses",
+          "icon": "练",
+          "label": "实战训练"
+        },
+        {
+          "volume": "detail",
+          "icon": "D",
+          "label": "细节"
+        }
+      ]
+    },
+    {
+      "title": "其他",
+      "items": [
+        {
+          "volume": "qa",
+          "icon": "问",
+          "label": "常见问题Q&A"
+        },
+        {
+          "volume": "intro",
+          "icon": "简",
+          "label": "简介"
+        }
+      ]
+    }
+  ],
+  "volumeLead": "本章节包含以下内容，逻辑上存在先后顺序，建议从前到后阅读：",
+  "volumeBack": "返回目录",
+  "volumeOrder": "按顺序阅读",
+  "volumeLesson": "跟练",
   "home": "首页",
   "breadcrumb": "当前位置",
   "quickEyebrow": "实战课程",
