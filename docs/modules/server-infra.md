@@ -10,7 +10,7 @@
 |---|---|
 | `crates/server/src/lib.rs` | 服务核心（3452→1046 行）：`App` 状态（`frontend`/`projects`/`last`/`preview`/`asset_roots`/`source_files`/`search_roots`/`current_root`/`rgpj`/`started`）、`run`/`run_with_open`/`run_on`、`route_get`/`route_post` 顶层分发（委托 `infra/http/*` 路由组）、`replay_build`/掷骰偏好、路径清理/安全名/通用辅助、`mcp`/`Headless` 出口；通过 `pub(crate) use` 重导出 7 个新拆分模块供路由与能力模块使用 |
 | `crates/server/src/project_store.rs` | 第四十四轮新增：本机工程存档 `.emprojects` 路径/封套编解码/兼容读取、批量/单文件保存、列表、加载、新建/删除、分集更新 |
-| `crates/server/src/project_open.rs` | 第四十四轮新增：打开/导入/检视 `.emprojects`/`.rgpj`、登记素材根与当前工程、生成打开响应、保存副本与 `.rgpj` 转本地副本 |
+| `crates/server/src/project_open.rs` | 第四十四轮新增：打开/导入/检视 `.emprojects`/`.rgpj`、登记素材根与当前工程、生成打开响应、保存副本与 `.rgpj` 转本地副本；第 116 轮起外部 `.emprojects` 同目录有 `media`/`素材索引.json` 时按便携目录直接打开（不复制）并自动解析素材 |
 | `crates/server/src/asset_serve.rs` | 第四十四轮新增：素材白名单解析（`asset_target`/`asset_target_with`）、内置素材/回声音源识别、通配符文件解析与静态素材服务 |
 | `crates/server/src/http_transport.rs` | 第四十四轮新增：TCP 连接处理、请求解析、Range 分片流式发送、静态/素材流、JSON 响应与错误信封辅助 |
 | `crates/server/src/perf_support.rs` | 第四十四轮新增：演出预设/指令存储（`projects/.moworkshop/presets.json`）、内置与用户目录合并、`ffprobe` 探测、演出参数归一化 |
@@ -32,7 +32,7 @@
 | `crates/server/src/dubbing.rs` | 配音：本机 Windows `SpeechSynthesis`（`windows` crate，MTA worker）、云端语音（Azure/Aliyun/Tencent BYOK）、`voice_catalog.tsv` 内置音源表、`plan`（待配音行/星标/跳过原因）、`take`/`synthesize`（生成 WAV、回填文本与时长） |
 | `crates/server/src/voice_catalog.tsv` | 内置音源目录数据（`include_str!` 进 `dubbing.rs`） |
 | `crates/server/src/audio_ops.rs` 等 | 见上 |
-| `crates/server/src/package.rs` | 工程打包：把工程与引用素材按类型归类为 zip；在副本上改写路径并重开验证；返回 `path/files/bytes/skipped/downloadUrl` |
+| `crates/server/src/package.rs` | 便携工程 ZIP：把工程与引用素材收进 `<工程名>/`（标准 `.emprojects` + `media/...` + `README.txt` + `素材索引.json`），工程内路径改写为 `@/media/...`；解压后重开彩排验证；返回 `path/files/bytes/skipped/rehearsal/downloadUrl` |
 | `crates/server/src/relink.rs` | 素材找回：只索引缺失文件名，按目录扫描候选（限上限）；`run` 预览/应用替换、`linked_copy` 另存时重连素材、`check` 脱机检测；不按遍历顺序猜文件、不改磁盘原件 |
 | `crates/server/src/media_links.rs` | 文件引用索引：定位媒体表/剧本声音/音乐/视频/贴图/演出图层/立绘等引用到原字符串位置，供更名/重定位精确替换，避免全局替换 |
 | `crates/server/src/characters.rs` | 角色表物理行号操作：`character_rows` 查询与 `batch_characters` 批量预览/提交（保留表头、空行、自定义列；同步立绘映射） |

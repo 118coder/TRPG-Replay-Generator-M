@@ -88,11 +88,14 @@ def exercise(page, url):
         MW.EditWorkspace.bindCopy(copy,d);return MW.api.projectPack(copy)}""")
     assert packed['rehearsal']['passed'] and not packed['skipped'],packed
     with ZipFile(packed['path']) as z:
+        folder,doc,index,names=layout.portable_zip(z,'CardsOnly104')
         refs=[saved['cast'][0]['src']]+[saved['skills'][3][k][0] for k in ['castFrames','flightFrames','frames']]
         for ref in refs:
-            assert z.read('projects/.moworkshop/textures/'+ref.split('/')[1]).startswith(b'\x89PNG')
-        doc=json.loads(z.read('project/project.json'));assert '<compose>' not in doc['rgl']
-        assert json.loads(doc['meta']['describe'].split('[mw-edit-workspace-v1]\n')[-1])['battleLibrary']==saved
+            assert z.read(folder+'/media/textures/'+ref.split('/')[-1]).startswith(b'\x89PNG')
+        assert '<compose>' not in doc['rgl']
+        lib=json.loads(doc['meta']['describe'].split('[mw-edit-workspace-v1]\n')[-1])['battleLibrary']
+        norm=lambda o: json.loads(json.dumps(o,ensure_ascii=False).replace('@texture/','@/media/textures/'))
+        assert norm(lib)==norm(saved),lib
     print('PASS 仅工程数据库使用的 1 张立绘和 3 张技能帧均进入工程包，解压彩排通过',flush=True)
     ev("async()=>{await MW.EditWorkspace.switchTo('timeline')}");assert cards()==saved
     ev("async()=>{await MW.EditWorkspace.switchTo('script')}");assert cards()==saved

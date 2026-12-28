@@ -104,7 +104,7 @@
 | POST | `/api/project/save` | `{ name, doc, mediaSource?, episode?, episodes?, originPath? }` | 写入单文件 `projects\<name>.emprojects`；带 `episode/episodes/originPath` 时写完整多集封套 `{format:"emprojects",version:1,episode,episodes,docs,doc}`（`docs` 为全部剧集 ProjectDoc，从只读 `originPath` 的 `.rgpj` 补齐），不覆盖原 `.rgpj`；带 `originPath` 时按原 `.rgpj` 目录重链相对素材，切集后继续保存仍认可该来源；返回 `{path,name,episode,episodes,bundle?}` |
 | POST | `/api/project/episodes` | `{ name, action:"reorder"|"delete", order?, episode? }` | 对本地完整 `.emprojects` 调整 `episodes` 顺序或删除整集（至少保留一集），返回 `{name, episodes, changed, removed}` |
 | POST | `/api/project/delete` | `{ name }` | 删除 `projects\<name>.emprojects`，同时清理同名旧版文件夹工程 |
-| POST | `/api/project/pack` | `{ doc? }` | 工程 + 引用素材按类型归类打包成 zip；返回 `{path, files, bytes, skipped, downloadUrl}` |
+| POST | `/api/project/pack` | `{ doc? }` | 生成便携工程 ZIP（`<工程名>/<工程名>.emprojects` + `media/...` + `README.txt` + `素材索引.json`）并离线彩排；返回 `{path, files, bytes, skipped, rehearsal, downloadUrl}` |
 | POST | `/api/rgpj/open` | `{ path?, episode?, inspectOnly? }` | 打开/切换回声工程剧集；正常返回 `{doc, summary, diagnostics, episodes, episode, sourcePath}`；`inspectOnly:true` 只返回 `{episodes, episode, sourcePath}` |
 
 直接写回是独立的 `POST /api/rgpj/save`：`{doc,path?,episode?,createOnly?}`。写入本集及共享配置、角色和素材表，返回 `{path, backup, episode, bytes, episodes}`；先备份到同级 `backup`，备份失败中止。新增时请使用 `createOnly:true`；同名返回 409 `E_EPISODE_EXISTS`。只有明确允许写入时才能调用；不写源稿请使用新副本。
