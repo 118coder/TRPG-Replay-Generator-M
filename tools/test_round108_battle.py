@@ -18,9 +18,10 @@ def exercise(page,url):
       MW.S.sound=true;window.heard=[];window.onsets=[];const original=HTMLMediaElement.prototype.play;
       const seen=new WeakSet();HTMLMediaElement.prototype.play=function(...args){
         if(!seen.has(this)){
-          seen.add(this);this.addEventListener('playing',()=>{if(!this.muted&&this.volume>0)heard.push(this)});
+          seen.add(this);
+          if(!this.muted&&this.volume)onsets.push(this.currentTime);
+          this.addEventListener('playing',()=>{if(!this.muted&&this.volume>0)heard.push(this)});
         }
-        if(!this.muted&&this.volume)onsets.push(this.currentTime);
         return original.apply(this,args);
       };
       return MW.S.summary.mediaByType.Audio;
