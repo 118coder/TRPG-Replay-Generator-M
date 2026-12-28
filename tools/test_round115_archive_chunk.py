@@ -74,7 +74,7 @@ def test_chunk_upload(browser, url, projects, work):
     page.locator('#nativeDialogRoot .nd-box [data-r="0"]').click()
     page.wait_for_selector('#nativeDialogRoot .nd-box', state='detached')
     page.wait_for_function("()=>Array.from(document.querySelectorAll('#toastRoot .toast')).some(n=>n.innerText.includes('已取消完整归档导入'))", timeout=8000)
-    page.wait_for_function("()=>!document.querySelector('#recArchiveFile')", timeout=5000)
+    page.wait_for_function("()=>!document.querySelector('#modalRoot.open')", timeout=5000)
     assert not list(upload_dir.glob('*.part')), '取消上传后不应残留 .part 分块'
     assert [p.name for p in Path(projects).iterdir() if not p.name.startswith('.')] == []
 
