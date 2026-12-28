@@ -4,7 +4,7 @@
  * ========================================================================== */
 (function () {
   'use strict';
-  const PROJECT_RE = /\.(emprojects|rgpj)$/i;
+  const PROJECT_RE = /\.(emprojects|rgpj|zip)$/i;
   const PACK_RE = /\.mwrecovery$/i;
   let overlay = null;
   let busy = false;
@@ -19,7 +19,9 @@
   }
 
   function kindLabel(kind) {
-    return kind === 'rgpj' ? '回声工坊工程' : '摸工坊工程';
+    if (kind === 'rgpj') return '回声工坊工程';
+    if (kind === 'packzip') return '摸工坊完整归档';
+    return '摸工坊工程';
   }
 
   function dragFilesFromDT(dt) {
@@ -84,7 +86,7 @@
     if (!document.body) return;
     const o = ensureOverlay();
     o.querySelector('#mwDropOpenTitle').textContent = title || '松开打开工程';
-    o.querySelector('#mwDropOpenSub').textContent = sub || '支持 摸工坊 .emprojects、回声工坊 .rgpj 与 .mwrecovery 恢复包';
+    o.querySelector('#mwDropOpenSub').textContent = sub || '支持 .emprojects / .rgpj 工程、含素材完整归档 .zip 与 .mwrecovery 恢复包';
     o.style.display = 'flex';
     o.setAttribute('aria-hidden', 'false');
   }
@@ -206,7 +208,7 @@
     e.stopPropagation();
     if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
     try { e.dataTransfer.dropEffect = 'copy'; } catch (err) {}
-    showOverlay(isPackName(files[0].name) ? '松开导入恢复包' : '松开打开工程', `识别到 ${files[0].name} · 支持 .emprojects / .rgpj / .mwrecovery`);
+    showOverlay(isPackName(files[0].name) ? '松开导入恢复包' : '松开打开工程', `识别到 ${files[0].name} · 支持 .emprojects / .rgpj / .zip 完整归档 / .mwrecovery`);
     if (hideTimer) clearTimeout(hideTimer);
     hideTimer = setTimeout(hideOverlay, 400);
   }
