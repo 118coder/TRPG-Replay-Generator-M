@@ -277,7 +277,7 @@
     return '';
   }
   // 演出台的「示例画面」只是临时换上来看的：这时候绝不能把示例当成用户的工程存盘或导出
-  const WRITE_API = /^\/api\/(voice\/edit|pr\/handoff|project\/(save|pack|delete|backups)|rgpj\/save|export|import|rename|remap|fix|video-to-mp4|movie|encode|frame-manifest|perf\/rename-video|perf\/delete-video|perf\/video-key|media\/file-rename|media\/file-delete)\b/;
+  const WRITE_API = /^\/api\/(voice\/edit|pr\/handoff|project\/(save|pack|delete|backups)|rgpj\/save|export|import|rename|remap|fix|video-to-mp4|movie|encode|frame-manifest|perf\/rename-video|perf\/delete-video|perf\/video-key|media\/file-rename|media\/file-delete|archive\/upload)\b/;
   const http = MW.Infra.createHttp({
     baseURL,
     guard(path) {
@@ -423,6 +423,11 @@
     projectPack: (doc) => request('/api/project/pack', { doc }, 240000),
     projectBackups: (name) => request('/api/project/backups', { name, action: 'list' }, 20000),
     projectRestoreBackup: (name, id, asName = '') => request('/api/project/backups', { name, id, asName, action: 'restore' }, 60000),
+    archiveUploadBegin: (filename, size) => request('/api/archive/upload/begin', { filename, size }, 20000),
+    archiveUploadChunk: (id, offset, data) => request('/api/archive/upload/chunk', { id, offset, data }, 60000),
+    archiveUploadInspect: (id) => request('/api/archive/upload/inspect', { id }, 30000),
+    archiveUploadFinish: (id) => request('/api/archive/upload/finish', { id }, 120000),
+    archiveUploadCancel: (id) => request('/api/archive/upload/cancel', { id }, 20000),
     convertMP4: (webmB64) => request('/api/video-to-mp4', { webm: webmB64 }, 120000),
     // 演出台：效果目录、剧本行生成 / 解析、预设与指令的存取、视频时长探测——规则都在内核
     perfCatalog: () => request('/api/perf/catalog', undefined, 15000),

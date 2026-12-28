@@ -1544,6 +1544,16 @@ ok("含素材完整归档：.zip 识别校验 + 解包成新副本 + 素材进�
    and (ROOT / "tools" / "test_round114_full_archive.py").is_file()
    and all(x in read(ROOT / "tools" / "test_round114_full_archive.py") for x in ("projectPack", "损坏 ZIP 拒绝", "not a zip at all", "0001-海报.png", "FULL-ARCHIVE-114")))
 
+ok("完整归档分块上传：4MB 分块 / 顺序校验 / 取消清理 / 2GB 上限 / 临时文件不出 projects 隐藏目录",
+   all(x in read(ROOT / "crates" / "server" / "src" / "package.rs") for x in ("MAX_ARCHIVE_UPLOAD_BYTES", 'const ARCHIVE_UPLOAD_DIR: &str = ".moworkshop-archive-uploads"', "fn unpack_archive<", "pub(crate) fn inspect_archive_path(", "pub(crate) fn import_archive_path(", "pub(crate) fn archive_upload_begin(", "pub(crate) fn archive_upload_chunk(", "pub(crate) fn archive_upload_inspect(", "pub(crate) fn archive_upload_finish(", "pub(crate) fn archive_upload_cancel(", "上传分块顺序不正确", "完整归档超过 2 GB 上限"))
+   and all(x in read(ROOT / "crates" / "server" / "src" / "infra" / "http" / "routes_perf.rs") for x in ('"/api/archive/upload/begin"', '"/api/archive/upload/chunk"', '"/api/archive/upload/inspect"', '"/api/archive/upload/finish"', '"/api/archive/upload/cancel"', "archive_upload_begin(app, filename, size)", "archive_upload_chunk(app, id, offset, data)", "archive_upload_finish(app, id)", "open_local_bundle_response(app, name, None, \"packzip\", None)"))
+   and all(x in read(JS / "core.js") for x in ("archiveUploadBegin:", "archiveUploadChunk:", "archiveUploadInspect:", "archiveUploadFinish:", "archiveUploadCancel:", "archive\\/upload"))
+   and all(x in read(JS / "drop-open.js") for x in ("async function handleArchiveZip(", "bytesToBase64(", "const chunkSize = 4 * 1024 * 1024", "archiveUploadChunk(uploadId, offset", "archiveUploadCancel(uploadId)", "archiveUploadFinish(uploadId)"))
+   and all(x in read(ROOT / "docs" / "本机恢复点与错误恢复.md") for x in ("4 MB", ".moworkshop-archive-uploads", "24 小时", "2 GB", "archiveUploadBegin/Chunk/Inspect/Finish/Cancel"))
+   and "test_round115_archive_chunk.py" in cloud_branch_js and "round115_archive_chunk" in cloud_regression_js
+   and (ROOT / "tools" / "test_round115_archive_chunk.py").is_file()
+   and all(x in read(ROOT / "tools" / "test_round115_archive_chunk.py") for x in ("分块顺序不正确", "2 GB 上限", "已取消完整归档导入", "0001-big.png", "archive.stat().st_size > 8 * 1024 * 1024")))
+
 ok("Demo 0.2.0 统一契约：四处版本号一致 + 默认 echo 皮肤 + AVG 纯视频定位 + perf-stage 收口",
    (lambda: (
        (lambda core_v, cargo_v, tauri_cargo_v, tauri_conf_v: (
