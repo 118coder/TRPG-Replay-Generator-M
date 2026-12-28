@@ -24,5 +24,5 @@
 
 ## 相关阅读 {#related}
 
-- [演出台导览](../stage/overview.md#effect-controls)
-- [关键帧方法](../stage/animation.md#transform-keys)
+- [演出台导览](../advanced/stage-atelier.md#effect-controls)
+- [关键帧方法](../advanced/stage-atelier.md#transform-keys)

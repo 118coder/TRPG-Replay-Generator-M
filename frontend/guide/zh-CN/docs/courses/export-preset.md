@@ -25,5 +25,5 @@
 
 ## 相关阅读 {#related}
 
-- [导出与观看](../pro/review-export.md#export-guide)
-- [PR 交接](../pro/pr-handoff.md#export-xml)
+- [导出与观看](../advanced/pro-export.md#export-guide)
+- [PR 交接](../advanced/pro-pr.md#export-xml)

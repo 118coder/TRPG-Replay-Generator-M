@@ -23,5 +23,5 @@
 
 ## 相关阅读 {#related}
 
-- [AVG 片段与卡片](../avg/cards.md#fragments-and-blocks)
+- [AVG 片段与卡片](../advanced/avg-cards.md#fragments-and-blocks)
 - [背景指令](../reference/commands.md#background)

@@ -23,5 +23,5 @@
 
 ## 相关阅读 {#related}
 
-- [配音与音效](../normal/audio.md#sfx-and-bgm)
-- [素材与场景](../normal/media.md#library-and-assets)
+- [配音与音效](../basic/voice-synthesis.md#sfx-bgm)
+- [素材与场景](../basic/media-management.md#import_and_create)

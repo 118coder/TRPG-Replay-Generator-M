@@ -35,7 +35,16 @@ BUILTIN = ['src-tauri/icons/icon.ico']
 TEXT_SUFFIXES = {'.rs', '.toml', '.md', '.txt', '.js', '.mjs', '.css', '.html', '.json', '.svg', '.yml', '.yaml'}
 BINARY = {'tools/fixtures/ascent-test.ttf', 'frontend/assets/impact.webm', 'frontend/assets/moworkshop-rules.wasm', 'src-tauri/icons/icon.ico', 'src-tauri/icons/icon-moworkshop.ico', 'frontend/assets/moworkshop-echo-m.png', 'frontend/assets/echo/icons/save.png', 'frontend/assets/echo/icons/setting.png', 'frontend/assets/echo/icons/template.png', 'frontend/assets/echo/icons/import.png', 'frontend/assets/echo/icons/export.png', 'frontend/assets/echo/icons/close.png', 'frontend/assets/echo/icons/script.png', 'frontend/assets/echo/icons/display.png', 'frontend/assets/echo/icons/project.png', 'frontend/assets/echo/icons/open.png'} | set(PORTRAITS)
 # 明确退役并需从远端基线树删除的旧文件（仅在 publish 时对 base_tree 中仍存在的项发 sha=null）
-REMOVED = {'frontend/js/dubbing.js', 'tools/test_round114_full_archive.py', 'tools/test_round115_archive_chunk.py'}
+REMOVED = {'frontend/js/dubbing.js', 'tools/test_round114_full_archive.py', 'tools/test_round115_archive_chunk.py',
+           'frontend/guide/zh-CN/docs/normal/overview.md', 'frontend/guide/zh-CN/docs/normal/project.md',
+           'frontend/guide/zh-CN/docs/normal/script.md', 'frontend/guide/zh-CN/docs/normal/characters.md',
+           'frontend/guide/zh-CN/docs/normal/media.md', 'frontend/guide/zh-CN/docs/normal/audio.md',
+           'frontend/guide/zh-CN/docs/pro/overview.md', 'frontend/guide/zh-CN/docs/pro/timeline.md',
+           'frontend/guide/zh-CN/docs/pro/sections.md', 'frontend/guide/zh-CN/docs/pro/keyframes.md',
+           'frontend/guide/zh-CN/docs/pro/review-export.md', 'frontend/guide/zh-CN/docs/pro/pr-handoff.md',
+           'frontend/guide/zh-CN/docs/avg/overview.md', 'frontend/guide/zh-CN/docs/avg/cards.md',
+           'frontend/guide/zh-CN/docs/avg/inspector.md', 'frontend/guide/zh-CN/docs/avg/playback.md',
+           'frontend/guide/zh-CN/docs/stage/overview.md', 'frontend/guide/zh-CN/docs/stage/animation.md'}
 _token = None
 
 

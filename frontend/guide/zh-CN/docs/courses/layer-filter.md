@@ -23,5 +23,5 @@
 
 ## 相关阅读 {#related}
 
-- [演出台导览](../stage/overview.md#layout-tools)
-- [图层排序与动画](../stage/animation.md#layers-order)
+- [演出台导览](../advanced/stage-atelier.md#layout-tools)
+- [图层排序与动画](../advanced/stage-atelier.md#layers-order)

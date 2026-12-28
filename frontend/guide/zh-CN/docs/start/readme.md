@@ -12,15 +12,15 @@
 
 | 你现在想做什么 | 先看 | 常用入口 |
 | --- | --- | --- |
-| 写对话、改人物、配背景音乐 | [普通模式导览](../normal/overview.md#normal-overview) | 顶栏「普通」或数字键 `1` |
-| 剪画面、配音、对齐时间、交给 PR | [专业模式导览](../pro/overview.md#pro-overview) | 顶栏「专业」或数字键 `2` |
-| 按卡片逐句检查、调站位和淡入 | [AVG 导览](../avg/overview.md#avg-overview) | 顶栏「AVG」或数字键 `3` |
-| 做模板、加关键帧、摆多层画面 | [演出台导览](../stage/overview.md#stage-overview) | 顶栏「演出台」或数字键 `4` |
+| 写对话、改人物、配背景音乐 | [普通模式导览](../basic/main-ui.md#layout_overview) | 顶栏「普通」或数字键 `1` |
+| 剪画面、配音、对齐时间、交给 PR | [专业模式导览](../advanced/pro-timeline.md#pro-overview) | 顶栏「专业」或数字键 `2` |
+| 按卡片逐句检查、调站位和淡入 | [AVG 导览](../advanced/avg-cards.md#avg-overview) | 顶栏「AVG」或数字键 `3` |
+| 做模板、加关键帧、摆多层画面 | [演出台导览](../advanced/stage-atelier.md#stage-overview) | 顶栏「演出台」或数字键 `4` |
 
 想直接查语法，打开[指令语法表](../reference/commands.md#commands-overview)；不认识术语就去[词条表](../reference/glossary.md#glossary-top)；电脑出问题先看[常见问题](../reference/troubleshooting.md#troubleshooting)。
 
 ## 三条约定 {#conventions}
 
 1. **练习是副本。** 每个带步骤的实战课都会创建独立练习稿；「返回目录」「退出跟练」或 `Esc` 会丢弃副本，不会改原工程。退出练习时也可以另存为新工程。
-2. **保存与写回是两件事。** `Ctrl+S` 保存当前工程；把结果写回原始 `.rgpj`、导出视频或打包素材，要再看导出确认。详见[保存、导出与备份](../normal/project.md#save-workflow)。
+2. **保存与写回是两件事。** `Ctrl+S` 保存当前工程；把结果写回原始 `.rgpj`、导出视频或打包素材，要再看导出确认。详见[保存、导出与备份](../basic/project-management.md#save_workflow)。
 3. **中文指令只是显示。** 保存和导出仍写统一的规范指令；切换显示语言不会破坏原工程。

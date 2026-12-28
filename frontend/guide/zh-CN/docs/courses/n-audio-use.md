@@ -23,5 +23,5 @@
 
 ## 相关阅读 {#related}
 
-- [配音与音效](../normal/audio.md#sound-magic)
+- [配音与音效](../basic/voice-synthesis.md#sfx-bgm)
 - [音效魔术语法](../reference/commands.md#sound-global)

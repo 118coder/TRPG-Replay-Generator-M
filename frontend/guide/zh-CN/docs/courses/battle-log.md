@@ -27,13 +27,13 @@
 
 ## 相关阅读 {#related}
 
-- [开场摆棋、移动和收回](../stage/animation.md#battle-deploy)
-- [逐格走位、退一步和结束回合](../stage/animation.md#battle-board)
-- [在底部拖动片段调整顺序](../stage/animation.md#battle-clips)
-- [组合界面控件和拖动底板](../stage/animation.md#battle-widgets)
-- [换远景、对白框和血槽](../stage/animation.md#battle-appearance)
-- [走一格稳镜、越肩、第一人称、第三人称和地图旋转](../stage/animation.md#battle-camera)
-- [地图和网格怎么调整](../stage/animation.md#battle-map)
-- [用文字写战斗](../stage/animation.md#battle-code)
-- [战斗剧本指南](../stage/animation.md#battle-script)
-- [演出台导览](../stage/overview.md#stage-home)
+- [开场摆棋、移动和收回](../advanced/board-battle.md#battle-entry)
+- [逐格走位、退一步和结束回合](../advanced/board-battle.md#battle-map)
+- [在底部拖动片段调整顺序](../advanced/board-battle.md#battle-walk)
+- [组合界面控件和拖动底板](../advanced/board-battle.md#battle-hud)
+- [换远景、对白框和血槽](../advanced/board-battle.md#battle-hud)
+- [走一格稳镜、越肩、第一人称、第三人称和地图旋转](../advanced/board-battle.md#battle-map)
+- [地图和网格怎么调整](../advanced/board-battle.md#battle-map)
+- [用文字写战斗](../advanced/board-battle.md#battle-code)
+- [战斗剧本指南](../advanced/board-battle.md#battle-code)
+- [演出台导览](../advanced/stage-atelier.md#stage-overview)

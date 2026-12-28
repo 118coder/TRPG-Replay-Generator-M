@@ -25,7 +25,7 @@
 ## 模式切换、导出和 PR {#export-issue}
 
 - 模式切换会暂停播放；如果弹窗/向导打开，先取消/关闭再切。切换后先看顶部工程名和所在模式，不要把另一个模式的隐藏控件当作故障。
-- 导出报缺件/字体/轨道问题：先看[保存和导出](../normal/project.md#export-and-backup)与[PR 交接](../pro/pr-handoff.md#handoff-checklist)。缺素材时工程包会列出来；`.rgpj` 原文件在写回前有备份，但删剧集本身不可撤销，重要工程先另存。
+- 导出报缺件/字体/轨道问题：先看[保存和导出](../basic/project-management.md#export_project_files)与[PR 交接](../advanced/pro-pr.md#handoff-checklist)。缺素材时工程包会列出来；`.rgpj` 原文件在写回前有备份，但删剧集本身不可撤销，重要工程先另存。
 - PR 里看不到中文或文字层空：确认交接清单里生成了 `Text PNG`，把整个交接文件夹（`Media`、`Text`、XML、SRT）复制到 PR 电脑，并重新链接目录。PR 的修改不会自动回到摸工坊。
 - 外部 AI / MCP 改完编辑器没同步：只支持连接本地实时开发服务时的前台工程同步；确认先打开正确工程并已重新读取，再让 AI 改；保存请在编辑器里操作。旧版“另存副本”才定位是另一条流程。
 

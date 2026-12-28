@@ -1558,7 +1558,7 @@ ok("便携工程 ZIP：导出标准 .emprojects + 同目录 media，解压后直
    and all(x not in project_open_rs for x in ("packzip", "inspect_archive", "import_archive"))
    and not (ROOT / "tools" / "test_round114_full_archive.py").exists()
    and not (ROOT / "tools" / "test_round115_archive_chunk.py").exists()
-   and "REMOVED = {'frontend/js/dubbing.js', 'tools/test_round114_full_archive.py', 'tools/test_round115_archive_chunk.py'}" in cloud_branch_js
+   and all(x in cloud_branch_js for x in ("REMOVED = {'frontend/js/dubbing.js'", "'tools/test_round114_full_archive.py'", "'tools/test_round115_archive_chunk.py'", "'frontend/guide/zh-CN/docs/stage/animation.md'"))
    and "round114_full_archive" not in cloud_regression_js and "round115_archive_chunk" not in cloud_regression_js
    and "test_round116_portable_export.py" in cloud_branch_js and "round116_portable_export" in cloud_regression_js
    and (ROOT / "tools" / "test_round116_portable_export.py").is_file()

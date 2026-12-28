@@ -23,5 +23,5 @@
 
 ## 相关阅读 {#related}
 
-- [只复看一段](../pro/sections.md#review-range)
+- [只复看一段](../advanced/pro-export.md#review-range)
 - [时间轴快捷键](../reference/keyboard.md#keyboard-pro)
