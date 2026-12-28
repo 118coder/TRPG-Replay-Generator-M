@@ -80,12 +80,12 @@
         ['#cmTlFilter','筛选一个不存在的名字','在时间轴筛选框里输入「不存在」，观察无匹配提示。',()=>document.querySelector('#cmTlCount')?.textContent==='无匹配'&&!!document.querySelector('#cmTracks [data-cm="clearTlFilter"]'),{example:'不存在',fill(el){el.value='不存在';}}],
         ['#cmTracks [data-cm="clearTlFilter"]','一键清除筛选，找回图层','点无匹配提示里的「清除筛选」，图层会回来，播放头不动。',()=>!document.querySelector('#cmTlFilter').value&&document.querySelectorAll('#cmTracks .cm-layer-row').length>=3]
       ),success:'筛选词清空后，所有图层都回来了。清除筛选只改界面，不会删除、隐藏或移动图层。'},
-    {id:'export-preset',mode:'pro',section:'专业模式',title:'导出前选对场景预设',keywords:'导出 预设 PR 精剪 发 B 站 打包分享 SRT',intro:'打开导出面板，先选 PR 精剪，再切回 B 站成片；这里只选预设，不启动导出。',line:1,
+    {id:'export-preset',mode:'pro',section:'专业模式',title:'导出前选对场景预设',keywords:'导出 预设 PR 精剪 发 B 站 便携工程 SRT',intro:'打开导出面板，先选 PR 精剪，再切回 B 站成片；这里只选预设，不启动导出。',line:1,
       notes:['右上角「导出」打开导出面板，不点最终导出。','「进 PR 精剪」是多轨 XML 加 SRT；确认对应选项出现。','再点「发 B 站 / 常规成片」，看输出格式回到 MP4 并带字幕。'],steps:actions(
         ['#exportBtn','打开导出面板','点右上角的「导出」按钮。',()=>!!document.querySelector('#modalRoot.open [data-exp-preset="pr"]')],
         ['#modalRoot.open [data-exp-preset="pr"]','选择「进 PR 精剪」','这个预设输出多轨 XML 和 SRT，方便交给 Premiere。',()=>!!document.querySelector('#expXmlSrt')?.checked&&!document.querySelector('#expXmlOpts')?.hidden],
         ['#modalRoot.open [data-exp-preset="bilibili"]','切到「发 B 站 / 常规成片」','还没有导出文件。看清楚 MP4 和字幕选项即可。',()=>document.querySelector('#movieFormat')?.value==='mp4'&&!!document.querySelector('#movieSrt')?.checked]
-      ),success:'你认识了三个导出预设：发 B 站成片、进 PR 精剪和打包分享。练习到此结束，没有真正开始导出。'},
+      ),success:'你认识了三个导出预设：发 B 站成片、进 PR 精剪和便携工程。练习到此结束，没有真正开始导出。'},
     {id:'move-two-keys',mode:'stage',section:'演出台',title:'写两段位置关键帧',keywords:'演出台 关键帧 位置 变换 移动 两段',intro:'在同一角色上先记第 24 帧的位置，再记第 48 帧的位置，做成一段移动。',script:'<background>:bg_street\n[小白]:走到这里，刚好能看见那扇门。\n[小黑]:我在这儿等你。',line:2,
       steps:actions(
         ['#cmRack [data-cm="hubQuick:duet"]','打开双人镜头','点「双人立绘互动」。这是练习副本。',()=>document.body.dataset.cmPage==='edit'&&MW.Composer.doc?.layers.filter(l=>l.type==='角色').length===2],
