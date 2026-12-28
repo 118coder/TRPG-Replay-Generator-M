@@ -104,7 +104,7 @@ def main():
         rows.append(cells)
     assert len(rows)>=15, len(rows)
     for cells in rows: assert len(cells) in (4,6) and cells[0] and cells[-1], cells
-    for col in ('指令名','内部规范写法','中文显示写法','参数与取值','示例','所属模式'): assert col in cmd
+    for col in ('指令名','标准英文写法','中文显示写法','参数与取值','示例','常用模式'): assert col in cmd
     for anchor in ('core-lines','dialogue','bgm','at','compose','fx-actions','sound-global','avg-metadata'): assert anchor in anchors['reference/commands'], anchor
     # Courses: three levels with content and matching executable ids.
     levels={x['id'] for x in catalog['levels']}; assert {'quick','function','advanced'} <= levels
