@@ -23,5 +23,5 @@
 
 ## 相关阅读 {#related}
 
-- [普通模式剧本语法](../normal/script.md#one-line)
-- [角色与差分](../normal/characters.md#duet)
+- [普通模式剧本语法](../basic/edit-script.md#rgl-lines)
+- [角色与差分](../basic/character-config.md#duet_script)

@@ -23,5 +23,5 @@
 
 ## 相关阅读 {#related}
 
-- [AVG 检查器与站位](../avg/inspector.md#position-grid)
-- [角色站位词条](../reference/glossary.md#term-position)
+- [AVG 检查器与站位](../advanced/avg-inspector.md#position-grid)
+- [角色站位词条](term:position)

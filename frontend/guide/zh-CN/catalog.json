@@ -30,96 +30,132 @@
     {
       "id": "first",
       "title": "第一次上手",
-      "summary": "在《第一次上手》章节，我们先认识摸工坊的主界面与第一个项目，再跟着实战训练走一遍完整流程。如果您是初次接触摸工坊，建议从本章开始，按顺序阅读并动手。",
+      "summary": "在《第一次上手》章节，先整理素材文件夹，再按 0～5 步导入媒体、配置角色、写剧本、配音并导出第一支视频。初次使用摸工坊，建议从本章开始。",
       "orderNote": "本章节包含以下内容，逻辑上存在先后顺序，建议从前到后阅读：",
       "items": [
         {
           "type": "doc",
-          "id": "normal/overview"
-        },
-        {
-          "type": "doc",
-          "id": "normal/project"
+          "id": "first/getting-started"
         }
       ]
     },
     {
       "id": "basic",
       "title": "基础教程",
-      "summary": "在《基础教程》章节，我们将对摸工坊的剧本、角色、素材、配音与导出进行完整介绍。如果您已经熟悉主界面，建议按从前到后的顺序阅读，再配合实战训练巩固。",
+      "summary": "在《基础教程》章节，按官方顺序介绍主界面、创建与项目管理、媒体管理、交互式媒体编辑、角色配置、编辑剧本、骰子和血量、语音合成、播放预览与导出成片。",
       "orderNote": "本章节包含以下内容，逻辑上存在先后顺序，建议从前到后阅读：",
       "items": [
         {
           "type": "doc",
-          "id": "normal/script"
+          "id": "basic/main-ui"
         },
         {
           "type": "doc",
-          "id": "normal/characters"
+          "id": "basic/create-project"
         },
         {
           "type": "doc",
-          "id": "normal/media"
+          "id": "basic/project-management"
         },
         {
           "type": "doc",
-          "id": "normal/audio"
+          "id": "basic/media-management"
+        },
+        {
+          "type": "doc",
+          "id": "basic/interactive-media"
+        },
+        {
+          "type": "doc",
+          "id": "basic/character-config"
+        },
+        {
+          "type": "doc",
+          "id": "basic/edit-script"
+        },
+        {
+          "type": "doc",
+          "id": "basic/dice-hp"
+        },
+        {
+          "type": "doc",
+          "id": "basic/voice-synthesis"
+        },
+        {
+          "type": "doc",
+          "id": "basic/playback-preview"
+        },
+        {
+          "type": "doc",
+          "id": "basic/export-video"
         }
       ]
     },
     {
       "id": "advanced",
       "title": "进阶教程",
-      "summary": "在《进阶教程》章节，我们将介绍专业模式、AVG 模式、演出台与战斗剧本等用于实现特定制作需求的高级操作。在阅读本章节前，建议先阅读基础教程。",
+      "summary": "在《进阶教程》章节，介绍自定义图层顺序、颜色标签、常驻立绘与气泡、正则、透明背景视频、移动与自由位置、棋盘与战棋，并扩展摸工坊的专业模式、AVG 模式与演出台。",
       "orderNote": "本章节包含以下内容，逻辑上无先后顺序，请按照需求查阅：",
       "items": [
         {
           "type": "doc",
-          "id": "pro/overview"
+          "id": "advanced/layer-order"
         },
         {
           "type": "doc",
-          "id": "pro/timeline"
+          "id": "advanced/color-tags"
         },
         {
           "type": "doc",
-          "id": "pro/sections"
+          "id": "advanced/permanent-sprites"
         },
         {
           "type": "doc",
-          "id": "pro/keyframes"
+          "id": "advanced/regex"
         },
         {
           "type": "doc",
-          "id": "pro/review-export"
+          "id": "advanced/transparent-export"
         },
         {
           "type": "doc",
-          "id": "pro/pr-handoff"
+          "id": "advanced/move-free-pos"
         },
         {
           "type": "doc",
-          "id": "avg/overview"
+          "id": "advanced/board-battle"
         },
         {
           "type": "doc",
-          "id": "avg/cards"
+          "id": "advanced/pro-timeline"
         },
         {
           "type": "doc",
-          "id": "avg/inspector"
+          "id": "advanced/pro-sections"
         },
         {
           "type": "doc",
-          "id": "avg/playback"
+          "id": "advanced/pro-export"
         },
         {
           "type": "doc",
-          "id": "stage/overview"
+          "id": "advanced/pro-pr"
         },
         {
           "type": "doc",
-          "id": "stage/animation"
+          "id": "advanced/avg-cards"
+        },
+        {
+          "type": "doc",
+          "id": "advanced/avg-inspector"
+        },
+        {
+          "type": "doc",
+          "id": "advanced/avg-playback"
+        },
+        {
+          "type": "doc",
+          "id": "advanced/stage-atelier"
         }
       ]
     },
@@ -133,9 +169,69 @@
     {
       "id": "detail",
       "title": "细节",
-      "summary": "在《细节》章节，我们将具体介绍摸工坊中各个部分的具体细节和特性，包括指令语法、快捷键和词条。平时跟着教程走即可，遇到具体写法或报错时再来查这一卷。",
+      "summary": "在《细节》章节，具体介绍媒体定义、角色配置字段、剧本语法、首选项、更名广播与文本联想引擎，并附指令语法表、快捷键速查与词条表。平时跟着教程走即可，遇到具体写法或报错时再来查这一卷。",
       "orderNote": "本章节包含以下内容：",
       "items": [
+        {
+          "type": "doc",
+          "id": "detail/media-def"
+        },
+        {
+          "type": "doc",
+          "id": "detail/media-pos"
+        },
+        {
+          "type": "doc",
+          "id": "detail/media-text"
+        },
+        {
+          "type": "doc",
+          "id": "detail/media-bubble"
+        },
+        {
+          "type": "doc",
+          "id": "detail/media-animation"
+        },
+        {
+          "type": "doc",
+          "id": "detail/media-background"
+        },
+        {
+          "type": "doc",
+          "id": "detail/media-audio"
+        },
+        {
+          "type": "doc",
+          "id": "detail/role-config"
+        },
+        {
+          "type": "doc",
+          "id": "detail/script-syntax"
+        },
+        {
+          "type": "doc",
+          "id": "detail/script-line"
+        },
+        {
+          "type": "doc",
+          "id": "detail/script-params"
+        },
+        {
+          "type": "doc",
+          "id": "detail/script-effects"
+        },
+        {
+          "type": "doc",
+          "id": "detail/preferences"
+        },
+        {
+          "type": "doc",
+          "id": "detail/rename-broadcast"
+        },
+        {
+          "type": "doc",
+          "id": "detail/text-engine"
+        },
         {
           "type": "doc",
           "id": "reference/commands"
@@ -153,9 +249,29 @@
     {
       "id": "qa",
       "title": "常见问题Q&A",
-      "summary": "常见的问题已经分类整理在这一页，遇到手册加载、素材缺失、草稿校验、导出或旧语法问题时，先按排查顺序查看。",
+      "summary": "常见的问题按官方分类整理在媒体、角色、音效和语音、画面和效果、导出五页中，另有摸工坊排错页；遇到素材缺失、导出或旧语法问题时先按排查顺序查看。",
       "orderNote": "本章节包含以下内容：",
       "items": [
+        {
+          "type": "doc",
+          "id": "qa/media"
+        },
+        {
+          "type": "doc",
+          "id": "qa/character"
+        },
+        {
+          "type": "doc",
+          "id": "qa/audio-voice"
+        },
+        {
+          "type": "doc",
+          "id": "qa/visual-effect"
+        },
+        {
+          "type": "doc",
+          "id": "qa/export"
+        },
         {
           "type": "doc",
           "id": "reference/troubleshooting"
@@ -165,9 +281,13 @@
     {
       "id": "intro",
       "title": "简介",
-      "summary": "介绍摸工坊能做什么、内置离线手册怎么用，以及普通、专业、AVG、演出台与战斗剧本五种模式的分工。",
+      "summary": "介绍摸工坊能做什么、五种模式的分工，以及内置离线手册的目录、搜索、实战课与词条用法。",
       "orderNote": "本章节包含以下内容：",
       "items": [
+        {
+          "type": "doc",
+          "id": "intro/overview"
+        },
         {
           "type": "doc",
           "id": "start/readme"
@@ -180,36 +300,45 @@
       "id": "first",
       "title": "第一次上手",
       "items": [
-        "normal/overview",
-        "normal/project"
+        "first/getting-started"
       ]
     },
     {
       "id": "basic",
       "title": "基础教程",
       "items": [
-        "normal/script",
-        "normal/characters",
-        "normal/media",
-        "normal/audio"
+        "basic/main-ui",
+        "basic/create-project",
+        "basic/project-management",
+        "basic/media-management",
+        "basic/interactive-media",
+        "basic/character-config",
+        "basic/edit-script",
+        "basic/dice-hp",
+        "basic/voice-synthesis",
+        "basic/playback-preview",
+        "basic/export-video"
       ]
     },
     {
       "id": "advanced",
       "title": "进阶教程",
       "items": [
-        "pro/overview",
-        "pro/timeline",
-        "pro/sections",
-        "pro/keyframes",
-        "pro/review-export",
-        "pro/pr-handoff",
-        "avg/overview",
-        "avg/cards",
-        "avg/inspector",
-        "avg/playback",
-        "stage/overview",
-        "stage/animation"
+        "advanced/layer-order",
+        "advanced/color-tags",
+        "advanced/permanent-sprites",
+        "advanced/regex",
+        "advanced/transparent-export",
+        "advanced/move-free-pos",
+        "advanced/board-battle",
+        "advanced/pro-timeline",
+        "advanced/pro-sections",
+        "advanced/pro-export",
+        "advanced/pro-pr",
+        "advanced/avg-cards",
+        "advanced/avg-inspector",
+        "advanced/avg-playback",
+        "advanced/stage-atelier"
       ]
     },
     {
@@ -234,6 +363,21 @@
       "id": "detail",
       "title": "细节",
       "items": [
+        "detail/media-def",
+        "detail/media-pos",
+        "detail/media-text",
+        "detail/media-bubble",
+        "detail/media-animation",
+        "detail/media-background",
+        "detail/media-audio",
+        "detail/role-config",
+        "detail/script-syntax",
+        "detail/script-line",
+        "detail/script-params",
+        "detail/script-effects",
+        "detail/preferences",
+        "detail/rename-broadcast",
+        "detail/text-engine",
         "reference/commands",
         "reference/keyboard",
         "reference/glossary"
@@ -243,6 +387,11 @@
       "id": "qa",
       "title": "常见问题Q&A",
       "items": [
+        "qa/media",
+        "qa/character",
+        "qa/audio-voice",
+        "qa/visual-effect",
+        "qa/export",
         "reference/troubleshooting"
       ]
     },
@@ -250,349 +399,585 @@
       "id": "intro",
       "title": "简介",
       "items": [
+        "intro/overview",
         "start/readme"
       ]
     }
   ],
   "docs": [
     {
-      "id": "normal/overview",
-      "file": "docs/normal/overview.md",
+      "id": "first/getting-started",
+      "file": "docs/first/getting-started.md",
       "section": "first",
-      "title": "普通模式导览",
-      "summary": "了解普通模式的四栏布局、第一步操作和何时换模式。",
-      "tags": [
-        "普通模式",
-        "界面",
-        "新手",
-        "工作流程"
-      ],
+      "title": "第一次上手",
+      "summary": "一次走完整理文件夹、导入素材、写剧本、配音和导出全流程。",
+      "tags": [],
+      "mode": "start",
+      "minutes": 4
+    },
+    {
+      "id": "basic/main-ui",
+      "file": "docs/basic/main-ui.md",
+      "section": "basic",
+      "title": "主界面介绍",
+      "summary": "认识四栏工作台、顶栏与五种模式切换。",
+      "tags": [],
       "mode": "normal",
       "minutes": 4
     },
     {
-      "id": "normal/project",
-      "file": "docs/normal/project.md",
-      "section": "first",
-      "title": "保存、导出与备份",
-      "summary": "打开新建、保存工作流、导出视频/PR/便携工程 ZIP 和找回素材。",
-      "tags": [
-        "保存",
-        "导出",
-        "备份",
-        "便携工程",
-        "PR",
-        "找回素材"
-      ],
-      "mode": "normal",
-      "minutes": 5
-    },
-    {
-      "id": "normal/script",
-      "file": "docs/normal/script.md",
+      "id": "basic/create-project",
+      "file": "docs/basic/create-project.md",
       "section": "basic",
-      "title": "剧本与对话",
-      "summary": "掌握 RGL 对白、多人同框、音效写法、编辑检查和防误操作。",
-      "tags": [
-        "RGL",
-        "剧本",
-        "对白",
-        "多人同框",
-        "音效",
-        "Tab 补全"
-      ],
+      "title": "创建项目",
+      "summary": "新建工程、打开既有工程与首次保存。",
+      "tags": [],
       "mode": "normal",
-      "minutes": 6
+      "minutes": 4
     },
     {
-      "id": "normal/characters",
-      "file": "docs/normal/characters.md",
+      "id": "basic/project-management",
+      "file": "docs/basic/project-management.md",
       "section": "basic",
-      "title": "角色与差分",
-      "summary": "新增角色与差分、绑定立绘/气泡/音源，批量整理多人同框。",
-      "tags": [
-        "角色",
-        "差分",
-        "立绘",
-        "批量",
-        "同框"
-      ],
+      "title": "项目管理",
+      "summary": "保存与恢复点、磁盘备份、便携工程 ZIP 与素材找回。",
+      "tags": [],
       "mode": "normal",
-      "minutes": 5
+      "minutes": 4
     },
     {
-      "id": "normal/media",
-      "file": "docs/normal/media.md",
+      "id": "basic/media-management",
+      "file": "docs/basic/media-management.md",
       "section": "basic",
-      "title": "素材与场景",
-      "summary": "导入、筛选、引用和复制素材，理解背景、立绘、文字、气泡、视频与超级键。",
-      "tags": [
-        "素材库",
-        "背景",
-        "立绘",
-        "视频",
-        "气泡",
-        "超级键",
-        "画布"
-      ],
+      "title": "媒体管理",
+      "summary": "导入、分类、筛选、复制素材与超级键处理。",
+      "tags": [],
       "mode": "normal",
-      "minutes": 6
+      "minutes": 4
     },
     {
-      "id": "normal/audio",
-      "file": "docs/normal/audio.md",
+      "id": "basic/interactive-media",
+      "file": "docs/basic/interactive-media.md",
       "section": "basic",
-      "title": "配音和音效",
-      "summary": "配置音源与语音合成星标，理解句尾音效、BGM、音效魔术和节奏音。",
-      "tags": [
-        "配音",
-        "音效",
-        "BGM",
-        "音效魔术",
-        "节奏音",
-        "语音合成"
-      ],
+      "title": "交互式媒体编辑",
+      "summary": "在画布上直接拖动、缩放、对齐与调整属性。",
+      "tags": [],
       "mode": "normal",
-      "minutes": 5
+      "minutes": 4
     },
     {
-      "id": "pro/overview",
-      "file": "docs/pro/overview.md",
+      "id": "basic/character-config",
+      "file": "docs/basic/character-config.md",
+      "section": "basic",
+      "title": "角色配置",
+      "summary": "新增角色与差分、绑定立绘气泡音源和多人同框。",
+      "tags": [],
+      "mode": "normal",
+      "minutes": 4
+    },
+    {
+      "id": "basic/edit-script",
+      "file": "docs/basic/edit-script.md",
+      "section": "basic",
+      "title": "编辑剧本",
+      "summary": "写对白、用 Tab 补全、检查剧本与防误操作。",
+      "tags": [],
+      "mode": "normal",
+      "minutes": 4
+    },
+    {
+      "id": "basic/dice-hp",
+      "file": "docs/basic/dice-hp.md",
+      "section": "basic",
+      "title": "骰子和血量",
+      "summary": "掷骰、血条、互动面板与战斗记录的写法。",
+      "tags": [],
+      "mode": "normal",
+      "minutes": 4
+    },
+    {
+      "id": "basic/voice-synthesis",
+      "file": "docs/basic/voice-synthesis.md",
+      "section": "basic",
+      "title": "语音合成",
+      "summary": "配音、音效、BGM、系统语音与打字节奏音。",
+      "tags": [],
+      "mode": "normal",
+      "minutes": 4
+    },
+    {
+      "id": "basic/playback-preview",
+      "file": "docs/basic/playback-preview.md",
+      "section": "basic",
+      "title": "播放预览",
+      "summary": "预览播放、倍速、右键整句定位与防卡死。",
+      "tags": [],
+      "mode": "normal",
+      "minutes": 4
+    },
+    {
+      "id": "basic/export-video",
+      "file": "docs/basic/export-video.md",
+      "section": "basic",
+      "title": "导出成片",
+      "summary": "导出视频、透明蒙版、PR XML 与便携工程 ZIP。",
+      "tags": [],
+      "mode": "normal",
+      "minutes": 4
+    },
+    {
+      "id": "advanced/layer-order",
+      "file": "docs/advanced/layer-order.md",
       "section": "advanced",
-      "title": "专业模式导览",
-      "summary": "认识专业模式的工作区、轨道地图和三套常见任务。",
-      "tags": [
-        "专业模式",
-        "导览",
-        "轨道",
-        "工作区"
-      ],
+      "title": "自定义图层顺序",
+      "summary": "默认图层顺序、槽位扩展与自定义轨道层级。",
+      "tags": [],
+      "mode": "normal",
+      "minutes": 4
+    },
+    {
+      "id": "advanced/color-tags",
+      "file": "docs/advanced/color-tags.md",
+      "section": "advanced",
+      "title": "合理使用颜色标签",
+      "summary": "颜色标签、富文本与文字混合选项。",
+      "tags": [],
+      "mode": "normal",
+      "minutes": 4
+    },
+    {
+      "id": "advanced/permanent-sprites",
+      "file": "docs/advanced/permanent-sprites.md",
+      "section": "advanced",
+      "title": "常驻立绘和气泡",
+      "summary": "常驻对象槽位、显示规则与不参与站位分离。",
+      "tags": [],
+      "mode": "normal",
+      "minutes": 4
+    },
+    {
+      "id": "advanced/regex",
+      "file": "docs/advanced/regex.md",
+      "section": "advanced",
+      "title": "使用正则表达式",
+      "summary": "查找替换、正则写法与批量整理剧本。",
+      "tags": [],
+      "mode": "normal",
+      "minutes": 4
+    },
+    {
+      "id": "advanced/transparent-export",
+      "file": "docs/advanced/transparent-export.md",
+      "section": "advanced",
+      "title": "导出透明背景视频",
+      "summary": "透明导出、黑白蒙版与逐槽位勾选。",
+      "tags": [],
+      "mode": "normal",
+      "minutes": 4
+    },
+    {
+      "id": "advanced/move-free-pos",
+      "file": "docs/advanced/move-free-pos.md",
+      "section": "advanced",
+      "title": "移动与自由位置",
+      "summary": "关键帧移动、自由位置与画布拖动提示。",
+      "tags": [],
+      "mode": "normal",
+      "minutes": 4
+    },
+    {
+      "id": "advanced/board-battle",
+      "file": "docs/advanced/board-battle.md",
+      "section": "advanced",
+      "title": "棋盘与战棋",
+      "summary": "战斗剧本的棋盘、走位、命中日志与回改。",
+      "tags": [],
+      "mode": "battle",
+      "minutes": 4
+    },
+    {
+      "id": "advanced/pro-timeline",
+      "file": "docs/advanced/pro-timeline.md",
+      "section": "advanced",
+      "title": "专业模式：时间轴与剪辑",
+      "summary": "专业模式多轨时间轴、片段拖动与吸附。",
+      "tags": [],
       "mode": "pro",
-      "minutes": 5
+      "minutes": 4
     },
     {
-      "id": "pro/timeline",
-      "file": "docs/pro/timeline.md",
+      "id": "advanced/pro-sections",
+      "file": "docs/advanced/pro-sections.md",
       "section": "advanced",
-      "title": "时间轴与剪辑",
-      "summary": "拖素材、裁剪、切分、复制替换、吸附、波纹与快捷键定位。",
+      "title": "专业模式：大节、小节与关键帧",
+      "summary": "大节小节、关键帧与只删一段配音。",
       "tags": [
-        "时间轴",
-        "剪辑",
-        "拖放",
-        "吸附",
-        "波纹",
-        "替换"
-      ],
-      "mode": "pro",
-      "minutes": 8
-    },
-    {
-      "id": "pro/sections",
-      "file": "docs/pro/sections.md",
-      "section": "advanced",
-      "title": "大节与小节",
-      "summary": "分清整段和声音小节，只删一条配音，只复看一段而不裁切。",
-      "tags": [
+        "只删配音",
         "大节",
         "小节",
-        "只删配音",
-        "复看",
-        "X",
-        "I/O"
+        "复看"
       ],
       "mode": "pro",
-      "minutes": 5
+      "minutes": 4
     },
     {
-      "id": "pro/keyframes",
-      "file": "docs/pro/keyframes.md",
+      "id": "advanced/pro-export",
+      "file": "docs/advanced/pro-export.md",
       "section": "advanced",
-      "title": "关键帧、声音与特效",
-      "summary": "理解专业检查器的淡入/透明度曲线，处理音频和演出特效，并知道何时去演出台。",
-      "tags": [
-        "关键帧",
-        "透明度",
-        "音频",
-        "特效",
-        "演出台"
-      ],
+      "title": "专业模式：预览、质量与导出",
+      "summary": "专业模式预览复看范围、质量检查与批量导出。",
+      "tags": [],
       "mode": "pro",
-      "minutes": 5
+      "minutes": 4
     },
     {
-      "id": "pro/review-export",
-      "file": "docs/pro/review-export.md",
+      "id": "advanced/pro-pr",
+      "file": "docs/advanced/pro-pr.md",
       "section": "advanced",
-      "title": "预览、质量与导出",
-      "summary": "预览范围、质量、快捷导出预设和导出前检查。",
-      "tags": [
-        "预览",
-        "导出",
-        "SRT",
-        "MP4",
-        "便携工程"
-      ],
+      "title": "专业模式：交给 Premiere Pro 精剪",
+      "summary": "导出可勾选轨道的 PR XML 与后期交接。",
+      "tags": [],
       "mode": "pro",
-      "minutes": 5
+      "minutes": 4
     },
     {
-      "id": "pro/pr-handoff",
-      "file": "docs/pro/pr-handoff.md",
+      "id": "advanced/avg-cards",
+      "file": "docs/advanced/avg-cards.md",
       "section": "advanced",
-      "title": "交给 Premiere Pro 精剪",
-      "summary": "导出 XML/SRT、收集素材、轨道与标记、交接清单和 MCP 协作边界。",
-      "tags": [
-        "Premiere",
-        "PR",
-        "XML",
-        "SRT",
-        "交接",
-        "MCP"
-      ],
-      "mode": "pro",
-      "minutes": 7
-    },
-    {
-      "id": "avg/overview",
-      "file": "docs/avg/overview.md",
-      "section": "advanced",
-      "title": "AVG 模式导览",
-      "summary": "三栏四区、三个视图、基础/高级布局与推荐流程。",
-      "tags": [
-        "AVG",
-        "导览",
-        "卡片",
-        "源码",
-        "JSON",
-        "布局"
-      ],
+      "title": "AVG 模式：片段与卡片操作",
+      "summary": "AVG 三栏四区、卡片插入、复制与多选试播。",
+      "tags": [],
       "mode": "avg",
       "minutes": 4
     },
     {
-      "id": "avg/cards",
-      "file": "docs/avg/cards.md",
+      "id": "advanced/avg-inspector",
+      "file": "docs/advanced/avg-inspector.md",
       "section": "advanced",
-      "title": "片段与卡片操作",
-      "summary": "剧本/片段、选中与多选、插入菜单、搜索、移动复制、批量与剪贴板。",
-      "tags": [
-        "AVG",
-        "片段",
-        "卡片",
-        "插入",
-        "搜索",
-        "批量"
-      ],
+      "title": "AVG 模式：检查器、表情与站位",
+      "summary": "检查器、表情分层、站位与背景切换。",
+      "tags": [],
       "mode": "avg",
-      "minutes": 7
+      "minutes": 4
     },
     {
-      "id": "avg/inspector",
-      "file": "docs/avg/inspector.md",
+      "id": "advanced/avg-playback",
+      "file": "docs/advanced/avg-playback.md",
       "section": "advanced",
-      "title": "检查器、表情与站位",
-      "summary": "角色表情、换角色、立绘淡入、远中近站位、恢复基准和声音动作。",
-      "tags": [
-        "AVG",
-        "检查器",
-        "表情",
-        "站位",
-        "淡入",
-        "恢复基准"
-      ],
+      "title": "AVG 模式：预览、试播与调试",
+      "summary": "本段试播、跟随播放、源码视图与问题定位。",
+      "tags": [],
       "mode": "avg",
-      "minutes": 6
+      "minutes": 4
     },
     {
-      "id": "avg/playback",
-      "file": "docs/avg/playback.md",
+      "id": "advanced/stage-atelier",
+      "file": "docs/advanced/stage-atelier.md",
       "section": "advanced",
-      "title": "预览、试播与调试",
-      "summary": "试播当前段、跟随播放、只读调试快照、切换模式和导出。",
-      "tags": [
-        "AVG",
-        "试播",
-        "跟随播放",
-        "调试",
-        "导出",
-        "快捷键"
-      ],
-      "mode": "avg",
-      "minutes": 5
+      "title": "演出台：模板、容器与图层动画",
+      "summary": "演出台模板、容器设置、关键帧与复位行。",
+      "tags": [],
+      "mode": "stage",
+      "minutes": 4
     },
     {
-      "id": "stage/overview",
-      "file": "docs/stage/overview.md",
-      "section": "advanced",
-      "title": "演出台导览",
-      "summary": "首页、容器和模板、特效控件为什么为空、小窗和草稿边界。",
+      "id": "detail/media-def",
+      "file": "docs/detail/media-def.md",
+      "section": "detail",
+      "title": "媒体定义",
+      "summary": "媒体定义文件与六类媒体的引用方式。",
+      "tags": [],
+      "mode": "normal",
+      "minutes": 4
+    },
+    {
+      "id": "detail/media-pos",
+      "file": "docs/detail/media-pos.md",
+      "section": "detail",
+      "title": "位置（Pos）",
+      "summary": "位置坐标、画布适配与安全区。",
+      "tags": [],
+      "mode": "normal",
+      "minutes": 4
+    },
+    {
+      "id": "detail/media-text",
+      "file": "docs/detail/media-text.md",
+      "section": "detail",
+      "title": "字体（Text）",
+      "summary": "字体文件、字号、描边、投影与混合选项。",
+      "tags": [],
+      "mode": "normal",
+      "minutes": 4
+    },
+    {
+      "id": "detail/media-bubble",
+      "file": "docs/detail/media-bubble.md",
+      "section": "detail",
+      "title": "气泡（Bubble）",
+      "summary": "气泡九宫、换行、line_limit 与常驻气泡。",
+      "tags": [],
+      "mode": "normal",
+      "minutes": 4
+    },
+    {
+      "id": "detail/media-animation",
+      "file": "docs/detail/media-animation.md",
+      "section": "detail",
+      "title": "立绘（Animation）",
+      "summary": "立绘差分、眨眼、表情分层与槽位。",
+      "tags": [],
+      "mode": "normal",
+      "minutes": 4
+    },
+    {
+      "id": "detail/media-background",
+      "file": "docs/detail/media-background.md",
+      "section": "detail",
+      "title": "背景（Background）",
+      "summary": "背景切换效果与透明背景处理。",
+      "tags": [],
+      "mode": "normal",
+      "minutes": 4
+    },
+    {
+      "id": "detail/media-audio",
+      "file": "docs/detail/media-audio.md",
+      "section": "detail",
+      "title": "音频（Audio）",
+      "summary": "音频格式、音量、用途与播放规则。",
+      "tags": [],
+      "mode": "normal",
+      "minutes": 4
+    },
+    {
+      "id": "detail/role-config",
+      "file": "docs/detail/role-config.md",
+      "section": "detail",
+      "title": "角色配置",
+      "summary": "角色配置字段表与优先级。",
+      "tags": [],
+      "mode": "normal",
+      "minutes": 4
+    },
+    {
+      "id": "detail/script-syntax",
+      "file": "docs/detail/script-syntax.md",
+      "section": "detail",
+      "title": "剧本语法",
+      "summary": "剧本语法总览与五语言指令映射。",
+      "tags": [],
+      "mode": "normal",
+      "minutes": 4
+    },
+    {
+      "id": "detail/script-line",
+      "file": "docs/detail/script-line.md",
+      "section": "detail",
+      "title": "行结构",
+      "summary": "RGL 行结构、标签与注释写法。",
+      "tags": [],
+      "mode": "normal",
+      "minutes": 4
+    },
+    {
+      "id": "detail/script-params",
+      "file": "docs/detail/script-params.md",
+      "section": "detail",
+      "title": "可变参数",
+      "summary": "可变参数、命名参数与随机池。",
+      "tags": [],
+      "mode": "normal",
+      "minutes": 4
+    },
+    {
+      "id": "detail/script-effects",
+      "file": "docs/detail/script-effects.md",
+      "section": "detail",
+      "title": "效果",
+      "summary": "特效动作、过渡与镜头效果。",
+      "tags": [],
+      "mode": "normal",
+      "minutes": 4
+    },
+    {
+      "id": "detail/preferences",
+      "file": "docs/detail/preferences.md",
+      "section": "detail",
+      "title": "首选项",
+      "summary": "设置项、显示语言、GPU 加速与皮肤。",
+      "tags": [],
+      "mode": "normal",
+      "minutes": 4
+    },
+    {
+      "id": "detail/rename-broadcast",
+      "file": "docs/detail/rename-broadcast.md",
+      "section": "detail",
+      "title": "更名广播",
+      "summary": "改名同步剧本引用与计数规则。",
+      "tags": [],
+      "mode": "normal",
+      "minutes": 4
+    },
+    {
+      "id": "detail/text-engine",
+      "file": "docs/detail/text-engine.md",
+      "section": "detail",
+      "title": "文本联想引擎",
+      "summary": "剧本编辑器自动补全、Tab 连续补全与释义。",
+      "tags": [],
+      "mode": "normal",
+      "minutes": 4
+    },
+    {
+      "id": "reference/commands",
+      "file": "docs/reference/commands.md",
+      "section": "detail",
+      "title": "指令语法表",
+      "summary": "按名称、规范写法、中文显示、参数、示例和所属模式速查三类主要指令与特效动作。",
       "tags": [
-        "演出台",
-        "容器",
-        "模板",
-        "特效控件",
+        "指令",
+        "语法",
+        "BGM",
+        "背景",
+        "对白",
+        "特效",
+        "at",
+        "compose",
+        "互动",
+        "音效魔术"
+      ],
+      "mode": "reference",
+      "minutes": 10
+    },
+    {
+      "id": "reference/keyboard",
+      "file": "docs/reference/keyboard.md",
+      "section": "detail",
+      "title": "快捷键速查",
+      "summary": "全局、普通、专业、AVG 和演出台常用键盘操作。",
+      "tags": [
+        "快捷键",
+        "键盘",
+        "K",
+        "X",
+        "S",
+        "Ctrl"
+      ],
+      "mode": "reference",
+      "minutes": 4
+    },
+    {
+      "id": "reference/glossary",
+      "file": "docs/reference/glossary.md",
+      "section": "detail",
+      "title": "词条表",
+      "summary": "按词条看简短释义、使用位置和相关阅读。",
+      "tags": [
+        "词条",
+        "术语",
+        "释义",
+        "RGL",
+        "配音",
+        "站位"
+      ],
+      "mode": "reference",
+      "minutes": 3
+    },
+    {
+      "id": "qa/media",
+      "file": "docs/qa/media.md",
+      "section": "qa",
+      "title": "媒体",
+      "summary": "素材缺失、格式与画布显示问题。",
+      "tags": [],
+      "mode": "normal",
+      "minutes": 4
+    },
+    {
+      "id": "qa/character",
+      "file": "docs/qa/character.md",
+      "section": "qa",
+      "title": "角色",
+      "summary": "差分、立绘与角色名问题。",
+      "tags": [],
+      "mode": "normal",
+      "minutes": 4
+    },
+    {
+      "id": "qa/audio-voice",
+      "file": "docs/qa/audio-voice.md",
+      "section": "qa",
+      "title": "音效和语音",
+      "summary": "配音、音效与音频播放问题。",
+      "tags": [],
+      "mode": "normal",
+      "minutes": 4
+    },
+    {
+      "id": "qa/visual-effect",
+      "file": "docs/qa/visual-effect.md",
+      "section": "qa",
+      "title": "画面和效果",
+      "summary": "图层、气泡、文字与特效问题。",
+      "tags": [],
+      "mode": "normal",
+      "minutes": 4
+    },
+    {
+      "id": "qa/export",
+      "file": "docs/qa/export.md",
+      "section": "qa",
+      "title": "导出",
+      "summary": "导出失败、蒙版与 PR 交接问题。",
+      "tags": [],
+      "mode": "normal",
+      "minutes": 4
+    },
+    {
+      "id": "reference/troubleshooting",
+      "file": "docs/reference/troubleshooting.md",
+      "section": "qa",
+      "title": "常见问题与排错",
+      "summary": "手册加载、素材缺失、草稿校验、导出、旧语法与协作故障的排查顺序。",
+      "tags": [
+        "排错",
+        "FAQ",
+        "缺素材",
         "草稿",
-        "小窗"
+        "导出",
+        "旧语法"
       ],
-      "mode": "stage",
+      "mode": "reference",
       "minutes": 5
     },
     {
-      "id": "stage/animation",
-      "file": "docs/stage/animation.md",
-      "section": "advanced",
-      "title": "图层动画与战斗剧本",
-      "summary": "图层与关键帧、预设、预合成。在工程数据库准备角色卡和技能卡，新建战斗后在顶视图放置棋子，编辑地图、界面和战斗日志。",
+      "id": "intro/overview",
+      "file": "docs/intro/overview.md",
+      "section": "intro",
+      "title": "简介",
+      "summary": "摸工坊的定位、五种模式与制作流程。",
+      "tags": [],
+      "mode": "start",
+      "minutes": 4
+    },
+    {
+      "id": "start/readme",
+      "file": "docs/start/readme.md",
+      "section": "intro",
+      "title": "怎样使用手册中心",
+      "summary": "先看搜索、目录、词条、实战课程和离线约定。",
       "tags": [
-        "演出台",
-        "图层",
-        "关键帧",
-        "预设",
-        "预合成",
-        "自定义地图",
-        "网格",
-        "逐格走位",
-        "退一格",
-        "Backspace",
-        "结束本回合",
-        "工程数据库",
-        "开场布阵",
-        "走位运镜",
-        "旋转地图",
-        "开场角度",
-        "盯着摄影机镜头",
-        "越肩视角",
-        "第一人称",
-        "第三人称",
-        "放置棋子",
-        "媒体库选图",
-        "更换立绘",
-        "战斗脚本",
-        "技能音效",
-        "释放音效",
-        "韩语",
-        "한국어",
-        "전투 스크립트",
-        "界面控件",
-        "行动槽",
-        "回合数",
-        "当前单位",
-        "敌我阵营",
-        "指令栏",
-        "战斗日志",
-        "实时预览",
-        "画面外观",
-        "远景背景",
-        "对白框",
-        "媒体库气泡",
-        "回合提示",
-        "血条",
-        "角色血槽",
-        "战斗剧本"
+        "开始",
+        "搜索",
+        "目录树",
+        "词条",
+        "实战",
+        "离线"
       ],
-      "mode": "stage",
-      "minutes": 7
+      "mode": "start",
+      "minutes": 2
     },
     {
       "id": "courses/move",
@@ -800,95 +1185,6 @@
       "mode": "avg",
       "minutes": 3,
       "badge": "进阶"
-    },
-    {
-      "id": "reference/commands",
-      "file": "docs/reference/commands.md",
-      "section": "detail",
-      "title": "指令语法表",
-      "summary": "按名称、规范写法、中文显示、参数、示例和所属模式速查三类主要指令与特效动作。",
-      "tags": [
-        "指令",
-        "语法",
-        "BGM",
-        "背景",
-        "对白",
-        "特效",
-        "at",
-        "compose",
-        "互动",
-        "音效魔术"
-      ],
-      "mode": "reference",
-      "minutes": 10
-    },
-    {
-      "id": "reference/keyboard",
-      "file": "docs/reference/keyboard.md",
-      "section": "detail",
-      "title": "快捷键速查",
-      "summary": "全局、普通、专业、AVG 和演出台常用键盘操作。",
-      "tags": [
-        "快捷键",
-        "键盘",
-        "K",
-        "X",
-        "S",
-        "Ctrl"
-      ],
-      "mode": "reference",
-      "minutes": 4
-    },
-    {
-      "id": "reference/glossary",
-      "file": "docs/reference/glossary.md",
-      "section": "detail",
-      "title": "词条表",
-      "summary": "按词条看简短释义、使用位置和相关阅读。",
-      "tags": [
-        "词条",
-        "术语",
-        "释义",
-        "RGL",
-        "配音",
-        "站位"
-      ],
-      "mode": "reference",
-      "minutes": 3
-    },
-    {
-      "id": "reference/troubleshooting",
-      "file": "docs/reference/troubleshooting.md",
-      "section": "qa",
-      "title": "常见问题与排错",
-      "summary": "手册加载、素材缺失、草稿校验、导出、旧语法与协作故障的排查顺序。",
-      "tags": [
-        "排错",
-        "FAQ",
-        "缺素材",
-        "草稿",
-        "导出",
-        "旧语法"
-      ],
-      "mode": "reference",
-      "minutes": 5
-    },
-    {
-      "id": "start/readme",
-      "file": "docs/start/readme.md",
-      "section": "intro",
-      "title": "怎样使用手册中心",
-      "summary": "先看搜索、目录、词条、实战课程和离线约定。",
-      "tags": [
-        "开始",
-        "搜索",
-        "目录树",
-        "词条",
-        "实战",
-        "离线"
-      ],
-      "mode": "start",
-      "minutes": 2
     }
   ],
   "courses": [

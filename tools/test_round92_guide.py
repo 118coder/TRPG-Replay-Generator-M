@@ -58,7 +58,7 @@ def guide(page, url):
       toc:[...document.querySelectorAll('#guideHeadings .mg-heading-text')].map(x=>x.textContent),
       shown:!document.querySelector('#guideAside').hidden})""")
     assert vol['title']=='基础教程' and '逻辑上存在先后顺序' in vol['order'], vol
-    assert len(vol['rows'])==4 and vol['rows'][0]=='剧本与对话' and vol['shown'], vol
+    assert len(vol['rows'])==11 and vol['rows'][0]=='主界面介绍' and vol['shown'], vol
     assert vol['toc']==vol['rows'] and all(x.strip() for x in vol['nums']), vol
     click('#guideHeadings .mg-heading-link:last-child'); idle(page,150)
     assert ev('()=>!!document.querySelector("#guideHeadings .mg-heading-link.active")')
@@ -67,7 +67,7 @@ def guide(page, url):
     assert '逻辑上无先后顺序' in ev('()=>document.querySelector(".mg-volume-order")?.textContent')
     click('#guideCatalog .mg-brand'); home()
     click('#guideCatalog [data-guide-volume="detail"]'); volume('detail')
-    assert ev('()=>document.querySelectorAll(".mg-volume-list .mg-volume-row").length')==3
+    assert ev('()=>document.querySelectorAll(".mg-volume-list .mg-volume-row").length')==18
     click('#guideCatalog .mg-brand'); home()
     click('#guideCatalog [data-guide-volume="courses"]'); volume('courses')
     lv = ev('()=>[...document.querySelectorAll(".mg-level")].map(x=>[x.dataset.guideLevel,x.querySelectorAll(".mg-course-card").length])')
@@ -77,18 +77,18 @@ def guide(page, url):
     # Full text search: doc result, command hit with row anchor, no-result/clear.
     search_for('只删配音')
     assert find('#guideSearchResults .mg-result').count() >= 2
-    assert find('#guideSearchResults .mg-result[data-guide-doc="pro/sections"]').count() >= 1
-    find('#guideSearchResults .mg-result[data-guide-doc="pro/sections"]').first.click(); doc('pro/sections')
-    assert '大节与小节' in find('#guideScroll .mg-article-head h1').inner_text()
+    assert find('#guideSearchResults .mg-result[data-guide-doc="advanced/pro-sections"]').count() >= 1
+    find('#guideSearchResults .mg-result[data-guide-doc="advanced/pro-sections"]').first.click(); doc('advanced/pro-sections')
+    assert '大节、小节与关键帧' in find('#guideScroll .mg-article-head h1').inner_text()
     # Cross-doc relative link inside Markdown.
-    link=find('#guideScroll .mg-xref[data-guide-doc="pro/timeline"][data-guide-anchor="tracks-overview"]').first
-    link.click(); doc('pro/timeline')
+    link=find('#guideScroll .mg-xref[data-guide-doc="advanced/pro-timeline"][data-guide-anchor="tracks-overview"]').first
+    link.click(); doc('advanced/pro-timeline')
     assert '声音与特效怎么改' not in find('#guideScroll .mg-article-head h1').inner_text()
     # Directory tree to a doc with image and term; image must load from offline assets.
-    click('#guideTree [data-guide-doc="normal/overview"]'); doc('normal/overview')
+    click('#guideTree [data-guide-doc="basic/main-ui"]'); doc('basic/main-ui')
     wait('()=>{const i=document.querySelector(\'#guideScroll .mg-img\');return i&&i.complete&&i.naturalWidth>0}')
     assert find('#guideScroll .mg-figure figcaption').first.inner_text().startswith('UI 案例：')
-    click('#guideTree [data-guide-doc="normal/audio"]'); doc('normal/audio')
+    click('#guideTree [data-guide-doc="basic/voice-synthesis"]'); doc('basic/voice-synthesis')
     # Hover and click a term, then follow its link to the glossary card.
     term = find('#guideScroll .mg-term[data-guide-term="voice"]').first
     term.scroll_into_view_if_needed(); term.hover()
@@ -108,7 +108,7 @@ def guide(page, url):
     snapshot(page, 'guidecenter-commands')
     # Cross-document link at the bottom of the command page and in-document TOC anchor.
     find('#guideScroll .mg-xref[data-guide-doc="reference/troubleshooting"]').first.click(); doc('reference/troubleshooting')
-    click('#guideTree [data-guide-doc="pro/sections"]'); doc('pro/sections')
+    click('#guideTree [data-guide-doc="advanced/pro-sections"]'); doc('advanced/pro-sections')
     find('#guideScroll .mg-toc-chip[data-guide-anchor="delete-one-voice"]').click(); idle(page, 150)
     wait('()=>{const s=document.querySelector("#guideScroll").getBoundingClientRect(),r=document.querySelector("#delete-one-voice").getBoundingClientRect();return r.top>=s.top-2&&r.top<s.bottom}')
     assert ev('()=>document.querySelector("#guideScroll").scrollTop>0')
@@ -127,7 +127,7 @@ def guide(page, url):
     print('PASS 整窗独立界面：1024 小窗无浮窗留白、两栏目录不溢出且无重复目录', flush=True)
     # 右侧标题目录（回声工坊官方手册式层级编号 + 滚动高亮）；首页不显示左侧完整目录，需先进入卷页
     click('#guideCatalog [data-guide-volume="advanced"]'); volume('advanced')
-    click('#guideTree [data-guide-doc="pro/sections"]'); doc('pro/sections')
+    click('#guideTree [data-guide-doc="advanced/pro-sections"]'); doc('advanced/pro-sections')
     toc = ev("""()=>({shown:!document.querySelector('#guideAside').hidden,
       links:[...document.querySelectorAll('#guideHeadings .mg-heading-link')].map(x=>[x.dataset.guideAnchor,x.querySelector('.mg-heading-num')?.textContent,x.classList.contains('active')]),
       nums:[...document.querySelectorAll('#guideScroll .mg-content h2 .mg-hnum')].map(x=>x.textContent.trim())})""")

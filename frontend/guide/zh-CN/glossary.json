@@ -15,8 +15,8 @@
       ],
       "reads": [
         {
-          "doc": "normal/script",
-          "anchor": "rgl-format"
+          "doc": "basic/edit-script",
+          "anchor": "rgl-lines"
         },
         {
           "doc": "reference/commands",
@@ -36,12 +36,12 @@
       ],
       "reads": [
         {
-          "doc": "pro/sections",
+          "doc": "advanced/pro-sections",
           "anchor": "delete-one-voice"
         },
         {
-          "doc": "normal/audio",
-          "anchor": "voice-and-audio"
+          "doc": "basic/voice-synthesis",
+          "anchor": "voice-exec"
         }
       ]
     },
@@ -57,11 +57,11 @@
       ],
       "reads": [
         {
-          "doc": "normal/audio",
-          "anchor": "sfx-and-bgm"
+          "doc": "basic/voice-synthesis",
+          "anchor": "sfx-bgm"
         },
         {
-          "doc": "pro/sections",
+          "doc": "advanced/pro-sections",
           "anchor": "delete-one-voice"
         }
       ]
@@ -78,8 +78,8 @@
       ],
       "reads": [
         {
-          "doc": "normal/audio",
-          "anchor": "sfx-and-bgm"
+          "doc": "basic/voice-synthesis",
+          "anchor": "sfx-bgm"
         },
         {
           "doc": "reference/commands",
@@ -99,8 +99,8 @@
       ],
       "reads": [
         {
-          "doc": "normal/script",
-          "anchor": "method-and-text"
+          "doc": "detail/script-params",
+          "anchor": "params-duration"
         },
         {
           "doc": "reference/commands",
@@ -137,8 +137,8 @@
       ],
       "reads": [
         {
-          "doc": "stage/overview",
-          "anchor": "stage-home"
+          "doc": "advanced/stage-atelier",
+          "anchor": "stage-overview"
         },
         {
           "doc": "reference/commands",
@@ -158,11 +158,11 @@
       ],
       "reads": [
         {
-          "doc": "stage/animation",
+          "doc": "advanced/stage-atelier",
           "anchor": "transform-keys"
         },
         {
-          "doc": "pro/keyframes",
+          "doc": "advanced/pro-sections",
           "anchor": "keyframes"
         }
       ]
@@ -179,7 +179,7 @@
       ],
       "reads": [
         {
-          "doc": "pro/timeline",
+          "doc": "advanced/pro-timeline",
           "anchor": "tracks-overview"
         }
       ]
@@ -196,7 +196,7 @@
       ],
       "reads": [
         {
-          "doc": "pro/sections",
+          "doc": "advanced/pro-sections",
           "anchor": "big-vs-small"
         }
       ]
@@ -213,7 +213,7 @@
       ],
       "reads": [
         {
-          "doc": "avg/cards",
+          "doc": "advanced/avg-cards",
           "anchor": "fragments-and-blocks"
         }
       ]
@@ -230,7 +230,7 @@
       ],
       "reads": [
         {
-          "doc": "avg/cards",
+          "doc": "advanced/avg-cards",
           "anchor": "select-edit"
         }
       ]
@@ -247,7 +247,7 @@
       ],
       "reads": [
         {
-          "doc": "avg/inspector",
+          "doc": "advanced/avg-inspector",
           "anchor": "inspector-basics"
         }
       ]
@@ -264,7 +264,7 @@
       ],
       "reads": [
         {
-          "doc": "avg/inspector",
+          "doc": "advanced/avg-inspector",
           "anchor": "position-grid"
         },
         {
@@ -285,8 +285,8 @@
       ],
       "reads": [
         {
-          "doc": "normal/characters",
-          "anchor": "characters-and-diffs"
+          "doc": "basic/character-config",
+          "anchor": "role_and_diff"
         }
       ]
     },
@@ -302,8 +302,8 @@
       ],
       "reads": [
         {
-          "doc": "normal/media",
-          "anchor": "library-and-assets"
+          "doc": "basic/media-management",
+          "anchor": "import_and_create"
         }
       ]
     },
@@ -319,7 +319,7 @@
       ],
       "reads": [
         {
-          "doc": "stage/overview",
+          "doc": "advanced/stage-atelier",
           "anchor": "rack-and-templates"
         }
       ]
@@ -337,12 +337,12 @@
       ],
       "reads": [
         {
-          "doc": "pro/pr-handoff",
+          "doc": "advanced/pro-pr",
           "anchor": "export-xml"
         },
         {
-          "doc": "normal/project",
-          "anchor": "export-and-backup"
+          "doc": "basic/project-management",
+          "anchor": "export_project_files"
         }
       ]
     },
@@ -359,11 +359,11 @@
       ],
       "reads": [
         {
-          "doc": "normal/project",
-          "anchor": "export-and-backup"
+          "doc": "basic/project-management",
+          "anchor": "export_project_files"
         },
         {
-          "doc": "pro/pr-handoff",
+          "doc": "advanced/pro-pr",
           "anchor": "handoff-checklist"
         }
       ]
@@ -380,8 +380,8 @@
       ],
       "reads": [
         {
-          "doc": "normal/audio",
-          "anchor": "voice-and-audio"
+          "doc": "basic/voice-synthesis",
+          "anchor": "voice-exec"
         }
       ]
     },
@@ -397,11 +397,11 @@
       ],
       "reads": [
         {
-          "doc": "pro/review-export",
+          "doc": "advanced/pro-export",
           "anchor": "preview-and-quality"
         },
         {
-          "doc": "avg/playback",
+          "doc": "advanced/avg-playback",
           "anchor": "try-play"
         }
       ]
@@ -418,12 +418,12 @@
       ],
       "reads": [
         {
-          "doc": "stage/overview",
-          "anchor": "draft-boundary"
+          "doc": "advanced/stage-atelier",
+          "anchor": "stage-overview"
         },
         {
-          "doc": "normal/project",
-          "anchor": "save-workflow"
+          "doc": "basic/project-management",
+          "anchor": "save_workflow"
         }
       ]
     }

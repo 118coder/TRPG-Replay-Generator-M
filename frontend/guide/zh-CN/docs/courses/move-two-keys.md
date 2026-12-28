@@ -24,4 +24,4 @@
 
 ## 相关阅读 {#related}
 
-- [变换与关键帧](../stage/animation.md#transform-keys)
+- [变换与关键帧](../advanced/stage-atelier.md#transform-keys)

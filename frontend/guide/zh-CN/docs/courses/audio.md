@@ -24,5 +24,5 @@
 
 ## 相关阅读 {#related}
 
-- [大节与小节](../pro/sections.md#delete-one-voice)
-- [时间轴总览](../pro/timeline.md#tracks-overview)
+- [大节与小节](../advanced/pro-sections.md#delete-one-voice)
+- [时间轴总览](../advanced/pro-timeline.md#tracks-overview)
