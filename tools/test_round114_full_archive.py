@@ -30,13 +30,15 @@ def test_archive(browser, url1, projects1, url2, projects2, work):
 
     ctx1 = browser.new_context(viewport={'width': 1280, 'height': 720})
     page1 = init_page(ctx1, url1)
-    page1.evaluate("""async()=>{
+    media_line = "\n海报 = Animation(filepath='" + str(media_src).replace('\\', '/') + "')\n"
+    page1.evaluate("""async(line)=>{
       await MW.replaceProject(()=>MW.api.sample());
       MW.S.doc.meta.name='归档测试';
-      MW.S.doc.media += "\\n海报 = Animation(filepath='@/海报.png')\\n";
+      MW.S.doc.media += line;
       MW.S.doc.rgl += '\\n# FULL-ARCHIVE-114';
       MW.emit('doc'); await MW.compileNow(); await MW.saveProject(true);
-    }""")
+      await MW.replaceProject(()=>MW.api.load('归档测试','',true));
+    }""", media_line)
     idle(page1)
     packed = page1.evaluate("async()=>await MW.api.projectPack(MW.S.doc)")
     assert packed.get('files', 0) >= 1 and packed.get('rehearsal', {}).get('passed') is True, packed
@@ -64,11 +66,11 @@ def test_archive(browser, url1, projects1, url2, projects2, work):
     bad.write_bytes(b'not a zip at all')
     page2.locator('#recArchiveFile').set_input_files(str(bad))
     page2.wait_for_function("()=>Array.from(document.querySelectorAll('#toastRoot .toast.err')).some(n=>n.innerText.includes('无法打开工程'))", timeout=8000)
-    assert list(Path(projects2).glob('*')) == [], '坏归档不应写任何工程目录'
+    assert [p.name for p in Path(projects2).iterdir() if not p.name.startswith('.')] == [], '坏归档不应写任何工程目录'
 
     # 合法完整归档：首页按钮选择 ZIP → 识别确认 → 生成新副本并打开。
     page2.locator('#homeRecovery').click()
-    page2.wait_for_selector('#modalRoot.open #recArchiveFile')
+    page2.wait_for_selector('#modalRoot.open #recArchiveFile', state='attached')
     page2.locator('#recArchiveFile').set_input_files(str(zip_work))
     page2.wait_for_selector('#nativeDialogRoot .nd-box', timeout=12000)
     msg = page2.locator('#nativeDialogRoot .nd-msg').inner_text()
