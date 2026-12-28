@@ -18,6 +18,65 @@
     return PACK_RE.test(String(name || '').trim());
   }
 
+  function isArchiveZipName(name) {
+    return /\.zip$/i.test(String(name || '').trim());
+  }
+
+  function bytesToBase64(bytes) {
+    let binary = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) {
+      binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    }
+    return btoa(binary);
+  }
+
+  async function handleArchiveZip(file) {
+    if (busy) return;
+    busy = true;
+    let uploadId = '';
+    try {
+      showOverlay('正在上传完整归档…', `${file.name} · 0%`);
+      const begin = await MW.api.archiveUploadBegin(file.name, file.size);
+      uploadId = begin.id;
+      const chunkSize = 4 * 1024 * 1024;
+      let offset = 0;
+      while (offset < file.size) {
+        const end = Math.min(offset + chunkSize, file.size);
+        const bytes = new Uint8Array(await file.slice(offset, end).arrayBuffer());
+        await MW.api.archiveUploadChunk(uploadId, offset, bytesToBase64(bytes));
+        offset = end;
+        showOverlay('正在上传完整归档…', `${file.name} · ${Math.round(offset / file.size * 100)}%`);
+      }
+      const info = await MW.api.archiveUploadInspect(uploadId);
+      hideOverlay();
+      const dirty = !!(MW.hasUnsavedDocChanges && MW.hasUnsavedDocChanges()) || !!MW.Composer?.unsaved || !!MW.BattleWorkspace?.unsaved;
+      const title = info.title || file.name;
+      const msg = `识别到摸工坊完整归档「${title}」。导入会生成新的完整归档副本，不会覆盖原工程。`
+        + (dirty ? '当前工程有未保存改动，打开副本后会丢弃这些改动。' : '')
+        + '要现在打开吗？';
+      if (!await MW.native.confirm(msg, '导入完整归档')) {
+        await MW.api.archiveUploadCancel(uploadId).catch(() => {});
+        uploadId = '';
+        MW.toast('已取消完整归档导入');
+        return;
+      }
+      showOverlay('正在导入完整归档…', title);
+      const r = await MW.api.archiveUploadFinish(uploadId);
+      uploadId = '';
+      const opened = await MW.replaceProject(async () => r, { source: false });
+      if (!opened) return;
+      const openedTitle = (r.doc && r.doc.meta && r.doc.meta.name) || title;
+      MW.Home?.remember?.({ name: r.name || openedTitle, title: openedTitle, episode: r.episode || '' });
+      MW.toast(`已打开摸工坊完整归档「${openedTitle}」`, 'ok', 4200);
+    } catch (e) {
+      if (uploadId) await MW.api.archiveUploadCancel(uploadId).catch(() => {});
+      MW.toast('无法打开工程：' + (e?.message || e), 'err', 6200);
+    } finally {
+      hideOverlay();
+      busy = false;
+    }
+  }
+
   function kindLabel(kind) {
     if (kind === 'rgpj') return '回声工坊工程';
     if (kind === 'packzip') return '摸工坊完整归档';
@@ -140,12 +199,15 @@
     const list = Array.from(files || []);
     const projects = list.filter((f) => f && isProjectName(f.name));
     const packs = list.filter((f) => f && isPackName(f.name));
-    if (!projects.length) {
+    const archive = projects.find((f) => isArchiveZipName(f.name));
+    const ordinary = projects.filter((f) => !isArchiveZipName(f.name));
+    if (!ordinary.length) {
+      if (archive) return handleArchiveZip(archive);
       if (packs.length) return handlePackFiles(packs);
       return;
     }
     busy = true;
-    const file = projects[0];
+    const file = ordinary[0];
     try {
       showOverlay('正在识别工程…', file.name);
       const b64 = await readFileBase64(file);
@@ -162,7 +224,7 @@
       const eps = info.episodes || [];
       const title = info.title || file.name;
       const dirty = !!(MW.hasUnsavedDocChanges && MW.hasUnsavedDocChanges()) || !!MW.Composer?.unsaved || !!MW.BattleWorkspace?.unsaved;
-      const more = projects.length > 1 ? `（一次拖入 ${projects.length} 个工程，先处理「${file.name}」）` : '';
+      const more = ordinary.length > 1 ? `（一次拖入 ${ordinary.length} 个工程，先处理「${file.name}」）` : '';
       const msg = `识别到${kindName}「${title}」${eps.length > 1 ? `，共 ${eps.length} 集` : ''}${more}。`
         + (dirty ? '当前工程有未保存改动，打开后会丢弃这些改动。' : '')
         + '要现在打开吗？';
@@ -242,8 +304,10 @@
     init,
     isProjectName,
     isPackName,
+    isArchiveZipName,
     handleFiles,
     handlePackFiles,
+    handleArchiveZip,
     showOverlay,
     hideOverlay,
     get busy() { return busy; },

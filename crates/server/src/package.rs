@@ -3,6 +3,7 @@ use super::{
     asset_target, emproject_path, has_wildcard, kernel_build, media_links,
     resolve_wildcard_files, safe_name, urlencode, wildcard_match, App, ProjectDoc,
 };
+use base64::Engine as _;
 use serde_json::{json, Value};
 use std::{
     collections::{BTreeSet, HashMap},
@@ -122,9 +123,11 @@ fn remap(doc: &mut ProjectDoc, map: &HashMap<String, String>) {
     }
 }
 const MAX_ARCHIVE_UNPACK_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+const MAX_ARCHIVE_UPLOAD_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+const MAX_ARCHIVE_CHUNK_BYTES: usize = 16 * 1024 * 1024;
+const ARCHIVE_UPLOAD_DIR: &str = ".moworkshop-archive-uploads";
 
-fn unpack_zip_bytes(root: &Path, bytes: &[u8]) -> Result<usize> {
-    let mut arch = ZipArchive::new(Cursor::new(bytes))?;
+fn unpack_archive<R: io::Read + io::Seek>(root: &Path, arch: &mut ZipArchive<R>) -> Result<usize> {
     let mut total = 0u64;
     for i in 0..arch.len() {
         let mut f = arch.by_index(i)?;
@@ -155,6 +158,11 @@ fn unpack_zip_bytes(root: &Path, bytes: &[u8]) -> Result<usize> {
     Ok(arch.len())
 }
 
+fn unpack_zip_bytes(root: &Path, bytes: &[u8]) -> Result<usize> {
+    let mut arch = ZipArchive::new(Cursor::new(bytes))?;
+    unpack_archive(root, &mut arch)
+}
+
 fn collect_archive_files(root: &Path, dir: &Path, out: &mut Vec<PathBuf>) -> Result<()> {
     if !dir.is_dir() {
         return Ok(());
@@ -172,9 +180,7 @@ fn collect_archive_files(root: &Path, dir: &Path, out: &mut Vec<PathBuf>) -> Res
     Ok(())
 }
 
-/// Read only the title from a full archive without extracting anything.
-pub(crate) fn inspect_archive(bytes: &[u8]) -> Result<Value> {
-    let mut arch = ZipArchive::new(Cursor::new(bytes))?;
+fn inspect_archive_reader<R: io::Read + io::Seek>(arch: &mut ZipArchive<R>) -> Result<Value> {
     let mut file = arch
         .by_name("project/project.json")
         .map_err(|_| "不是摸工坊完整工程包：缺少 project/project.json")?;
@@ -187,16 +193,25 @@ pub(crate) fn inspect_archive(bytes: &[u8]) -> Result<Value> {
     Ok(json!({ "ok": true, "title": doc.meta.name, "kind": "packzip" }))
 }
 
-/// Import a full pack ZIP as a new legacy-folder project copy. Existing projects and
-/// conflicting shared-library assets are never overwritten.
-pub(crate) fn import_archive(app: &App, bytes: &[u8]) -> Result<Value> {
+/// Read only the title from a full archive without extracting anything.
+pub(crate) fn inspect_archive(bytes: &[u8]) -> Result<Value> {
+    let mut arch = ZipArchive::new(Cursor::new(bytes))?;
+    inspect_archive_reader(&mut arch)
+}
+
+pub(crate) fn inspect_archive_path(path: &Path) -> Result<Value> {
+    let mut arch = ZipArchive::new(File::open(path)?)?;
+    inspect_archive_reader(&mut arch)
+}
+
+fn import_archive_reader<R: io::Read + io::Seek>(app: &App, arch: &mut ZipArchive<R>) -> Result<Value> {
     let temp = Temporary(app.projects.join(format!(
         ".mw-archive-{}-{}",
         std::process::id(),
         stamp()
     )));
     fs::create_dir(&temp.0)?;
-    unpack_zip_bytes(&temp.0, bytes)?;
+    unpack_archive(&temp.0, arch)?;
     let src = temp.0.join("project");
     let doc_path = src.join("project.json");
     if !doc_path.is_file() {
@@ -268,12 +283,162 @@ pub(crate) fn import_archive(app: &App, bytes: &[u8]) -> Result<Value> {
     Ok(json!({ "ok": true, "name": target, "title": target, "path": dest_dir.to_string_lossy() }))
 }
 
+/// Import a full pack ZIP as a new legacy-folder project copy. Existing projects and
+/// conflicting shared-library assets are never overwritten.
+pub(crate) fn import_archive(app: &App, bytes: &[u8]) -> Result<Value> {
+    let mut arch = ZipArchive::new(Cursor::new(bytes))?;
+    import_archive_reader(app, &mut arch)
+}
+
+pub(crate) fn import_archive_path(app: &App, path: &Path) -> Result<Value> {
+    let mut arch = ZipArchive::new(File::open(path)?)?;
+    import_archive_reader(app, &mut arch)
+}
+
 struct Temporary(PathBuf);
 impl Drop for Temporary {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
     }
 }
+
+fn archive_upload_valid_id(id: &str) -> bool {
+    id.starts_with('u') && id.len() <= 80 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+}
+
+fn archive_upload_dir(app: &App) -> PathBuf {
+    app.projects.join(ARCHIVE_UPLOAD_DIR)
+}
+
+fn archive_upload_path(app: &App, id: &str) -> PathBuf {
+    archive_upload_dir(app).join(format!("{id}.part"))
+}
+
+fn cleanup_stale_archive_uploads(root: &Path) {
+    let now = SystemTime::now();
+    if let Ok(rd) = fs::read_dir(root) {
+        for entry in rd.flatten() {
+            let Ok(meta) = entry.metadata() else { continue };
+            let stale = meta
+                .modified()
+                .ok()
+                .and_then(|m| now.duration_since(m).ok())
+                .is_some_and(|d| d.as_secs() > 24 * 3600);
+            if stale {
+                let _ = fs::remove_file(entry.path());
+            }
+        }
+    }
+}
+
+pub(crate) fn archive_upload_begin(app: &App, filename: &str, size: u64) -> Result<Value, String> {
+    let label = Path::new(filename)
+        .file_name()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_default();
+    if label.is_empty() {
+        return Err("缺少完整归档文件名".into());
+    }
+    if size == 0 {
+        return Err("完整归档为空".into());
+    }
+    if size > MAX_ARCHIVE_UPLOAD_BYTES {
+        return Err("完整归档超过 2 GB 上限".into());
+    }
+    let root = archive_upload_dir(app);
+    fs::create_dir_all(&root).map_err(|e| format!("创建上传临时目录失败：{e}"))?;
+    cleanup_stale_archive_uploads(&root);
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let id = format!(
+        "u{:x}-{:x}",
+        stamp(),
+        NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    );
+    File::create_new(archive_upload_path(app, &id))
+        .map_err(|e| format!("创建上传临时文件失败：{e}"))?;
+    Ok(json!({ "ok": true, "id": id, "size": size, "filename": label }))
+}
+
+pub(crate) fn archive_upload_chunk(
+    app: &App,
+    id: &str,
+    offset: u64,
+    data: &str,
+) -> Result<Value, String> {
+    if !archive_upload_valid_id(id) {
+        return Err("上传编号不合法".into());
+    }
+    if data.is_empty() {
+        return Err("上传分块为空".into());
+    }
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(data)
+        .map_err(|_| "上传分块不是合法 base64".to_string())?;
+    if bytes.is_empty() || bytes.len() > MAX_ARCHIVE_CHUNK_BYTES {
+        return Err("上传分块大小不合法".into());
+    }
+    let path = archive_upload_path(app, id);
+    let current = fs::metadata(&path)
+        .map_err(|_| "上传会话不存在或已结束".to_string())?
+        .len();
+    if current != offset {
+        return Err("上传分块顺序不正确".into());
+    }
+    let next = offset
+        .checked_add(bytes.len() as u64)
+        .ok_or("完整归档过大")?;
+    if next > MAX_ARCHIVE_UPLOAD_BYTES {
+        return Err("完整归档超过 2 GB 上限".into());
+    }
+    let mut file = fs::OpenOptions::new()
+        .append(true)
+        .open(&path)
+        .map_err(|e| format!("打开上传临时文件失败：{e}"))?;
+    file.write_all(&bytes)
+        .map_err(|e| format!("写入上传分块失败：{e}"))?;
+    Ok(json!({ "ok": true, "bytes": next }))
+}
+
+pub(crate) fn archive_upload_inspect(app: &App, id: &str) -> Result<Value, String> {
+    if !archive_upload_valid_id(id) {
+        return Err("上传编号不合法".into());
+    }
+    let path = archive_upload_path(app, id);
+    if !path.is_file() {
+        return Err("上传会话不存在或已结束".into());
+    }
+    let mut info = inspect_archive_path(&path).map_err(|e| e.to_string())?;
+    info["uploadId"] = json!(id);
+    Ok(info)
+}
+
+pub(crate) fn archive_upload_finish(app: &App, id: &str) -> Result<Value, String> {
+    if !archive_upload_valid_id(id) {
+        return Err("上传编号不合法".into());
+    }
+    let path = archive_upload_path(app, id);
+    if !path.is_file() {
+        return Err("上传会话不存在或已结束".into());
+    }
+    let result = import_archive_path(app, &path).map_err(|e| e.to_string());
+    let _ = fs::remove_file(&path);
+    result
+}
+
+pub(crate) fn archive_upload_cancel(app: &App, id: &str) -> Result<Value, String> {
+    if !archive_upload_valid_id(id) {
+        return Err("上传编号不合法".into());
+    }
+    let path = archive_upload_path(app, id);
+    let removed = if path.is_file() {
+        fs::remove_file(&path).map_err(|e| format!("清理上传临时文件失败：{e}"))?;
+        true
+    } else {
+        false
+    };
+    Ok(json!({ "ok": true, "removed": removed }))
+}
+
 fn unpack(root: &Path, zip: &Path) -> Result<usize> {
     let mut arch = ZipArchive::new(File::open(zip)?)?;
     let mut size = 0u64;
