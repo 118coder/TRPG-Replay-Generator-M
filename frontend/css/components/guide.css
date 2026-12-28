@@ -229,4 +229,13 @@
 :is(#guideTip,.mg-term-pop) .mg-type{display:block;font-size:12px;color:var(--accent-ink);font-weight:600}
 @media(max-width:1180px){.mg-shell{grid-template-columns:232px minmax(0,1fr)}#guideCatalog[data-view=home] .mg-shell{grid-template-columns:minmax(0,1fr)}.mg-app[data-view=doc] .mg-main{grid-template-columns:minmax(0,1fr)}.mg-app .mg-aside{display:none}.mg-scroll{padding:26px 32px 52px}}
 @media(max-width:850px){.mg-shell{grid-template-columns:minmax(0,1fr)}.mg-side{display:none}.mg-top{gap:8px;padding:0 10px}.mg-brand{display:none}.mg-top-actions .mg-practice{font-size:11px;padding-inline:7px}.mg-exit{padding:0 8px;font-size:11.5px}.mg-scroll{padding:18px 16px 32px}.mg-hero h1,.mg-article-head h1{font-size:26px}.mg-title-row{gap:10px}.mg-course-cta{align-items:flex-start;padding-top:0}.mg-content{font-size:14px}}
+/* 左右栏折叠：沉浸式阅读；折叠后从顶栏按钮再打开 */
+.mg-side-tools{display:flex;align-items:center;gap:6px;flex:none}
+.mg-collapse{flex:none;width:24px;height:24px;padding:0;border:1px solid transparent;border-radius:var(--r-1);background:transparent;color:var(--fg-3);font:inherit;font-size:14px;line-height:1;cursor:pointer}
+.mg-collapse:hover{background:var(--hover);color:var(--fg-1);border-color:var(--line-1)}
+.mg-panel-open{flex:none;display:inline-flex;align-items:center;gap:5px;height:30px;padding:0 10px;border:1px solid var(--line-1);border-radius:var(--r-2);background:var(--bg-surface);color:var(--fg-1);font:inherit;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap}
+.mg-panel-open:hover{border-color:var(--accent-line);background:var(--accent-soft);color:var(--accent-ink)}
+.mg-panel-open[hidden]{display:none}
+.mg-app[data-side=closed] .mg-shell{grid-template-columns:minmax(0,1fr)}
+.mg-app[data-toc=closed] .mg-main{grid-template-columns:minmax(0,1fr)}
 }

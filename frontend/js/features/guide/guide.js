@@ -58,12 +58,14 @@
     return `<section class="mg-app" id="guideCatalog" data-view="home">
       <header class="mg-top">
         <button type="button" class="mg-brand" data-guide-home aria-label="${esc(t.backHome)}"><span class="mg-brand-icon" aria-hidden="true">?</span><span><b>${esc(c.catalog.title)}</b><small>${esc(t.offlineNote||'')}</small></span></button>
+        <button type="button" class="mg-panel-open" id="guideSideOpen" aria-label="${esc(t.expandTree||'展开目录')}" title="${esc(t.expandTree||'展开目录')}" hidden><span aria-hidden="true">☰</span>${esc(t.treeTitle||'目录')}</button>
         <div class="mg-searchbox" role="search">
           <span class="mg-search-icon" aria-hidden="true">⌕</span>
           <input id="guideSearch" class="mg-search" type="search" placeholder="${esc(t.searchPlaceholder)}" aria-label="${esc(t.searchLabel)}" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="guideSearchResults" aria-expanded="false">
           <kbd>/</kbd><button type="button" id="guideSearchClear" class="mg-search-clear" aria-label="${esc(t.clearSearch)}" hidden>×</button>
         </div>
         <div class="mg-top-actions">
+          <button type="button" class="mg-panel-open" id="guideTocOpen" aria-label="${esc(t.expandToc||'展开标题目录')}" title="${esc(t.expandToc||'展开标题目录')}" hidden><span aria-hidden="true">☰</span>${esc(t.headingToc||'标题目录')}</button>
           <button type="button" class="btn mg-practice" id="guidePractice">${esc(t.freePractice)}</button>
           <button type="button" class="mg-arrow" data-guide-back disabled aria-label="${esc(t.back)}" title="${esc(t.back)}">←</button>
           <button type="button" class="mg-arrow" data-guide-forward disabled aria-label="${esc(t.forward)}" title="${esc(t.forward)}">→</button>
@@ -72,10 +74,10 @@
       </header>
       <div id="guideSearchResults" class="mg-search-results" role="listbox" aria-label="${esc(t.searchResults)}" hidden></div>
       <div class="mg-shell">
-        <aside class="mg-side" aria-label="${esc(t.treeTitle)}"><div class="mg-side-head"><b>${esc(t.treeTitle)}</b><small>${cnt} ${esc(t.pagesUnit||'篇')}</small></div><nav id="guideTree" class="mg-tree"></nav></aside>
+        <aside class="mg-side" aria-label="${esc(t.treeTitle)}"><div class="mg-side-head"><b>${esc(t.treeTitle)}</b><span class="mg-side-tools"><small>${cnt} ${esc(t.pagesUnit||'篇')}</small><button type="button" class="mg-collapse" id="guideSideHide" aria-label="${esc(t.collapseTree||'收起目录')}" title="${esc(t.collapseTree||'收起目录')}">«</button></span></div><nav id="guideTree" class="mg-tree"></nav></aside>
         <main class="mg-main" id="guideMain" tabindex="-1">
           <div class="mg-scroll" id="guideScroll"></div>
-          <aside class="mg-aside" id="guideAside" aria-label="${esc(t.headingToc||'标题目录')}" hidden><div class="mg-aside-head"><b>${esc(t.headingToc||'标题目录')}</b><span aria-hidden="true">···</span></div><nav id="guideHeadings" class="mg-headings"></nav></aside>
+          <aside class="mg-aside" id="guideAside" aria-label="${esc(t.headingToc||'标题目录')}" hidden><div class="mg-aside-head"><b>${esc(t.headingToc||'标题目录')}</b><button type="button" class="mg-collapse" id="guideTocHide" aria-label="${esc(t.collapseToc||'收起标题目录')}" title="${esc(t.collapseToc||'收起标题目录')}">»</button></div><nav id="guideHeadings" class="mg-headings"></nav></aside>
         </main>
       </div>
       <div id="guideTermPop" class="mg-term-pop" role="dialog" aria-label="${esc(t.glossaryTitle)}" hidden></div>
@@ -111,8 +113,31 @@
     document.body.append(box);
     document.body.dataset.guide='1';
     const app=box.querySelector('#guideCatalog'),main=box.querySelector('#guideScroll'),tree=box.querySelector('#guideTree'),side=box.querySelector('.mg-side'),searchInput=box.querySelector('#guideSearch'),searchClear=box.querySelector('#guideSearchClear'),panel=box.querySelector('#guideSearchResults'),pop=box.querySelector('#guideTermPop'),aside=box.querySelector('#guideAside'),headingsBox=box.querySelector('#guideHeadings');
+    const sideHideBtn=box.querySelector('#guideSideHide'),tocHideBtn=box.querySelector('#guideTocHide'),sideOpenBtn=box.querySelector('#guideSideOpen'),tocOpenBtn=box.querySelector('#guideTocOpen');
     const ac=new AbortController(),opts={signal:ac.signal};
     let termPop=null,popBtn=null,popPinned=false,hideTimer=0,searchResults=[],activeResult=-1,tocList=[],tocActive='',tocTick=0;
+    // 左右两栏（完整目录 / 标题目录）都能折叠，沉浸式阅读；状态记在本机，需要时从顶栏按钮再打开。
+    let panels={};try{panels=JSON.parse(localStorage.getItem('mw.guidePanels')||'{}')||{};}catch{}
+    const panelOpen=k=>panels[k]!==false;
+    const savePanels=()=>{try{localStorage.setItem('mw.guidePanels',JSON.stringify(panels));}catch{}};
+    let hasToc=false;
+    function applyPanels(){
+      const onDoc=app.dataset.view==='doc'||app.dataset.view==='volume';
+      const sideClosed=onDoc&&!panelOpen('side');
+      const tocReady=onDoc&&hasToc;
+      const tocClosed=tocReady&&!panelOpen('toc');
+      side.hidden=!onDoc||sideClosed;
+      aside.hidden=!tocReady||tocClosed;
+      app.dataset.side=sideClosed?'closed':'open';
+      app.dataset.toc=tocClosed?'closed':'open';
+      if(sideOpenBtn)sideOpenBtn.hidden=!sideClosed;
+      if(tocOpenBtn)tocOpenBtn.hidden=!tocClosed;
+    }
+    const setPanel=(k,open)=>{panels[k]=!!open;savePanels();applyPanels();};
+    if(sideHideBtn)sideHideBtn.onclick=()=>setPanel('side',false);
+    if(tocHideBtn)tocHideBtn.onclick=()=>setPanel('toc',false);
+    if(sideOpenBtn)sideOpenBtn.onclick=()=>setPanel('side',true);
+    if(tocOpenBtn)tocOpenBtn.onclick=()=>setPanel('toc',true);
     const route={history:[{doc:null,volume:null,anchor:''}],index:0,doc:null,volume:null,anchor:'',section:null};
     const destroy=()=>{ac.abort();clearTimeout(hideTimer);if(tocTick)cancelAnimationFrame(tocTick);if(popBtn)popBtn.setAttribute('aria-expanded','false');pop.hidden=true;pop.innerHTML='';box.remove();delete document.body.dataset.guide;if(view?.box===box)view=null;};
     state={box,cleanup:destroy};
@@ -140,7 +165,7 @@
     }
     function scrollAnchor(anchor,focus=true){if(!anchor)return;let el=null;try{el=main.querySelector('#'+CSS.escape(anchor));}catch{el=document.getElementById(anchor);}if(!el||!main.contains(el))return;const cr=main.getBoundingClientRect(),er=el.getBoundingClientRect(),top=Math.max(0,Math.min(main.scrollHeight-main.clientHeight,main.scrollTop+er.top-cr.top-18));main.scrollTop=top;setTocActive(anchor);if(focus&&typeof el.focus==='function')el.focus({preventScroll:true});}
     function renderHome(){
-      app.dataset.view='home';side.hidden=true;aside.hidden=true;headingsBox.innerHTML='';tocList=[];tocActive='';
+      app.dataset.view='home';hasToc=false;applyPanels();headingsBox.innerHTML='';tocList=[];tocActive='';
       const done=finished(),totalCourses=c.catalog.courses.length,countDone=c.catalog.courses.filter(x=>done.has(x.lesson)).length;
       const cols=t.tocColumns||[];
       main.innerHTML=`<div class="mg-home"><section class="mg-hero"><span class="mg-eyebrow">${esc(c.catalog.title)} · ${esc(c.catalog.kicker||t.brand)}</span><h1>${esc(t.tocTitle||'目录')}</h1><p>${esc(t.tocLead||c.catalog.tagline||'')}</p><div class="mg-hero-foot"><div class="mg-progress" title="${esc(fmt(t.progress,{done:countDone,total:totalCourses}))}"><span><b>${countDone}</b> / ${totalCourses} ${esc(t.coursesDone||'课已完成')}</span><i><b style="width:${totalCourses?Math.round(100*countDone/totalCourses):0}%"></b></i></div><div class="mg-shortcuts">${(c.catalog.homeLinks||[]).map(x=>{const d=docById(c,x.doc);return d?`<button type="button" class="mg-chip-btn" data-guide-doc="${esc(d.id)}">${esc(x.label||d.title)} →</button>`:'';}).join('')}</div></div></section>
@@ -165,7 +190,7 @@
       const done=finished(),levels=c.catalog.levels||[];
       const body=v.courses?levels.map(level=>{const cs=c.catalog.courses.filter(x=>x.level===level.id);if(!cs.length)return '';return `<section class="mg-level" id="${esc('vol-'+level.id)}" data-guide-level="${esc(level.id)}"><header><span class="mg-level-tag" data-level="${esc(level.id)}">${esc(level.title)}</span><p>${esc(level.summary||'')}</p></header><div class="mg-course-grid">${cs.map(x=>{const has=!!runtimeById(x.lesson),ok=done.has(x.lesson);return `<article class="mg-course-card${ok?' is-done':''}" data-guide-course="${esc(x.id)}"><button type="button" class="mg-course-main" data-guide-doc="${esc(x.doc)}"><span class="mg-course-top"><span class="mg-course-mode">${esc((t.modes||{})[x.mode]||x.mode||'')}</span><span class="mg-course-min">${esc(fmt(t.minutes,{n:x.minutes||'—'}))}</span></span><strong>${esc(x.title)}</strong><span class="mg-course-sum">${esc(x.summary||'')}</span><span class="mg-course-skills">${(x.skills||[]).map(s=>`<em>${esc(s)}</em>`).join('')}</span></button><div class="mg-course-foot"><button type="button" class="btn small ghost" data-guide-doc="${esc(x.doc)}">${esc(t.viewLesson||'看说明')}</button>${has?`<button type="button" class="btn small primary" data-guide-start="${esc(x.lesson)}">${ok?esc(t.replayLesson||'再练一次'):esc(t.startLesson||'开始跟练')}</button>`:''}</div></article>`;}).join('')}</div></section>`;}).join(''):`<p class="mg-volume-lead">${esc(v.summary||'')}</p><p class="mg-volume-order">${esc(v.orderNote||t.volumeLead)}</p><ol class="mg-volume-list">${v.items.map((it,i)=>`<li id="${esc(it.key)}"><button type="button" class="mg-volume-row" ${it.doc?`data-guide-doc="${esc(it.doc)}"`:`data-guide-start="${esc(it.lesson)}"`}><span class="mg-vol-icon" aria-hidden="true">${esc(it.icon)}</span><span class="mg-volume-title">${esc(it.title)}</span>${it.minutes?`<em class="mg-volume-num" title="${esc(it.lesson?t.volumeLesson||'跟练':fmt(t.minutes,{n:it.minutes}))}">${esc(it.minutes)}</em>`:`<em class="mg-volume-num">${i+1}</em>`}</button></li>`).join('')}</ol>`;
       main.innerHTML=`<div class="mg-volume" data-guide-volume-id="${esc(v.id)}"><nav class="mg-crumb" aria-label="${esc(t.breadcrumb||'当前位置')}"><button type="button" class="mg-inline-link" data-guide-home>${esc(t.volumeBack||'返回目录')}</button><span>›</span><span>${esc(t.tocTitle||'目录')}</span><span>›</span><span>${esc(v.title)}</span></nav><h1>${esc(v.title)}</h1>${body}</div>`;
-      tocList=v.items.map(x=>({id:x.key,text:x.title,num:'',level:2}));tocActive='';side.hidden=false;aside.hidden=!tocList.length;
+      tocList=v.items.map(x=>({id:x.key,text:x.title,num:'',level:2}));tocActive='';hasToc=tocList.length>0;applyPanels();
       headingsBox.innerHTML=tocList.map(h=>`<button type="button" class="mg-heading-link" data-guide-anchor="${esc(h.id)}" data-level="2"><span class="mg-heading-text">${esc(h.text)}</span></button>`).join('');
       main.scrollTop=0;applyTree();setNav();setTocActive(tocList[0]?.id||'');main.focus({preventScroll:true});
     }
@@ -175,7 +200,7 @@
       const mode=course?.mode||d.mode||'',modeName=(t.modes||{})[mode]||d.modeLabel||'',toc=numberedHeadings(rd.headings);
       main.innerHTML=`<article class="mg-article" data-guide-doc-id="${esc(id)}"><header class="mg-article-head"><nav class="mg-crumb" aria-label="${esc(t.breadcrumb||'当前位置')}"><button type="button" class="mg-inline-link" data-guide-home>${esc(t.home||'首页')}</button><span>›</span><span>${esc(c.catalog.sections.find(s=>s.id===d.section)?.title||'')}</span><span>›</span><span>${esc(d.title)}</span></nav><div class="mg-title-row"><div class="mg-title-copy"><div class="mg-title-tags">${modeName?`<span class="mg-mode-chip" data-mode="${esc(mode)}">${esc(modeName)}</span>`:''}${course&&level?`<span class="mg-level-chip" data-level="${esc(level.id)}">${esc(level.title)}</span>`:''}<span class="mg-mini">${esc(fmt(t.minutes,{n:d.minutes||course?.minutes||'—'}))}</span></div><h1>${esc(d.title)}</h1><p>${esc(d.summary||'')}</p></div>${course&&runtimeById(course.lesson)?`<div class="mg-course-cta"><span>${done.has(course.lesson)?esc(t.alreadyDone||'已完成，可随时重练'):esc(t.courseCta||'边看边练')}</span><button type="button" class="btn primary" data-guide-start="${esc(course.lesson)}">${esc(done.has(course.lesson)?t.replayLesson||'再练一次':t.startLesson||'开始跟练')}</button></div>`:''}</div>${toc.length?`<nav class="mg-page-toc" aria-label="${esc(t.onThisPage||'本页目录')}"><span>${esc(t.onThisPage||'本页目录')}</span>${toc.map(h=>`<button type="button" class="mg-toc-chip" data-guide-anchor="${esc(h.id)}">${esc(h.num)} ${esc(h.text)}</button>`).join('')}</nav>`:''}</header><div class="mg-content">${rd.html}</div><footer class="mg-pager">${prev?`<button type="button" class="mg-page-card prev" data-guide-doc="${esc(prev.id)}"><small>← ${esc(t.prevDoc||'上一篇')}</small><b>${esc(prev.title)}</b></button>`:'<span></span>'}${next?`<button type="button" class="mg-page-card next" data-guide-doc="${esc(next.id)}"><small>${esc(t.nextDoc||'下一篇')} →</small><b>${esc(next.title)}</b></button>`:'<span></span>'}</footer></article>`;
       fillGlossary(main,c);paintHeadingNumbers(main,toc);
-      side.hidden=false;aside.hidden=!toc.length;tocList=toc;tocActive='';
+      tocList=toc;tocActive='';hasToc=toc.length>0;applyPanels();
       headingsBox.innerHTML=toc.map(h=>`<button type="button" class="mg-heading-link${h.level===3?' sub':''}" data-guide-anchor="${esc(h.id)}" data-level="${h.level}"><span class="mg-heading-num">${esc(h.num)}</span><span class="mg-heading-text">${esc(h.text)}</span></button>`).join('');
       main.scrollTop=0;applyTree();setNav();syncToc();if(anchor){scrollAnchor(anchor,true);requestAnimationFrame(()=>scrollAnchor(anchor,true));}else main.focus({preventScroll:true});
     }

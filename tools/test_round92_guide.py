@@ -138,6 +138,26 @@ def guide(page, url):
     assert ev('()=>!!document.querySelector("#guideHeadings .mg-heading-link.active")')
     click('#guideCatalog .mg-brand'); home()
     print('PASS 右侧标题目录：层级编号、点击跳转与高亮', flush=True)
+    # 左右栏折叠：沉浸式阅读时两栏可收起，需要时从顶栏按钮再打开，状态记在本机。
+    click('#guideCatalog [data-guide-volume="advanced"]'); volume('advanced')
+    click('#guideTree [data-guide-doc="advanced/pro-sections"]'); doc('advanced/pro-sections')
+    click('#guideSideHide'); idle(page,120)
+    fold = ev("""()=>({side:document.querySelector('.mg-side').hidden,sideW:document.querySelector('.mg-side').getBoundingClientRect().width,
+      open:!document.querySelector('#guideSideOpen').hidden,closed:document.querySelector('#guideCatalog').dataset.side})""")
+    assert fold['side'] and fold['sideW']==0 and fold['open'] and fold['closed']=='closed', fold
+    click('#guideSideOpen'); idle(page,120)
+    fold = ev("""()=>({side:document.querySelector('.mg-side').hidden,open:!document.querySelector('#guideSideOpen').hidden,
+      w:document.querySelector('.mg-side').getBoundingClientRect().width})""")
+    assert not fold['side'] and not fold['open'] and fold['w']>150, fold
+    click('#guideTocHide'); idle(page,120)
+    fold = ev("""()=>({toc:document.querySelector('#guideAside').hidden,open:!document.querySelector('#guideTocOpen').hidden,
+      closed:document.querySelector('#guideCatalog').dataset.toc})""")
+    assert fold['toc'] and fold['open'] and fold['closed']=='closed', fold
+    click('#guideTocOpen'); idle(page,120)
+    fold = ev("""()=>({toc:document.querySelector('#guideAside').hidden,open:!document.querySelector('#guideTocOpen').hidden})""")
+    assert not fold['toc'] and not fold['open'], fold
+    click('#guideCatalog .mg-brand'); home()
+    print('PASS 左右栏折叠：目录与标题目录可收起/再打开，沉浸式阅读', flush=True)
     # Each hands-on lesson uses only real DOM controls. Keep the original four deep checks.
     begin('move'); snapshot(page, 'guidecenter-move'); click('#cmRack [data-cm="hubQuick:duet"]'); step(2)
     click('#cmControls [data-cm=goProps]'); step(3)
