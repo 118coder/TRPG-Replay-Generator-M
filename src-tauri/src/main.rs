@@ -296,7 +296,21 @@ fn main() {
             #[cfg(feature = "embedded-frontend")]
             let cache = data.join("cache");
             #[cfg(feature = "embedded-frontend")]
-            let frontend = embedded::ensure_frontend(&cache)?;
+            let frontend = {
+                // 演示阶段热更新：单文件版优先用外挂前端目录（环境变量 MW_FRONTEND_DIR 或 exe 同级 frontend/），
+                // 这样只改前端时替换目录重启即可，无需重编 131MB 的 EXE；都没有时才解压内嵌前端。
+                let external = std::env::var_os("MW_FRONTEND_DIR")
+                    .map(PathBuf::from)
+                    .filter(|p| p.join("index.html").is_file())
+                    .or_else(|| {
+                        let p = dir.join("frontend");
+                        p.join("index.html").is_file().then_some(p)
+                    });
+                match external {
+                    Some(p) => p,
+                    None => embedded::ensure_frontend(&cache)?,
+                }
+            };
             // 单文件版自带 ffmpeg/ffprobe：首次启动解压到缓存，无需玩家安装或配置 PATH。
             #[cfg(feature = "embedded-frontend")]
             let tools = embedded::ensure_tools(&cache)?;
