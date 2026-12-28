@@ -2,7 +2,7 @@
 use super::super::super::*;
 
 pub(crate) fn owns(path: &str) -> bool {
-    matches!(path, "/api/perf/render" | "/api/perf/parse" | "/api/perf/save" | "/api/perf/delete" | "/api/perf/probe" | "/api/perf/rename-video" | "/api/perf/delete-video" | "/api/perf/video-key" | "/api/media/file-rename" | "/api/media/file-delete" | "/api/snippets" | "/api/project/save" | "/api/project/delete" | "/api/project/episodes" | "/api/project/backups" | "/api/archive/upload/begin" | "/api/archive/upload/chunk" | "/api/archive/upload/inspect" | "/api/archive/upload/finish" | "/api/archive/upload/cancel" | "/api/fix" | "/api/audio/envelope" | "/api/audio/probe" | "/api/audio/convert" | "/api/asset/frames" | "/api/dialog/pick" | "/api/fs/list" | "/api/fs/preview" | "/api/mcp" | "/api/editor/sync")
+    matches!(path, "/api/perf/render" | "/api/perf/parse" | "/api/perf/save" | "/api/perf/delete" | "/api/perf/probe" | "/api/perf/rename-video" | "/api/perf/delete-video" | "/api/perf/video-key" | "/api/media/file-rename" | "/api/media/file-delete" | "/api/snippets" | "/api/project/save" | "/api/project/delete" | "/api/project/episodes" | "/api/project/backups" | "/api/fix" | "/api/audio/envelope" | "/api/audio/probe" | "/api/audio/convert" | "/api/asset/frames" | "/api/dialog/pick" | "/api/fs/list" | "/api/fs/preview" | "/api/mcp" | "/api/editor/sync")
 }
 
 pub(crate) fn handle(
@@ -243,52 +243,6 @@ pub(crate) fn handle(
                 _ => moworkshop_kernel::snippets::value_menu_items(key),
             };
             json_ok(json!({ "ok": true, "context": key, "menu": menu }))
-        },
-        "/api/archive/upload/begin" => {
-            let filename = req.get("filename").and_then(|v| v.as_str()).unwrap_or("");
-            let size = req.get("size").and_then(|v| v.as_u64()).unwrap_or(0);
-            match crate::package::archive_upload_begin(app, filename, size) {
-                Ok(v) => json_ok(v),
-                Err(e) => json_err(400, "E_ARCHIVE_UPLOAD", e),
-            }
-        },
-        "/api/archive/upload/chunk" => {
-            let id = req.get("id").and_then(|v| v.as_str()).unwrap_or("");
-            let offset = req.get("offset").and_then(|v| v.as_u64()).unwrap_or(u64::MAX);
-            let data = req.get("data").and_then(|v| v.as_str()).unwrap_or("");
-            match crate::package::archive_upload_chunk(app, id, offset, data) {
-                Ok(v) => json_ok(v),
-                Err(e) => json_err(400, "E_ARCHIVE_UPLOAD", e),
-            }
-        },
-        "/api/archive/upload/inspect" => {
-            let id = req.get("id").and_then(|v| v.as_str()).unwrap_or("");
-            match crate::package::archive_upload_inspect(app, id) {
-                Ok(v) => json_ok(v),
-                Err(e) => json_err(400, "E_ARCHIVE_UPLOAD", e),
-            }
-        },
-        "/api/archive/upload/finish" => {
-            let id = req.get("id").and_then(|v| v.as_str()).unwrap_or("");
-            match crate::package::archive_upload_finish(app, id) {
-                Ok(v) => {
-                    let Some(name) = v.get("name").and_then(|x| x.as_str()) else {
-                        return json_err(500, "E_ARCHIVE", "完整归档没有生成工程名");
-                    };
-                    match open_local_bundle_response(app, name, None, "packzip", None) {
-                        Ok(resp) => json_ok(resp),
-                        Err(e) => json_err(400, "E_ARCHIVE", e),
-                    }
-                }
-                Err(e) => json_err(400, "E_ARCHIVE_UPLOAD", e),
-            }
-        },
-        "/api/archive/upload/cancel" => {
-            let id = req.get("id").and_then(|v| v.as_str()).unwrap_or("");
-            match crate::package::archive_upload_cancel(app, id) {
-                Ok(v) => json_ok(v),
-                Err(e) => json_err(400, "E_ARCHIVE_UPLOAD", e),
-            }
         },
         "/api/project/save" => {
             let name = req.get("name").and_then(|v| v.as_str()).unwrap_or("");
