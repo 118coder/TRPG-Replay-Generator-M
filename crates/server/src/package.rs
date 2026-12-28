@@ -1,26 +1,27 @@
-//! 在副本上改写路径。彩排重新打开刚生成的 zip；解析时完全不访问当前工程的素材目录。
+//! 便携工程打包：ZIP 内是标准 `.emprojects` + 同目录 media，解压后直接打开 `.emprojects`。
 use super::{
-    asset_target, emproject_path, has_wildcard, kernel_build, media_links,
-    resolve_wildcard_files, safe_name, urlencode, wildcard_match, App, ProjectDoc,
+    asset_target, has_wildcard, kernel_build, media_links, resolve_wildcard_files, safe_name,
+    urlencode, wildcard_match, App, ProjectDoc,
 };
-use base64::Engine as _;
 use serde_json::{json, Value};
 use std::{
     collections::{BTreeSet, HashMap},
     fs::{self, File},
-    io::{self, Cursor, Read, Write},
+    io,
     path::{Component, Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
 };
 use zip::{write::SimpleFileOptions as Options, CompressionMethod, ZipArchive, ZipWriter};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+
 fn stamp() -> u128 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_nanos()
 }
+
 fn file_like(s: &str) -> bool {
     let s = s.trim();
     !s.is_empty()
@@ -67,6 +68,7 @@ fn file_like(s: &str) -> bool {
                 )
             }))
 }
+
 // 同一份依赖遍历用于收集和复核，含模板嵌套、立绘覆盖、台词直引配音。
 fn dependencies(doc: &ProjectDoc) -> BTreeSet<String> {
     let mut out = BTreeSet::new();
@@ -81,16 +83,18 @@ fn dependencies(doc: &ProjectDoc) -> BTreeSet<String> {
     }
     out
 }
-fn internal(src: &str) -> Option<String> {
+
+fn internal_portable_key(src: &str) -> Option<String> {
     for (key, folder) in [("@texture/", "textures"), ("@video/", "videos")] {
         if let Some(name) = src.strip_prefix(key) {
             if !name.is_empty() && !name.contains(['/', '\\', ':']) && !name.starts_with('.') {
-                return Some(format!("projects/.moworkshop/{folder}/{name}"));
+                return Some(format!("media/{folder}/{name}"));
             }
         }
     }
     None
 }
+
 fn portable_key(src: &str, i: usize) -> String {
     let path = Path::new(src);
     let ext = path
@@ -115,6 +119,7 @@ fn portable_key(src: &str, i: usize) -> String {
             .collect::<String>()
     )
 }
+
 fn remap(doc: &mut ProjectDoc, map: &HashMap<String, String>) {
     for link in media_links::collect(doc).into_iter().rev() {
         if let Some(new) = map.get(&link.value) {
@@ -122,322 +127,12 @@ fn remap(doc: &mut ProjectDoc, map: &HashMap<String, String>) {
         }
     }
 }
-const MAX_ARCHIVE_UNPACK_BYTES: u64 = 2 * 1024 * 1024 * 1024;
-const MAX_ARCHIVE_UPLOAD_BYTES: u64 = 2 * 1024 * 1024 * 1024;
-const MAX_ARCHIVE_CHUNK_BYTES: usize = 16 * 1024 * 1024;
-const ARCHIVE_UPLOAD_DIR: &str = ".moworkshop-archive-uploads";
-
-fn unpack_archive<R: io::Read + io::Seek>(root: &Path, arch: &mut ZipArchive<R>) -> Result<usize> {
-    let mut total = 0u64;
-    for i in 0..arch.len() {
-        let mut f = arch.by_index(i)?;
-        let relative = f.enclosed_name().ok_or("压缩包路径不合法")?;
-        if f.is_symlink()
-            || relative
-                .components()
-                .any(|c| !matches!(c, Component::Normal(_)))
-            || f.name().contains([':', '\\'])
-        {
-            return Err("工程包内出现非法路径".into());
-        }
-        total = total.checked_add(f.size()).ok_or("压缩包过大")?;
-        if total > MAX_ARCHIVE_UNPACK_BYTES {
-            return Err("工程包解压后超过 2 GB，已拒绝导入".into());
-        }
-        let dest = root.join(relative);
-        if f.is_dir() {
-            fs::create_dir_all(&dest)?;
-            continue;
-        }
-        fs::create_dir_all(dest.parent().ok_or("目录错误")?)?;
-        let mut target = File::create_new(dest)?;
-        if io::copy(&mut f, &mut target)? != f.size() {
-            return Err("文件未完整解压".into());
-        }
-    }
-    Ok(arch.len())
-}
-
-#[allow(dead_code)]
-fn unpack_zip_bytes(root: &Path, bytes: &[u8]) -> Result<usize> {
-    let mut arch = ZipArchive::new(Cursor::new(bytes))?;
-    unpack_archive(root, &mut arch)
-}
-
-fn collect_archive_files(root: &Path, dir: &Path, out: &mut Vec<PathBuf>) -> Result<()> {
-    if !dir.is_dir() {
-        return Ok(());
-    }
-    for entry in fs::read_dir(dir)? {
-        let entry = entry?;
-        let path = entry.path();
-        let kind = entry.file_type()?;
-        if kind.is_dir() {
-            collect_archive_files(root, &path, out)?;
-        } else if kind.is_file() {
-            out.push(path.strip_prefix(root)?.to_path_buf());
-        }
-    }
-    Ok(())
-}
-
-fn inspect_archive_reader<R: io::Read + io::Seek>(arch: &mut ZipArchive<R>) -> Result<Value> {
-    let mut file = arch
-        .by_name("project/project.json")
-        .map_err(|_| "不是摸工坊完整工程包：缺少 project/project.json")?;
-    if file.size() > 16 * 1024 * 1024 {
-        return Err("归档中的 project.json 过大，已拒绝".into());
-    }
-    let mut raw = Vec::new();
-    file.read_to_end(&mut raw)?;
-    let doc: ProjectDoc = serde_json::from_slice(&raw).map_err(|e| format!("归档工程无法解析：{e}"))?;
-    Ok(json!({ "ok": true, "title": doc.meta.name, "kind": "packzip" }))
-}
-
-/// Read only the title from a full archive without extracting anything.
-pub(crate) fn inspect_archive(bytes: &[u8]) -> Result<Value> {
-    let mut arch = ZipArchive::new(Cursor::new(bytes))?;
-    inspect_archive_reader(&mut arch)
-}
-
-pub(crate) fn inspect_archive_path(path: &Path) -> Result<Value> {
-    let mut arch = ZipArchive::new(File::open(path)?)?;
-    inspect_archive_reader(&mut arch)
-}
-
-fn import_archive_reader<R: io::Read + io::Seek>(app: &App, arch: &mut ZipArchive<R>) -> Result<Value> {
-    let temp = Temporary(app.projects.join(format!(
-        ".mw-archive-{}-{}",
-        std::process::id(),
-        stamp()
-    )));
-    fs::create_dir(&temp.0)?;
-    unpack_archive(&temp.0, arch)?;
-    let src = temp.0.join("project");
-    let doc_path = src.join("project.json");
-    if !doc_path.is_file() {
-        return Err("不是摸工坊完整工程包：缺少 project/project.json".into());
-    }
-    let mut doc: ProjectDoc =
-        serde_json::from_slice(&fs::read(&doc_path)?).map_err(|e| format!("归档工程无法解析：{e}"))?;
-    let base_name = safe_name(&doc.meta.name);
-    let short: String = base_name.chars().take(52).collect();
-    let base = format!("{}-完整归档", short.trim_end_matches('-'));
-    let mut target = base.clone();
-    let mut seq = 2usize;
-    while emproject_path(&app.projects, &target).exists() || app.projects.join(&target).exists() {
-        if seq > 999 {
-            return Err("同名归档副本过多，请先清理 projects 目录".into());
-        }
-        target = format!("{base}-{seq}");
-        seq += 1;
-    }
-
-    let internal_root = src.join("projects").join(".moworkshop");
-    let mut rels = Vec::new();
-    collect_archive_files(&internal_root, &internal_root, &mut rels)?;
-    let mut copies = Vec::new();
-    for rel in rels {
-        let from = internal_root.join(&rel);
-        let dest = app.projects.join(".moworkshop").join(&rel);
-        if dest.is_file() {
-            if fs::read(&from)? != fs::read(&dest)? {
-                return Err(format!(
-                    "完整归档里的素材库文件 {} 与本机已有文件内容不同，请先备份或重命名本机同名文件再导入",
-                    rel.display()
-                ).into());
-            }
-        } else if dest.exists() {
-            return Err(format!("素材库目标路径被占用：{}", rel.display()).into());
-        } else {
-            copies.push((from, dest));
-        }
-    }
-    let mut created = Vec::new();
-    for (from, dest) in copies {
-        if let Some(parent) = dest.parent() {
-            if let Err(e) = fs::create_dir_all(parent) {
-                for p in &created {
-                    let _ = fs::remove_file(p);
-                }
-                return Err(format!("创建素材库目录失败：{e}").into());
-            }
-        }
-        if let Err(e) = fs::copy(&from, &dest) {
-            for p in &created {
-                let _ = fs::remove_file(p);
-            }
-            return Err(format!("复制归档素材库文件失败：{e}").into());
-        }
-        created.push(dest);
-    }
-    doc.meta.name = target.clone();
-    fs::write(&doc_path, serde_json::to_vec_pretty(&doc)?)?;
-    let _ = fs::remove_dir_all(src.join("projects"));
-    let dest_dir = app.projects.join(&target);
-    if let Err(e) = fs::rename(&src, &dest_dir) {
-        for p in &created {
-            let _ = fs::remove_file(p);
-        }
-        return Err(format!("放置完整归档工程失败：{e}").into());
-    }
-    Ok(json!({ "ok": true, "name": target, "title": target, "path": dest_dir.to_string_lossy() }))
-}
-
-/// Import a full pack ZIP as a new legacy-folder project copy. Existing projects and
-/// conflicting shared-library assets are never overwritten.
-pub(crate) fn import_archive(app: &App, bytes: &[u8]) -> Result<Value> {
-    let mut arch = ZipArchive::new(Cursor::new(bytes))?;
-    import_archive_reader(app, &mut arch)
-}
-
-pub(crate) fn import_archive_path(app: &App, path: &Path) -> Result<Value> {
-    let mut arch = ZipArchive::new(File::open(path)?)?;
-    import_archive_reader(app, &mut arch)
-}
 
 struct Temporary(PathBuf);
 impl Drop for Temporary {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
     }
-}
-
-fn archive_upload_valid_id(id: &str) -> bool {
-    id.starts_with('u') && id.len() <= 80 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
-}
-
-fn archive_upload_dir(app: &App) -> PathBuf {
-    app.projects.join(ARCHIVE_UPLOAD_DIR)
-}
-
-fn archive_upload_path(app: &App, id: &str) -> PathBuf {
-    archive_upload_dir(app).join(format!("{id}.part"))
-}
-
-fn cleanup_stale_archive_uploads(root: &Path) {
-    let now = SystemTime::now();
-    if let Ok(rd) = fs::read_dir(root) {
-        for entry in rd.flatten() {
-            let Ok(meta) = entry.metadata() else { continue };
-            let stale = meta
-                .modified()
-                .ok()
-                .and_then(|m| now.duration_since(m).ok())
-                .is_some_and(|d| d.as_secs() > 24 * 3600);
-            if stale {
-                let _ = fs::remove_file(entry.path());
-            }
-        }
-    }
-}
-
-pub(crate) fn archive_upload_begin(app: &App, filename: &str, size: u64) -> std::result::Result<Value, String> {
-    let label = Path::new(filename)
-        .file_name()
-        .map(|s| s.to_string_lossy().to_string())
-        .unwrap_or_default();
-    if label.is_empty() {
-        return Err("缺少完整归档文件名".into());
-    }
-    if size == 0 {
-        return Err("完整归档为空".into());
-    }
-    if size > MAX_ARCHIVE_UPLOAD_BYTES {
-        return Err("完整归档超过 2 GB 上限".into());
-    }
-    let root = archive_upload_dir(app);
-    fs::create_dir_all(&root).map_err(|e| format!("创建上传临时目录失败：{e}"))?;
-    cleanup_stale_archive_uploads(&root);
-    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    let id = format!(
-        "u{:x}-{:x}",
-        stamp(),
-        NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
-    );
-    File::create_new(archive_upload_path(app, &id))
-        .map_err(|e| format!("创建上传临时文件失败：{e}"))?;
-    Ok(json!({ "ok": true, "id": id, "size": size, "filename": label }))
-}
-
-pub(crate) fn archive_upload_chunk(
-    app: &App,
-    id: &str,
-    offset: u64,
-    data: &str,
-) -> std::result::Result<Value, String> {
-    if !archive_upload_valid_id(id) {
-        return Err("上传编号不合法".into());
-    }
-    if data.is_empty() {
-        return Err("上传分块为空".into());
-    }
-    let bytes = base64::engine::general_purpose::STANDARD
-        .decode(data)
-        .map_err(|_| "上传分块不是合法 base64".to_string())?;
-    if bytes.is_empty() || bytes.len() > MAX_ARCHIVE_CHUNK_BYTES {
-        return Err("上传分块大小不合法".into());
-    }
-    let path = archive_upload_path(app, id);
-    let current = fs::metadata(&path)
-        .map_err(|_| "上传会话不存在或已结束".to_string())?
-        .len();
-    if current != offset {
-        return Err("上传分块顺序不正确".into());
-    }
-    let next = offset
-        .checked_add(bytes.len() as u64)
-        .ok_or("完整归档过大")?;
-    if next > MAX_ARCHIVE_UPLOAD_BYTES {
-        return Err("完整归档超过 2 GB 上限".into());
-    }
-    let mut file = fs::OpenOptions::new()
-        .append(true)
-        .open(&path)
-        .map_err(|e| format!("打开上传临时文件失败：{e}"))?;
-    file.write_all(&bytes)
-        .map_err(|e| format!("写入上传分块失败：{e}"))?;
-    Ok(json!({ "ok": true, "bytes": next }))
-}
-
-pub(crate) fn archive_upload_inspect(app: &App, id: &str) -> std::result::Result<Value, String> {
-    if !archive_upload_valid_id(id) {
-        return Err("上传编号不合法".into());
-    }
-    let path = archive_upload_path(app, id);
-    if !path.is_file() {
-        return Err("上传会话不存在或已结束".into());
-    }
-    let mut info = inspect_archive_path(&path).map_err(|e| e.to_string())?;
-    info["uploadId"] = json!(id);
-    Ok(info)
-}
-
-pub(crate) fn archive_upload_finish(app: &App, id: &str) -> std::result::Result<Value, String> {
-    if !archive_upload_valid_id(id) {
-        return Err("上传编号不合法".into());
-    }
-    let path = archive_upload_path(app, id);
-    if !path.is_file() {
-        return Err("上传会话不存在或已结束".into());
-    }
-    let result = import_archive_path(app, &path).map_err(|e| e.to_string());
-    let _ = fs::remove_file(&path);
-    result
-}
-
-pub(crate) fn archive_upload_cancel(app: &App, id: &str) -> std::result::Result<Value, String> {
-    if !archive_upload_valid_id(id) {
-        return Err("上传编号不合法".into());
-    }
-    let path = archive_upload_path(app, id);
-    let removed = if path.is_file() {
-        fs::remove_file(&path).map_err(|e| format!("清理上传临时文件失败：{e}"))?;
-        true
-    } else {
-        false
-    };
-    Ok(json!({ "ok": true, "removed": removed }))
 }
 
 fn unpack(root: &Path, zip: &Path) -> Result<usize> {
@@ -468,6 +163,56 @@ fn unpack(root: &Path, zip: &Path) -> Result<usize> {
     }
     Ok(arch.len())
 }
+
+fn collect_staging_files(root: &Path, dir: &Path, out: &mut Vec<PathBuf>) -> Result<()> {
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        let path = entry.path();
+        let kind = entry.file_type()?;
+        if kind.is_dir() {
+            collect_staging_files(root, &path, out)?;
+        } else if kind.is_file() {
+            out.push(path.strip_prefix(root)?.to_path_buf());
+        }
+    }
+    Ok(())
+}
+
+fn add_zip_file(output: &mut ZipWriter<File>, disk: &Path, inside: &str, compress: bool) -> Result<()> {
+    let options = if compress {
+        Options::default().compression_method(CompressionMethod::Deflated).large_file(true)
+    } else {
+        Options::default().compression_method(CompressionMethod::Stored).large_file(true)
+    };
+    output.start_file(inside, options)?;
+    let mut file = File::open(disk)?;
+    io::copy(&mut file, output)?;
+    Ok(())
+}
+
+fn find_emproject(root: &Path) -> Option<PathBuf> {
+    let mut dirs = vec![root.to_path_buf()];
+    while let Some(dir) = dirs.pop() {
+        let Ok(rd) = fs::read_dir(&dir) else { continue };
+        for entry in rd.flatten() {
+            let path = entry.path();
+            let name = entry.file_name().to_string_lossy().to_string();
+            if name.starts_with('.') {
+                continue;
+            }
+            let Ok(kind) = entry.file_type() else { continue };
+            if kind.is_dir() {
+                dirs.push(path);
+            } else if kind.is_file()
+                && path.extension().is_some_and(|x| x.eq_ignore_ascii_case("emprojects"))
+            {
+                return Some(path);
+            }
+        }
+    }
+    None
+}
+
 fn rehearse(zip: &Path, skipped: &[String]) -> Result<Value> {
     let folder = zip.parent().ok_or("缺少工程目录")?.join(format!(
         ".mw-check-{}-{}",
@@ -477,162 +222,222 @@ fn rehearse(zip: &Path, skipped: &[String]) -> Result<Value> {
     fs::create_dir(&folder)?;
     let temp = Temporary(folder);
     let count = unpack(&temp.0, zip)?;
-    let project = temp.0.join("project");
-    let copy: ProjectDoc = serde_json::from_slice(&fs::read(project.join("project.json"))?)?;
-    let b = kernel_build(&copy);
+    let emproject = find_emproject(&temp.0).ok_or("便携工程 ZIP 中没有 .emprojects 工程文件")?;
+    let root = emproject.parent().ok_or("工程文件没有所在文件夹")?;
+    let bytes = fs::read(&emproject)?;
+    let text = crate::decode_emproject_container(&bytes)?;
+    let mut bundle = crate::parse_project_bundle(&text)?;
+    let refs = dependencies(&bundle.doc);
+    let manifest = bundle.manifest.clone();
+    let _ = crate::emproject_v3::auto_resolve_bundle(&mut bundle, &manifest, Some(root), true);
     let mut missing = BTreeSet::from_iter(skipped.iter().cloned());
-    let refs = dependencies(&copy);
     for src in &refs {
-        if has_wildcard(src) {
-            let pat_name = src.rsplit(['/', '\\']).next().unwrap_or(src);
-            let ok = src
-                .strip_prefix("@/media/")
-                .and_then(|s| Path::new(s).parent())
-                .map(|rel_dir| project.join("media").join(rel_dir))
-                .is_some_and(|dir| {
-                    dir.strip_prefix(&temp.0)
-                        .is_ok_and(|r| r.components().all(|x| matches!(x, Component::Normal(_))))
-                        && fs::read_dir(&dir).is_ok_and(|rd| {
-                            rd.flatten().any(|e| {
-                                e.metadata().is_ok_and(|m| m.is_file() && m.len() > 0)
-                                    && wildcard_match(pat_name, &e.file_name().to_string_lossy())
-                            })
+        let s = src.trim_matches(['\'', '"']);
+        if has_wildcard(s) {
+            let pat = s.rsplit(['/', '\\']).next().unwrap_or(s);
+            let dir = s.strip_prefix("@/").and_then(|p| Path::new(p).parent()).map(|p| root.join(p));
+            let ok = dir.is_some_and(|d| {
+                d.is_dir()
+                    && fs::read_dir(&d).is_ok_and(|rd| {
+                        rd.flatten().any(|e| {
+                            e.metadata().is_ok_and(|m| m.is_file() && m.len() > 0)
+                                && wildcard_match(pat, &e.file_name().to_string_lossy())
                         })
-                });
+                    })
+            });
             if !ok {
-                missing.insert(src.clone());
+                missing.insert(s.to_string());
             }
-            continue;
-        }
-        let file = internal(src).map(|p| temp.0.join(p)).or_else(|| {
-            src.strip_prefix("@/media/")
-                .map(|s| project.join("media").join(s))
-        });
-        let ok = file.is_some_and(|p| {
-            p.strip_prefix(&temp.0)
-                .is_ok_and(|rel| rel.components().all(|x| matches!(x, Component::Normal(_))))
-                && p.metadata().is_ok_and(|m| m.is_file() && m.len() > 0)
-        });
-        if !ok {
-            missing.insert(src.clone());
+        } else if let Some(name) = s.strip_prefix("@texture/") {
+            if !root.join("media/textures").join(name).is_file() {
+                missing.insert(s.to_string());
+            }
+        } else if let Some(name) = s.strip_prefix("@video/") {
+            if !root.join("media/videos").join(name).is_file() {
+                missing.insert(s.to_string());
+            }
+        } else if let Some(rest) = s.strip_prefix("@/") {
+            if !root.join(rest).is_file() {
+                missing.insert(s.to_string());
+            }
+        } else if file_like(s) {
+            missing.insert(s.to_string());
         }
     }
+    let b = kernel_build(&bundle.doc);
     let errors = b
         .diagnostics
         .errors
         .iter()
         .map(ToString::to_string)
         .collect::<Vec<_>>();
+    let passed = missing.is_empty() && errors.is_empty();
+    let lines = bundle.doc.rgl.lines().count();
     fs::remove_dir_all(&temp.0)?;
-    Ok(
-        json!({"passed":missing.is_empty()&&errors.is_empty(),"missing":missing,"errors":errors,"entries":count,"references":refs.len(),"lines":copy.rgl.lines().count(),"cleaned":true}),
-    )
+    Ok(json!({
+        "passed": passed,
+        "missing": missing,
+        "errors": errors,
+        "entries": count,
+        "references": refs.len(),
+        "lines": lines,
+        "cleaned": true,
+    }))
 }
+
 pub(super) fn pack(app: &App, mut doc: ProjectDoc) -> Result<Value> {
-    let name = format!("{}-打包.zip", safe_name(&doc.meta.name).replace("..", "-"));
-    let path = app.projects.join(&name);
+    let folder = safe_name(&doc.meta.name).replace("..", "-");
+    let zip_name = format!("{folder}-便携工程.zip");
+    let path = app.projects.join(&zip_name);
     let tmp = app.projects.join(format!(".pack-{}.partial", stamp()));
-    let mut output = ZipWriter::new(File::create_new(&tmp)?);
+    let staging = Temporary(app.projects.join(format!(
+        ".mw-portable-{}-{}",
+        std::process::id(),
+        stamp()
+    )));
+    fs::create_dir(&staging.0)?;
+
     let mut skipped = vec![];
     let mut map = HashMap::new();
     let mut manifest = vec![];
-    let storage = Options::default()
-        .compression_method(CompressionMethod::Stored)
-        .large_file(true);
-    let text = Options::default().compression_method(CompressionMethod::Deflated);
+    let mut owners = std::collections::BTreeMap::<String, BTreeSet<String>>::new();
+    for link in media_links::collect(&doc) {
+        if file_like(&link.value) {
+            owners.entry(link.value.clone()).or_default().insert(link.name.clone());
+        }
+    }
+    for src in owners.keys().cloned() {
+        let names = owners
+            .get(&src)
+            .map(|v| v.iter().cloned().collect::<Vec<_>>())
+            .unwrap_or_default()
+            .join("、");
+        if has_wildcard(&src) {
+            let Ok(files) = resolve_wildcard_files(app, &src) else {
+                skipped.push(src);
+                continue;
+            };
+            if files.is_empty() {
+                skipped.push(src);
+                continue;
+            }
+            let seq_dir = format!("media/序列/{:04}", manifest.len() + 1);
+            let pat_name = src.rsplit(['/', '\\']).next().unwrap_or(&src);
+            map.insert(src.clone(), format!("@/{seq_dir}/{pat_name}"));
+            let mut total_bytes = 0u64;
+            for p in files {
+                let Ok(meta) = fs::metadata(&p) else { continue };
+                if !meta.is_file() || meta.len() == 0 {
+                    continue;
+                }
+                let fname = p.file_name().unwrap_or_default().to_string_lossy().to_string();
+                let rel = format!("{seq_dir}/{fname}");
+                let dest = staging.0.join(&rel);
+                fs::create_dir_all(dest.parent().ok_or("目录错误")?)?;
+                fs::copy(&p, &dest)?;
+                total_bytes += meta.len();
+            }
+            manifest.push(json!({"name":names,"packed":format!("{seq_dir}/{pat_name}"),"bytes":total_bytes}));
+            continue;
+        }
+        let Ok(p) = asset_target(app, &src) else {
+            skipped.push(src);
+            continue;
+        };
+        let Ok(meta) = fs::metadata(&p) else {
+            skipped.push(src);
+            continue;
+        };
+        if !meta.is_file() || meta.len() == 0 {
+            skipped.push(src);
+            continue;
+        }
+        let (portable, keep_ref) = match internal_portable_key(&src) {
+            Some(key) => (key, true),
+            None => (portable_key(&src, manifest.len() + 1), false),
+        };
+        let dest = staging.0.join(&portable);
+        fs::create_dir_all(dest.parent().ok_or("目录错误")?)?;
+        fs::copy(&p, &dest)?;
+        // @texture / @video 是内核校验的共享素材库键，保持引用不变；打开时自动补进本机素材库。
+        if !keep_ref {
+            map.insert(src.clone(), format!("@/{portable}"));
+        }
+        manifest.push(json!({"name":names,"packed":portable,"bytes":meta.len()}));
+    }
+    remap(&mut doc, &map);
+    let emproject_name = format!("{folder}.emprojects");
+    let emproject_bytes = crate::emproject_bytes_with_manifest(&doc, Some(&staging.0), None)?;
+    fs::write(staging.0.join(&emproject_name), &emproject_bytes)?;
+    let media_count = manifest.len();
+    let readme = format!(
+        "摸工坊便携工程：{}\n\n请保持本文件夹完整，不要只移动 .emprojects 文件。\n打开方法：进入本文件夹，直接打开 {}；也可以把 {} 拖进摸工坊，或在「打开工程文件」中选择它。\n普通素材在 media 里；战斗/演出台贴图在 media/textures，视频在 media/videos，打开时软件会自动补进本机素材库（不覆盖已有同名文件）。\n软件会自动定位同目录素材；如果仍找不到，会按素材索引里的内容指纹在附近查找。\n",
+        doc.meta.name, emproject_name, emproject_name
+    );
+    fs::write(staging.0.join("README.txt"), readme)?;
+    let index = json!({
+        "project": doc.meta.name,
+        "folder": folder,
+        "projectFile": emproject_name,
+        "mediaCount": media_count,
+        "skipped": &skipped,
+        "media": &manifest,
+    });
+    fs::write(staging.0.join("素材索引.json"), serde_json::to_string_pretty(&index)?)?;
+
     let result = (|| -> Result<()> {
-        let mut owners = std::collections::BTreeMap::<String, BTreeSet<String>>::new();
-        for link in media_links::collect(&doc) {
-            if file_like(&link.value) {
-                owners.entry(link.value).or_default().insert(link.name);
-            }
-        }
-        for src in owners.keys().cloned() {
-            if has_wildcard(&src) {
-                let Ok(files) = resolve_wildcard_files(app, &src) else {
-                    skipped.push(src);
-                    continue;
-                };
-                if files.is_empty() {
-                    skipped.push(src);
-                    continue;
-                }
-                let seq_dir = format!("media/序列/{:04}", manifest.len() + 1);
-                let pat_name = src.rsplit(['/', '\\']).next().unwrap_or(&src);
-                map.insert(src.clone(), format!("@/{seq_dir}/{pat_name}"));
-                let mut total_bytes = 0u64;
-                for p in files {
-                    let Ok(mut file) = File::open(&p) else {
-                        continue;
-                    };
-                    if !file.metadata()?.is_file() || file.metadata()?.len() == 0 {
-                        continue;
-                    }
-                    let fname = p
-                        .file_name()
-                        .unwrap_or_default()
-                        .to_string_lossy()
-                        .to_string();
-                    let packed = format!("project/{seq_dir}/{fname}");
-                    output.start_file(&packed, storage)?;
-                    total_bytes += io::copy(&mut file, &mut output)?;
-                }
-                let names = owners
-                    .get(&src)
-                    .map(|v| v.iter().cloned().collect::<Vec<_>>())
-                    .unwrap_or_default();
-                manifest.push(json!({"name":names.join("、"),"packed":format!("project/{seq_dir}/{pat_name}"),"bytes":total_bytes}));
-                continue;
-            }
-            let Ok(p) = asset_target(app, &src) else {
-                skipped.push(src);
-                continue;
-            };
-            let Ok(mut file) = File::open(&p) else {
-                skipped.push(src);
-                continue;
-            };
-            if !file.metadata()?.is_file() || file.metadata()?.len() == 0 {
-                skipped.push(src);
-                continue;
-            }
-            let packed = internal(&src).unwrap_or_else(|| {
-                let key = portable_key(&src, manifest.len() + 1);
-                map.insert(src.clone(), format!("@/{key}"));
-                format!("project/{key}")
-            });
-            output.start_file(&packed, storage)?;
-            let bytes = io::copy(&mut file, &mut output)?;
-            let names = owners
-                .get(&src)
-                .map(|v| v.iter().cloned().collect::<Vec<_>>())
-                .unwrap_or_default();
-            manifest.push(json!({"name":names.join("、"),"packed":packed,"bytes":bytes}));
-        }
-        remap(&mut doc, &map);
-        for (key,data) in [("project/project.json",serde_json::to_string_pretty(&doc)?),("project/script.rgl",doc.rgl.clone()),("project/media.txt",doc.media.clone()),("project/characters.tsv",doc.chars.clone()),
-            ("project/README.txt",format!("解压后，将 project 文件夹改为一个未占用的工程名（例如 {}）放到摸工坊的 projects 里。有 projects/.moworkshop 素材时，请合并该文件夹到程序同名目录，不覆盖已有文件。随后用「打开工程」载入。",safe_name(&doc.meta.name))),
-            ("media-index.json",serde_json::to_string_pretty(&json!({"project":doc.meta.name,"packed":manifest.len(),"media":manifest,"missing":skipped.len()}))?)] {
-            output.start_file(key,text)?;output.write_all(data.as_bytes())?;
+        let mut output = ZipWriter::new(File::create_new(&tmp)?);
+        let mut rels = Vec::new();
+        collect_staging_files(&staging.0, &staging.0, &mut rels)?;
+        rels.sort();
+        for rel in rels {
+            let rel = rel.to_string_lossy().replace('\\', "/");
+            let inside = format!("{folder}/{rel}");
+            let compress = rel.ends_with(".emprojects") || rel.ends_with(".json") || rel.ends_with(".txt");
+            add_zip_file(&mut output, &staging.0.join(&rel), &inside, compress)?;
         }
         output.finish()?.sync_all()?;
         fs::rename(&tmp, &path)?;
         Ok(())
     })();
     if let Err(err) = result {
-        let _ = fs::remove_file(tmp);
+        let _ = fs::remove_file(&tmp);
         return Err(err);
     }
     let report = rehearse(&path, &skipped).unwrap_or_else(
-        |e| json!({"passed":false,"errors":[format!("未能完成解压彩排：{e}")],"missing":skipped}),
+        |e| json!({"passed":false,"errors":[format!("未能完成离线彩排：{e}")],"missing":skipped}),
     );
-    Ok(
-        json!({"ok":true,"name":name,"path":path.to_string_lossy(),"bytes":fs::metadata(&path)?.len(),"files":manifest.len(),"skipped":skipped,"rehearsal":report,"downloadUrl":format!("/api/pack/download?name={}",urlencode(&name))}),
-    )
+    Ok(json!({
+        "ok": true,
+        "name": zip_name,
+        "path": path.to_string_lossy(),
+        "bytes": fs::metadata(&path)?.len(),
+        "files": media_count,
+        "skipped": skipped,
+        "rehearsal": report,
+        "downloadUrl": format!("/api/pack/download?name={}", urlencode(&zip_name)),
+    }))
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn open_zip_rehearsal(app: &App, zip_path: &Path) -> Value {
+        let out = Temporary(app.projects.join(format!(".mw-test-open-{}", stamp())));
+        fs::create_dir(&out.0).unwrap();
+        unpack(&out.0, zip_path).unwrap();
+        let em = find_emproject(&out.0).expect("便携 ZIP 里应有 .emprojects");
+        let prev = app.current_root.lock().ok().and_then(|g| g.clone());
+        let opened = crate::open_emproject_path(app, &em, None).unwrap();
+        if let Ok(mut g) = app.current_root.lock() {
+            *g = prev;
+        }
+        assert_eq!(opened["ok"], true);
+        assert_eq!(opened["bundle"], true);
+        opened
+    }
+
     #[test]
     fn round_trip_offline() {
         let temp = std::env::temp_dir().join(format!("mw-pack-test-{}", stamp()));
@@ -640,8 +445,7 @@ mod tests {
         let root = Temporary(temp);
         let mut doc = moworkshop_kernel::project::sample_doc();
         doc.rgl = "[KP]:离线彩排".into();
-        doc.media
-            .push_str("\n海报 = Animation(filepath='D:/offline/海报.png')\n");
+        doc.media.push_str("\n海报 = Animation(filepath='D:/offline/海报.png')\n");
         let app = App {
             frontend: root.0.clone(),
             projects: root.0.clone(),
@@ -656,36 +460,31 @@ mod tests {
         };
         let before = pack(&app, doc.clone()).unwrap();
         assert_eq!(before["rehearsal"]["passed"], false);
-        assert!(!before["rehearsal"]["missing"]
-            .as_array()
-            .unwrap()
-            .is_empty());
+        assert!(!before["rehearsal"]["missing"].as_array().unwrap().is_empty());
         fs::write(root.0.join("海报.png"), b"test-media").unwrap();
         doc.media = doc.media.replace("D:/offline/", "@/");
         let expected_title = doc.meta.name.clone();
-        let expected_rgl = doc.rgl.clone();
         let after = pack(&app, doc).unwrap();
         assert_eq!(after["rehearsal"]["passed"], true, "{after}");
+        assert!(after["name"].as_str().unwrap().ends_with("-便携工程.zip"));
+        assert_eq!(after["files"], 1);
         assert!(fs::read_dir(&root.0)
             .unwrap()
             .flatten()
             .all(|e| !e.file_name().to_string_lossy().starts_with(".mw-check")));
-
-        // 完整归档 ZIP：只看标题不落盘；导入时生成新副本，原工程和同名目标不被覆盖。
-        let archive_bytes = fs::read(after["path"].as_str().unwrap()).unwrap();
-        let inspected = inspect_archive(&archive_bytes).unwrap();
-        assert_eq!(inspected["title"], json!(expected_title));
-        let imported = import_archive(&app, &archive_bytes).unwrap();
-        let imported_name = imported["name"].as_str().unwrap();
-        assert!(imported_name.contains("完整归档"), "{imported}");
-        let loaded = crate::load_project(&app.projects, imported_name).unwrap();
-        assert_eq!(loaded.meta.name, imported_name);
-        assert_eq!(loaded.rgl, expected_rgl);
-        let imported_dir = app.projects.join(imported_name);
-        assert!(imported_dir.join("project.json").is_file());
-        assert!(imported_dir.join("media").is_dir());
-        assert!(!imported_dir.join("projects").exists());
-        assert!(inspect_archive(b"not a zip").is_err());
+        let zip_path = PathBuf::from(after["path"].as_str().unwrap());
+        let mut arch = ZipArchive::new(File::open(&zip_path).unwrap()).unwrap();
+        let names: Vec<String> = (0..arch.len())
+            .map(|i| arch.by_index(i).unwrap().name().to_string())
+            .collect();
+        let folder = safe_name(&expected_title);
+        assert!(names.contains(&format!("{folder}/{folder}.emprojects")), "{names:?}");
+        assert!(names.iter().any(|n| n.starts_with(&format!("{folder}/media/"))), "{names:?}");
+        assert!(names.contains(&format!("{folder}/README.txt")));
+        assert!(names.contains(&format!("{folder}/素材索引.json")));
+        let opened = open_zip_rehearsal(&app, &zip_path);
+        assert_eq!(opened["doc"]["meta"]["name"].as_str(), Some(expected_title.as_str()));
+        assert!(opened["doc"]["rgl"].as_str().unwrap_or("").contains("离线彩排"));
 
         // 自定义战斗立绘、每一帧序列图都要随工程走，缺一张也要指出。
         let images = app.projects.join(".moworkshop/textures");
@@ -703,21 +502,17 @@ mod tests {
             fs::write(images.join(n), b"sample").unwrap();
         }
         let incomplete = pack(&app, battle.clone()).unwrap();
-        assert_eq!(
-            incomplete["skipped"],
-            json!(["@texture/2.png"]),
-            "{incomplete}"
-        );
+        assert_eq!(incomplete["skipped"], json!(["@texture/2.png"]), "{incomplete}");
         fs::write(images.join("2.png"), b"sample").unwrap();
         let complete = pack(&app, battle).unwrap();
         assert_eq!(complete["files"], 6, "{complete}");
         assert_eq!(complete["rehearsal"]["passed"], true, "{complete}");
-        let internal_bytes = fs::read(complete["path"].as_str().unwrap()).unwrap();
-        let imported_internal = import_archive(&app, &internal_bytes).unwrap();
-        let internal_name = imported_internal["name"].as_str().unwrap();
-        assert!(internal_name.contains("完整归档"), "{imported_internal}");
-        assert!(app.projects.join(internal_name).join("project.json").is_file());
-        assert!(images.join("arena.png").is_file());
+        let opened = open_zip_rehearsal(&app, Path::new(complete["path"].as_str().unwrap()));
+        assert!(opened["doc"]["rgl"].as_str().unwrap_or("").contains("@texture/arena.png"), "{opened}");
+        let complete_path = PathBuf::from(complete["path"].as_str().unwrap());
+        let mut batch = ZipArchive::new(File::open(&complete_path).unwrap()).unwrap();
+        let packed: Vec<String> = (0..batch.len()).map(|i| batch.by_index(i).unwrap().name().to_string()).collect();
+        assert!(packed.iter().any(|n| n.ends_with("/media/textures/arena.png")), "{packed:?}");
 
         // 通配符帧序列打包与彩排验证
         let mut seq_doc = moworkshop_kernel::project::sample_doc();

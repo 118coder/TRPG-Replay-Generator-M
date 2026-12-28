@@ -126,18 +126,27 @@ with tempfile.TemporaryDirectory(dir=base,prefix='relocate-test-') as tmp:
             packed=post('project/pack',dict(doc=updated));assert packed['files']==12 and not packed['skipped'] and packed['rehearsal']['passed'],packed
             with zipfile.ZipFile(packed['path']) as archive:
                 assert archive.testzip() is None
-                index=json.loads(archive.read('media-index.json'));assert all(x['name'] and archive.read(x['packed']) for x in index['media'])
-                portable=json.loads(archive.read('project/project.json'));check_unrelated(portable)
+                names=archive.namelist();tops={n.split('/',1)[0] for n in names if n};assert len(tops)==1,names[:8]
+                folder=next(iter(tops));em_name=f'{folder}/{folder}.emprojects'
+                assert em_name in names and f'{folder}/README.txt' in names and f'{folder}/素材索引.json' in names,names[:8]
+                index=json.loads(archive.read(f'{folder}/素材索引.json'))
+                assert index['mediaCount']==12 and all(x['name'] and f'{folder}/{x["packed"]}' in names for x in index['media']),index
+                raw=archive.read(em_name);assert raw.startswith(b'EMPROJ3\n')
+                flags,hlen,hcrc,pcrc,rlen=struct.unpack('<IIIIQ',raw[8:32]);hdr=raw[32:32+hlen];body=raw[32+hlen:]
+                assert (zlib.crc32(hdr)&0xffffffff)==hcrc and (zlib.crc32(body)&0xffffffff)==pcrc
+                data_raw=gzip.decompress(body) if (flags&1) else body;assert len(data_raw)==rlen
+                envelope=json.loads(data_raw.decode('utf8'));assert envelope.get('format')=='emprojects' and envelope.get('version')==3
+                portable={**envelope['project'],**envelope['doc']};check_unrelated(portable)
                 assert d.as_posix() not in str(portable) and portable['overrides']['lines']['6']['music'].startswith('@/media/声音/')
                 assert portable['portraits']['乙']['笑'].startswith('@/media/图片/')
                 offline=d/'只带ZIP';archive.extractall(offline)
-            assert not run('relink',offline/'project')['missing']
+            em_path=offline/folder/f'{folder}.emprojects'
+            assert not run('relink',em_path)['missing']
             # 另存到另一个本机项目目录，重开再查，旧工程不能被更改。
             assert post('project/save',dict(doc=portable,name='变更来源',mediaSource=str(d/'project.json')))['error']['code']=='E_CONFLICT'
-            restored=d/'projects'/'解压后';shutil.copytree(offline/'project',restored)
-            with urlopen(baseurl+'project/load?name='+quote('解压后')) as r: loaded=json.load(r)
-            snap=(restored/'project.json').read_bytes();copied=post('project/save',dict(doc=loaded['doc'],name='再另存',mediaSource=loaded['mediaSource']))
-            assert copied['ok'] and not run('relink',copied['path'])['missing'] and snap==(restored/'project.json').read_bytes(),copied
+            opened=post('rgpj/open',dict(path=str(em_path)));assert opened['ok'] and opened['kind']=='emprojects',opened
+            snap=em_path.read_bytes();copied=post('project/save',dict(doc=opened['doc'],name='再另存',mediaSource=opened['mediaSource'],episode=opened.get('episode',''),episodes=opened.get('episodes',[])))
+            assert copied['ok'] and not run('relink',copied['path'])['missing'] and snap==em_path.read_bytes(),copied
             assert copied['path'].endswith('再另存.emprojects') and Path(copied['path']).is_file() and not (d/'projects'/'再另存').exists()
             print('桌面接口：先加载解压工程，再另存到新目录，独立重读无缺失；旧工程字节未变、错误来源拒绝。')
             print('19 类引用 → 12 个去重素材 → 实际打包、隔离解压、CLI 重开无缺失；文字图层、普通台词、备注、差分名称及 JSON 空格未改变。')

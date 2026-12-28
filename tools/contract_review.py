@@ -1313,14 +1313,14 @@ ok("打开工程文件统一支持摸工坊 .emprojects 与回声工坊 .rgpj：
                                      "fn inspect_project_path(", "fn open_project_path(", "EMPROJECT_MAGIC"))
    and all(x in routes_ws_src for x in ('"/api/rgpj/open"', '"/api/project/open-bytes"', "inspect_project_path(&path, ep)",
                                          "open_project_path(app, &path, ep)", "open_project_bytes(app, filename, &bytes, episode, inspect_only)"))
-   and all(x in dialogs for x in ("title: '打开工程文件'", ".emprojects / .rgpj", "请先填写工程文件路径（.emprojects / .rgpj / .zip）"))
+   and all(x in dialogs for x in ("title: '打开工程文件'", ".emprojects / .rgpj", "请先填写工程文件路径（.emprojects 或 .rgpj）"))
    and "打开回声工坊工程" not in dialogs
    and all(x in core for x in ("projectOpenBytes:", "r.kind !== 'emprojects'"))
    and all(x in test_round14 for x in ("test_open_dialog_accepts_both", "伪装后缀.rgpj", "摸工坊工程打开测试内容")))
 ok("拖拽打开工程：拖入 .emprojects/.rgpj 自动识别并确认，取消不改稿，非工程文件不抢占",
    all(x in drop_open for x in ("window.addEventListener('drop', onDrop, true)", "stopImmediatePropagation",
                                  "松开打开工程", "识别到${kindName}", "要现在打开吗？", "projectOpenBytes(",
-                                 "const PROJECT_RE = /\\.(emprojects|rgpj|zip)$/i;", "MW.Home?.remember"))
+                                 "const PROJECT_RE = /\\.(emprojects|rgpj)$/i;", "MW.Home?.remember"))
    and '<script src="js/drop-open.js"></script>' in read(ROOT / "frontend" / "index.html")
    and all(x in test_round14 for x in ("test_drop_emprojects_home", "test_drop_rgpj", "dataTransfer:dt", "未保存改动"))
    and "tools/test_editor_round14.py" in read(ROOT / "tools" / "cloud_branch.py")
@@ -1533,26 +1533,47 @@ ok("服务端磁盘备份：覆盖前滚动留存 + 首页磁盘备份页 + 只�
    and (ROOT / "tools" / "test_round113_disk_backups.py").is_file()
    and all(x in read(ROOT / "tools" / "test_round113_disk_backups.py") for x in ("projectBackups('磁盘测试')", "服务端留存", "当前运行的内核还没有磁盘备份接口", "模拟恢复目标")))
 
-ok("含素材完整归档：.zip 识别校验 + 解包成新副本 + 素材进副本目录 + 旧工程/共享素材不覆盖",
-   all(x in read(ROOT / "crates" / "server" / "src" / "package.rs") for x in ("MAX_ARCHIVE_UNPACK_BYTES", "fn unpack_zip_bytes(", "pub(crate) fn inspect_archive(", "pub(crate) fn import_archive(", "与本机已有文件内容不同", "完整归档", 'inspect_archive(b"not a zip").is_err()'))
-   and all(x in read(ROOT / "crates" / "server" / "src" / "project_open.rs") for x in ("packzip", "super::package::inspect_archive(bytes)", "super::package::inspect_archive(&bytes)", "super::package::import_archive(app, bytes)", "super::package::import_archive(app, &bytes)", 'open_local_bundle_response(app, local_name, None, "packzip", None)'))
-   and all(x in read(JS / "drop-open.js") for x in ("emprojects|rgpj|zip", "packzip", "摸工坊完整归档"))
-   and all(x in read(JS / "dialogs.js") for x in ("完整归档 .zip", "kind === 'packzip'", "*.emprojects;*.rgpj;*.zip"))
-   and all(x in read(JS / "recovery.js") for x in ('id="recArchiveBtn"', 'id="recArchiveFile"', "MW.DropOpen.handleFiles([file])", "打开完整归档"))
-   and all(x in read(ROOT / "docs" / "本机恢复点与错误恢复.md") for x in ("完整归档", ".zip", "2 GB", ".moworkshop", "打开完整归档"))
-   and "test_round114_full_archive.py" in cloud_branch_js and "round114_full_archive" in cloud_regression_js
-   and (ROOT / "tools" / "test_round114_full_archive.py").is_file()
-   and all(x in read(ROOT / "tools" / "test_round114_full_archive.py") for x in ("projectPack", "损坏 ZIP 拒绝", "not a zip at all", "0001-海报.png", "FULL-ARCHIVE-114")))
+# ---- 契约（第 116 轮）：便携工程 ZIP = 标准 .emprojects + 同目录 media，解压直接打开 ----
+package_rs = read(ROOT / "crates" / "server" / "src" / "package.rs")
+project_open_rs = read(ROOT / "crates" / "server" / "src" / "project_open.rs")
+routes_perf_rs = read(ROOT / "crates" / "server" / "src" / "infra" / "http" / "routes_perf.rs")
+recovery_js = read(JS / "recovery.js")
+ok("便携工程 ZIP：导出标准 .emprojects + 同目录 media，解压后直接打开 .emprojects 自动找素材",
+   all(x in package_rs for x in ("pub(super) fn pack(", "便携工程.zip", "emproject_bytes_with_manifest",
+                                   "素材索引.json", "README.txt", 'format!("@/{portable}")', "@/{seq_dir}",
+                                   "fn rehearse(", "fn portable_key(", "fn internal_portable_key(", "auto_resolve_bundle",
+                                   "media/textures", "media/videos", "keep_ref"))
+   and "fn import_portable_library(" in project_open_rs and '["textures", "videos"]' in project_open_rs
+   and all(x in project_open_rs for x in ("let portable_dir =", 'p.join("media").is_dir()', 'p.join("素材索引.json").is_file()',
+                                           "auto_resolve_bundle(&mut bundle, &manifest, Some(&root), true)",
+                                           'build_bundle_response(&local_name, path, &bundle, "emprojects", Some(&report))'))
+   and all(x in dialogs for x in ("便携工程 ZIP", "便携工程", "标准 .emprojects + 全部素材；解压后直接打开工程", "整理便携工程", "便携工程已核验"))
+   and "projectPack:" in core
+   and all(x not in dialogs for x in ("完整归档", "packzip"))
+   and "handleArchiveZip" not in drop_open and "PROJECT_RE = /\\.(emprojects|rgpj)$/i;" in drop_open
+   and "recArchiveBtn" not in recovery_js and "recArchiveFile" not in recovery_js
+   and all(x not in core for x in ("archiveUpload", "archive/upload"))
+   and "archive/upload" not in routes_perf_rs
+   and all(x not in package_rs for x in ("inspect_archive", "import_archive", "archive_upload", "archive/upload"))
+   and all(x not in project_open_rs for x in ("packzip", "inspect_archive", "import_archive"))
+   and not (ROOT / "tools" / "test_round114_full_archive.py").exists()
+   and not (ROOT / "tools" / "test_round115_archive_chunk.py").exists()
+   and "REMOVED = {'frontend/js/dubbing.js', 'tools/test_round114_full_archive.py', 'tools/test_round115_archive_chunk.py'}" in cloud_branch_js
+   and "round114_full_archive" not in cloud_regression_js and "round115_archive_chunk" not in cloud_regression_js
+   and "test_round116_portable_export.py" in cloud_branch_js and "round116_portable_export" in cloud_regression_js
+   and (ROOT / "tools" / "test_round116_portable_export.py").is_file()
+   and all(x in recovery_js for x in ("导入恢复包", "renderDiskBackups"))
+   and all(x not in read(ROOT / "tools" / "test_relink.py") for x in ("media-index.json", "project/project.json"))
+   and all(x in read(ROOT / "tools" / "test_relink.py") for x in ("素材索引.json", "EMPROJ3"))
+   and all("portable_zip" in read(ROOT / "tools" / n)
+           for n in ("test_round99_battle.py", "test_round101_battle.py", "test_round104_battle.py")))
 
-ok("完整归档分块上传：4MB 分块 / 顺序校验 / 取消清理 / 2GB 上限 / 临时文件不出 projects 隐藏目录",
-   all(x in read(ROOT / "crates" / "server" / "src" / "package.rs") for x in ("MAX_ARCHIVE_UPLOAD_BYTES", 'const ARCHIVE_UPLOAD_DIR: &str = ".moworkshop-archive-uploads"', "fn unpack_archive<", "pub(crate) fn inspect_archive_path(", "pub(crate) fn import_archive_path(", "pub(crate) fn archive_upload_begin(", "pub(crate) fn archive_upload_chunk(", "pub(crate) fn archive_upload_inspect(", "pub(crate) fn archive_upload_finish(", "pub(crate) fn archive_upload_cancel(", "上传分块顺序不正确", "完整归档超过 2 GB 上限"))
-   and all(x in read(ROOT / "crates" / "server" / "src" / "infra" / "http" / "routes_perf.rs") for x in ('"/api/archive/upload/begin"', '"/api/archive/upload/chunk"', '"/api/archive/upload/inspect"', '"/api/archive/upload/finish"', '"/api/archive/upload/cancel"', "archive_upload_begin(app, filename, size)", "archive_upload_chunk(app, id, offset, data)", "archive_upload_finish(app, id)", "open_local_bundle_response(app, name, None, \"packzip\", None)"))
-   and all(x in read(JS / "core.js") for x in ("archiveUploadBegin:", "archiveUploadChunk:", "archiveUploadInspect:", "archiveUploadFinish:", "archiveUploadCancel:", "archive\\/upload"))
-   and all(x in read(JS / "drop-open.js") for x in ("async function handleArchiveZip(", "bytesToBase64(", "const chunkSize = 4 * 1024 * 1024", "archiveUploadChunk(uploadId, offset", "archiveUploadCancel(uploadId)", "archiveUploadFinish(uploadId)"))
-   and all(x in read(ROOT / "docs" / "本机恢复点与错误恢复.md") for x in ("4 MB", ".moworkshop-archive-uploads", "24 小时", "2 GB", "archiveUploadBegin/Chunk/Inspect/Finish/Cancel"))
-   and "test_round115_archive_chunk.py" in cloud_branch_js and "round115_archive_chunk" in cloud_regression_js
-   and (ROOT / "tools" / "test_round115_archive_chunk.py").is_file()
-   and all(x in read(ROOT / "tools" / "test_round115_archive_chunk.py") for x in ("分块顺序不正确", "2 GB 上限", "已取消完整归档导入", "0001-big.png", "archive.stat().st_size > 8 * 1024 * 1024")))
+ok("维护文档与技能写明「实现功能先走最短路径」：简单高效、不把复杂度转嫁给用户",
+   all(x in read(ROOT / "docs" / "维修手册.md") for x in ("实现功能先走最短路径", "简单高效", "不许把复杂度转嫁给用户"))
+   and all(x in read(ROOT / "docs" / "architecture.md") for x in ("实现功能先走最短路径", "简单高效", "不许把复杂度转嫁给用户"))
+   and all(x in read(ROOT / "skills" / "moworkshop-maintenance" / "SKILL.md") for x in ("实现功能先走最短路径", "简单高效", "不许把复杂度转嫁给用户"))
+   and "实现功能先走最短路径" in read(ROOT / "skills" / "moworkshop-maintenance" / "references" / "development-testing-release.md")
+   and "不许把复杂度转嫁给用户" in read(ROOT / "docs" / "本机恢复点与错误恢复.md"))
 
 ok("Demo 0.2.0 统一契约：四处版本号一致 + 默认 echo 皮肤 + AVG 纯视频定位 + perf-stage 收口",
    (lambda: (

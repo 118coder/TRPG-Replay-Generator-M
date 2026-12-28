@@ -150,9 +150,7 @@ pub(crate) fn project_kind_name(bytes: &[u8], filename: &str) -> &'static str {
         }
     }
     let lower = filename.to_ascii_lowercase();
-    if bytes.starts_with(b"PK\x03\x04") || bytes.starts_with(b"PK\x05\x06") || lower.ends_with(".zip") {
-        "packzip"
-    } else if lower.ends_with(".emprojects") {
+    if lower.ends_with(".emprojects") {
         "emprojects"
     } else if lower.ends_with(".rgpj") {
         "rgpj"
@@ -389,14 +387,42 @@ pub(crate) fn open_local_bundle_response(
     ))
 }
 
+/// 便携工程把 `@texture/`、`@video/` 的共享素材库文件放在解压目录的 media/textures、media/videos；
+/// 打开时只补缺失文件到本机素材库（不覆盖已有、不改解压目录），之后 @texture/... 照常解析。
+fn import_portable_library(app: &App, root: &Path) {
+    for folder in ["textures", "videos"] {
+        let Ok(rd) = fs::read_dir(root.join("media").join(folder)) else {
+            continue;
+        };
+        let dst = app.projects.join(".moworkshop").join(folder);
+        if fs::create_dir_all(&dst).is_err() {
+            continue;
+        }
+        for entry in rd.flatten() {
+            let name = entry.file_name();
+            let name_str = name.to_string_lossy();
+            if name_str.starts_with('.') || name_str.contains(['/', '\\', ':']) {
+                continue;
+            }
+            if !entry.file_type().is_ok_and(|k| k.is_file()) {
+                continue;
+            }
+            let target = dst.join(&name);
+            if !target.exists() {
+                let _ = fs::copy(entry.path(), &target);
+            }
+        }
+    }
+}
+
 pub(crate) fn open_emproject_path(
     app: &App,
     path: &Path,
     episode: Option<&str>,
 ) -> Result<Value, String> {
     let bytes = fs::read(path).map_err(|e| format!("读不到工程文件：{e}"))?;
-    let (text, _meta) = emproject_v3::decode_container(&bytes)?;
-    let bundle = parse_project_bundle(&text)?;
+    let (text, meta) = emproject_v3::decode_container(&bytes)?;
+    let mut bundle = parse_project_bundle(&text)?;
     let _ = pick_bundle_episode(&bundle, episode)?;
     let stem = project_file_stem(&path.to_string_lossy());
     let title = bundle.doc.meta.name.clone();
@@ -405,25 +431,46 @@ pub(crate) fn open_emproject_path(
         && canonical(&emproject_path(&app.projects, &stem)).as_deref() == canonical(path).as_deref();
     if direct {
         let local_name = safe_name(&stem);
-        open_local_bundle_response(app, &local_name, episode, "emprojects", None)
-    } else {
-        let base_dir = path.parent().filter(|p| !p.as_os_str().is_empty());
-        let (local_name, report) = save_bundle_copy(app, &stem, &title, &bytes, base_dir)?;
-        open_local_bundle_response(app, &local_name, episode, "emprojects", Some(report))
+        return open_local_bundle_response(app, &local_name, episode, "emprojects", None);
     }
+    let portable_dir = path.parent().filter(|p| !p.as_os_str().is_empty()).filter(|p| {
+        p.join("media").is_dir() || p.join("素材索引.json").is_file()
+    });
+    if let Some(root) = portable_dir {
+        let root = canonical(root).unwrap_or_else(|| root.to_path_buf());
+        import_portable_library(app, &root);
+        if let Some(want) = episode.filter(|s| !s.trim().is_empty()) {
+            if let Some(doc) = bundle.docs.get(want).cloned() {
+                bundle.doc = doc;
+                bundle.episode = want.to_string();
+            }
+        }
+        let (ep_out, eps_out) = bundle_episode_list(&bundle, &bundle.episode);
+        bundle.episode = ep_out;
+        bundle.episodes = eps_out;
+        let manifest = bundle.manifest.clone();
+        let res = emproject_v3::auto_resolve_bundle(&mut bundle, &manifest, Some(&root), true);
+        emproject_v3::register_resolved(app, &res);
+        let report = res.report.with_container(&meta);
+        for d in bundle.docs.values() {
+            add_doc_asset_roots(app, d);
+            relink::register(app, d);
+        }
+        add_doc_asset_roots(app, &bundle.doc);
+        relink::register(app, &bundle.doc);
+        register_active_doc(app, &bundle.doc, &root);
+        let local_name = safe_name(&stem);
+        return Ok(build_bundle_response(&local_name, path, &bundle, "emprojects", Some(&report)));
+    }
+    let base_dir = path.parent().filter(|p| !p.as_os_str().is_empty());
+    let (local_name, report) = save_bundle_copy(app, &stem, &title, &bytes, base_dir)?;
+    open_local_bundle_response(app, &local_name, episode, "emprojects", Some(report))
 }
 
 pub(crate) fn inspect_project_path(path: &Path, episode: Option<&str>) -> Result<Value, String> {
     let bytes = fs::read(path).map_err(|e| format!("读不到工程文件：{e}"))?;
     let kind = project_kind_name(&bytes, &path.to_string_lossy());
     match kind {
-        "packzip" => {
-            let info = super::package::inspect_archive(&bytes).map_err(|e| e.to_string())?;
-            Ok(json!({
-                "ok": true, "kind": "packzip", "title": info["title"],
-                "episodes": [], "episode": "", "sourcePath": path.to_string_lossy(),
-            }))
-        }
         "emprojects" => {
             let (text, meta) = emproject_v3::decode_container(&bytes)?;
             let mut bundle = parse_project_bundle(&text)?;
@@ -463,11 +510,6 @@ pub(crate) fn open_project_path(app: &App, path: &Path, episode: Option<&str>) -
     let kind = project_kind_name(&bytes, &path.to_string_lossy());
     match kind {
         "emprojects" => open_emproject_path(app, path, episode),
-        "packzip" => {
-            let imported = super::package::import_archive(app, &bytes).map_err(|e| e.to_string())?;
-            let local_name = imported["name"].as_str().ok_or("完整归档没有生成工程名")?;
-            open_local_bundle_response(app, local_name, None, "packzip", None)
-        }
         "rgpj" => {
             let state = import_and_register(app, path, episode)?;
             let doc = app
@@ -496,7 +538,7 @@ pub(crate) fn open_project_path(app: &App, path: &Path, episode: Option<&str>) -
                 "title": doc.meta.name,
             }))
         }
-        _ => Err("无法识别工程文件：只支持摸工坊 .emprojects、回声工坊 .rgpj 与完整归档 .zip".into()),
+        _ => Err("无法识别工程文件：只支持摸工坊 .emprojects 与回声工坊 .rgpj".into()),
     }
 }
 
@@ -547,7 +589,7 @@ pub(crate) fn read_project_path(app: &App, path: &Path, episode: Option<&str>) -
                 "title": imported.doc.meta.name,
             }))
         }
-        _ => Err("无法识别工程文件：只支持摸工坊 .emprojects、回声工坊 .rgpj 与完整归档 .zip".into()),
+        _ => Err("无法识别工程文件：只支持摸工坊 .emprojects 与回声工坊 .rgpj".into()),
     }
 }
 
@@ -561,18 +603,11 @@ pub(crate) fn open_project_bytes(
 ) -> Result<Value, String> {
     let kind = project_kind_name(bytes, filename);
     if kind == "unknown" {
-        return Err("无法识别工程文件：只支持摸工坊 .emprojects、回声工坊 .rgpj 与完整归档 .zip".into());
+        return Err("无法识别工程文件：只支持摸工坊 .emprojects 与回声工坊 .rgpj".into());
     }
     let stem = project_file_stem(filename);
     if inspect_only {
         return match kind {
-            "packzip" => {
-                let info = super::package::inspect_archive(bytes).map_err(|e| e.to_string())?;
-                Ok(json!({
-                    "ok": true, "kind": "packzip", "title": info["title"],
-                    "episodes": [], "episode": "", "filename": filename,
-                }))
-            }
             "emprojects" => {
                 let (text, meta) = emproject_v3::decode_container(bytes)?;
                 let mut bundle = parse_project_bundle(&text)?;
@@ -598,11 +633,6 @@ pub(crate) fn open_project_bytes(
                 }))
             }
         };
-    }
-    if kind == "packzip" {
-        let imported = super::package::import_archive(app, bytes).map_err(|e| e.to_string())?;
-        let local_name = imported["name"].as_str().ok_or("完整归档没有生成工程名")?;
-        return open_local_bundle_response(app, local_name, None, "packzip", None);
     }
     if kind == "emprojects" {
         let (text, _meta) = emproject_v3::decode_container(bytes)?;

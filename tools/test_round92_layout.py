@@ -16,6 +16,33 @@ MEASURE = """() => {
 }"""
 
 
+
+def portable_zip(z, folder=None):
+    """Check a 第 116 轮 portable project ZIP: <工程>/<工程>.emprojects + media/... + README.txt + 素材索引.json."""
+    import gzip, struct, zlib
+    names=z.namelist()
+    tops={n.split('/',1)[0] for n in names if n}
+    assert len(tops)==1,sorted(tops)[:6]
+    folder=folder or next(iter(tops))
+    assert folder in tops,(folder,sorted(tops)[:6])
+    em_name=f'{folder}/{folder}.emprojects'
+    assert em_name in names and f'{folder}/README.txt' in names and f'{folder}/素材索引.json' in names,names[:8]
+    assert all(n.startswith(folder+'/') for n in names if n),names[:8]
+    raw=z.read(em_name)
+    assert raw.startswith(b'EMPROJ3\n'),raw[:8]
+    flags,hlen,hcrc,pcrc,rlen=struct.unpack('<IIIIQ',raw[8:32])
+    header=raw[32:32+hlen];body=raw[32+hlen:]
+    assert (zlib.crc32(header)&0xffffffff)==hcrc and (zlib.crc32(body)&0xffffffff)==pcrc
+    data=gzip.decompress(body) if (flags&1) else body
+    assert len(data)==rlen
+    env=json.loads(data.decode('utf8'))
+    assert env.get('format')=='emprojects' and env.get('version')==3,env.get('format')
+    doc={**env['project'],**env['doc']}
+    index=json.loads(z.read(f'{folder}/素材索引.json'))
+    assert index.get('projectFile')==f'{folder}.emprojects',index.get('projectFile')
+    return folder,doc,index,names
+
+
 def snapshot(page, name):
     idle(page, 250)
     page.screenshot(path=str(REPORT / (name+'.png')),animations='disabled')
