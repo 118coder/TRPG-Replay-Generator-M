@@ -664,7 +664,7 @@
             if (MW.S.doc.meta.name !== r.name) {
               MW.S.doc.meta.name = r.name;
               MW.S.ui.dirty = false;
-              MW.Home?.remember?.({ name: r.name, title: r.name });
+              MW.Home?.remember?.({ name: r.name, title: r.name, kind: 'local' });
               MW.emit('meta'); MW.emit('doc'); MW.emit('save-state');
             }
           },

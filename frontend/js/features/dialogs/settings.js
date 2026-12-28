@@ -116,6 +116,58 @@
         MW.emit('doc');
         MW.autosave();
       };
+      // 工程保存位置：默认程序同目录 projects；桌面版可改成玩家自选目录（写 settings.json 后重启生效）。
+      const projDirPath = box.querySelector('#setProjDirPath');
+      if (projDirPath) {
+        const resetBtn = box.querySelector('#setProjDirReset');
+        const changeBtn = box.querySelector('#setProjDirChange');
+        const openBtn = box.querySelector('#setProjDirOpen');
+        let loc = null;
+        const loadLoc = async () => {
+          try { loc = await MW.native.projectsLocation(); } catch (e) { loc = null; }
+          if (!projDirPath.isConnected) return;
+          projDirPath.textContent = (loc && loc.dir) || '未知';
+          projDirPath.title = loc && loc.custom ? ('自定义目录；默认：' + (loc.defaultDir || '')) : ('默认：' + ((loc && loc.defaultDir) || ''));
+          if (resetBtn) resetBtn.hidden = !(loc && loc.custom);
+          if (changeBtn) changeBtn.disabled = !(MW.native.isNative && MW.native.isNative());
+        };
+        loadLoc();
+        const switchTo = async (dir, title2) => {
+          const target = dir == null ? ((loc && loc.defaultDir) || '') : dir;
+          if (!target) return;
+          const ok = await MW.native.confirm(
+            (dir == null ? '恢复为默认目录：\n' : '工程将保存到：\n') + target
+            + '\n\n原目录里的工程不会自动搬过去；需要的话请手动复制 .emprojects 和 .moworkshop 文件夹。\n设置后会立即重启摸工坊。继续吗？',
+            title2 || '更改工程保存位置');
+          if (!ok) return;
+          try {
+            const r = await MW.native.setProjectsDir(dir == null ? '' : dir);
+            projDirPath.textContent = (r && r.dir) || target;
+            if (resetBtn) resetBtn.hidden = dir != null;
+            MW.toast('已切换到新目录，正在重启…', 'ok', 3000);
+            setTimeout(() => { MW.native.restartApp(); }, 600);
+          } catch (e) { MW.toast('更改失败：' + (e.message || e), 'err', 5200); }
+        };
+        if (openBtn) openBtn.onclick = async () => {
+          const dir = (loc && loc.dir) || projDirPath.textContent || '';
+          if (!dir || dir === '未知') return;
+          const ok = await MW.native.openPath(dir);
+          if (!ok) MW.toast('请在资源管理器打开：' + dir, 'warn', 4200);
+        };
+        if (changeBtn) changeBtn.onclick = async () => {
+          if (!(MW.native.isNative && MW.native.isNative())) {
+            return MW.toast('浏览器版请在启动网页服务时用 --projects 指定工程目录', 'warn', 4600);
+          }
+          const cur = (loc && loc.dir) || '';
+          let picked = '';
+          try { picked = await MW.native.pickDirectory({ title: '选择工程保存文件夹', initialDir: cur }); }
+          catch (e) { return MW.toast('无法打开文件夹选择框：' + (e.message || e), 'warn'); }
+          if (!picked) return;
+          if (String(picked).replace(/[\\/]+$/, '') === String(cur).replace(/[\\/]+$/, '')) return MW.toast('已经是当前目录了');
+          await switchTo(picked, '更改工程保存位置');
+        };
+        if (resetBtn) resetBtn.onclick = () => switchTo(null, '恢复默认工程目录');
+      }
       // 外观：明暗 / 皮肤（都只走 MW.Skin，业务这边不关心皮肤细节）
       if (window.MW.Skin) {
         const themeSeg = box.querySelector('#setTheme');
