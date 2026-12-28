@@ -1,13 +1,13 @@
 //! 在副本上改写路径。彩排重新打开刚生成的 zip；解析时完全不访问当前工程的素材目录。
 use super::{
-    asset_target, has_wildcard, kernel_build, media_links, resolve_wildcard_files, safe_name,
-    urlencode, wildcard_match, App, ProjectDoc,
+    asset_target, emproject_path, has_wildcard, kernel_build, media_links,
+    resolve_wildcard_files, safe_name, urlencode, wildcard_match, App, ProjectDoc,
 };
 use serde_json::{json, Value};
 use std::{
     collections::{BTreeSet, HashMap},
     fs::{self, File},
-    io::{self, Cursor, Write},
+    io::{self, Cursor, Read, Write},
     path::{Component, Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -229,10 +229,10 @@ pub(crate) fn import_archive(app: &App, bytes: &[u8]) -> Result<Value> {
                 return Err(format!(
                     "完整归档里的素材库文件 {} 与本机已有文件内容不同，请先备份或重命名本机同名文件再导入",
                     rel.display()
-                ));
+                ).into());
             }
         } else if dest.exists() {
-            return Err(format!("素材库目标路径被占用：{}", rel.display()));
+            return Err(format!("素材库目标路径被占用：{}", rel.display()).into());
         } else {
             copies.push((from, dest));
         }
@@ -244,14 +244,14 @@ pub(crate) fn import_archive(app: &App, bytes: &[u8]) -> Result<Value> {
                 for p in &created {
                     let _ = fs::remove_file(p);
                 }
-                return Err(format!("创建素材库目录失败：{e}"));
+                return Err(format!("创建素材库目录失败：{e}").into());
             }
         }
         if let Err(e) = fs::copy(&from, &dest) {
             for p in &created {
                 let _ = fs::remove_file(p);
             }
-            return Err(format!("复制归档素材库文件失败：{e}"));
+            return Err(format!("复制归档素材库文件失败：{e}").into());
         }
         created.push(dest);
     }
@@ -263,7 +263,7 @@ pub(crate) fn import_archive(app: &App, bytes: &[u8]) -> Result<Value> {
         for p in &created {
             let _ = fs::remove_file(p);
         }
-        return Err(format!("放置完整归档工程失败：{e}"));
+        return Err(format!("放置完整归档工程失败：{e}").into());
     }
     Ok(json!({ "ok": true, "name": target, "title": target, "path": dest_dir.to_string_lossy() }))
 }
