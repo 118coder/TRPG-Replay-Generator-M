@@ -331,7 +331,7 @@ fn cleanup_stale_archive_uploads(root: &Path) {
     }
 }
 
-pub(crate) fn archive_upload_begin(app: &App, filename: &str, size: u64) -> Result<Value, String> {
+pub(crate) fn archive_upload_begin(app: &App, filename: &str, size: u64) -> std::result::Result<Value, String> {
     let label = Path::new(filename)
         .file_name()
         .map(|s| s.to_string_lossy().to_string())
@@ -364,7 +364,7 @@ pub(crate) fn archive_upload_chunk(
     id: &str,
     offset: u64,
     data: &str,
-) -> Result<Value, String> {
+) -> std::result::Result<Value, String> {
     if !archive_upload_valid_id(id) {
         return Err("上传编号不合法".into());
     }
@@ -399,7 +399,7 @@ pub(crate) fn archive_upload_chunk(
     Ok(json!({ "ok": true, "bytes": next }))
 }
 
-pub(crate) fn archive_upload_inspect(app: &App, id: &str) -> Result<Value, String> {
+pub(crate) fn archive_upload_inspect(app: &App, id: &str) -> std::result::Result<Value, String> {
     if !archive_upload_valid_id(id) {
         return Err("上传编号不合法".into());
     }
@@ -412,7 +412,7 @@ pub(crate) fn archive_upload_inspect(app: &App, id: &str) -> Result<Value, Strin
     Ok(info)
 }
 
-pub(crate) fn archive_upload_finish(app: &App, id: &str) -> Result<Value, String> {
+pub(crate) fn archive_upload_finish(app: &App, id: &str) -> std::result::Result<Value, String> {
     if !archive_upload_valid_id(id) {
         return Err("上传编号不合法".into());
     }
@@ -425,7 +425,7 @@ pub(crate) fn archive_upload_finish(app: &App, id: &str) -> Result<Value, String
     result
 }
 
-pub(crate) fn archive_upload_cancel(app: &App, id: &str) -> Result<Value, String> {
+pub(crate) fn archive_upload_cancel(app: &App, id: &str) -> std::result::Result<Value, String> {
     if !archive_upload_valid_id(id) {
         return Err("上传编号不合法".into());
     }
