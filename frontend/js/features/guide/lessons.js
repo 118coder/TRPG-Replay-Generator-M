@@ -59,7 +59,7 @@
     {id:'effects',section:'演出台',title:'特效控件为什么是空的？',keywords:'效果控件 滤镜 预设 旋转 透明度 位置 参数 空白',intro:'没有添加特效时，这里只显示提示。图层本身的变换在时间轴里。',notes:['先选图层。点「位置与透明度」会定位到变换数值，或者点图层名前的三角。','要加效果，点「浏览效果预设」，按名称或首字母搜索，把预设拖到目标层。小屏幕会先打开右侧抽屉。','切到「特效控件」修改已经添加的参数。纯声音没有画面效果，请到「图层属性」调音量和播放速度。']},
     {id:'layers',section:'演出台',title:'调整图层顺序和组合',keywords:'排序 上移 下移 删除 空对象 解绑 父级 预合成 锁定',intro:'拖左侧名字改前后顺序，拖时间条改出现时间。',notes:['拖图层名到目标层的上方或下方。按住 Shift 连选、Ctrl 加选，也可按 Alt + ↑ / ↓ 一起移动。同一文件夹内排序，锁定图层需先解锁。','空对象只控制变换，删除时子层保留。普通组合要先解散。锁住的成员要先解锁。','找不到图层时，清空筛选框，点「全部」，再检查次要层开关、文件夹和预合成层级。']},
     {id:'battle',section:'战斗剧本',title:'把战斗记录排成一段演出',keywords:'跑团 战斗剧本 日志 回合 战棋 战旗 界面控件 行动槽 敌我阵营 指令栏 HP 技能 序列帧 镜头 导出',intro:'不算命中率，也不限制谁先动。按自己的记录排好动作，随时点画面下方的片段修改。',
-      notes:['点「战斗剧本」或按 5，在工程数据库点「新增角色卡」，从媒体库点一张立绘，填 HP、勾技能。试播后按 Ctrl+S 保存，备卡不用新建战斗。','点右上角「新建战斗剧本」，会复制当前卡片。在「战斗剧本与界面编辑」写行动、点行预览。在「界面控件与外观」勾选控件，换图、改字体、拖到合适位置。','点「战斗演出开始」，选角色，点顶视图的空格摆棋。至少放两人，点「进入战斗」，再点棋子画路线或选目标攻击、互动。伤害填负数是回血。','点「说一句」或在记录前插对白。底部片段可以单独回放；同一回合可拖动换序，后续站位和血量会重算。','「放到演出台」只改草稿，选战棋层可再编辑。要接到现有台词后，选底部的原剧本对白，点「转到专业模式」核对行号。','用自己的立牌或序列图时，请用工程打包带走素材。只拷贝剧本没有图片。']},
+      notes:['点「战斗剧本」或按 5，在工程数据库点「新增角色卡」，从媒体库点一张立绘，填 HP、勾技能。试播后按 Ctrl+S 保存，备卡不用新建战斗。','点右上角「新建战斗剧本」，会复制当前卡片。在「战斗剧本与界面编辑」写行动、点行预览。在「界面控件与外观」勾选控件，换图、改字体、拖到合适位置。','点「战斗演出开始」，选角色，点顶视图的空格摆棋。至少放两人，点「进入战斗」，再点棋子画路线或选目标攻击、互动。伤害填负数是回血。','点「说一句」或在记录前插对白。底部片段可以单独回放；同一回合可拖动换序，后续站位和血量会重算。','「放到演出台」只改草稿，选战棋层可再编辑。要接到现有台词后，选底部的原剧本对白，点「转到专业模式」核对行号。','用自己的立牌或序列图时，请导出「便携工程 ZIP」带走素材。只拷贝剧本没有图片。']},
     {id:'save',section:'保存',title:'保存模板、应用与另存',keywords:'剧本 工程 覆盖 草稿 更新 插入 副本 保存 退出',intro:'模板可以重复套用，应用才是把演出写回剧本。',notes:['保存模板会保留候场容器；应用到剧本只插入已上场的图层。确认前看清插入行。','从剧本已有演出进入，原位修改选「应用修改到剧本」，需要第二份才选「插入副本」。','练习中点结束练习，能用新名字另存；不保存会回到原处。教程点「返回目录」会放弃本次练习。']},
     {id:'timeline',section:'专业模式',title:'只看选中的一段画面',keywords:'区间 回放 复看 播放 循环 剪辑 入点 出点 X I O',intro:'先圈范围再看效果，不必每次从片头播放。',notes:['选中要看的小节，按 X 设置复看范围。也可以分别按 I 和 O 设置起点和终点。','按 Shift + 空格播放这个范围。它不会裁短视频或改写剧本。','键盘没反应时先退出文字输入或弹窗，再点时间轴。']},
     {id:'n-audio',mode:'normal',section:'普通模式',title:'分清音效和背景音乐',keywords:'普通模式 音频素材 音效 背景音乐 筛选',intro:'打开音频素材页，用类型筛选找出背景音乐和音效。只改界面筛选，不动剧本。',notes:['在普通模式的左栏点「音频」分类，打开音频素材页。','在「按素材类型筛选」下拉中选择背景音乐，只会保留 BGM 卡片。','再切回「音频」类型，看看音效卡片。筛选只是查看，不会删除素材。'],line:1,
@@ -80,12 +80,13 @@
         ['#cmTlFilter','筛选一个不存在的名字','在时间轴筛选框里输入「不存在」，观察无匹配提示。',()=>document.querySelector('#cmTlCount')?.textContent==='无匹配'&&!!document.querySelector('#cmTracks [data-cm="clearTlFilter"]'),{example:'不存在',fill(el){el.value='不存在';}}],
         ['#cmTracks [data-cm="clearTlFilter"]','一键清除筛选，找回图层','点无匹配提示里的「清除筛选」，图层会回来，播放头不动。',()=>!document.querySelector('#cmTlFilter').value&&document.querySelectorAll('#cmTracks .cm-layer-row').length>=3]
       ),success:'筛选词清空后，所有图层都回来了。清除筛选只改界面，不会删除、隐藏或移动图层。'},
-    {id:'export-preset',mode:'pro',section:'专业模式',title:'导出前选对场景预设',keywords:'导出 预设 PR 精剪 发 B 站 便携工程 SRT',intro:'打开导出面板，先选 PR 精剪，再切回 B 站成片；这里只选预设，不启动导出。',line:1,
-      notes:['右上角「导出」打开导出面板，不点最终导出。','「进 PR 精剪」是多轨 XML 加 SRT；确认对应选项出现。','再点「发 B 站 / 常规成片」，看输出格式回到 MP4 并带字幕。'],steps:actions(
+    {id:'export-preset',mode:'pro',section:'专业模式',title:'导出前选对场景预设',keywords:'导出 预设 PR 精剪 发 B 站 便携工程 SRT',intro:'打开导出面板，依次看 PR 精剪、B 站成片和便携工程；这里只选预设，不启动导出。',line:1,
+      notes:['右上角「导出」打开导出面板，不点最终导出。','「进 PR 精剪」是多轨 XML 加 SRT；确认对应选项出现。','再点「发 B 站 / 常规成片」，看输出格式回到 MP4 并带字幕。','最后点「便携工程」，它是标准 .emprojects + 同目录素材 ZIP；解压后直接打开里面的 .emprojects 就能继续编辑。'],steps:actions(
         ['#exportBtn','打开导出面板','点右上角的「导出」按钮。',()=>!!document.querySelector('#modalRoot.open [data-exp-preset="pr"]')],
         ['#modalRoot.open [data-exp-preset="pr"]','选择「进 PR 精剪」','这个预设输出多轨 XML 和 SRT，方便交给 Premiere。',()=>!!document.querySelector('#expXmlSrt')?.checked&&!document.querySelector('#expXmlOpts')?.hidden],
-        ['#modalRoot.open [data-exp-preset="bilibili"]','切到「发 B 站 / 常规成片」','还没有导出文件。看清楚 MP4 和字幕选项即可。',()=>document.querySelector('#movieFormat')?.value==='mp4'&&!!document.querySelector('#movieSrt')?.checked]
-      ),success:'你认识了三个导出预设：发 B 站成片、进 PR 精剪和便携工程。练习到此结束，没有真正开始导出。'},
+        ['#modalRoot.open [data-exp-preset="bilibili"]','切到「发 B 站 / 常规成片」','还没有导出文件。看清楚 MP4 和字幕选项即可。',()=>document.querySelector('#movieFormat')?.value==='mp4'&&!!document.querySelector('#movieSrt')?.checked],
+        ['#modalRoot.open [data-exp-preset="share"]','切到「便携工程」','这个预设整理标准 .emprojects 和同目录素材 ZIP，导出后会自动彩排；这里只选预设，不点开始导出。',()=>!!document.querySelector('#modalRoot.open [data-exp-preset="share"]')?.classList.contains('active')&&!!document.querySelector('#modalRoot.open .export-card[data-fmt="pack"].active')]
+      ),success:'你认识了三个导出预设：发 B 站成片、进 PR 精剪和便携工程 ZIP。练习到此结束，没有真正开始导出。'},
     {id:'move-two-keys',mode:'stage',section:'演出台',title:'写两段位置关键帧',keywords:'演出台 关键帧 位置 变换 移动 两段',intro:'在同一角色上先记第 24 帧的位置，再记第 48 帧的位置，做成一段移动。',script:'<background>:bg_street\n[小白]:走到这里，刚好能看见那扇门。\n[小黑]:我在这儿等你。',line:2,
       steps:actions(
         ['#cmRack [data-cm="hubQuick:duet"]','打开双人镜头','点「双人立绘互动」。这是练习副本。',()=>document.body.dataset.cmPage==='edit'&&MW.Composer.doc?.layers.filter(l=>l.type==='角色').length===2],

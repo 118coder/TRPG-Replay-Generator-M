@@ -228,12 +228,12 @@
       "file": "docs/normal/project.md",
       "section": "normal",
       "title": "保存、导出与备份",
-      "summary": "打开新建、保存工作流、导出视频/PR/工程/打包和找回素材。",
+      "summary": "打开新建、保存工作流、导出视频/PR/便携工程 ZIP 和找回素材。",
       "tags": [
         "保存",
         "导出",
         "备份",
-        "打包",
+        "便携工程",
         "PR",
         "找回素材"
       ],
@@ -316,7 +316,7 @@
         "导出",
         "SRT",
         "MP4",
-        "打包"
+        "便携工程"
       ],
       "mode": "pro",
       "minutes": 5
@@ -675,11 +675,12 @@
       "file": "docs/courses/export-preset.md",
       "section": "courses",
       "title": "导出前选对场景预设",
-      "summary": "认识 B 站成片、PR 精剪、打包分享三种导出起点。",
+      "summary": "认识 B 站成片、PR 精剪、便携工程 ZIP 三种导出起点。",
       "tags": [
         "导出",
         "PR",
         "B站",
+        "便携工程",
         "实战课",
         "function"
       ],
@@ -899,16 +900,18 @@
       "level": "function",
       "mode": "pro",
       "title": "导出前选对场景预设",
-      "summary": "认识 B 站成片、PR 精剪、打包分享三种导出起点。",
+      "summary": "认识 B 站成片、PR 精剪、便携工程 ZIP 三种导出起点。",
       "minutes": 2,
       "skills": [
         "导出",
-        "PR 预设"
+        "PR 预设",
+        "便携工程"
       ],
       "tags": [
         "导出",
         "PR",
-        "B站"
+        "B站",
+        "便携工程"
       ]
     },
     {

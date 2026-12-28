@@ -327,7 +327,7 @@
     const snap = pkg.snapshot;
     const docText = JSON.stringify(snap.doc);
     const size = D.utf8Length(docText);
-    if (size > D.LIMITS.maxSnapshotBytes) throw new Error('恢复包里的工程超过 12 MB，未导入；请拆分剧集或改用完整工程打包');
+    if (size > D.LIMITS.maxSnapshotBytes) throw new Error('恢复包里的工程超过 12 MB，未导入；请拆分剧集或改用便携工程 ZIP');
     const fp = D.fingerprint(docText);
     const key = 'imported:' + D.fingerprint([snap.title, snap.episode, snap.at, snap.kind, fp].join('|'));
     const now = Number.isFinite(Number(opts.at)) ? Number(opts.at) : Date.now();
