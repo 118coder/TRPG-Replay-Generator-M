@@ -6,13 +6,19 @@ on:
   push:
     branches: [tauri2]
     paths:
+      # 只改 frontend 不触发重编 EXE：前端迭代走 frontend-hot.yml，替换 frontend/ 目录即可热更；
+      # 需要重新发布便携版/单文件版时手动 dispatch 本流程。
       - 'src-tauri/**'
       - 'crates/**'
-      - 'frontend/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
       - '.github/workflows/build-tauri.yml'
 
 permissions:
   contents: write
+concurrency:
+  group: build-tauri-${{ github.ref }}
+  cancel-in-progress: true
 env:
   PYTHONUTF8: '1'
 

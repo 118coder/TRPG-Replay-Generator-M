@@ -1,0 +1,65 @@
+name: Frontend Hot Pack (前端热更包)
+
+# 演示阶段只改前端（页面/样式/交互/内置手册/词条）时用这条流程：
+# 不编译 Rust，几十秒出一个几 MB 的 frontend-hot.zip，下载后覆盖演示目录的 frontend/ 并重启即可。
+on:
+  workflow_dispatch:
+  push:
+    branches: [tauri2]
+    paths:
+      - 'frontend/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: frontend-hot-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHONUTF8: '1'
+  PYTHONDONTWRITEBYTECODE: '1'
+
+jobs:
+  pack:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: 前端脚本语法检查
+        shell: pwsh
+        run: |
+          $failed = 0
+          Get-ChildItem frontend/js -Recurse -Filter *.js |
+            Where-Object { $_.FullName -notmatch '\\vendor\\' } |
+            ForEach-Object {
+              node --check $_.FullName
+              if ($LASTEXITCODE -ne 0) { $failed = 1 }
+            }
+          if ($failed) { exit 1 }
+
+      - name: 内置手册内容检查
+        run: python -B tools/test_guide_content.py
+
+      - name: 打包 frontend 热更包
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Compress-Archive -Path frontend -DestinationPath dist/frontend-hot.zip -CompressionLevel Optimal
+          $z = Get-Item dist/frontend-hot.zip
+          Write-Host ("frontend-hot.zip: {0} bytes" -f $z.Length)
+
+      - name: Upload 前端热更包
+        uses: actions/upload-artifact@v4
+        with:
+          name: MoWorkshop-Frontend
+          path: dist/frontend-hot.zip
+          retention-days: 7
+          if-no-files-found: error
