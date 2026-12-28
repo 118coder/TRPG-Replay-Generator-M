@@ -187,7 +187,7 @@
             const r = await MW.replaceProject(()=>MW.api.rgpjOpen(path,ep||null),{source:true});
             if(!r)return;
             if(r.kind === 'rgpj') MW.Atelier?.save('lastRgpj',r.sourcePath||path);
-            else MW.Home?.remember({name:r.name||r.doc.meta.name,title:r.doc.meta.name||r.name,episode:r.episode||''});
+            else MW.Home?.remember({name:r.name||r.doc.meta.name,title:r.doc.meta.name||r.name,episode:r.episode||'',kind:'local',path:path});
             close();
             const pt = r.portability;
             const healed = pt && pt.autoRelinked > 0
@@ -1088,6 +1088,7 @@
         <div class="settings-panes">
           <div class="settings-pane active" data-pane="general">
             <div class="setting-line"><div class="sl"><div class="t">自动保存</div><div class="d">改动后 1.6 秒写入 projects 目录</div></div><div class="sc"><div class="toggle ${localStorage.getItem('mw.autosave') !== 'off' ? 'on' : ''}" data-set="autosave"></div></div></div>
+            <div class="setting-line"><div class="sl"><div class="t">工程保存位置</div><div class="d">默认在程序同目录的 <span class="mono">projects</span>（单文件版与便携版都一样）；当前：<span class="mono" id="setProjDirPath">读取中…</span></div></div><div class="sc"><button class="btn small ghost" id="setProjDirReset" type="button" hidden>恢复默认</button><button class="btn small ghost" id="setProjDirOpen" type="button">打开目录</button><button class="btn small ghost" id="setProjDirChange" type="button">更改目录…</button></div></div>
             <div class="setting-line"><div class="sl"><div class="t">工程名</div><div class="d">${MW.S.doc ? '同时用于导出文件名' : '打开工程后可修改'}</div></div><div class="sc"><input class="input" id="setName" value="${esc(MW.S.doc?.meta?.name || '')}" ${MW.S.doc ? '' : 'disabled placeholder="未打开工程"'}></div></div>
             ${Object.entries(settings.readingOptions).map(([key,[label,options]])=>`<label class="setting-line"><span class="sl"><span class="t">${label}</span></span><span class="sc"><select class="select" data-reading="${key}">${Object.entries(options).sort(([a],[b])=>Number(b==='auto')-Number(a==='auto')).map(([v,t])=>`<option value="${v}" ${document.documentElement.dataset[key]===v?'selected':''}>${t}</option>`).join('')}</select></span></label>`).join('')}
             <div class="setting-actions"><button class="btn small ghost" id="readingReset" type="button">恢复阅读设置</button></div>

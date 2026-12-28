@@ -404,6 +404,7 @@ pub(crate) fn list_projects(dir: &Path) -> Vec<Value> {
                     "assetCount": asset_count,
                     "portable": portable,
                     "file": format!("{}.{}", stem, EMPROJECT_EXT),
+                    "path": path.to_string_lossy(),
                 }));
             } else if is_dir {
                 legacy.push((file_name, path));
@@ -433,6 +434,7 @@ pub(crate) fn list_projects(dir: &Path) -> Vec<Value> {
             "hasScript": folder.join("script.rgl").exists(),
             "format": "legacy",
             "file": name,
+            "path": folder.to_string_lossy(),
         }));
     }
     out.sort_by(|a, b| {

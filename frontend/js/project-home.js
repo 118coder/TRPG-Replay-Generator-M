@@ -35,26 +35,26 @@
   function rows(){
     const raw=recent||[], projects=[], byPath=new Map(), locals=[], byLocal=new Map();
     raw.forEach((r,i)=>{
-      if(!r.path)return;
+      if(!r.path||r.kind==='local')return;
       const k=normPath(r.path);
       if(byPath.has(k))return;
       const g={kind:'rgpj',key:'rgpj:'+k,title:r.title||baseName(r.path),path:r.path,episode:r.episode||'',at:r.at||0,order:i};
       byPath.set(k,g); projects.push(g);
     });
     raw.forEach((r,i)=>{
-      if(r.path)return;
+      if(r.path && r.kind!=='local')return;
       const name=r.name||r.title||'';
       const slot=slotParts(name);
       if(slot){
         // 本地副本：对得上某个 .rgpj 工程就并进去；对不上就按「标题」归并同一个工程的各集存档。
         const owner=projects.find(g=>slotName(g.title,g.path,slot.episode)===name);
         if(owner){owner.order=Math.min(owner.order,i);if((r.at||0)>(owner.at||0)){owner.at=r.at||0;owner.episode=slot.episode;}return;}
-        if(byLocal.has('base:'+slot.base)){const g=byLocal.get('base:'+slot.base);g.order=Math.min(g.order,i);if((r.at||0)>(g.at||0)){g.at=r.at||0;g.name=name;}return;}
-        const g={kind:'local',key:'localbase:'+slot.base,title:slot.base,name,at:r.at||0,order:i};
+        if(byLocal.has('base:'+slot.base)){const g=byLocal.get('base:'+slot.base);g.order=Math.min(g.order,i);if((r.at||0)>(g.at||0)){g.at=r.at||0;g.name=name;}if(r.path&&!g.path)g.path=r.path;return;}
+        const g={kind:'local',key:'localbase:'+slot.base,title:slot.base,name,path:r.path||'',at:r.at||0,order:i};
         byLocal.set('base:'+slot.base,g); locals.push(g); return;
       }
-      if(byLocal.has('name:'+name))return;
-      const g={kind:'local',key:'local:'+name,title:r.title||name,name,at:r.at||0,order:i};
+      if(byLocal.has('name:'+name)){const g=byLocal.get('name:'+name);if(r.path&&!g.path)g.path=r.path;return;}
+      const g={kind:'local',key:'local:'+name,title:r.title||name,name,path:r.path||'',at:r.at||0,order:i};
       byLocal.set('name:'+name,g); locals.push(g);
     });
     return [...projects,...locals].sort((a,b)=>a.order-b.order);
@@ -66,27 +66,31 @@
   function remember(item){
     if(!item||!(item.name||item.path))return;
     const list=recent||[], it={...item,at:Date.now()};
-    if(it.path){
+    const isRgpjRec=r=>!!r.path && r.kind!=='local';
+    if(it.path && it.kind!=='local'){
       // .rgpj 工程：同一路径只留一条，剧集记作「上次打开的集」。
       const k=normPath(it.path);
-      store([it,...list.filter(r=>!r.path||normPath(r.path)!==k)]);
+      store([it,...list.filter(r=>!isRgpjRec(r)||normPath(r.path)!==k)]);
       return;
     }
     const slot=slotParts(it.name);
     if(slot){
       // 本地副本：已有来源工程条目就更新它的「上次剧集」并提到最前，不另起一行。
-      const owner=list.find(r=>r.path && slotName(r.title||baseName(r.path),r.path,slot.episode)===it.name);
+      const owner=list.find(r=>isRgpjRec(r) && slotName(r.title||baseName(r.path),r.path,slot.episode)===it.name);
       if(owner){store([{...owner,episode:slot.episode,at:it.at},...list.filter(r=>r!==owner)]);return;}
-      const sameBase=r=>!r.path && slotParts(r.name)?.base===slot.base;
+      const sameBase=r=>!isRgpjRec(r) && slotParts(r.name)?.base===slot.base;
       store([{...it,title:slot.base},...list.filter(r=>!sameBase(r)&&r.name!==it.name)]);
       return;
     }
-    store([it,...list.filter(r=>r.path||r.name!==it.name)]);
+    store([it,...list.filter(r=>isRgpjRec(r)||r.name!==it.name)]);
   }
   function draw(){
     const list=rows();
     $('#clearRecent').disabled=!list.length;
-    $('#recentList').innerHTML=list.map((r,i)=>`<button data-recent="${i}"><strong>${esc(r.title)}</strong><span>${esc(r.kind==='rgpj'?r.path:'本地项目')}</span></button>`).join('') || '<p>暂无最近项目。打开或新建项目后，会显示在这里。</p>';
+    $('#recentList').innerHTML=list.map((r,i)=>{
+      const where=r.kind==='rgpj'?r.path:(r.path||'本地项目');
+      return `<button data-recent="${i}" title="${esc(where)}"><strong>${esc(r.title)}</strong><span>${esc(where)}</span></button>`;
+    }).join('') || '<p>暂无最近项目。打开或新建项目后，会显示在这里。</p>';
   }
   async function show(){
     document.body.dataset.home='1';document.title='摸工坊 · 最近项目';
@@ -96,9 +100,19 @@
     try{
       const {projects=[],rgpj=[]}=await MW.api.projects();
       if(!homeActive())return;
+      const dir=String(MW.S.server?.projectsDir||'').replace(/[\\/]+$/,'');
+      const pathOf=p=>p.path||(dir?dir+'\\'+(p.file||p.name+'.emprojects'):'');
       const valid=projects.filter(p=>p.updated).sort((a,b)=>b.updated-a.updated);
+      const validNames=new Set(valid.map(p=>p.name));
+      // 本地工程记录补全保存路径；首页「最近项目」里本地项目也直接显示完整路径。
+      for(const r of (recent||[])){
+        if(r.path && r.kind!=='local')continue;
+        if(!r.kind&&!r.path){const p=valid.find(x=>x.name===r.name);if(p){r.kind='local';r.path=pathOf(p);}}
+      }
       // 初次使用从已有项目建立历史，之后尊重清除历史的选择。
-      store(recent===null?[...valid,...rgpj]:recent.filter(r=>r.path||valid.some(p=>p.name===r.name)));
+      store(recent===null
+        ?[...valid.map(p=>({name:p.name,title:p.title,kind:'local',path:pathOf(p),at:(p.updated||0)*1000})),...rgpj]
+        :recent.filter(r=>r.kind==='local'?validNames.has(r.name):!!r.path));
     }catch(e){recent??=[];MW.toast('读取项目列表失败：'+e.message,'warn');}
     draw();
   }

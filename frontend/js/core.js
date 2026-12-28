@@ -189,6 +189,28 @@
         }
       },
       isNative: hasTauri,
+      /** 当前工程保存位置。桌面版读宿主配置（默认在程序同目录 projects，可自定义）；浏览器版只读服务端返回的当前目录。 */
+      projectsLocation: async () => {
+        if (hasTauri()) {
+          try { return await invoke('projects_location'); } catch (e) { /* 回退服务端信息 */ }
+        }
+        return { dir: (MW.S.server && MW.S.server.projectsDir) || '', defaultDir: '', custom: null, editable: false };
+      },
+      /** 设置自定义工程目录；传空字符串恢复默认（程序同目录 projects）。返回 { ok, dir }，需重启生效。 */
+      setProjectsDir: async (dir) => {
+        if (!hasTauri()) throw new Error('浏览器版请在启动网页服务时用 --projects 指定工程目录');
+        return await invoke('set_projects_dir', { dir: dir || '' });
+      },
+      /** 在系统文件管理器里打开目录。 */
+      openPath: async (path) => {
+        if (!hasTauri()) return false;
+        try { await invoke('open_path', { path: path || '' }); return true; } catch (e) { return false; }
+      },
+      /** 改完工程保存位置后重启程序。 */
+      restartApp: async () => {
+        if (!hasTauri()) return false;
+        try { await invoke('restart_app'); return true; } catch (e) { return false; }
+      },
     };
   })();
   MW.native = nativeDialog;
@@ -1501,7 +1523,7 @@
       S.ui.dirty = false;
       savedSig = docSignature(owner);
       S.ui.lastSaved = Date.now();
-      MW.Home?.remember({name:r.name||name,title:name});
+      MW.Home?.remember({name:r.name||name,title:name,kind:'local',path:r.path||''});
       S.ui.saveError = null;
       MW.emit('save-state');
       if (!silent && MW.BattleWorkspace?.unsaved) MW.toast('工程已保存，但战斗排演还没写入。请在战斗剧本中转到专业模式，再保存工程。','warn',5000);
@@ -1573,7 +1595,7 @@
       if(!await MW.confirmReplace())return;
       const r=await MW.replaceProject(()=>API.load(name));
       if(r){
-        MW.Home?.remember({name,title:r.doc.meta.name||name});
+        MW.Home?.remember({name,title:r.doc.meta.name||name,kind:'local'});
         const pt=r.portability;
         const healed=pt&&pt.autoRelinked>0?`（已自动找回 ${pt.autoRelinked} 个素材${pt.relinkedByFingerprint>0?`，其中 ${pt.relinkedByFingerprint} 个按内容指纹识别`:''}）`:(pt&&pt.missing>0?`（仍有 ${pt.missing} 个素材待定位）`:'');
         MW.toast(`已打开「${r.doc.meta.name || name}」${healed}`,pt&&pt.missing>0?'warn':'ok');

@@ -211,6 +211,168 @@ struct InstanceSlot {
     _lock: Option<std::fs::File>,
 }
 
+/* ---------------- 工程保存位置 ----------------
+ * 默认放在程序同目录的 projects/（单文件版和便携版一样，跟着程序走，不占 C 盘）；
+ * 玩家在「设置 → 通用 → 工程保存位置」改了目录后，记录在配置基目录的 settings.json（projectsDir 字段），
+ * 下次启动（改完立即重启）优先用它。配置基目录：单文件版在本机应用数据目录（exe 可能在只读目录），便携版在程序目录。
+ * 若自定义目录或程序目录都不可写，再回退到本机应用数据目录的 projects/。 */
+
+fn exe_dir() -> PathBuf {
+    std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|d| d.to_path_buf()))
+        .unwrap_or_else(|| PathBuf::from("."))
+}
+
+fn read_projects_dir_config(base: &std::path::Path) -> Option<PathBuf> {
+    let text = std::fs::read_to_string(base.join("settings.json")).ok()?;
+    let v: serde_json::Value = serde_json::from_str(&text).ok()?;
+    let raw = v
+        .get("projectsDir")
+        .and_then(|x| x.as_str())?
+        .trim()
+        .trim_matches('"')
+        .to_string();
+    (!raw.is_empty()).then(|| PathBuf::from(raw))
+}
+
+fn resolve_projects_dir(
+    custom: Option<PathBuf>,
+    near: &std::path::Path,
+    fallback: Option<&std::path::Path>,
+) -> PathBuf {
+    if let Some(c) = custom {
+        if std::fs::create_dir_all(&c).is_ok() {
+            return c;
+        }
+    }
+    if std::fs::create_dir_all(near).is_ok() {
+        return near.to_path_buf();
+    }
+    if let Some(fb) = fallback {
+        let p = fb.join("projects");
+        if std::fs::create_dir_all(&p).is_ok() {
+            return p;
+        }
+    }
+    near.to_path_buf()
+}
+
+/// 当前工程保存位置；`custom` 为自定义目录（没有设置时为 null），`defaultDir` 是程序同目录默认值。
+#[tauri::command]
+fn projects_location(app: tauri::AppHandle) -> serde_json::Value {
+    let exe = exe_dir();
+    let near = exe.join("projects");
+    let app_data = app.path().app_local_data_dir().ok();
+    let base = {
+        #[cfg(feature = "embedded-frontend")]
+        {
+            app_data.clone().unwrap_or_else(|| exe.clone())
+        }
+        #[cfg(not(feature = "embedded-frontend"))]
+        {
+            exe.clone()
+        }
+    };
+    let custom = read_projects_dir_config(&base);
+    let dir = resolve_projects_dir(custom.clone(), &near, app_data.as_deref());
+    serde_json::json!({
+        "dir": dir.to_string_lossy(),
+        "defaultDir": near.to_string_lossy(),
+        "custom": custom.map(|c| c.to_string_lossy().to_string()),
+        "configPath": base.join("settings.json").to_string_lossy(),
+    })
+}
+
+/// 写入自定义工程目录；传空字符串表示恢复默认（删掉 projectsDir）。写入后由前端调用 restart_app 重启生效。
+#[tauri::command]
+fn set_projects_dir(app: tauri::AppHandle, dir: String) -> Result<serde_json::Value, String> {
+    let exe = exe_dir();
+    let near = exe.join("projects");
+    let app_data = app.path().app_local_data_dir().ok();
+    let base = {
+        #[cfg(feature = "embedded-frontend")]
+        {
+            app_data.clone().unwrap_or_else(|| exe.clone())
+        }
+        #[cfg(not(feature = "embedded-frontend"))]
+        {
+            exe.clone()
+        }
+    };
+    let cfg = base.join("settings.json");
+    let trimmed = dir.trim().trim_matches('"').trim().to_string();
+    let mut v: serde_json::Value = std::fs::read_to_string(&cfg)
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .filter(|x: &serde_json::Value| x.is_object())
+        .unwrap_or_else(|| serde_json::json!({}));
+    if trimmed.is_empty() {
+        if let Some(o) = v.as_object_mut() {
+            o.remove("projectsDir");
+        }
+    } else {
+        let p = PathBuf::from(&trimmed);
+        if !p.is_absolute() {
+            return Err("请选择完整路径的文件夹".into());
+        }
+        std::fs::create_dir_all(&p).map_err(|e| format!("无法创建目录：{e}"))?;
+        v["projectsDir"] = serde_json::json!(trimmed);
+    }
+    if let Some(parent) = cfg.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    std::fs::write(
+        &cfg,
+        serde_json::to_string_pretty(&v).map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| format!("写入设置失败：{e}"))?;
+    let out = resolve_projects_dir(read_projects_dir_config(&base), &near, app_data.as_deref());
+    Ok(serde_json::json!({ "ok": true, "dir": out.to_string_lossy() }))
+}
+
+/// 在系统文件管理器里打开目录（工程保存位置用）。
+#[tauri::command]
+fn open_path(path: String) -> Result<(), String> {
+    let p = PathBuf::from(path.trim());
+    if !p.is_dir() {
+        return Err("目录不存在".into());
+    }
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new("explorer")
+            .arg(&p)
+            .spawn()
+            .map_err(|e| format!("无法打开文件夹：{e}"))?;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg(&p)
+            .spawn()
+            .map_err(|e| format!("无法打开文件夹：{e}"))?;
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        std::process::Command::new("xdg-open")
+            .arg(&p)
+            .spawn()
+            .map_err(|e| format!("无法打开文件夹：{e}"))?;
+    }
+    Ok(())
+}
+
+/// 改完工程目录后重启程序（系统新进程重新读取 settings.json）。
+#[tauri::command]
+fn restart_app(app: tauri::AppHandle) -> serde_json::Value {
+    let handle = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        handle.restart();
+    });
+    serde_json::json!({ "ok": true })
+}
+
 #[cfg(windows)]
 fn try_lock_exclusive(path: &std::path::Path) -> Option<std::fs::File> {
     use std::os::windows::fs::OpenOptionsExt;
@@ -280,7 +442,7 @@ fn main() {
         .map(PathBuf::from);
     // 已移除单实例插件限制，支持程序多开；tauri-plugin-single-instance 暂留 Cargo.toml 以保持 --locked 锁文件兼容。
     let result = tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![update_check, update_install, update_quit, update_state, pick_files, pick_save_file])
+        .invoke_handler(tauri::generate_handler![update_check, update_install, update_quit, update_state, pick_files, pick_save_file, projects_location, set_projects_dir, open_path, restart_app])
         .plugin(tauri_plugin_dialog::init())
         .setup(move |app| {
             let exe = std::env::current_exe()?;
@@ -337,10 +499,18 @@ fn main() {
                     }
                 }
             }
-            if std::fs::create_dir_all(data.join("projects")).is_err()
-                || std::fs::create_dir_all(data.join(".webview")).is_err() {
+            if std::fs::create_dir_all(data.join(".webview")).is_err() {
                 data = app.path().app_local_data_dir()?;
             }
+            // 工程目录：自定义目录（settings.json 的 projectsDir）> 程序同目录 projects > 本机应用数据目录 projects。
+            // 单文件版与便携版默认都把工程放在 exe 同目录的 projects/ 下面。
+            let app_data = app.path().app_local_data_dir().ok();
+            let config_base = data.clone();
+            let projects = resolve_projects_dir(
+                read_projects_dir_config(&config_base),
+                &dir.join("projects"),
+                app_data.as_deref(),
+            );
             let (slot, webview_dir) = acquire_instance_slot(&data, smoke);
             let slot_index = slot.index;
             // 仅首个运行中的实例清理旧更新临时目录，避免多开时误删另一实例正在下载的更新包。
@@ -348,7 +518,6 @@ fn main() {
                 updater::cleanup();
             }
             app.manage(std::sync::Mutex::new(slot));
-            let projects = data.join("projects");
             std::fs::create_dir_all(&projects)?;
             let open = std::env::args_os().skip_while(|a| a != "--open").nth(1).map(PathBuf::from);
             // 首个实例优先绑定固定端口 18786（保留同源 localStorage）；后续多开实例自动分配独立空闲端口。
