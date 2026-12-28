@@ -158,6 +158,7 @@ fn unpack_archive<R: io::Read + io::Seek>(root: &Path, arch: &mut ZipArchive<R>)
     Ok(arch.len())
 }
 
+#[allow(dead_code)]
 fn unpack_zip_bytes(root: &Path, bytes: &[u8]) -> Result<usize> {
     let mut arch = ZipArchive::new(Cursor::new(bytes))?;
     unpack_archive(root, &mut arch)
