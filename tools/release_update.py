@@ -4,18 +4,19 @@
 
 流程：
   1. 读 src-tauri/tauri.conf.json 的版本号（如 0.0.1）
-  2. 把绿色版（portable exe + frontend）打成 zip
+  2. 把绿色版（portable exe + frontend）打成 zip，并把单文件版一起收进 dist 目录
   3. 计算各资产 sha256，生成 update-manifest.json
-  4. 通过 GitHub API 创建/更新 tag=v{version} 的 Release，上传/覆盖全部资产
+  4. 通过 GitHub API 创建/更新 tag=v{version} 的 Release，上传/覆盖全部资产（只发便携版、单文件版与清单）
 
 用法：
-  GITHUB_TOKEN=xxx python -B tools/release_update.py --artifacts-dir artifacts
+  GITHUB_TOKEN=xxx python -B tools/release_update.py --artifacts-dir artifacts --dist-dir dist
 环境变量 GITHUB_TOKEN 必填（CI 里由 actions 提供）。
 """
 import argparse
 import hashlib
 import json
 import os
+import shutil
 import sys
 import urllib.parse
 import urllib.request
@@ -61,7 +62,7 @@ def sha256(path: Path) -> str:
     return h.hexdigest()
 
 
-def package_portable(artifacts: Path, version: str) -> Path:
+def package_portable(artifacts: Path, version: str, out_dir: Path | None = None) -> Path:
     """把 artifacts 里的 portable exe + frontend + 内置 FFmpeg 打成绿色版 zip。"""
     exe = artifacts / 'MoWorkshop-portable.exe'
     frontend = artifacts / 'frontend'
@@ -74,7 +75,9 @@ def package_portable(artifacts: Path, version: str) -> Path:
     if missing:
         raise RuntimeError('绿色版缺少内置 FFmpeg：' + '、'.join(missing))
     license_file = artifacts / 'FFMPEG-LICENSE.txt'
-    zpath = artifacts / f'MoWorkshop-{version}-portable.zip'
+    out_dir = Path(out_dir) if out_dir is not None else artifacts
+    out_dir.mkdir(parents=True, exist_ok=True)
+    zpath = out_dir / f'MoWorkshop-{version}-portable.zip'
     with zipfile.ZipFile(zpath, 'w', zipfile.ZIP_DEFLATED, compresslevel=6) as z:
         z.write(exe, 'MoWorkshop-portable.exe')
         for p in tools:
@@ -96,7 +99,7 @@ def ensure_release(tag: str, version: str, token: str) -> dict:
     return api(f'/repos/{REPO}/releases', token, 'POST', {
         'tag_name': tag,
         'name': f'摸工坊 {version}',
-        'body': f'摸工坊 {version} 自动发行包。\n\n- 绿色版：下载 portable zip，解压后双击运行\n- 安装包：MSI / NSIS 任选',
+        'body': f'摸工坊 {version} 自动发行包。\n\n- 便携版：下载 portable zip，解压后双击运行\n- 单文件版：下载 single-file exe，双击即可运行',
         'draft': False,
         'prerelease': False,
     })
@@ -122,6 +125,7 @@ def upload_asset(release_id: int, path: Path, token: str) -> dict:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--artifacts-dir', required=True)
+    ap.add_argument('--dist-dir', default=None, help='最终只放便携版、单文件版与清单的输出目录')
     ap.add_argument('--conf', default='src-tauri/tauri.conf.json')
     ap.add_argument('--notes', default='')
     args = ap.parse_args()
@@ -133,52 +137,45 @@ def main():
 
     version = json.loads(Path(args.conf).read_text(encoding='utf-8'))['version']
     artifacts = Path(args.artifacts_dir)
+    dist = Path(args.dist_dir) if args.dist_dir else artifacts
+    dist.mkdir(parents=True, exist_ok=True)
     tag = 'v' + version
 
     # 1) 绿色版 zip
-    portable = package_portable(artifacts, version)
+    portable = package_portable(artifacts, version, dist)
 
-    # 2) 安装包资产：MSI + NSIS exe（取构建产物里现有的）
-    installers = [p for p in sorted(artifacts.glob('*.msi'))] + [p for p in sorted(artifacts.glob('*-setup.exe'))]
-    single = artifacts / 'MoWorkshop-single-file.exe'
-    # 客户端 installer 用 NSIS exe（静默 /S）；msi 也一并发供手动下载
+    # 2) 单文件版（构建阶段已复制并自检，这里收进输出目录）
+    single_src = artifacts / 'MoWorkshop-single-file.exe'
+    if not single_src.is_file():
+        raise RuntimeError('缺少 MoWorkshop-single-file.exe')
+    single = dist / single_src.name
+    if single_src.resolve() != single.resolve():
+        shutil.copy2(single_src, single)
     manifest_assets = [{
         'kind': 'portable',
         'name': portable.name,
         'url': f'https://github.com/{REPO}/releases/download/{tag}/{portable.name}',
         'sha256': sha256(portable),
         'size': portable.stat().st_size,
+    }, {
+        'kind': 'single',
+        'name': single.name,
+        'url': f'https://github.com/{REPO}/releases/download/{tag}/{single.name}',
+        'sha256': sha256(single),
+        'size': single.stat().st_size,
     }]
-    for p in installers:
-        kind = 'installer' if p.suffix.lower() == '.exe' else 'msi'
-        manifest_assets.append({
-            'kind': kind,
-            'name': p.name,
-            'url': f'https://github.com/{REPO}/releases/download/{tag}/{p.name}',
-            'sha256': sha256(p),
-            'size': p.stat().st_size,
-        })
-
-    if single.is_file():
-        manifest_assets.append({
-            'kind': 'single',
-            'name': single.name,
-            'url': f'https://github.com/{REPO}/releases/download/{tag}/{single.name}',
-            'sha256': sha256(single),
-            'size': single.stat().st_size,
-        })
 
     manifest = {'version': version, 'notes': args.notes, 'assets': manifest_assets}
-    mpath = artifacts / 'update-manifest.json'
+    mpath = dist / 'update-manifest.json'
     mpath.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     print('清单：', json.dumps({k: manifest[k] for k in ('version', 'notes')}, ensure_ascii=False))
     for a in manifest_assets:
         print('  ', a['kind'], a['name'], a['size'], 'B')
 
-    # 3) 发布 Release 并上传
+    # 3) 发布 Release 并上传（只发便携版、单文件版与清单）
     release = ensure_release(tag, version, token)
     rid = release['id']
-    uploads = [portable] + installers + ([single] if single.is_file() else []) + [mpath]
+    uploads = [portable, single, mpath]
     for p in uploads:
         asset = upload_asset(rid, p, token)
         print('已上传:', asset.get('name'))

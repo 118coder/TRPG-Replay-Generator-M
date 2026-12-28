@@ -50,22 +50,19 @@ jobs:
       - name: Fetch bundled FFmpeg
         run: python -B tools/fetch_ffmpeg.py --dest src-tauri/resources
 
-      - name: Build Tauri app (release, MSI + NSIS)
-        run: npx tauri build --target x86_64-pc-windows-msvc
+      - name: Build Tauri app (release, 不打包安装器)
+        run: npx tauri build --no-bundle --target x86_64-pc-windows-msvc
         working-directory: src-tauri
 
       - name: Collect artifacts
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path artifacts | Out-Null
-          # 安装包（MSI + NSIS）
-          Get-ChildItem -Path src-tauri/target/x86_64-pc-windows-msvc/release/bundle -Recurse -Include *.msi,*.exe | ForEach-Object {
-            Copy-Item $_.FullName artifacts/
-          }
-          # 免安装绿色版 exe（可直接双击，无需安装）
+          # 只做便携版与单文件版：不产出 MSI / NSIS 安装包。
+          # 免安装便携 exe（可直接双击，无需安装）
           $rel = "src-tauri/target/x86_64-pc-windows-msvc/release/moworkshop-app.exe"
           if (Test-Path $rel) { Copy-Item $rel "artifacts/MoWorkshop-portable.exe" }
-          # 绿色版需要同目录的 frontend（HTTP 服务从磁盘读前端）与内置 FFmpeg
+          # 便携版需要同目录的 frontend（HTTP 服务从磁盘读前端）与内置 FFmpeg
           Copy-Item -Recurse -Force "frontend" "artifacts/frontend"
           Copy-Item -Force "src-tauri/resources/ffmpeg.exe" "artifacts/ffmpeg.exe"
           Copy-Item -Force "src-tauri/resources/ffprobe.exe" "artifacts/ffprobe.exe"
@@ -88,11 +85,11 @@ jobs:
         shell: pwsh
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: python -B tools/release_update.py --artifacts-dir artifacts --notes "Automated build"
+        run: python -B tools/release_update.py --artifacts-dir artifacts --dist-dir dist --notes "Automated build"
 
-      - name: Upload artifacts
+      - name: Upload artifacts（只上传便携版与单文件版）
         uses: actions/upload-artifact@v4
         with:
           name: MoWorkshop-Windows
-          path: artifacts/*
+          path: dist/*
           if-no-files-found: warn

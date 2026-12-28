@@ -1,7 +1,7 @@
 name: CI (Rust 内核 + 前端语法)
 
 # 快速门禁：只做「能编译 + 内核单元测试 + 前端脚本语法」，不打包安装包。
-# 安装包（MSI/NSIS）由 build-tauri.yml 负责。
+# 发行包（便携版 / 单文件版）由 build-tauri.yml 负责。
 on:
   workflow_dispatch:
   push:
