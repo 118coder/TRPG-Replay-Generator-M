@@ -88,10 +88,23 @@ def guide(page, url):
     # 1024 window layout: keep both directory tree and course cards within bounds.
     page.set_viewport_size(dict(width=1024,height=680)); idle(page,200)
     home(); snapshot(page, 'guidecenter-home1024')
-    geom = ev("""()=>{const d=document.querySelector('.mw-guide-dialog').getBoundingClientRect(),a=document.querySelector('.mg-app'),top=document.querySelector('.mg-top'),side=document.querySelector('.mg-side').getBoundingClientRect(),main=document.querySelector('#guideScroll').getBoundingClientRect();return {vw:innerWidth,vh:innerHeight,dl:d.left,dt:d.top,dr:d.right,db:d.bottom,over:a.scrollWidth-a.clientWidth,topOver:top.scrollWidth-top.clientWidth,side:side.width,main:main.width,cards:document.querySelectorAll('.mg-course-card').length}}""")
-    assert geom['dl']>=0 and geom['dt']>=0 and geom['dr']<=1024 and geom['db']<=680 and geom['over']<=1 and geom['topOver']<=1 and geom['side']>=150 and geom['main']>=400 and geom['cards']==12, geom
+    geom = ev("""()=>{const d=document.querySelector('#guideView').getBoundingClientRect(),a=document.querySelector('.mg-app'),top=document.querySelector('.mg-top'),side=document.querySelector('.mg-side').getBoundingClientRect(),main=document.querySelector('#guideScroll').getBoundingClientRect();return {vw:innerWidth,vh:innerHeight,dl:d.left,dt:d.top,dr:d.right,db:d.bottom,over:a.scrollWidth-a.clientWidth,topOver:top.scrollWidth-top.clientWidth,side:side.width,main:main.width,cards:document.querySelectorAll('.mg-course-card').length,modal:!!document.querySelector('#modalRoot.open')}}""")
+    assert geom['dl']==0 and geom['dt']==0 and geom['dr']==1024 and geom['db']==680 and not geom['modal'], geom
+    assert geom['over']<=1 and geom['topOver']<=1 and geom['side']>=150 and geom['main']>=400 and geom['cards']==12, geom
     page.set_viewport_size(dict(width=1280,height=720)); idle(page,200)
-    print('PASS 1024 小窗目录与课程卡片不溢出', flush=True)
+    print('PASS 整窗独立界面：1024 小窗无浮窗留白、目录与课程卡片不溢出', flush=True)
+    # 右侧标题目录（回声工坊官方手册式层级编号 + 滚动高亮）
+    click('#guideTree [data-guide-doc="pro/sections"]'); doc('pro/sections')
+    toc = ev("""()=>({shown:!document.querySelector('#guideAside').hidden,
+      links:[...document.querySelectorAll('#guideHeadings .mg-heading-link')].map(x=>[x.dataset.guideAnchor,x.querySelector('.mg-heading-num')?.textContent,x.classList.contains('active')]),
+      nums:[...document.querySelectorAll('#guideScroll .mg-content h2 .mg-hnum')].map(x=>x.textContent.trim())})""")
+    assert toc['shown'] and len(toc['links'])>=3 and toc['nums'], toc
+    assert any(x[2] for x in toc['links']), toc
+    assert toc['nums'][0].startswith('1.'), toc
+    click('#guideHeadings .mg-heading-link:last-child'); idle(page,150)
+    assert ev('()=>!!document.querySelector("#guideHeadings .mg-heading-link.active")')
+    click('#guideCatalog .mg-brand'); home()
+    print('PASS 右侧标题目录：层级编号、点击跳转与高亮', flush=True)
     # Each hands-on lesson uses only real DOM controls. Keep the original four deep checks.
     begin('move'); snapshot(page, 'guidecenter-move'); click('#cmRack [data-cm="hubQuick:duet"]'); step(2)
     click('#cmControls [data-cm=goProps]'); step(3)
