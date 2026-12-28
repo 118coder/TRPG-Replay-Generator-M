@@ -15,7 +15,7 @@ def guide(page, url):
                MW.S.ui.compileError,MW.Composer.head,MW.Atelier.practicing]"""), flush=True)
             raise
     def home():
-        wait("()=>!!document.querySelector('#guideCatalog[data-view=\"home\"]')&&document.querySelectorAll('#guideCatalog .mg-toc-col').length===3")
+        wait("()=>!!document.querySelector('#guideCatalog[data-view=\"home\"]')&&document.querySelectorAll('#guideCatalog .mg-toc-col').length===2")
     def volume(vid):
         wait("id=>document.querySelector('#guideCatalog[data-view=\"volume\"] .mg-volume')?.dataset.guideVolumeId===id",arg=vid)
     def doc(did):
@@ -42,12 +42,13 @@ def guide(page, url):
       eyebrow:document.querySelector('#guideCatalog .mg-hero .mg-eyebrow')?.textContent,
       cols:[...document.querySelectorAll('#guideCatalog .mg-toc-col')].map(x=>[x.querySelector('h2')?.textContent,[...x.querySelectorAll('.mg-toc-col-item')].map(y=>y.querySelector('span:last-child')?.textContent)]),
       groups:[...document.querySelectorAll('#guideTree .mg-tree-group summary span')].map(x=>x.textContent),
-      links:document.querySelectorAll('.mg-home .mg-chip-btn').length})""")
-    assert info['title']=='目录' and '摸工坊使用手册' in info['eyebrow'] and info['links'] >= 4, info
-    assert [x[0] for x in info['cols']]==['教程','其他','扩展工具'], info
-    assert info['cols'][0][1]==['第一次上手','基础教程','进阶教程','细节','视频教程'], info
-    assert all(x in info['groups'] for x in ('普通模式','专业模式','AVG 模式','指令与速查','实战课程')), info
-    print('PASS 官方三栏目录首页：教程/其他/扩展工具、完整目录树、入口链接', flush=True)
+      sideHidden:document.querySelector('.mg-side').hidden,sideWidth:document.querySelector('.mg-side').getBoundingClientRect().width})""")
+    assert info['title']=='目录' and '摸工坊使用手册' in info['eyebrow'] and info['sideHidden'] and info['sideWidth']==0, info
+    assert [x[0] for x in info['cols']]==['教程','其他'], info
+    assert info['cols'][0][1]==['第一次上手','基础教程','进阶教程','实战训练','细节'], info
+    assert info['cols'][1][1]==['常见问题Q&A','简介'], info
+    assert info['groups']==['第一次上手','基础教程','进阶教程','实战训练','细节','常见问题Q&A','简介'], info
+    print('PASS 官方两栏目录首页：教程/其他、首页不并列完整目录树', flush=True)
     # 官方卷导读页：从基础到进阶，再查细节；右侧标题目录列出本卷条目。
     click('#guideCatalog [data-guide-volume="basic"]'); volume('basic')
     vol = ev("""()=>({title:document.querySelector('.mg-volume>h1')?.textContent,
@@ -57,7 +58,7 @@ def guide(page, url):
       toc:[...document.querySelectorAll('#guideHeadings .mg-heading-text')].map(x=>x.textContent),
       shown:!document.querySelector('#guideAside').hidden})""")
     assert vol['title']=='基础教程' and '逻辑上存在先后顺序' in vol['order'], vol
-    assert len(vol['rows'])>=11 and vol['rows'][0]=='普通模式导览' and vol['shown'], vol
+    assert len(vol['rows'])==4 and vol['rows'][0]=='剧本与对话' and vol['shown'], vol
     assert vol['toc']==vol['rows'] and all(x.strip() for x in vol['nums']), vol
     click('#guideHeadings .mg-heading-link:last-child'); idle(page,150)
     assert ev('()=>!!document.querySelector("#guideHeadings .mg-heading-link.active")')
@@ -66,7 +67,7 @@ def guide(page, url):
     assert '逻辑上无先后顺序' in ev('()=>document.querySelector(".mg-volume-order")?.textContent')
     click('#guideCatalog .mg-brand'); home()
     click('#guideCatalog [data-guide-volume="detail"]'); volume('detail')
-    assert ev('()=>document.querySelectorAll(".mg-volume-list .mg-volume-row").length')==4
+    assert ev('()=>document.querySelectorAll(".mg-volume-list .mg-volume-row").length')==3
     click('#guideCatalog .mg-brand'); home()
     click('#guideCatalog [data-guide-volume="courses"]'); volume('courses')
     lv = ev('()=>[...document.querySelectorAll(".mg-level")].map(x=>[x.dataset.guideLevel,x.querySelectorAll(".mg-course-card").length])')
@@ -119,12 +120,13 @@ def guide(page, url):
     # 1024 window layout: keep both directory tree and course cards within bounds.
     page.set_viewport_size(dict(width=1024,height=680)); idle(page,200)
     home(); snapshot(page, 'guidecenter-home1024')
-    geom = ev("""()=>{const d=document.querySelector('#guideView').getBoundingClientRect(),a=document.querySelector('.mg-app'),top=document.querySelector('.mg-top'),side=document.querySelector('.mg-side').getBoundingClientRect(),main=document.querySelector('#guideScroll').getBoundingClientRect();return {vw:innerWidth,vh:innerHeight,dl:d.left,dt:d.top,dr:d.right,db:d.bottom,over:a.scrollWidth-a.clientWidth,topOver:top.scrollWidth-top.clientWidth,side:side.width,main:main.width,cols:document.querySelectorAll('.mg-toc-col').length,modal:!!document.querySelector('#modalRoot.open')}}""")
+    geom = ev("""()=>{const d=document.querySelector('#guideView').getBoundingClientRect(),a=document.querySelector('.mg-app'),top=document.querySelector('.mg-top'),side=document.querySelector('.mg-side').getBoundingClientRect(),main=document.querySelector('#guideScroll').getBoundingClientRect();return {vw:innerWidth,vh:innerHeight,dl:d.left,dt:d.top,dr:d.right,db:d.bottom,over:a.scrollWidth-a.clientWidth,topOver:top.scrollWidth-top.clientWidth,side:side.width,main:main.width,cols:document.querySelectorAll('.mg-toc-col').length,sideHidden:document.querySelector('.mg-side').hidden,modal:!!document.querySelector('#modalRoot.open')}}""")
     assert geom['dl']==0 and geom['dt']==0 and geom['dr']==1024 and geom['db']==680 and not geom['modal'], geom
-    assert geom['over']<=1 and geom['topOver']<=1 and geom['side']>=150 and geom['main']>=400 and geom['cols']==3, geom
+    assert geom['over']<=1 and geom['topOver']<=1 and geom['side']==0 and geom['sideHidden'] and geom['main']>=700 and geom['cols']==2, geom
     page.set_viewport_size(dict(width=1280,height=720)); idle(page,200)
-    print('PASS 整窗独立界面：1024 小窗无浮窗留白、三栏目录不溢出', flush=True)
-    # 右侧标题目录（回声工坊官方手册式层级编号 + 滚动高亮）
+    print('PASS 整窗独立界面：1024 小窗无浮窗留白、两栏目录不溢出且无重复目录', flush=True)
+    # 右侧标题目录（回声工坊官方手册式层级编号 + 滚动高亮）；首页不显示左侧完整目录，需先进入卷页
+    click('#guideCatalog [data-guide-volume="advanced"]'); volume('advanced')
     click('#guideTree [data-guide-doc="pro/sections"]'); doc('pro/sections')
     toc = ev("""()=>({shown:!document.querySelector('#guideAside').hidden,
       links:[...document.querySelectorAll('#guideHeadings .mg-heading-link')].map(x=>[x.dataset.guideAnchor,x.querySelector('.mg-heading-num')?.textContent,x.classList.contains('active')]),

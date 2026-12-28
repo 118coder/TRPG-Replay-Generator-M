@@ -3,26 +3,9 @@
   "locale": "zh-CN",
   "title": "摸工坊使用手册",
   "kicker": "内置离线文档中心",
-  "tagline": "先照着实战课做一次，再按目录查功能、语法和词条。普通、专业、AVG 与演出台共用一份剧本，这里把三种核心模式和速查放在同一个地方。",
+  "tagline": "按「第一次上手 → 基础教程 → 进阶教程 → 实战训练 → 细节」由浅入深学习，再按需查常用指令、快捷键与词条。",
   "glossaryDoc": "reference/glossary",
-  "homeLinks": [
-    {
-      "doc": "reference/commands",
-      "label": "指令语法表"
-    },
-    {
-      "doc": "reference/glossary",
-      "label": "词条表"
-    },
-    {
-      "doc": "reference/keyboard",
-      "label": "快捷键"
-    },
-    {
-      "doc": "start/readme",
-      "label": "手册使用说明"
-    }
-  ],
+  "homeLinks": [],
   "levels": [
     {
       "id": "quick",
@@ -47,145 +30,191 @@
     {
       "id": "first",
       "title": "第一次上手",
-      "summary": "在《第一次上手》章节，我们将用最短的流程带您完成第一个项目：从整理文件夹、认识主界面，到导入素材、写好第一句剧本、预览并导出成片。如果您是初次接触摸工坊，建议从本章开始。",
+      "summary": "在《第一次上手》章节，我们先认识摸工坊的主界面与第一个项目，再跟着实战训练走一遍完整流程。如果您是初次接触摸工坊，建议从本章开始，按顺序阅读并动手。",
       "orderNote": "本章节包含以下内容，逻辑上存在先后顺序，建议从前到后阅读：",
       "items": [
-        {"type": "doc", "id": "start/readme"},
-        {"type": "doc", "id": "normal/overview"},
-        {"type": "doc", "id": "normal/script"},
-        {"type": "doc", "id": "normal/media"},
-        {"type": "doc", "id": "normal/project"},
-        {"type": "lesson", "id": "move"},
-        {"type": "lesson", "id": "n-audio"},
-        {"type": "lesson", "id": "pair"},
-        {"type": "lesson", "id": "position"}
+        {
+          "type": "doc",
+          "id": "normal/overview"
+        },
+        {
+          "type": "doc",
+          "id": "normal/project"
+        }
       ]
     },
     {
       "id": "basic",
       "title": "基础教程",
-      "summary": "在《基础教程》章节，我们将对于摸工坊的界面和基本操作进行一个完整的介绍。如果您是初次接触回声工坊系列的初学者，建议阅读本章节。",
+      "summary": "在《基础教程》章节，我们将对摸工坊的剧本、角色、素材、配音与导出进行完整介绍。如果您已经熟悉主界面，建议按从前到后的顺序阅读，再配合实战训练巩固。",
       "orderNote": "本章节包含以下内容，逻辑上存在先后顺序，建议从前到后阅读：",
       "items": [
-        {"type": "doc", "id": "normal/overview"},
-        {"type": "doc", "id": "normal/project"},
-        {"type": "doc", "id": "normal/media"},
-        {"type": "doc", "id": "normal/characters"},
-        {"type": "doc", "id": "normal/script"},
-        {"type": "doc", "id": "normal/audio"},
-        {"type": "doc", "id": "pro/overview"},
-        {"type": "doc", "id": "avg/overview"},
-        {"type": "doc", "id": "stage/overview"},
-        {"type": "lesson", "id": "n-audio-use"},
-        {"type": "lesson", "id": "audio"},
-        {"type": "lesson", "id": "layer-filter"},
-        {"type": "lesson", "id": "export-preset"}
+        {
+          "type": "doc",
+          "id": "normal/script"
+        },
+        {
+          "type": "doc",
+          "id": "normal/characters"
+        },
+        {
+          "type": "doc",
+          "id": "normal/media"
+        },
+        {
+          "type": "doc",
+          "id": "normal/audio"
+        }
       ]
     },
     {
       "id": "advanced",
       "title": "进阶教程",
-      "summary": "在《进阶教程》章节，我们将介绍一系列用于实现特定制作需求的高级操作，包含摸工坊扩展的专业模式、AVG 模式、演出台与战斗剧本。在阅读本章节前，建议先阅读基础教程。",
+      "summary": "在《进阶教程》章节，我们将介绍专业模式、AVG 模式、演出台与战斗剧本等用于实现特定制作需求的高级操作。在阅读本章节前，建议先阅读基础教程。",
       "orderNote": "本章节包含以下内容，逻辑上无先后顺序，请按照需求查阅：",
       "items": [
-        {"type": "doc", "id": "pro/timeline"},
-        {"type": "doc", "id": "pro/sections"},
-        {"type": "doc", "id": "pro/keyframes"},
-        {"type": "doc", "id": "pro/review-export"},
-        {"type": "doc", "id": "pro/pr-handoff"},
-        {"type": "doc", "id": "avg/cards"},
-        {"type": "doc", "id": "avg/inspector"},
-        {"type": "doc", "id": "avg/playback"},
-        {"type": "doc", "id": "stage/animation"},
-        {"type": "lesson", "id": "move-two-keys"},
-        {"type": "lesson", "id": "battle-log"},
-        {"type": "lesson", "id": "review-range"},
-        {"type": "lesson", "id": "avg-source"}
-      ]
-    },
-    {
-      "id": "detail",
-      "title": "细节",
-      "summary": "在《细节》章节，我们将具体介绍摸工坊中，各个部分的具体细节和特性。平时跟着教程走即可，遇到具体写法、快捷键或报错时再回来查。",
-      "orderNote": "本章节包含以下内容：",
-      "items": [
-        {"type": "doc", "id": "reference/commands"},
-        {"type": "doc", "id": "reference/glossary"},
-        {"type": "doc", "id": "reference/keyboard"},
-        {"type": "doc", "id": "reference/troubleshooting"}
+        {
+          "type": "doc",
+          "id": "pro/overview"
+        },
+        {
+          "type": "doc",
+          "id": "pro/timeline"
+        },
+        {
+          "type": "doc",
+          "id": "pro/sections"
+        },
+        {
+          "type": "doc",
+          "id": "pro/keyframes"
+        },
+        {
+          "type": "doc",
+          "id": "pro/review-export"
+        },
+        {
+          "type": "doc",
+          "id": "pro/pr-handoff"
+        },
+        {
+          "type": "doc",
+          "id": "avg/overview"
+        },
+        {
+          "type": "doc",
+          "id": "avg/cards"
+        },
+        {
+          "type": "doc",
+          "id": "avg/inspector"
+        },
+        {
+          "type": "doc",
+          "id": "avg/playback"
+        },
+        {
+          "type": "doc",
+          "id": "stage/overview"
+        },
+        {
+          "type": "doc",
+          "id": "stage/animation"
+        }
       ]
     },
     {
       "id": "courses",
-      "title": "视频教程",
+      "title": "实战训练",
       "summary": "跟着屏幕高亮和真实按钮做一遍。练习使用内置副本，不改原稿，随时可以重练。",
       "orderNote": "本章节包含以下实战内容，建议按「快速入门 → 功能练习 → 进阶练习」的顺序完成：",
       "courses": true
+    },
+    {
+      "id": "detail",
+      "title": "细节",
+      "summary": "在《细节》章节，我们将具体介绍摸工坊中各个部分的具体细节和特性，包括指令语法、快捷键和词条。平时跟着教程走即可，遇到具体写法或报错时再来查这一卷。",
+      "orderNote": "本章节包含以下内容：",
+      "items": [
+        {
+          "type": "doc",
+          "id": "reference/commands"
+        },
+        {
+          "type": "doc",
+          "id": "reference/keyboard"
+        },
+        {
+          "type": "doc",
+          "id": "reference/glossary"
+        }
+      ]
+    },
+    {
+      "id": "qa",
+      "title": "常见问题Q&A",
+      "summary": "常见的问题已经分类整理在这一页，遇到手册加载、素材缺失、草稿校验、导出或旧语法问题时，先按排查顺序查看。",
+      "orderNote": "本章节包含以下内容：",
+      "items": [
+        {
+          "type": "doc",
+          "id": "reference/troubleshooting"
+        }
+      ]
+    },
+    {
+      "id": "intro",
+      "title": "简介",
+      "summary": "介绍摸工坊能做什么、内置离线手册怎么用，以及普通、专业、AVG、演出台与战斗剧本五种模式的分工。",
+      "orderNote": "本章节包含以下内容：",
+      "items": [
+        {
+          "type": "doc",
+          "id": "start/readme"
+        }
+      ]
     }
   ],
   "sections": [
     {
-      "id": "start",
-      "title": "开始使用",
-      "items": [
-        "start/readme"
-      ]
-    },
-    {
-      "id": "normal",
-      "title": "普通模式",
+      "id": "first",
+      "title": "第一次上手",
       "items": [
         "normal/overview",
-        "normal/script",
-        "normal/characters",
-        "normal/media",
-        "normal/audio",
         "normal/project"
       ]
     },
     {
-      "id": "pro",
-      "title": "专业模式",
+      "id": "basic",
+      "title": "基础教程",
+      "items": [
+        "normal/script",
+        "normal/characters",
+        "normal/media",
+        "normal/audio"
+      ]
+    },
+    {
+      "id": "advanced",
+      "title": "进阶教程",
       "items": [
         "pro/overview",
         "pro/timeline",
         "pro/sections",
         "pro/keyframes",
         "pro/review-export",
-        "pro/pr-handoff"
-      ]
-    },
-    {
-      "id": "avg",
-      "title": "AVG 模式",
-      "items": [
+        "pro/pr-handoff",
         "avg/overview",
         "avg/cards",
         "avg/inspector",
-        "avg/playback"
-      ]
-    },
-    {
-      "id": "stage",
-      "title": "演出台",
-      "items": [
+        "avg/playback",
         "stage/overview",
         "stage/animation"
       ]
     },
     {
-      "id": "reference",
-      "title": "指令与速查",
-      "items": [
-        "reference/commands",
-        "reference/keyboard",
-        "reference/glossary",
-        "reference/troubleshooting"
-      ]
-    },
-    {
       "id": "courses",
-      "title": "实战课程",
+      "title": "实战训练",
       "items": [
         "courses/move",
         "courses/n-audio",
@@ -200,30 +229,36 @@
         "courses/review-range",
         "courses/avg-source"
       ]
+    },
+    {
+      "id": "detail",
+      "title": "细节",
+      "items": [
+        "reference/commands",
+        "reference/keyboard",
+        "reference/glossary"
+      ]
+    },
+    {
+      "id": "qa",
+      "title": "常见问题Q&A",
+      "items": [
+        "reference/troubleshooting"
+      ]
+    },
+    {
+      "id": "intro",
+      "title": "简介",
+      "items": [
+        "start/readme"
+      ]
     }
   ],
   "docs": [
     {
-      "id": "start/readme",
-      "file": "docs/start/readme.md",
-      "section": "start",
-      "title": "怎样使用手册中心",
-      "summary": "先看搜索、目录、词条、实战课程和离线约定。",
-      "tags": [
-        "开始",
-        "搜索",
-        "目录树",
-        "词条",
-        "实战",
-        "离线"
-      ],
-      "mode": "start",
-      "minutes": 2
-    },
-    {
       "id": "normal/overview",
       "file": "docs/normal/overview.md",
-      "section": "normal",
+      "section": "first",
       "title": "普通模式导览",
       "summary": "了解普通模式的四栏布局、第一步操作和何时换模式。",
       "tags": [
@@ -236,9 +271,26 @@
       "minutes": 4
     },
     {
+      "id": "normal/project",
+      "file": "docs/normal/project.md",
+      "section": "first",
+      "title": "保存、导出与备份",
+      "summary": "打开新建、保存工作流、导出视频/PR/便携工程 ZIP 和找回素材。",
+      "tags": [
+        "保存",
+        "导出",
+        "备份",
+        "便携工程",
+        "PR",
+        "找回素材"
+      ],
+      "mode": "normal",
+      "minutes": 5
+    },
+    {
       "id": "normal/script",
       "file": "docs/normal/script.md",
-      "section": "normal",
+      "section": "basic",
       "title": "剧本与对话",
       "summary": "掌握 RGL 对白、多人同框、音效写法、编辑检查和防误操作。",
       "tags": [
@@ -255,7 +307,7 @@
     {
       "id": "normal/characters",
       "file": "docs/normal/characters.md",
-      "section": "normal",
+      "section": "basic",
       "title": "角色与差分",
       "summary": "新增角色与差分、绑定立绘/气泡/音源，批量整理多人同框。",
       "tags": [
@@ -271,7 +323,7 @@
     {
       "id": "normal/media",
       "file": "docs/normal/media.md",
-      "section": "normal",
+      "section": "basic",
       "title": "素材与场景",
       "summary": "导入、筛选、引用和复制素材，理解背景、立绘、文字、气泡、视频与超级键。",
       "tags": [
@@ -289,7 +341,7 @@
     {
       "id": "normal/audio",
       "file": "docs/normal/audio.md",
-      "section": "normal",
+      "section": "basic",
       "title": "配音和音效",
       "summary": "配置音源与语音合成星标，理解句尾音效、BGM、音效魔术和节奏音。",
       "tags": [
@@ -304,26 +356,9 @@
       "minutes": 5
     },
     {
-      "id": "normal/project",
-      "file": "docs/normal/project.md",
-      "section": "normal",
-      "title": "保存、导出与备份",
-      "summary": "打开新建、保存工作流、导出视频/PR/便携工程 ZIP 和找回素材。",
-      "tags": [
-        "保存",
-        "导出",
-        "备份",
-        "便携工程",
-        "PR",
-        "找回素材"
-      ],
-      "mode": "normal",
-      "minutes": 5
-    },
-    {
       "id": "pro/overview",
       "file": "docs/pro/overview.md",
-      "section": "pro",
+      "section": "advanced",
       "title": "专业模式导览",
       "summary": "认识专业模式的工作区、轨道地图和三套常见任务。",
       "tags": [
@@ -338,7 +373,7 @@
     {
       "id": "pro/timeline",
       "file": "docs/pro/timeline.md",
-      "section": "pro",
+      "section": "advanced",
       "title": "时间轴与剪辑",
       "summary": "拖素材、裁剪、切分、复制替换、吸附、波纹与快捷键定位。",
       "tags": [
@@ -355,7 +390,7 @@
     {
       "id": "pro/sections",
       "file": "docs/pro/sections.md",
-      "section": "pro",
+      "section": "advanced",
       "title": "大节与小节",
       "summary": "分清整段和声音小节，只删一条配音，只复看一段而不裁切。",
       "tags": [
@@ -372,7 +407,7 @@
     {
       "id": "pro/keyframes",
       "file": "docs/pro/keyframes.md",
-      "section": "pro",
+      "section": "advanced",
       "title": "关键帧、声音与特效",
       "summary": "理解专业检查器的淡入/透明度曲线，处理音频和演出特效，并知道何时去演出台。",
       "tags": [
@@ -388,7 +423,7 @@
     {
       "id": "pro/review-export",
       "file": "docs/pro/review-export.md",
-      "section": "pro",
+      "section": "advanced",
       "title": "预览、质量与导出",
       "summary": "预览范围、质量、快捷导出预设和导出前检查。",
       "tags": [
@@ -404,7 +439,7 @@
     {
       "id": "pro/pr-handoff",
       "file": "docs/pro/pr-handoff.md",
-      "section": "pro",
+      "section": "advanced",
       "title": "交给 Premiere Pro 精剪",
       "summary": "导出 XML/SRT、收集素材、轨道与标记、交接清单和 MCP 协作边界。",
       "tags": [
@@ -421,7 +456,7 @@
     {
       "id": "avg/overview",
       "file": "docs/avg/overview.md",
-      "section": "avg",
+      "section": "advanced",
       "title": "AVG 模式导览",
       "summary": "三栏四区、三个视图、基础/高级布局与推荐流程。",
       "tags": [
@@ -438,7 +473,7 @@
     {
       "id": "avg/cards",
       "file": "docs/avg/cards.md",
-      "section": "avg",
+      "section": "advanced",
       "title": "片段与卡片操作",
       "summary": "剧本/片段、选中与多选、插入菜单、搜索、移动复制、批量与剪贴板。",
       "tags": [
@@ -455,7 +490,7 @@
     {
       "id": "avg/inspector",
       "file": "docs/avg/inspector.md",
-      "section": "avg",
+      "section": "advanced",
       "title": "检查器、表情与站位",
       "summary": "角色表情、换角色、立绘淡入、远中近站位、恢复基准和声音动作。",
       "tags": [
@@ -472,7 +507,7 @@
     {
       "id": "avg/playback",
       "file": "docs/avg/playback.md",
-      "section": "avg",
+      "section": "advanced",
       "title": "预览、试播与调试",
       "summary": "试播当前段、跟随播放、只读调试快照、切换模式和导出。",
       "tags": [
@@ -489,7 +524,7 @@
     {
       "id": "stage/overview",
       "file": "docs/stage/overview.md",
-      "section": "stage",
+      "section": "advanced",
       "title": "演出台导览",
       "summary": "首页、容器和模板、特效控件为什么为空、小窗和草稿边界。",
       "tags": [
@@ -506,7 +541,7 @@
     {
       "id": "stage/animation",
       "file": "docs/stage/animation.md",
-      "section": "stage",
+      "section": "advanced",
       "title": "图层动画与战斗剧本",
       "summary": "图层与关键帧、预设、预合成。在工程数据库准备角色卡和技能卡，新建战斗后在顶视图放置棋子，编辑地图、界面和战斗日志。",
       "tags": [
@@ -558,78 +593,6 @@
       ],
       "mode": "stage",
       "minutes": 7
-    },
-    {
-      "id": "reference/commands",
-      "file": "docs/reference/commands.md",
-      "section": "reference",
-      "title": "指令语法表",
-      "summary": "按名称、规范写法、中文显示、参数、示例和所属模式速查三类主要指令与特效动作。",
-      "tags": [
-        "指令",
-        "语法",
-        "BGM",
-        "背景",
-        "对白",
-        "特效",
-        "at",
-        "compose",
-        "互动",
-        "音效魔术"
-      ],
-      "mode": "reference",
-      "minutes": 10
-    },
-    {
-      "id": "reference/keyboard",
-      "file": "docs/reference/keyboard.md",
-      "section": "reference",
-      "title": "快捷键速查",
-      "summary": "全局、普通、专业、AVG 和演出台常用键盘操作。",
-      "tags": [
-        "快捷键",
-        "键盘",
-        "K",
-        "X",
-        "S",
-        "Ctrl"
-      ],
-      "mode": "reference",
-      "minutes": 4
-    },
-    {
-      "id": "reference/glossary",
-      "file": "docs/reference/glossary.md",
-      "section": "reference",
-      "title": "词条表",
-      "summary": "按词条看简短释义、使用位置和相关阅读。",
-      "tags": [
-        "词条",
-        "术语",
-        "释义",
-        "RGL",
-        "配音",
-        "站位"
-      ],
-      "mode": "reference",
-      "minutes": 3
-    },
-    {
-      "id": "reference/troubleshooting",
-      "file": "docs/reference/troubleshooting.md",
-      "section": "reference",
-      "title": "常见问题与排错",
-      "summary": "手册加载、素材缺失、草稿校验、导出、旧语法与协作故障的排查顺序。",
-      "tags": [
-        "排错",
-        "FAQ",
-        "缺素材",
-        "草稿",
-        "导出",
-        "旧语法"
-      ],
-      "mode": "reference",
-      "minutes": 5
     },
     {
       "id": "courses/move",
@@ -837,6 +800,95 @@
       "mode": "avg",
       "minutes": 3,
       "badge": "进阶"
+    },
+    {
+      "id": "reference/commands",
+      "file": "docs/reference/commands.md",
+      "section": "detail",
+      "title": "指令语法表",
+      "summary": "按名称、规范写法、中文显示、参数、示例和所属模式速查三类主要指令与特效动作。",
+      "tags": [
+        "指令",
+        "语法",
+        "BGM",
+        "背景",
+        "对白",
+        "特效",
+        "at",
+        "compose",
+        "互动",
+        "音效魔术"
+      ],
+      "mode": "reference",
+      "minutes": 10
+    },
+    {
+      "id": "reference/keyboard",
+      "file": "docs/reference/keyboard.md",
+      "section": "detail",
+      "title": "快捷键速查",
+      "summary": "全局、普通、专业、AVG 和演出台常用键盘操作。",
+      "tags": [
+        "快捷键",
+        "键盘",
+        "K",
+        "X",
+        "S",
+        "Ctrl"
+      ],
+      "mode": "reference",
+      "minutes": 4
+    },
+    {
+      "id": "reference/glossary",
+      "file": "docs/reference/glossary.md",
+      "section": "detail",
+      "title": "词条表",
+      "summary": "按词条看简短释义、使用位置和相关阅读。",
+      "tags": [
+        "词条",
+        "术语",
+        "释义",
+        "RGL",
+        "配音",
+        "站位"
+      ],
+      "mode": "reference",
+      "minutes": 3
+    },
+    {
+      "id": "reference/troubleshooting",
+      "file": "docs/reference/troubleshooting.md",
+      "section": "qa",
+      "title": "常见问题与排错",
+      "summary": "手册加载、素材缺失、草稿校验、导出、旧语法与协作故障的排查顺序。",
+      "tags": [
+        "排错",
+        "FAQ",
+        "缺素材",
+        "草稿",
+        "导出",
+        "旧语法"
+      ],
+      "mode": "reference",
+      "minutes": 5
+    },
+    {
+      "id": "start/readme",
+      "file": "docs/start/readme.md",
+      "section": "intro",
+      "title": "怎样使用手册中心",
+      "summary": "先看搜索、目录、词条、实战课程和离线约定。",
+      "tags": [
+        "开始",
+        "搜索",
+        "目录树",
+        "词条",
+        "实战",
+        "离线"
+      ],
+      "mode": "start",
+      "minutes": 2
     }
   ],
   "courses": [
