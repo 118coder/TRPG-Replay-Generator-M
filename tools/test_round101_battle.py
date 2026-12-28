@@ -118,9 +118,11 @@ def exercise(page, url):
     assert result['hp']==[100,58] and [m['kind'] for m in log['moves']]==['walk','attack','interact','say']
     assert '@texture/round-' in result['media'] and pack['rehearsal']['passed'] and not pack['skipped'],result
     with ZipFile(pack['path']) as z:
-        images=[p for p in z.namelist() if p.startswith('projects/.moworkshop/textures/round-')]
+        folder,doc,index,names=layout.portable_zip(z,'BattleWidgets101')
+        images=[p for p in names if p.startswith(folder+'/media/textures/round-')]
         assert len(images)==1 and z.read(images[0]).startswith(b'\x89PNG')
-        assert json.loads(z.read('project/project.json'))['media']==result['media']
+        round_name=images[0].split('/')[-1]
+        assert '@texture/'+round_name in doc['media'],doc['media']
     if os.environ.get('MW_TEST_KEEP_BATTLE_SAMPLE')=='1':copyfile(pack['path'],layout.REPORT/'scene101.zip')
     print('PASS 演出改 42 → HP 58，撤销 64 / 重做 58，双入口再读 42；保存重读、四步顺序、五控件、图片入包与解压彩排',result['n'],pack['rehearsal'],flush=True)
     ev('async()=>await MW.Composer.editTimeline(MW.S.selection.line)');wait("()=>document.body.dataset.cmPage==='edit'&&!!MW.Composer.linkedLine")

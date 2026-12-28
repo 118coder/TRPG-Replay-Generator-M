@@ -152,9 +152,11 @@ def exercise(page, url):
     assert log['appearance']['bar']['fill']=='#69efc9' and log['cast'][1]['bar']['fill']=='#ffe379'
     assert pack['rehearsal']['passed'] and not pack['skipped'],pack
     with ZipFile(pack['path']) as z:
+        folder,doc,index,names=layout.portable_zip(z,'BattleScene99')
         for path in (src,log['map']['src'],art['dialog'],art['title']):
-            assert z.read('projects/.moworkshop/textures/'+path.split('/')[-1]).startswith(b'\x89PNG')
-        assert json.loads(z.read('project/project.json'))['media']==art['media']
+            name=path.split('/')[-1]
+            assert z.read(folder+'/media/textures/'+name).startswith(b'\x89PNG')
+            assert '@texture/'+name in doc['media'],doc['media']
     # An opt-in portable test input for the standalone CLI film comparison.
     if os.environ.get('MW_TEST_KEEP_BATTLE_SAMPLE')=='1':
         copyfile(pack['path'],layout.REPORT/'scene99.zip')
