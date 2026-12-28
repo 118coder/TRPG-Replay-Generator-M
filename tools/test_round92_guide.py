@@ -15,10 +15,14 @@ def guide(page, url):
                MW.S.ui.compileError,MW.Composer.head,MW.Atelier.practicing]"""), flush=True)
             raise
     def home():
-        wait("()=>!!document.querySelector('#guideCatalog[data-view=\"home\"]')&&!!document.querySelector('#guideCatalog .mg-course-card')")
+        wait("()=>!!document.querySelector('#guideCatalog[data-view=\"home\"]')&&document.querySelectorAll('#guideCatalog .mg-toc-col').length===3")
+    def volume(vid):
+        wait("id=>document.querySelector('#guideCatalog[data-view=\"volume\"] .mg-volume')?.dataset.guideVolumeId===id",arg=vid)
     def doc(did):
         wait("id=>{const a=document.querySelector('#guideScroll .mg-article');return a?.dataset.guideDocId===id&&!document.querySelector('#guideSearchResults:not([hidden])')}",arg=did)
     def begin(key):
+        if not find(f'#guideCatalog [data-guide-start="{key}"]').count():
+            click('#guideCatalog [data-guide-volume="courses"]'); volume('courses')
         click(f'#guideCatalog [data-guide-start="{key}"]'); step(1)
         assert ev('()=>!MW.Home.active&&MW.Atelier.practicing&&MW.Guide.active')
     def fill(): click('[data-guide-action=fill]')
@@ -35,13 +39,40 @@ def guide(page, url):
     click('#homeDemo'); home()
     assert ev('()=>MW.Home.active&&!MW.Atelier.practicing&&!MW.S.doc')
     info = ev("""()=>({title:document.querySelector('#guideCatalog .mg-hero h1')?.textContent,
+      eyebrow:document.querySelector('#guideCatalog .mg-hero .mg-eyebrow')?.textContent,
+      cols:[...document.querySelectorAll('#guideCatalog .mg-toc-col')].map(x=>[x.querySelector('h2')?.textContent,[...x.querySelectorAll('.mg-toc-col-item')].map(y=>y.querySelector('span:last-child')?.textContent)]),
       groups:[...document.querySelectorAll('#guideTree .mg-tree-group summary span')].map(x=>x.textContent),
-      levels:[...document.querySelectorAll('.mg-level')].map(x=>[x.dataset.guideLevel,x.querySelectorAll('.mg-course-card').length]),
-      cards:document.querySelectorAll('.mg-course-card').length,links:document.querySelectorAll('.mg-home .mg-chip-btn').length})""")
+      links:document.querySelectorAll('.mg-home .mg-chip-btn').length})""")
+    assert info['title']=='目录' and '摸工坊使用手册' in info['eyebrow'] and info['links'] >= 4, info
+    assert [x[0] for x in info['cols']]==['教程','其他','扩展工具'], info
+    assert info['cols'][0][1]==['第一次上手','基础教程','进阶教程','细节','视频教程'], info
     assert all(x in info['groups'] for x in ('普通模式','专业模式','AVG 模式','指令与速查','实战课程')), info
-    assert info['levels'] == [['quick',4],['function',4],['advanced',4]] and info['cards']==12, info
-    assert '摸工坊使用手册' in info['title'] and info['links'] >= 4, info
-    print('PASS 目录式首页：三级实战课程、完整目录树、入口链接', flush=True)
+    print('PASS 官方三栏目录首页：教程/其他/扩展工具、完整目录树、入口链接', flush=True)
+    # 官方卷导读页：从基础到进阶，再查细节；右侧标题目录列出本卷条目。
+    click('#guideCatalog [data-guide-volume="basic"]'); volume('basic')
+    vol = ev("""()=>({title:document.querySelector('.mg-volume>h1')?.textContent,
+      order:document.querySelector('.mg-volume-order')?.textContent,
+      rows:[...document.querySelectorAll('.mg-volume-list .mg-volume-title')].map(x=>x.textContent),
+      nums:[...document.querySelectorAll('.mg-volume-num')].map(x=>x.textContent),
+      toc:[...document.querySelectorAll('#guideHeadings .mg-heading-text')].map(x=>x.textContent),
+      shown:!document.querySelector('#guideAside').hidden})""")
+    assert vol['title']=='基础教程' and '逻辑上存在先后顺序' in vol['order'], vol
+    assert len(vol['rows'])>=11 and vol['rows'][0]=='普通模式导览' and vol['shown'], vol
+    assert vol['toc']==vol['rows'] and all(x.strip() for x in vol['nums']), vol
+    click('#guideHeadings .mg-heading-link:last-child'); idle(page,150)
+    assert ev('()=>!!document.querySelector("#guideHeadings .mg-heading-link.active")')
+    click('#guideCatalog .mg-brand'); home()
+    click('#guideCatalog [data-guide-volume="advanced"]'); volume('advanced')
+    assert '逻辑上无先后顺序' in ev('()=>document.querySelector(".mg-volume-order")?.textContent')
+    click('#guideCatalog .mg-brand'); home()
+    click('#guideCatalog [data-guide-volume="detail"]'); volume('detail')
+    assert ev('()=>document.querySelectorAll(".mg-volume-list .mg-volume-row").length')==4
+    click('#guideCatalog .mg-brand'); home()
+    click('#guideCatalog [data-guide-volume="courses"]'); volume('courses')
+    lv = ev('()=>[...document.querySelectorAll(".mg-level")].map(x=>[x.dataset.guideLevel,x.querySelectorAll(".mg-course-card").length])')
+    assert lv == [['quick',4],['function',4],['advanced',4]] and ev('()=>document.querySelectorAll(".mg-course-card").length')==12, lv
+    click('#guideCatalog .mg-brand'); home()
+    print('PASS 官方卷导读页：基础/进阶/细节分层、顺序条目与右侧标题目录', flush=True)
     # Full text search: doc result, command hit with row anchor, no-result/clear.
     search_for('只删配音')
     assert find('#guideSearchResults .mg-result').count() >= 2
@@ -88,11 +119,11 @@ def guide(page, url):
     # 1024 window layout: keep both directory tree and course cards within bounds.
     page.set_viewport_size(dict(width=1024,height=680)); idle(page,200)
     home(); snapshot(page, 'guidecenter-home1024')
-    geom = ev("""()=>{const d=document.querySelector('#guideView').getBoundingClientRect(),a=document.querySelector('.mg-app'),top=document.querySelector('.mg-top'),side=document.querySelector('.mg-side').getBoundingClientRect(),main=document.querySelector('#guideScroll').getBoundingClientRect();return {vw:innerWidth,vh:innerHeight,dl:d.left,dt:d.top,dr:d.right,db:d.bottom,over:a.scrollWidth-a.clientWidth,topOver:top.scrollWidth-top.clientWidth,side:side.width,main:main.width,cards:document.querySelectorAll('.mg-course-card').length,modal:!!document.querySelector('#modalRoot.open')}}""")
+    geom = ev("""()=>{const d=document.querySelector('#guideView').getBoundingClientRect(),a=document.querySelector('.mg-app'),top=document.querySelector('.mg-top'),side=document.querySelector('.mg-side').getBoundingClientRect(),main=document.querySelector('#guideScroll').getBoundingClientRect();return {vw:innerWidth,vh:innerHeight,dl:d.left,dt:d.top,dr:d.right,db:d.bottom,over:a.scrollWidth-a.clientWidth,topOver:top.scrollWidth-top.clientWidth,side:side.width,main:main.width,cols:document.querySelectorAll('.mg-toc-col').length,modal:!!document.querySelector('#modalRoot.open')}}""")
     assert geom['dl']==0 and geom['dt']==0 and geom['dr']==1024 and geom['db']==680 and not geom['modal'], geom
-    assert geom['over']<=1 and geom['topOver']<=1 and geom['side']>=150 and geom['main']>=400 and geom['cards']==12, geom
+    assert geom['over']<=1 and geom['topOver']<=1 and geom['side']>=150 and geom['main']>=400 and geom['cols']==3, geom
     page.set_viewport_size(dict(width=1280,height=720)); idle(page,200)
-    print('PASS 整窗独立界面：1024 小窗无浮窗留白、目录与课程卡片不溢出', flush=True)
+    print('PASS 整窗独立界面：1024 小窗无浮窗留白、三栏目录不溢出', flush=True)
     # 右侧标题目录（回声工坊官方手册式层级编号 + 滚动高亮）
     click('#guideTree [data-guide-doc="pro/sections"]'); doc('pro/sections')
     toc = ev("""()=>({shown:!document.querySelector('#guideAside').hidden,
@@ -118,7 +149,9 @@ def guide(page, url):
     click('[data-guide-action=again]'); step(1); press('Escape'); home()
     page.set_viewport_size(dict(width=1280,height=720))
     assert ev('()=>JSON.parse(localStorage.getItem("mw.guide.completed.v1")).includes("move")')
+    click('#guideCatalog [data-guide-volume="courses"]'); volume('courses')
     assert find('[data-guide-course="move"]').evaluate('e=>e.classList.contains("is-done")')
+    click('#guideCatalog .mg-brand'); home()
     print('PASS 关键帧课、错误数值不通过、重练、完成标记', flush=True)
     begin('n-audio'); click('#echoNormal [data-open="media-Audio"]'); step(2)
     find('#enFilter').select_option('BGM'); step(3); assert ev('()=>MWEcho.state.filter==="BGM"')
@@ -181,8 +214,10 @@ def guide(page, url):
     assert ev('()=>MW.getLine(3).trim()==="<background>:bg_hall"&&!!document.querySelector("#avgBlocks .avg-blk")'); back()
     print('PASS AVG 源码写回与卡片确认课', flush=True)
     assert ev('()=>JSON.parse(localStorage.getItem("mw.guide.completed.v1")).length') == 12
+    click('#guideCatalog [data-guide-volume="courses"]'); volume('courses')
     assert len(find('.mg-course-card.is-done').all()) == 12
     snapshot(page, 'guidecenter-all-done')
+    click('#guideCatalog .mg-brand'); home()
     # Free practice still works from docs center and adds no project.
     click('#guidePractice'); wait('()=>MW.Atelier.practicing&&!!MW.Composer.doc&&!MW.S.ui.compileBusy'); idle(page)
     click('#swExercise'); click('#swDiscard'); wait('()=>MW.Home.active&&!MW.Atelier.practicing')

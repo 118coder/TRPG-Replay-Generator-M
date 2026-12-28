@@ -48,7 +48,7 @@
 .mg-tree-link:hover{background:var(--hover);color:var(--fg-1)}
 .mg-tree-link.active{border-left-color:var(--accent);background:var(--accent-soft);color:var(--accent-ink);font-weight:600}
 .mg-main{display:grid;grid-template-columns:minmax(0,1fr) 0;min-width:0;min-height:0;overflow:hidden;background:var(--bg-surface)}
-.mg-app[data-view=doc] .mg-main{grid-template-columns:minmax(0,1fr) 232px}
+.mg-app[data-view=doc] .mg-main,.mg-app[data-view=volume] .mg-main{grid-template-columns:minmax(0,1fr) 232px}
 .mg-scroll{height:100%;min-width:0;overflow:auto;padding:30px 44px 64px;scrollbar-gutter:stable;overscroll-behavior:contain;background:var(--bg-surface)}
 .mg-aside{display:none;flex-direction:column;min-width:0;min-height:0;overflow:auto;padding:26px 14px 30px 8px;border-left:1px solid var(--line-1);background:var(--bg-surface);scrollbar-gutter:stable}
 .mg-aside:not([hidden]){display:flex}
@@ -75,6 +75,31 @@
 .mg-shortcuts{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .mg-chip-btn{padding:5px 10px;border:1px solid var(--line-2);border-radius:99px;background:var(--bg-surface);color:var(--fg-1);font:inherit;font-size:12px;cursor:pointer;line-height:1.5}
 .mg-chip-btn:hover{border-color:var(--accent-line);background:var(--accent-soft);color:var(--accent-ink)}
+/* 回声工坊官方手册式目录：大标题「目录」+ 教程 / 其他 / 扩展工具三栏 */
+.mg-home{max-width:1080px;margin:0 auto}
+.mg-hero{padding:0 0 18px;border-bottom:1px solid var(--line-1)}
+.mg-hero h1{font-size:38px;letter-spacing:-.03em}
+.mg-toc-cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:34px;margin-top:32px}
+.mg-toc-col{min-width:0}
+.mg-toc-col h2{margin:0 0 18px;color:var(--fg-1);font-size:24px;font-weight:700;line-height:1.35;letter-spacing:-.01em}
+.mg-toc-col ul{list-style:none;margin:0;padding:0}
+.mg-toc-col li{margin:0 0 2px}
+.mg-toc-col-item{display:flex;align-items:center;gap:11px;width:100%;padding:9px 0 10px;border:0;border-bottom:1px solid var(--line-1);background:transparent;color:var(--fg-1);font:inherit;font-size:19px;font-weight:700;line-height:1.5;text-align:left;cursor:pointer}
+.mg-toc-col-item:hover{color:var(--accent-ink)}
+.mg-toc-col-item:hover .mg-vol-icon{background:var(--accent);color:var(--fg-on-accent)}
+.mg-vol-icon{display:grid;place-items:center;width:26px;height:26px;flex:none;border-radius:50%;background:var(--fg-1);color:var(--bg-surface);font-size:13px;font-weight:700;line-height:1}
+/* 官方卷导读页：卷标题 + 说明 + 顺序条目 + 右侧标题目录 */
+.mg-volume{max-width:920px;margin:0 auto}
+.mg-volume>h1{margin:12px 0 16px;color:var(--fg-1);font-size:38px;font-weight:700;line-height:1.3;letter-spacing:-.03em}
+.mg-volume-lead{margin:0 0 14px;color:var(--fg-2);font-size:15px;line-height:1.85}
+.mg-volume-order{margin:0 0 20px;color:var(--fg-2);font-size:15px;line-height:1.85}
+.mg-volume-list{list-style:none;margin:0;padding:0}
+.mg-volume-list li{margin:0}
+.mg-volume-row{display:flex;align-items:center;gap:13px;width:100%;padding:11px 6px 11px 0;border:0;border-bottom:1px solid var(--line-1);background:transparent;color:var(--fg-1);font:inherit;text-align:left;cursor:pointer}
+.mg-volume-row:hover{background:var(--hover)}
+.mg-volume-row:hover .mg-vol-icon{background:var(--accent);color:var(--fg-on-accent)}
+.mg-volume-title{flex:1;min-width:0;font-size:18px;font-weight:700;line-height:1.5;overflow-wrap:anywhere}
+.mg-volume-num{flex:none;min-width:26px;padding:3px 7px;border-radius:6px;background:var(--bg-sunken);color:var(--fg-3);font-size:12.5px;font-style:normal;font-weight:600;text-align:center;font-variant-numeric:tabular-nums}
 .mg-home-courses{margin-top:28px}
 .mg-section-head h2{margin:0 0 5px;font-size:23px;line-height:1.35;font-weight:700}
 .mg-section-head p{margin:0;color:var(--fg-2);font-size:13.5px;line-height:1.7}

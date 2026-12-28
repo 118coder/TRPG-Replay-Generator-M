@@ -43,6 +43,86 @@
       "courses": 4
     }
   ],
+  "volumes": [
+    {
+      "id": "first",
+      "title": "第一次上手",
+      "summary": "在《第一次上手》章节，我们将用最短的流程带您完成第一个项目：从整理文件夹、认识主界面，到导入素材、写好第一句剧本、预览并导出成片。如果您是初次接触摸工坊，建议从本章开始。",
+      "orderNote": "本章节包含以下内容，逻辑上存在先后顺序，建议从前到后阅读：",
+      "items": [
+        {"type": "doc", "id": "start/readme"},
+        {"type": "doc", "id": "normal/overview"},
+        {"type": "doc", "id": "normal/script"},
+        {"type": "doc", "id": "normal/media"},
+        {"type": "doc", "id": "normal/project"},
+        {"type": "lesson", "id": "move"},
+        {"type": "lesson", "id": "n-audio"},
+        {"type": "lesson", "id": "pair"},
+        {"type": "lesson", "id": "position"}
+      ]
+    },
+    {
+      "id": "basic",
+      "title": "基础教程",
+      "summary": "在《基础教程》章节，我们将对于摸工坊的界面和基本操作进行一个完整的介绍。如果您是初次接触回声工坊系列的初学者，建议阅读本章节。",
+      "orderNote": "本章节包含以下内容，逻辑上存在先后顺序，建议从前到后阅读：",
+      "items": [
+        {"type": "doc", "id": "normal/overview"},
+        {"type": "doc", "id": "normal/project"},
+        {"type": "doc", "id": "normal/media"},
+        {"type": "doc", "id": "normal/characters"},
+        {"type": "doc", "id": "normal/script"},
+        {"type": "doc", "id": "normal/audio"},
+        {"type": "doc", "id": "pro/overview"},
+        {"type": "doc", "id": "avg/overview"},
+        {"type": "doc", "id": "stage/overview"},
+        {"type": "lesson", "id": "n-audio-use"},
+        {"type": "lesson", "id": "audio"},
+        {"type": "lesson", "id": "layer-filter"},
+        {"type": "lesson", "id": "export-preset"}
+      ]
+    },
+    {
+      "id": "advanced",
+      "title": "进阶教程",
+      "summary": "在《进阶教程》章节，我们将介绍一系列用于实现特定制作需求的高级操作，包含摸工坊扩展的专业模式、AVG 模式、演出台与战斗剧本。在阅读本章节前，建议先阅读基础教程。",
+      "orderNote": "本章节包含以下内容，逻辑上无先后顺序，请按照需求查阅：",
+      "items": [
+        {"type": "doc", "id": "pro/timeline"},
+        {"type": "doc", "id": "pro/sections"},
+        {"type": "doc", "id": "pro/keyframes"},
+        {"type": "doc", "id": "pro/review-export"},
+        {"type": "doc", "id": "pro/pr-handoff"},
+        {"type": "doc", "id": "avg/cards"},
+        {"type": "doc", "id": "avg/inspector"},
+        {"type": "doc", "id": "avg/playback"},
+        {"type": "doc", "id": "stage/animation"},
+        {"type": "lesson", "id": "move-two-keys"},
+        {"type": "lesson", "id": "battle-log"},
+        {"type": "lesson", "id": "review-range"},
+        {"type": "lesson", "id": "avg-source"}
+      ]
+    },
+    {
+      "id": "detail",
+      "title": "细节",
+      "summary": "在《细节》章节，我们将具体介绍摸工坊中，各个部分的具体细节和特性。平时跟着教程走即可，遇到具体写法、快捷键或报错时再回来查。",
+      "orderNote": "本章节包含以下内容：",
+      "items": [
+        {"type": "doc", "id": "reference/commands"},
+        {"type": "doc", "id": "reference/glossary"},
+        {"type": "doc", "id": "reference/keyboard"},
+        {"type": "doc", "id": "reference/troubleshooting"}
+      ]
+    },
+    {
+      "id": "courses",
+      "title": "视频教程",
+      "summary": "跟着屏幕高亮和真实按钮做一遍。练习使用内置副本，不改原稿，随时可以重练。",
+      "orderNote": "本章节包含以下实战内容，建议按「快速入门 → 功能练习 → 进阶练习」的顺序完成：",
+      "courses": true
+    }
+  ],
   "sections": [
     {
       "id": "start",

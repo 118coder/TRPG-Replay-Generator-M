@@ -23,6 +23,40 @@
   "headingToc": "标题目录",
   "treeTitle": "完整目录",
   "pagesUnit": "篇",
+  "tocTitle": "目录",
+  "tocLead": "按「第一次上手 → 基础教程 → 进阶教程 → 细节」的顺序学习；遇到具体写法、快捷键和报错时，再查细节与扩展工具。",
+  "tocColumns": [
+    {
+      "title": "教程",
+      "items": [
+        {"volume": "first", "icon": "首", "label": "第一次上手"},
+        {"volume": "basic", "icon": "基", "label": "基础教程"},
+        {"volume": "advanced", "icon": "进", "label": "进阶教程"},
+        {"volume": "detail", "icon": "细", "label": "细节"},
+        {"volume": "courses", "icon": "视", "label": "视频教程"}
+      ]
+    },
+    {
+      "title": "其他",
+      "items": [
+        {"doc": "reference/troubleshooting", "icon": "问", "label": "常见问题Q&A"},
+        {"doc": "start/readme", "icon": "简", "label": "简介"}
+      ]
+    },
+    {
+      "title": "扩展工具",
+      "items": [
+        {"doc": "reference/commands", "icon": "令", "label": "指令语法表"},
+        {"doc": "reference/keyboard", "icon": "键", "label": "快捷键速查"},
+        {"doc": "reference/glossary", "icon": "词", "label": "词条表"},
+        {"doc": "pro/pr-handoff", "icon": "交", "label": "导出与交接"}
+      ]
+    }
+  ],
+  "volumeLead": "本章节包含以下内容，逻辑上存在先后顺序，建议从前到后阅读：",
+  "volumeBack": "返回目录",
+  "volumeOrder": "按顺序阅读",
+  "volumeLesson": "跟练",
   "home": "首页",
   "breadcrumb": "当前位置",
   "quickEyebrow": "实战课程",

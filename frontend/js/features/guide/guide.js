@@ -113,13 +113,13 @@
     const app=box.querySelector('#guideCatalog'),main=box.querySelector('#guideScroll'),tree=box.querySelector('#guideTree'),searchInput=box.querySelector('#guideSearch'),searchClear=box.querySelector('#guideSearchClear'),panel=box.querySelector('#guideSearchResults'),pop=box.querySelector('#guideTermPop'),aside=box.querySelector('#guideAside'),headingsBox=box.querySelector('#guideHeadings');
     const ac=new AbortController(),opts={signal:ac.signal};
     let termPop=null,popBtn=null,popPinned=false,hideTimer=0,searchResults=[],activeResult=-1,tocList=[],tocActive='',tocTick=0;
-    const route={history:[{doc:null,anchor:''}],index:0,doc:null,anchor:'',section:null};
+    const route={history:[{doc:null,volume:null,anchor:''}],index:0,doc:null,volume:null,anchor:'',section:null};
     const destroy=()=>{ac.abort();clearTimeout(hideTimer);if(tocTick)cancelAnimationFrame(tocTick);if(popBtn)popBtn.setAttribute('aria-expanded','false');pop.hidden=true;pop.innerHTML='';box.remove();delete document.body.dataset.guide;if(view?.box===box)view=null;};
     state={box,cleanup:destroy};
     view={box,cleanup:destroy};
     const setTocActive=id=>{if(tocActive===id)return;tocActive=id;headingsBox.querySelectorAll('.mg-heading-link').forEach(b=>b.classList.toggle('active',b.dataset.guideAnchor===id));};
     const syncToc=()=>{
-      if(!tocList.length||app.dataset.view!=='doc')return;
+      if(!tocList.length||(app.dataset.view!=='doc'&&app.dataset.view!=='volume'))return;
       const top=main.getBoundingClientRect().top+74;let cur=tocList[0]?.id||'';
       for(const h of tocList){const el=main.querySelector('#'+CSS.escape(h.id));if(el&&el.getBoundingClientRect().top<=top)cur=h.id;}
       setTocActive(cur);
@@ -141,10 +141,33 @@
     function scrollAnchor(anchor,focus=true){if(!anchor)return;let el=null;try{el=main.querySelector('#'+CSS.escape(anchor));}catch{el=document.getElementById(anchor);}if(!el||!main.contains(el))return;const cr=main.getBoundingClientRect(),er=el.getBoundingClientRect(),top=Math.max(0,Math.min(main.scrollHeight-main.clientHeight,main.scrollTop+er.top-cr.top-18));main.scrollTop=top;setTocActive(anchor);if(focus&&typeof el.focus==='function')el.focus({preventScroll:true});}
     function renderHome(){
       app.dataset.view='home';aside.hidden=true;headingsBox.innerHTML='';tocList=[];tocActive='';
-      const levels=c.catalog.levels||[],done=finished(),totalCourses=c.catalog.courses.length,countDone=c.catalog.courses.filter(x=>done.has(x.lesson)).length;
-      main.innerHTML=`<div class="mg-home"><section class="mg-hero"><span class="mg-eyebrow">${esc(c.catalog.kicker||t.brand)}</span><h1>${esc(c.catalog.title)}</h1><p>${esc(c.catalog.tagline||'')}</p><div class="mg-hero-foot"><div class="mg-progress" title="${esc(fmt(t.progress,{done:countDone,total:totalCourses}))}"><span><b>${countDone}</b> / ${totalCourses} ${esc(t.coursesDone||'课已完成')}</span><i><b style="width:${totalCourses?Math.round(100*countDone/totalCourses):0}%"></b></i></div><div class="mg-shortcuts">${(c.catalog.homeLinks||[]).map(x=>{const d=docById(c,x.doc);return d?`<button type="button" class="mg-chip-btn" data-guide-doc="${esc(d.id)}">${esc(x.label||d.title)} →</button>`:'';}).join('')}</div></div></section>
-        <section class="mg-home-courses" aria-labelledby="guideCoursesTitle"><div class="mg-section-head"><span class="mg-eyebrow">${esc(t.quickEyebrow||'实战课程')}</span><h2 id="guideCoursesTitle">${esc(t.quickTitle)}</h2><p>${esc(t.quickSub)}</p></div>${levels.map(level=>{const cs=c.catalog.courses.filter(x=>x.level===level.id);if(!cs.length)return '';return `<section class="mg-level" data-guide-level="${esc(level.id)}"><header><span class="mg-level-tag" data-level="${esc(level.id)}">${esc(level.title)}</span><p>${esc(level.summary||'')}</p></header><div class="mg-course-grid">${cs.map(x=>{const has=!!runtimeById(x.lesson),ok=done.has(x.lesson);return `<article class="mg-course-card${ok?' is-done':''}" data-guide-course="${esc(x.id)}"><button type="button" class="mg-course-main" data-guide-doc="${esc(x.doc)}"><span class="mg-course-top"><span class="mg-course-mode">${esc((t.modes||{})[x.mode]||x.mode||'')}</span><span class="mg-course-min">${esc(fmt(t.minutes,{n:x.minutes||'—'}))}</span></span><strong>${esc(x.title)}</strong><span class="mg-course-sum">${esc(x.summary||'')}</span><span class="mg-course-skills">${(x.skills||[]).map(s=>`<em>${esc(s)}</em>`).join('')}</span></button><div class="mg-course-foot"><button type="button" class="btn small ghost" data-guide-doc="${esc(x.doc)}">${esc(t.viewLesson||'看说明')}</button>${has?`<button type="button" class="btn small primary" data-guide-start="${esc(x.lesson)}">${ok?esc(t.replayLesson||'再练一次'):esc(t.startLesson||'开始跟练')}</button>`:''}</div></article>`;}).join('')}</div></section>`;}).join('')}</section></div>`;
+      const done=finished(),totalCourses=c.catalog.courses.length,countDone=c.catalog.courses.filter(x=>done.has(x.lesson)).length;
+      const cols=t.tocColumns||[];
+      main.innerHTML=`<div class="mg-home"><section class="mg-hero"><span class="mg-eyebrow">${esc(c.catalog.title)} · ${esc(c.catalog.kicker||t.brand)}</span><h1>${esc(t.tocTitle||'目录')}</h1><p>${esc(t.tocLead||c.catalog.tagline||'')}</p><div class="mg-hero-foot"><div class="mg-progress" title="${esc(fmt(t.progress,{done:countDone,total:totalCourses}))}"><span><b>${countDone}</b> / ${totalCourses} ${esc(t.coursesDone||'课已完成')}</span><i><b style="width:${totalCourses?Math.round(100*countDone/totalCourses):0}%"></b></i></div><div class="mg-shortcuts">${(c.catalog.homeLinks||[]).map(x=>{const d=docById(c,x.doc);return d?`<button type="button" class="mg-chip-btn" data-guide-doc="${esc(d.id)}">${esc(x.label||d.title)} →</button>`:'';}).join('')}</div></div></section>
+        <div class="mg-toc-cols">${cols.map(col=>`<section class="mg-toc-col"><h2>${esc(col.title)}</h2><ul>${(col.items||[]).map(x=>x.volume?`<li><button type="button" class="mg-toc-col-item" data-guide-volume="${esc(x.volume)}"><span class="mg-vol-icon" aria-hidden="true">${esc(x.icon||'篇')}</span><span>${esc(x.label)}</span></button></li>`:`<li><button type="button" class="mg-toc-col-item" data-guide-doc="${esc(x.doc)}"><span class="mg-vol-icon" aria-hidden="true">${esc(x.icon||'篇')}</span><span>${esc(x.label||docById(c,x.doc)?.title||x.doc)}</span></button></li>`).join('')}</ul></section>`).join('')}</div></div>`;
       main.scrollTop=0;main.focus({preventScroll:true});
+    }
+    function volumeEntry(vid){
+      const v=(c.catalog.volumes||[]).find(x=>x.id===vid);if(!v)return null;
+      if(v.courses)return {id:v.id,title:v.title,summary:v.summary,orderNote:v.orderNote||t.volumeLead,courses:true,items:(c.catalog.levels||[]).map(l=>({key:'vol-'+l.id,title:l.title,icon:'练',minutes:(c.catalog.courses.filter(x=>x.level===l.id).length)+' 课'}))};
+      return {id:v.id,title:v.title,summary:v.summary,orderNote:v.orderNote||t.volumeLead,items:(v.items||[]).map(it=>{
+        if(it.type==='doc'){
+          const d=docById(c,it.id);if(!d)return null;
+          const heads=(c.rendered[d.id]?.headings||[]).filter(h=>h.level>=2).length;
+          return {key:'vol-'+d.id.replace(/[^a-z0-9]/gi,'-'),title:d.title,icon:({start:'首',normal:'基',pro:'专',avg:'A',stage:'演',battle:'战',reference:'细'})[d.mode]||'篇',minutes:heads||'',doc:d.id};
+        }
+        const ls=c.catalog.courses.find(x=>x.lesson===it.id);return ls?{key:'vol-'+ls.lesson.replace(/[^a-z0-9]/gi,'-'),title:ls.title,icon:'练',minutes:ls.minutes||'',lesson:ls.lesson,doc:ls.doc}:null;
+      }).filter(Boolean)};
+    }
+    function renderVolume(vid){
+      const v=volumeEntry(vid);if(!v){renderHome();return;}
+      app.dataset.view='volume';
+      const done=finished(),levels=c.catalog.levels||[];
+      const body=v.courses?levels.map(level=>{const cs=c.catalog.courses.filter(x=>x.level===level.id);if(!cs.length)return '';return `<section class="mg-level" id="${esc('vol-'+level.id)}" data-guide-level="${esc(level.id)}"><header><span class="mg-level-tag" data-level="${esc(level.id)}">${esc(level.title)}</span><p>${esc(level.summary||'')}</p></header><div class="mg-course-grid">${cs.map(x=>{const has=!!runtimeById(x.lesson),ok=done.has(x.lesson);return `<article class="mg-course-card${ok?' is-done':''}" data-guide-course="${esc(x.id)}"><button type="button" class="mg-course-main" data-guide-doc="${esc(x.doc)}"><span class="mg-course-top"><span class="mg-course-mode">${esc((t.modes||{})[x.mode]||x.mode||'')}</span><span class="mg-course-min">${esc(fmt(t.minutes,{n:x.minutes||'—'}))}</span></span><strong>${esc(x.title)}</strong><span class="mg-course-sum">${esc(x.summary||'')}</span><span class="mg-course-skills">${(x.skills||[]).map(s=>`<em>${esc(s)}</em>`).join('')}</span></button><div class="mg-course-foot"><button type="button" class="btn small ghost" data-guide-doc="${esc(x.doc)}">${esc(t.viewLesson||'看说明')}</button>${has?`<button type="button" class="btn small primary" data-guide-start="${esc(x.lesson)}">${ok?esc(t.replayLesson||'再练一次'):esc(t.startLesson||'开始跟练')}</button>`:''}</div></article>`;}).join('')}</div></section>`;}).join(''):`<p class="mg-volume-lead">${esc(v.summary||'')}</p><p class="mg-volume-order">${esc(v.orderNote||t.volumeLead)}</p><ol class="mg-volume-list">${v.items.map((it,i)=>`<li id="${esc(it.key)}"><button type="button" class="mg-volume-row" ${it.doc?`data-guide-doc="${esc(it.doc)}"`:`data-guide-start="${esc(it.lesson)}"`}><span class="mg-vol-icon" aria-hidden="true">${esc(it.icon)}</span><span class="mg-volume-title">${esc(it.title)}</span>${it.minutes?`<em class="mg-volume-num" title="${esc(it.lesson?t.volumeLesson||'跟练':fmt(t.minutes,{n:it.minutes}))}">${esc(it.minutes)}</em>`:`<em class="mg-volume-num">${i+1}</em>`}</button></li>`).join('')}</ol>`;
+      main.innerHTML=`<div class="mg-volume" data-guide-volume-id="${esc(v.id)}"><nav class="mg-crumb" aria-label="${esc(t.breadcrumb||'当前位置')}"><button type="button" class="mg-inline-link" data-guide-home>${esc(t.volumeBack||'返回目录')}</button><span>›</span><span>${esc(t.tocTitle||'目录')}</span><span>›</span><span>${esc(v.title)}</span></nav><h1>${esc(v.title)}</h1>${body}</div>`;
+      tocList=v.items.map(x=>({id:x.key,text:x.title,num:'',level:2}));tocActive='';aside.hidden=!tocList.length;
+      headingsBox.innerHTML=tocList.map(h=>`<button type="button" class="mg-heading-link" data-guide-anchor="${esc(h.id)}" data-level="2"><span class="mg-heading-text">${esc(h.text)}</span></button>`).join('');
+      main.scrollTop=0;applyTree();setNav();setTocActive(tocList[0]?.id||'');main.focus({preventScroll:true});
     }
     function renderDoc(id,anchor){
       const d=docById(c,id);if(!d){renderHome();return;}
@@ -156,12 +179,18 @@
       headingsBox.innerHTML=toc.map(h=>`<button type="button" class="mg-heading-link${h.level===3?' sub':''}" data-guide-anchor="${esc(h.id)}" data-level="${h.level}"><span class="mg-heading-num">${esc(h.num)}</span><span class="mg-heading-text">${esc(h.text)}</span></button>`).join('');
       main.scrollTop=0;applyTree();setNav();syncToc();if(anchor){scrollAnchor(anchor,true);requestAnimationFrame(()=>scrollAnchor(anchor,true));}else main.focus({preventScroll:true});
     }
-    function renderRoute(){const h=route.history[route.index];route.doc=h.doc;route.anchor=h.anchor||'';route.section=docById(c,route.doc)?.section||null;if(route.doc)renderDoc(route.doc,route.anchor);else{renderHome();applyTree();setNav();}}
+    function renderRoute(){const h=route.history[route.index];route.doc=h.doc||null;route.volume=h.volume||null;route.anchor=h.anchor||'';route.section=docById(c,route.doc)?.section||null;if(route.doc)renderDoc(route.doc,route.anchor);else if(route.volume)renderVolume(route.volume);else{renderHome();applyTree();setNav();}}
     function navigate(docId,anchor='',push=true){
       hideSearch();hidePop();const target=routeFor(c,docId);const want=target.doc,at=anchor||'';
-      if(push&&want===route.doc&&at===(route.anchor||'')){scrollAnchor(at);return;}
-      if(push){route.history=route.history.slice(0,route.index+1);route.history.push({doc:want,anchor:at});route.index=route.history.length-1;}
-      route.doc=want;route.anchor=at;route.section=docById(c,want)?.section||null;renderRoute();
+      if(push&&want===route.doc&&!route.volume&&at===(route.anchor||'')){scrollAnchor(at);return;}
+      if(push){route.history=route.history.slice(0,route.index+1);route.history.push({doc:want,volume:null,anchor:at});route.index=route.history.length-1;}
+      route.doc=want;route.volume=null;route.anchor=at;route.section=docById(c,want)?.section||null;renderRoute();
+    }
+    function navigateVolume(vid){
+      hideSearch();hidePop();
+      if(vid===route.volume&&!route.doc){return;}
+      route.history=route.history.slice(0,route.index+1);route.history.push({doc:null,volume:vid,anchor:''});route.index=route.history.length-1;
+      renderRoute();
     }
     function showResults(){
       const q=searchInput.value.trim(),groups=searchCorpus(c,q),tokens=q.toLowerCase().split(/\s+/).filter(Boolean);searchClear.hidden=!q;activeResult=-1;
@@ -188,6 +217,7 @@
       if(e.target.closest('#guidePractice')){start(null);return;}
       const startBtn=e.target.closest('[data-guide-start]');if(startBtn){const lesson=runtimeById(startBtn.dataset.guideStart);if(!lesson){MW.toast(t.lessonMissing||'这节课暂未开放','warn');return;}start(lesson);return;}
       if(e.target.closest('[data-guide-home]')){navigate('home');return;}
+      const volBtn=e.target.closest('[data-guide-volume]');if(volBtn){navigateVolume(volBtn.dataset.guideVolume);return;}
       if(e.target.closest('[data-guide-back]')){if(route.index>0){hideSearch();hidePop();route.index--;renderRoute();}return;}
       if(e.target.closest('[data-guide-forward]')){if(route.index<route.history.length-1){hideSearch();hidePop();route.index++;renderRoute();}return;}
       const docBtn=e.target.closest('[data-guide-doc]');if(docBtn){e.preventDefault();e.stopPropagation();navigate(docBtn.dataset.guideDoc,docBtn.dataset.guideAnchor||'',true);return;}
