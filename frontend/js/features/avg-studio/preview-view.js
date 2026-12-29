@@ -77,6 +77,24 @@
       lastCaptionLine = b ? b.line : 0;
       const playing = ctx.previewIsOn();
       const fps = S.tl ? S.tl.fps : 30;
+      const chromeSig = `${A.debug ? 1 : 0}:${A.perfFullscreen ? 1 : 0}`;
+      // 复用已有 #avgMirror 画布，避免每次切模式或重绘销毁重建 960×540 后备缓冲。
+      if (previewEl._chromeSig === chromeSig && previewEl.querySelector('#avgMirror')) {
+        const title = previewEl.querySelector('.avg-prev-sub b'), text = previewEl.querySelector('.avg-prev-sub p');
+        if (title) title.textContent = b ? b.title : '未选中';
+        if (text) text.textContent = b ? previewLineText(b) : EMPTY.preview;
+        const playBtn = previewEl.querySelector('#avgPreviewBarPlay');
+        if (playBtn) {
+          const playIcon = ctx.MW.Atelier?.svg ? ctx.MW.Atelier.svg(playing ? 'pause' : 'play') : (playing ? '❚❚' : '▶');
+          playBtn.innerHTML = playIcon;
+          playBtn.setAttribute('aria-pressed', String(playing));
+          playBtn.setAttribute('aria-label', playing ? '暂停试播' : '试播当前本段');
+          playBtn.title = playing ? '暂停试播' : '试播当前本段';
+        }
+        updatePreviewTime();
+        startMirror();
+        return;
+      }
       const playIcon = ctx.MW.Atelier?.svg ? ctx.MW.Atelier.svg(playing ? 'pause' : 'play') : (playing ? '❚❚' : '▶');
       previewEl.innerHTML = `<div class="avg-head"><b>预览</b><span class="sp"></span>${A.debug?'':'<button id="swTrace" title="临时跳过一条指令，对照同帧画面">画面反查</button>'}<span id="avgSyncStatus">${A.debug ? '调试快照' : playing ? '试播中' : '预览就绪'}</span></div>
       <div class="avg-preview-stage"><canvas id="avgMirror" width="960" height="540" class="avg-prev-canvas" title="点击查看影响画面的指令" aria-label="舞台画面镜像"></canvas></div>
@@ -88,6 +106,7 @@
       <div class="avg-prev-sub"><b>${b ? esc(b.title) : '未选中'}</b><p>${b ? esc(previewLineText(b)) : esc(EMPTY.preview)}</p>
       <span class="avg-badge">${esc(fmtTime(S.time, fps))}</span>
       <button data-avg-act="${A.perfFullscreen?'perf-exit':'perf'}" title="${A.perfFullscreen?'返回剧本':'演出全屏'}">${A.perfFullscreen?'返回剧本':'全屏'}</button></div>`;
+      previewEl._chromeSig = chromeSig;
       bindPreviewBar(previewEl);
       updatePreviewTime();
       startMirror();

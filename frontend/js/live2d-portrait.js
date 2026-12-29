@@ -148,7 +148,7 @@
     if(!rig){moc._release();fail('无法初始化 Live2D 模型实例');}
 
     const textures=[];let pixels=0;
-    const release=()=>{for(const t of textures)gl.deleteTexture(t);textures.length=0;rig.release();moc._release();};
+    const release=()=>{try{gfx.disposeModel?.({rig});}catch{}for(const t of textures)gl.deleteTexture(t);textures.length=0;rig.release();moc._release();};
     try{
       for(const tf of texList){
         const img=await createImageBitmap(tf,{premultiplyAlpha:'none'});
@@ -166,6 +166,12 @@
       if(!blinkIds.length){
         for(const id of ['ParamEyeLOpen','ParamEyeROpen']){const idx=paramMap.get(id);if(idx!=null)blinkIds.push(idx);}
       }
+      const lipIds=[];
+      for(const id of modelInfo?.lipSyncIds||[]){const idx=paramMap.get(id);if(idx!=null)lipIds.push(idx);}
+      if(!lipIds.length){
+        const fallback=paramMap.get('ParamMouthOpenY');
+        if(fallback!=null)lipIds.push(fallback);
+      }
       const ci=rig.canvasinfo,ppu=ci.PixelsPerUnit||100;
       const cw=ci.CanvasWidth/ppu,ch=ci.CanvasHeight/ppu;
       const scale=Math.min(1600/Math.max(1,ci.CanvasWidth),1080/Math.max(1,ci.CanvasHeight));
@@ -174,11 +180,11 @@
       const id=Array.from(new Uint8Array(hash,0,6),n=>n.toString(16).padStart(2,'0')).join('');
       const stem=keyOf((model3FileObj||mocFile).name).replace(/\.(model3\.json|moc3)$/i,'');
       const initial={motion:motions[0]?.name||'',expression:'',loop:true,speed:1,pma:pmaMode,params:{}};
-      return {moc,rig,textures,parts,motions,expressions,physics,pose,cdi,paramMap,partMap,paramNames,blinkIds,version,view,id,stem,pixels,pmaMode,initial,release,sim:null};
+      return {moc,rig,textures,parts,motions,expressions,physics,pose,cdi,paramMap,partMap,paramNames,blinkIds,lipIds,version,view,id,stem,pixels,pmaMode,initial,release,sim:null};
     }catch(e){release();throw e;}
   }
 
-  function sample(model,opts,seconds){
+  function sample(model,opts,seconds,extra){
     const {rig,paramMap}=model,P=rig.parameters,PT=rig.parts;
     const speed=Math.max(0.1,Math.min(4,Number(opts.speed)||1));
     const time=Math.max(0,seconds)*speed;
@@ -186,9 +192,13 @@
     for(let i=0;i<PT.count;i++)PT.opacities[i]=1;
     const mot=opts.motion?model.motions.find(m=>m.name===opts.motion):null;
     if(mot)motion.applyMotion(model,mot.data,time,opts.loop!==false);
-    else motion.applyBlink(model,time,false);
+    // 动作未关键帧化眨眼参数时叠加自动眨眼；已有眨眼曲线的动作保持原样。
+    const motTouchesBlink=!!(mot&&motion.motionTouchesParams(mot.data,model.blinkIds,model));
+    motion.applyBlink(model,time,motTouchesBlink);
     const exp=opts.expression?model.expressions.find(e=>e.name===opts.expression):null;
     if(exp)motion.applyExpression(model,exp.data);
+    // 主发言人语音口型同步（manual params 在其后覆盖，保留最高优先级）。
+    if(extra&&Number.isFinite(extra.lipSync))motion.applyLipSync(model,extra.lipSync);
     for(const [id,val] of Object.entries(opts.params||{})){
       const idx=paramMap.get(id);
       if(idx!=null&&Number.isFinite(+val))P.values[idx]=Math.max(P.minimumValues[idx],Math.min(P.maximumValues[idx],+val));
@@ -256,7 +266,7 @@
     });
     return rec;
   }
-  function frame(path,t,actor,requireAsset,fps){
+  function frame(path,t,actor,requireAsset,fps,extra){
     if(!is(path))return null;
     const r=entry(path);requireAsset?.(r,!!r.loading);if(!r.model)return null;
     const {seconds}=fps?{seconds:t/fps}:clock(MW.S.tl,actor,path,t);
@@ -264,7 +274,7 @@
       if(document.getElementById('mwMovie'))fail('Live2D 图形设备已断开，请恢复后重新出片');
       return null;
     }
-    return gfx.paint(r.model,r.options,seconds);
+    return gfx.paint(r.model,r.options,seconds,extra);
   }
   MW.on('project',()=>{for(const r of cache.values())r.model?.release();cache.clear();actors=timeline=null;});
   MW.Live2D={is,marker,ensureCore,inspect,read,sample,paint:gfx.paint,pack:io.pack,unpack:io.unpack,load,entry,frame,clock,pathOf};

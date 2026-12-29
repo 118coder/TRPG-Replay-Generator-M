@@ -447,11 +447,29 @@
     projectRestoreBackup: (name, id, asName = '') => request('/api/project/backups', { name, id, asName, action: 'restore' }, 60000),
     convertMP4: (webmB64) => request('/api/video-to-mp4', { webm: webmB64 }, 120000),
     // 演出台：效果目录、剧本行生成 / 解析、预设与指令的存取、视频时长探测——规则都在内核
-    perfCatalog: () => request('/api/perf/catalog', undefined, 15000),
+    perfCatalog: (() => {
+      let inflight = null;
+      return (force = false) => {
+        if (!force && S.perfCatalog?.effects?.length) return Promise.resolve(S.perfCatalog);
+        if (!force && inflight) return inflight;
+        const early = !force ? window.__mwEarlyCatalog : null;
+        if (early) window.__mwEarlyCatalog = null;
+        const p = (early
+          ? early.then((res) => (res && res.ok ? res.json() : request('/api/perf/catalog', undefined, 15000)))
+              .catch(() => request('/api/perf/catalog', undefined, 15000))
+          : request('/api/perf/catalog', undefined, 15000)
+        ).then((r) => {
+          if (r?.effects?.length) S.perfCatalog = r;
+          return r;
+        }).finally(() => { if (inflight === p) inflight = null; });
+        inflight = p;
+        return p;
+      };
+    })(),
     perfRender: (id, params) => request('/api/perf/render', { id, params }, 8000),
     perfParse: (lines) => request('/api/perf/parse', { lines }, 8000),
-    perfSave: (item) => request('/api/perf/save', { item }, 8000),
-    perfDelete: (id) => request('/api/perf/delete', { id }, 8000),
+    perfSave: (item) => request('/api/perf/save', { item }, 8000).then((r) => { S.perfCatalog = null; return r; }),
+    perfDelete: (id) => request('/api/perf/delete', { id }, 8000).then((r) => { S.perfCatalog = null; return r; }),
     perfProbe: (path, fps) => request('/api/perf/probe', { path, fps }, 20000),
     perfVideos: () => request('/api/perf/videos', undefined, 15000),
     videoRename: (path, newName) => request('/api/perf/rename-video', { path, newName }, 15000),

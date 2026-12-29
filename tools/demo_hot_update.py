@@ -92,10 +92,16 @@ def download_cloud_frontend(run_id, tok, dest):
     zpath = dest / 'frontend-hot.zip'
     with urllib.request.urlopen(location, timeout=120) as src, open(zpath, 'wb') as out:
         shutil.copyfileobj(src, out)
-    print(f'已下载 frontend-hot.zip：{zpath.stat().st_size} 字节')
+    print(f'已下载 frontend-hot.zip：{zpath.stat().st_size} 字节', flush=True)
     with zipfile.ZipFile(zpath) as z:
         z.extractall(dest)
     zpath.unlink(missing_ok=True)
+    inner = dest / 'frontend-hot.zip'
+    if not (dest / 'frontend' / 'index.html').is_file() and inner.is_file():
+        # GitHub artifact 会把上传的 frontend-hot.zip 再包一层 zip，这里解开内层。
+        with zipfile.ZipFile(inner) as z:
+            z.extractall(dest)
+        inner.unlink(missing_ok=True)
     src_dir = dest / 'frontend'
     if not (src_dir / 'index.html').is_file():
         raise SystemExit('热更包里没有 frontend/index.html')

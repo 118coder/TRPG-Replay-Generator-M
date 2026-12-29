@@ -2,6 +2,7 @@
 (function (MW) {
   'use strict';
   const {esc}=MW, $=s=>document.querySelector(s), seen='mw.guide.completed.v1';
+  const ico=(name,size=16,cls='')=>MW.Features?.GuideIcons?.svg?MW.Features.GuideIcons.svg(name,size,cls):'';
   let busy=false, active=null, view=null, corpusCache=null;
   const runtime=()=>MW.GuideLessons||[];
   const runtimeById=id=>runtime().find(l=>l.id===id);
@@ -40,10 +41,14 @@
   const courseById=(c,id)=>c.catalog.courses.find(x=>x.id===id);
   const courseByLesson=(c,id)=>c.catalog.courses.find(x=>x.lesson===id);
   function routeFor(c,target){
-    if(!target||target==='home')return {doc:null};
-    if(docById(c,target))return {doc:target};
-    const course=courseById(c,target)||courseByLesson(c,target);if(course)return {doc:course.doc};
-    return {doc:null};
+    if(!target||target==='home')return {doc:null,term:null};
+    if(String(target).startsWith('term:')){
+      const tid=String(target).slice(5).trim();
+      if(c.terms.some(x=>x.id===tid))return {doc:null,term:tid};
+    }
+    if(docById(c,target))return {doc:target,term:null};
+    const course=courseById(c,target)||courseByLesson(c,target);if(course)return {doc:course.doc,term:null};
+    return {doc:null,term:null};
   }
   const quote=s=>String(s||'').replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
   function mark(text,tokens){let s=esc(text);for(const t of tokens){if(t)s=s.replace(new RegExp(quote(esc(t)),'gi'),m=>`<mark>${m}</mark>`);}return s;}
@@ -57,28 +62,41 @@
     const t=c.ui,cnt=c.catalog.docs.length;
     return `<section class="mg-app" id="guideCatalog" data-view="home">
       <header class="mg-top">
-        <button type="button" class="mg-brand" data-guide-home aria-label="${esc(t.backHome)}"><span class="mg-brand-icon" aria-hidden="true">?</span><span><b>${esc(c.catalog.title)}</b><small>${esc(t.offlineNote||'')}</small></span></button>
+        <button type="button" class="mg-brand" data-guide-home aria-label="${esc(t.backHome)}"><span class="mg-brand-icon" aria-hidden="true">${ico('brand',17)}</span><span><b>${esc(c.catalog.title)}</b><small>${esc(t.offlineNote||'')}</small></span></button>
+        <button type="button" class="mg-panel-open" id="guideSideOpen" aria-label="${esc(t.expandTree||'展开目录')}" title="${esc(t.expandTree||'展开目录')}" hidden>${ico('tree',14)}${esc(t.treeTitle||'目录')}</button>
         <div class="mg-searchbox" role="search">
-          <span class="mg-search-icon" aria-hidden="true">⌕</span>
+          <span class="mg-search-icon" aria-hidden="true">${ico('search',15)}</span>
           <input id="guideSearch" class="mg-search" type="search" placeholder="${esc(t.searchPlaceholder)}" aria-label="${esc(t.searchLabel)}" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="guideSearchResults" aria-expanded="false">
-          <kbd>/</kbd><button type="button" id="guideSearchClear" class="mg-search-clear" aria-label="${esc(t.clearSearch)}" hidden>×</button>
+          <kbd>/</kbd><button type="button" id="guideSearchClear" class="mg-search-clear" aria-label="${esc(t.clearSearch)}" hidden>${ico('close',14)}</button>
         </div>
         <div class="mg-top-actions">
-          <button type="button" class="btn mg-practice" id="guidePractice">${esc(t.freePractice)}</button>
-          <button type="button" class="mg-arrow" data-guide-back disabled aria-label="${esc(t.back)}" title="${esc(t.back)}">←</button>
-          <button type="button" class="mg-arrow" data-guide-forward disabled aria-label="${esc(t.forward)}" title="${esc(t.forward)}">→</button>
-          <button type="button" class="mg-exit" id="guideExit" aria-label="${esc(t.backToWorkshop||'返回摸工坊')}" title="${esc(t.backToWorkshop||'返回摸工坊')}">↩ ${esc(t.backToWorkshop||'返回摸工坊')}</button>
+          <button type="button" class="mg-panel-open" id="guideTocOpen" aria-label="${esc(t.expandToc||'展开标题目录')}" title="${esc(t.expandToc||'展开标题目录')}" hidden>${ico('toc',14)}${esc(t.headingToc||'标题目录')}</button>
+          <button type="button" class="btn mg-practice" id="guidePractice">${ico('practice',13)}<span>${esc(t.freePractice)}</span></button>
+          <button type="button" class="mg-arrow" data-guide-back disabled aria-label="${esc(t.back)}" title="${esc(t.back)}">${ico('back',15)}</button>
+          <button type="button" class="mg-arrow" data-guide-forward disabled aria-label="${esc(t.forward)}" title="${esc(t.forward)}">${ico('forward',15)}</button>
+          <button type="button" class="mg-exit" id="guideExit" aria-label="${esc(t.backToWorkshop||'返回摸工坊')}" title="${esc(t.backToWorkshop||'返回摸工坊')}">${ico('exit',14)}<span>${esc(t.backToWorkshop||'返回摸工坊')}</span></button>
         </div>
       </header>
       <div id="guideSearchResults" class="mg-search-results" role="listbox" aria-label="${esc(t.searchResults)}" hidden></div>
       <div class="mg-shell">
-        <aside class="mg-side" aria-label="${esc(t.treeTitle)}"><div class="mg-side-head"><b>${esc(t.treeTitle)}</b><small>${cnt} ${esc(t.pagesUnit||'篇')}</small></div><nav id="guideTree" class="mg-tree"></nav></aside>
+        <aside class="mg-side" aria-label="${esc(t.treeTitle)}"><div class="mg-side-head"><b>${esc(t.treeTitle)}</b><span class="mg-side-tools"><small>${cnt} ${esc(t.pagesUnit||'篇')}</small><button type="button" class="mg-collapse" id="guideSideHide" aria-label="${esc(t.collapseTree||'收起目录')}" title="${esc(t.collapseTree||'收起目录')}">${ico('collapse-left',14)}</button></span></div><nav id="guideTree" class="mg-tree"></nav></aside>
         <main class="mg-main" id="guideMain" tabindex="-1">
           <div class="mg-scroll" id="guideScroll"></div>
-          <aside class="mg-aside" id="guideAside" aria-label="${esc(t.headingToc||'标题目录')}" hidden><div class="mg-aside-head"><b>${esc(t.headingToc||'标题目录')}</b><span aria-hidden="true">···</span></div><nav id="guideHeadings" class="mg-headings"></nav></aside>
+          <aside class="mg-aside" id="guideAside" aria-label="${esc(t.headingToc||'标题目录')}" hidden><div class="mg-aside-head"><b>${esc(t.headingToc||'标题目录')}</b><button type="button" class="mg-collapse" id="guideTocHide" aria-label="${esc(t.collapseToc||'收起标题目录')}" title="${esc(t.collapseToc||'收起标题目录')}">${ico('collapse-right',14)}</button></div><nav id="guideHeadings" class="mg-headings"></nav></aside>
         </main>
       </div>
       <div id="guideTermPop" class="mg-term-pop" role="dialog" aria-label="${esc(t.glossaryTitle)}" hidden></div>
+      <div id="guideLightbox" class="mg-lightbox" role="dialog" aria-modal="true" aria-label="${esc(t.lightboxLabel||'图片预览')}" hidden>
+        <div class="mg-lb-bar">
+          <span class="mg-lb-title" id="guideLbTitle"></span>
+          <span class="mg-anim-badge" id="guideLbBadge" hidden>${ico('anim',12,'mg-badge-ico')}<span id="guideLbFmt"></span></span>
+          <div class="mg-lb-actions">
+            <button type="button" class="mg-lb-btn" id="guideLbZoom">${esc(t.lightboxActual||'原尺寸')}</button>
+            <button type="button" class="mg-lb-btn mg-lb-close" id="guideLbClose" aria-label="${esc(t.lightboxClose||'关闭预览')}">${ico('close',16)}</button>
+          </div>
+        </div>
+        <div class="mg-lb-stage" id="guideLbStage"><img id="guideLbImg" alt=""></div>
+      </div>
     </section>`;
   }
   /* 与回声工坊官方手册一致的层级编号：1. 一级标题、1.1 二级标题 */
@@ -96,9 +114,52 @@
       const s=document.createElement('span');s.className='mg-hnum';s.textContent=num+' ';el.prepend(s);
     });
   }
+  function glossaryCategories(c){
+    const set=new Set();
+    c.terms.forEach(x=>{if(x.category)set.add(x.category);});
+    return [...set];
+  }
   function fillGlossary(root,c){
     const host=root.querySelector('[data-guide-glossary]');if(!host)return;
-    host.innerHTML=`<div class="mg-gloss-grid">${c.terms.map(x=>`<article class="mg-gloss-card" id="term-${esc(x.id)}"><h3>${esc(x.title)}${x.abbr?` <small>${esc(x.abbr)}</small>`:''}</h3><p>${esc(x.brief||'')}</p>${x.detail?`<p class="mg-gloss-detail">${esc(x.detail)}</p>`:''}${(x.reads||[]).length?`<div class="mg-gloss-reads">${(x.reads||[]).map(r=>{const d=docById(c,r.doc);return d?`<button type="button" class="mg-inline-link" data-guide-doc="${esc(r.doc)}" data-guide-anchor="${esc(r.anchor||'')}">${esc(r.label||d.title)} →</button>`:'';}).join('')}</div>`:''}</article>`).join('')}</div>`;
+    const t=c.ui,cats=glossaryCategories(c);
+    host.innerHTML=`<div class="mg-gloss-toolbar">
+        <div class="mg-gloss-search">${ico('search',14)}<input type="search" data-gloss-filter placeholder="${esc(t.glossarySearchPlaceholder||'筛选词条、简称或标签…')}" aria-label="${esc(t.glossarySearchPlaceholder||'筛选词条')}"></div>
+        <div class="mg-gloss-cats" role="tablist" aria-label="词条分类">
+          <button type="button" class="mg-gloss-cat active" data-gloss-cat="all" role="tab" aria-selected="true">${esc(t.glossaryAll||'全部')} <span>${c.terms.length}</span></button>
+          ${cats.map(cat=>`<button type="button" class="mg-gloss-cat" data-gloss-cat="${esc(cat)}" role="tab" aria-selected="false">${esc(cat)} <span>${c.terms.filter(x=>x.category===cat).length}</span></button>`).join('')}
+        </div>
+      </div>
+      <div class="mg-gloss-grid">${c.terms.map(x=>{
+        const exPreview=x.exampleCode?String(x.exampleCode).split('\n')[0].slice(0,52):'';
+        return `<article class="mg-gloss-card" id="term-${esc(x.id)}" data-cat="${esc(x.category||'')}" data-search="${esc([x.title,x.abbr||'',x.brief||'',x.detail||'',x.category||'',...(x.tags||[])].join(' ').toLowerCase())}">
+          <div class="mg-gloss-meta">${x.category?`<span class="mg-gloss-badge">${esc(x.category)}</span>`:''}${x.abbr?`<small>${esc(x.abbr)}</small>`:''}</div>
+          <h3><button type="button" class="mg-gloss-title-btn" data-guide-term-page="${esc(x.id)}">${esc(x.title)}</button></h3>
+          <p class="mg-gloss-brief">${esc(x.brief||'')}</p>
+          ${exPreview?`<div class="mg-gloss-ex-mini"><code>${esc(exPreview)}${String(x.exampleCode).includes('\n')?' …':''}</code></div>`:''}
+          <div class="mg-gloss-foot">
+            <button type="button" class="mg-inline-link mg-gloss-open" data-guide-term-page="${esc(x.id)}">${esc(t.openTermPage||'查看百科与案例')} →</button>
+            ${(x.reads||[]).length?`<span class="mg-gloss-rcnt">${(x.reads||[]).length} 篇相关</span>`:''}
+          </div>
+        </article>`;
+      }).join('')}</div>
+      <div class="mg-gloss-empty" hidden>${esc(t.noResults||'没有找到匹配的词条。')}</div>`;
+    const input=host.querySelector('[data-gloss-filter]'),empty=host.querySelector('.mg-gloss-empty');
+    let curCat='all';
+    function apply(){
+      const q=(input?.value||'').trim().toLowerCase();let shown=0;
+      host.querySelectorAll('.mg-gloss-card').forEach(card=>{
+        const okCat=curCat==='all'||card.dataset.cat===curCat;
+        const okQ=!q||(card.dataset.search||'').includes(q);
+        const vis=okCat&&okQ;card.hidden=!vis;if(vis)shown++;
+      });
+      if(empty)empty.hidden=shown>0;
+    }
+    input?.addEventListener('input',apply);
+    host.querySelectorAll('[data-gloss-cat]').forEach(btn=>btn.addEventListener('click',()=>{
+      curCat=btn.dataset.glossCat||'all';
+      host.querySelectorAll('[data-gloss-cat]').forEach(b=>{const on=b===btn;b.classList.toggle('active',on);b.setAttribute('aria-selected',String(on));});
+      apply();
+    }));
   }
   function showCenter(c,startDoc,startAnchor){
     const t=c.ui;let state=null;
@@ -111,15 +172,70 @@
     document.body.append(box);
     document.body.dataset.guide='1';
     const app=box.querySelector('#guideCatalog'),main=box.querySelector('#guideScroll'),tree=box.querySelector('#guideTree'),side=box.querySelector('.mg-side'),searchInput=box.querySelector('#guideSearch'),searchClear=box.querySelector('#guideSearchClear'),panel=box.querySelector('#guideSearchResults'),pop=box.querySelector('#guideTermPop'),aside=box.querySelector('#guideAside'),headingsBox=box.querySelector('#guideHeadings');
+    const sideHideBtn=box.querySelector('#guideSideHide'),tocHideBtn=box.querySelector('#guideTocHide'),sideOpenBtn=box.querySelector('#guideSideOpen'),tocOpenBtn=box.querySelector('#guideTocOpen');
+    const lb=box.querySelector('#guideLightbox'),lbImg=box.querySelector('#guideLbImg'),lbTitle=box.querySelector('#guideLbTitle'),lbBadge=box.querySelector('#guideLbBadge'),lbFmt=box.querySelector('#guideLbFmt'),lbZoom=box.querySelector('#guideLbZoom'),lbClose=box.querySelector('#guideLbClose'),lbStage=box.querySelector('#guideLbStage');
     const ac=new AbortController(),opts={signal:ac.signal};
+    let lbTrigger=null;
+    function closeLb(){if(!lb||lb.hidden)return;lb.hidden=true;lb.classList.remove('is-actual');lbImg.removeAttribute('src');if(lbZoom)lbZoom.textContent=t.lightboxActual||'原尺寸';lbTrigger?.focus?.({preventScroll:true});lbTrigger=null;}
+    function openLb(btn){
+      if(!lb||!btn)return;
+      const src=btn.dataset.guideZoom;if(!src)return;
+      lbTrigger=btn;lbImg.src=src;lbImg.alt=btn.dataset.guideZoomAlt||'';
+      lbTitle.textContent=btn.dataset.guideZoomCap||btn.dataset.guideZoomAlt||'';
+      const fmt=btn.dataset.guideZoomFmt||'';
+      if(lbBadge){lbBadge.hidden=!fmt;if(lbFmt)lbFmt.textContent='动图 '+fmt;}
+      lb.classList.remove('is-actual');if(lbZoom)lbZoom.textContent=t.lightboxActual||'原尺寸';
+      lb.hidden=false;lbClose?.focus?.({preventScroll:true});
+    }
+    if(lbClose)lbClose.onclick=closeLb;
+    if(lbZoom)lbZoom.onclick=()=>{const actual=lb.classList.toggle('is-actual');lbZoom.textContent=actual?(t.lightboxFit||'适应窗口'):(t.lightboxActual||'原尺寸');};
+    if(lbStage)lbStage.addEventListener('click',e=>{if(e.target===lbStage)closeLb();},opts);
     let termPop=null,popBtn=null,popPinned=false,hideTimer=0,searchResults=[],activeResult=-1,tocList=[],tocActive='',tocTick=0;
-    const route={history:[{doc:null,volume:null,anchor:''}],index:0,doc:null,volume:null,anchor:'',section:null};
-    const destroy=()=>{ac.abort();clearTimeout(hideTimer);if(tocTick)cancelAnimationFrame(tocTick);if(popBtn)popBtn.setAttribute('aria-expanded','false');pop.hidden=true;pop.innerHTML='';box.remove();delete document.body.dataset.guide;if(view?.box===box)view=null;};
+    // 左右两栏（完整目录 / 标题目录）都能折叠，沉浸式阅读；状态记在本机，需要时从顶栏按钮再打开。
+    let panels={};try{panels=JSON.parse(localStorage.getItem('mw.guidePanels')||'{}')||{};}catch{}
+    const panelOpen=k=>panels[k]!==false;
+    const savePanels=()=>{try{localStorage.setItem('mw.guidePanels',JSON.stringify(panels));}catch{}};
+    // 窗口变窄时侧栏自动收起为抽屉：不挤压正文，顶栏按钮仍可临时打开；宽屏仍按用户偏好记忆。
+    const mqNarrow=window.matchMedia('(max-width:1180px)'),mqSmall=window.matchMedia('(max-width:850px)');
+    let hasToc=false,mini={side:false,toc:false};
+    function applyPanels(){
+      const onDoc=app.dataset.view==='doc'||app.dataset.view==='volume'||app.dataset.view==='term';
+      const narrow=mqNarrow.matches,tiny=mqSmall.matches;
+      const sideClosed=onDoc&&(tiny?!mini.side:!panelOpen('side'));
+      const tocReady=onDoc&&hasToc;
+      const tocClosed=tocReady&&(narrow?!mini.toc:!panelOpen('toc'));
+      side.hidden=!onDoc||sideClosed;
+      aside.hidden=!tocReady||tocClosed;
+      app.dataset.side=sideClosed?'closed':'open';
+      app.dataset.toc=tocClosed?'closed':'open';
+      app.dataset.narrow=tiny?'small':(narrow?'narrow':'wide');
+      if(sideOpenBtn)sideOpenBtn.hidden=!sideClosed;
+      if(tocOpenBtn)tocOpenBtn.hidden=!tocClosed;
+    }
+    const setPanel=(k,open)=>{
+      const narrow=mqNarrow.matches,tiny=mqSmall.matches;
+      if((k==='toc'&&narrow)||(k==='side'&&tiny)){mini[k]=!!open;applyPanels();return;}
+      panels[k]=!!open;savePanels();applyPanels();
+    };
+    const closeDrawers=()=>{if(mini.side||mini.toc){mini={side:false,toc:false};applyPanels();}};
+    const onBreakpoint=()=>{mini={side:false,toc:false};applyPanels();};
+    mqNarrow.addEventListener('change',onBreakpoint,opts);mqSmall.addEventListener('change',onBreakpoint,opts);
+    if(sideHideBtn)sideHideBtn.onclick=()=>setPanel('side',false);
+    if(tocHideBtn)tocHideBtn.onclick=()=>setPanel('toc',false);
+    if(sideOpenBtn)sideOpenBtn.onclick=()=>setPanel('side',true);
+    if(tocOpenBtn)tocOpenBtn.onclick=()=>setPanel('toc',true);
+    // 点正文区域收起覆盖在内容上的抽屉（窄屏）。
+    main.addEventListener('pointerdown',e=>{
+      if(mqSmall.matches&&mini.side){mini.side=false;applyPanels();}
+      else if(mqNarrow.matches&&mini.toc&&!e.target.closest('#guideAside')){mini.toc=false;applyPanels();}
+    },opts);
+    const route={history:[{doc:null,volume:null,term:null,anchor:''}],index:0,doc:null,volume:null,term:null,anchor:'',section:null};
+    const destroy=()=>{ac.abort();clearTimeout(hideTimer);if(tocTick)cancelAnimationFrame(tocTick);if(popBtn)popBtn.setAttribute('aria-expanded','false');pop.hidden=true;pop.innerHTML='';closeLb();box.remove();delete document.body.dataset.guide;if(view?.box===box)view=null;};
     state={box,cleanup:destroy};
     view={box,cleanup:destroy};
     const setTocActive=id=>{if(tocActive===id)return;tocActive=id;headingsBox.querySelectorAll('.mg-heading-link').forEach(b=>b.classList.toggle('active',b.dataset.guideAnchor===id));};
     const syncToc=()=>{
-      if(!tocList.length||(app.dataset.view!=='doc'&&app.dataset.view!=='volume'))return;
+      if(!tocList.length||(app.dataset.view!=='doc'&&app.dataset.view!=='volume'&&app.dataset.view!=='term'))return;
       const top=main.getBoundingClientRect().top+74;let cur=tocList[0]?.id||'';
       for(const h of tocList){const el=main.querySelector('#'+CSS.escape(h.id));if(el&&el.getBoundingClientRect().top<=top)cur=h.id;}
       setTocActive(cur);
@@ -135,16 +251,16 @@
       const term=c.terms.find(x=>x.id===btn.dataset.guideTerm);if(!term){hidePop();return;}
       if(termPop===btn&&pin&&!pop.hidden){popPinned=true;btn.setAttribute('aria-expanded','true');return;}
       clearTimeout(hideTimer);if(popBtn&&popBtn!==btn)popBtn.setAttribute('aria-expanded','false');popBtn=btn;termPop=btn;popPinned=!!pin;btn.setAttribute('aria-expanded','true');
-      pop.innerHTML=`<button type="button" class="mg-term-close" aria-label="${esc(t.closeTerm||'关闭释义')}">×</button><span class="mg-type">${esc(t.termLabel||'词条')}</span><h3>${esc(term.title)}${term.abbr?` <small>${esc(term.abbr)}</small>`:''}</h3><p>${esc(term.detail||term.brief||'')}</p>${(term.reads||[]).length?`<div class="mg-term-reads"><small>${esc(t.termRelated||'相关阅读')}</small>${term.reads.map(r=>{const d=docById(c,r.doc);return d?`<button type="button" class="mg-inline-link" data-guide-doc="${esc(r.doc)}" data-guide-anchor="${esc(r.anchor||'')}">${esc(r.label||d.title)} →</button>`:'';}).join('')}</div>`:''}<button type="button" class="mg-inline-link mg-term-all" data-guide-doc="${esc(c.catalog.glossaryDoc||'reference/glossary')}" data-guide-anchor="term-${esc(term.id)}">${esc(t.openTerm||'打开词条表')} →</button>`;
+      pop.innerHTML=`<button type="button" class="mg-term-close" aria-label="${esc(t.closeTerm||'关闭释义')}">${ico('close',14)}</button><span class="mg-type">${esc(term.category||t.termLabel||'词条')}</span><h3>${esc(term.title)}${term.abbr?` <small>${esc(term.abbr)}</small>`:''}</h3><p>${esc(term.detail||term.brief||'')}</p>${(term.reads||[]).length?`<div class="mg-term-reads"><small>${esc(t.termRelated||'相关阅读')}</small>${term.reads.map(r=>{const d=docById(c,r.doc);return d?`<button type="button" class="mg-inline-link" data-guide-doc="${esc(r.doc)}" data-guide-anchor="${esc(r.anchor||'')}">${esc(r.label||d.title)} →</button>`:'';}).join('')}</div>`:''}<div class="mg-term-actions"><button type="button" class="btn small primary" data-guide-term-page="${esc(term.id)}">${esc(t.openTermPage||'查看百科与案例')}</button><button type="button" class="mg-inline-link mg-term-all" data-guide-doc="${esc(c.catalog.glossaryDoc||'reference/glossary')}" data-guide-anchor="term-${esc(term.id)}">${esc(t.openTerm||'打开词条表')} →</button></div>`;
       pop.hidden=false;placePop();
     }
     function scrollAnchor(anchor,focus=true){if(!anchor)return;let el=null;try{el=main.querySelector('#'+CSS.escape(anchor));}catch{el=document.getElementById(anchor);}if(!el||!main.contains(el))return;const cr=main.getBoundingClientRect(),er=el.getBoundingClientRect(),top=Math.max(0,Math.min(main.scrollHeight-main.clientHeight,main.scrollTop+er.top-cr.top-18));main.scrollTop=top;setTocActive(anchor);if(focus&&typeof el.focus==='function')el.focus({preventScroll:true});}
     function renderHome(){
-      app.dataset.view='home';side.hidden=true;aside.hidden=true;headingsBox.innerHTML='';tocList=[];tocActive='';
+      app.dataset.view='home';hasToc=false;applyPanels();headingsBox.innerHTML='';tocList=[];tocActive='';
       const done=finished(),totalCourses=c.catalog.courses.length,countDone=c.catalog.courses.filter(x=>done.has(x.lesson)).length;
       const cols=t.tocColumns||[];
-      main.innerHTML=`<div class="mg-home"><section class="mg-hero"><span class="mg-eyebrow">${esc(c.catalog.title)} · ${esc(c.catalog.kicker||t.brand)}</span><h1>${esc(t.tocTitle||'目录')}</h1><p>${esc(t.tocLead||c.catalog.tagline||'')}</p><div class="mg-hero-foot"><div class="mg-progress" title="${esc(fmt(t.progress,{done:countDone,total:totalCourses}))}"><span><b>${countDone}</b> / ${totalCourses} ${esc(t.coursesDone||'课已完成')}</span><i><b style="width:${totalCourses?Math.round(100*countDone/totalCourses):0}%"></b></i></div><div class="mg-shortcuts">${(c.catalog.homeLinks||[]).map(x=>{const d=docById(c,x.doc);return d?`<button type="button" class="mg-chip-btn" data-guide-doc="${esc(d.id)}">${esc(x.label||d.title)} →</button>`:'';}).join('')}</div></div></section>
-        <div class="mg-toc-cols">${cols.map(col=>`<section class="mg-toc-col"><h2>${esc(col.title)}</h2><ul>${(col.items||[]).map(x=>x.volume?`<li><button type="button" class="mg-toc-col-item" data-guide-volume="${esc(x.volume)}"><span class="mg-vol-icon" aria-hidden="true">${esc(x.icon||'篇')}</span><span>${esc(x.label)}</span></button></li>`:`<li><button type="button" class="mg-toc-col-item" data-guide-doc="${esc(x.doc)}"><span class="mg-vol-icon" aria-hidden="true">${esc(x.icon||'篇')}</span><span>${esc(x.label||docById(c,x.doc)?.title||x.doc)}</span></button></li>`).join('')}</ul></section>`).join('')}</div></div>`;
+      main.innerHTML=`<div class="mg-home"><section class="mg-hero"><span class="mg-eyebrow">${esc(c.catalog.title)} · ${esc(c.catalog.kicker||t.brand)}</span><h1>${esc(t.tocTitle||'目录')}</h1><p>${esc(t.tocLead||c.catalog.tagline||'')}</p><div class="mg-hero-foot"><div class="mg-progress" title="${esc(fmt(t.progress,{done:countDone,total:totalCourses}))}"><span><b>${countDone}</b> / ${totalCourses} ${esc(t.coursesDone||'课已完成')}</span><i><b style="width:${totalCourses?Math.round(100*countDone/totalCourses):0}%"></b></i></div><div class="mg-shortcuts">${(c.catalog.homeLinks||[]).map(x=>{const d=docById(c,x.doc);return d?`<button type="button" class="mg-chip-btn" data-guide-doc="${esc(d.id)}">${esc(x.label||d.title)}</button>`:'';}).join('')}</div></div></section>
+        <div class="mg-toc-cols">${cols.map(col=>`<section class="mg-toc-col"><h2>${esc(col.title)}</h2><ul>${(col.items||[]).map(x=>x.volume?`<li><button type="button" class="mg-toc-col-item" data-guide-volume="${esc(x.volume)}"><span class="mg-vol-icon" aria-hidden="true">${ico('vol-'+x.volume,20)}</span><span class="mg-toc-label">${esc(x.label)}</span></button></li>`:`<li><button type="button" class="mg-toc-col-item" data-guide-doc="${esc(x.doc)}"><span class="mg-vol-icon" aria-hidden="true">${ico(x.doc==='reference/glossary'?'term':'doc',20)}</span><span class="mg-toc-label">${esc(x.label||docById(c,x.doc)?.title||x.doc)}</span></button></li>`).join('')}</ul></section>`).join('')}</div></div>`;
       main.scrollTop=0;main.focus({preventScroll:true});
     }
     function volumeEntry(vid){
@@ -154,18 +270,18 @@
         if(it.type==='doc'){
           const d=docById(c,it.id);if(!d)return null;
           const heads=(c.rendered[d.id]?.headings||[]).filter(h=>h.level>=2).length;
-          return {key:'vol-'+d.id.replace(/[^a-z0-9]/gi,'-'),title:d.title,icon:({start:'首',normal:'基',pro:'专',avg:'A',stage:'演',battle:'战',reference:'细'})[d.mode]||'篇',minutes:heads||'',doc:d.id};
+          return {key:'vol-'+d.id.replace(/[^a-z0-9]/gi,'-'),title:d.title,icon:'mode-'+(d.mode||'reference'),vol:vid,minutes:heads||'',doc:d.id};
         }
-        const ls=c.catalog.courses.find(x=>x.lesson===it.id);return ls?{key:'vol-'+ls.lesson.replace(/[^a-z0-9]/gi,'-'),title:ls.title,icon:'练',minutes:ls.minutes||'',lesson:ls.lesson,doc:ls.doc}:null;
+        const ls=c.catalog.courses.find(x=>x.lesson===it.id);return ls?{key:'vol-'+ls.lesson.replace(/[^a-z0-9]/gi,'-'),title:ls.title,icon:'vol-courses',vol:vid,minutes:ls.minutes||'',lesson:ls.lesson,doc:ls.doc}:null;
       }).filter(Boolean)};
     }
     function renderVolume(vid){
       const v=volumeEntry(vid);if(!v){renderHome();return;}
       app.dataset.view='volume';
       const done=finished(),levels=c.catalog.levels||[];
-      const body=v.courses?levels.map(level=>{const cs=c.catalog.courses.filter(x=>x.level===level.id);if(!cs.length)return '';return `<section class="mg-level" id="${esc('vol-'+level.id)}" data-guide-level="${esc(level.id)}"><header><span class="mg-level-tag" data-level="${esc(level.id)}">${esc(level.title)}</span><p>${esc(level.summary||'')}</p></header><div class="mg-course-grid">${cs.map(x=>{const has=!!runtimeById(x.lesson),ok=done.has(x.lesson);return `<article class="mg-course-card${ok?' is-done':''}" data-guide-course="${esc(x.id)}"><button type="button" class="mg-course-main" data-guide-doc="${esc(x.doc)}"><span class="mg-course-top"><span class="mg-course-mode">${esc((t.modes||{})[x.mode]||x.mode||'')}</span><span class="mg-course-min">${esc(fmt(t.minutes,{n:x.minutes||'—'}))}</span></span><strong>${esc(x.title)}</strong><span class="mg-course-sum">${esc(x.summary||'')}</span><span class="mg-course-skills">${(x.skills||[]).map(s=>`<em>${esc(s)}</em>`).join('')}</span></button><div class="mg-course-foot"><button type="button" class="btn small ghost" data-guide-doc="${esc(x.doc)}">${esc(t.viewLesson||'看说明')}</button>${has?`<button type="button" class="btn small primary" data-guide-start="${esc(x.lesson)}">${ok?esc(t.replayLesson||'再练一次'):esc(t.startLesson||'开始跟练')}</button>`:''}</div></article>`;}).join('')}</div></section>`;}).join(''):`<p class="mg-volume-lead">${esc(v.summary||'')}</p><p class="mg-volume-order">${esc(v.orderNote||t.volumeLead)}</p><ol class="mg-volume-list">${v.items.map((it,i)=>`<li id="${esc(it.key)}"><button type="button" class="mg-volume-row" ${it.doc?`data-guide-doc="${esc(it.doc)}"`:`data-guide-start="${esc(it.lesson)}"`}><span class="mg-vol-icon" aria-hidden="true">${esc(it.icon)}</span><span class="mg-volume-title">${esc(it.title)}</span>${it.minutes?`<em class="mg-volume-num" title="${esc(it.lesson?t.volumeLesson||'跟练':fmt(t.minutes,{n:it.minutes}))}">${esc(it.minutes)}</em>`:`<em class="mg-volume-num">${i+1}</em>`}</button></li>`).join('')}</ol>`;
+      const body=v.courses?levels.map(level=>{const cs=c.catalog.courses.filter(x=>x.level===level.id);if(!cs.length)return '';return `<section class="mg-level" id="${esc('vol-'+level.id)}" data-guide-level="${esc(level.id)}"><header><span class="mg-level-tag" data-level="${esc(level.id)}">${esc(level.title)}</span><p>${esc(level.summary||'')}</p></header><div class="mg-course-grid">${cs.map(x=>{const has=!!runtimeById(x.lesson),ok=done.has(x.lesson);return `<article class="mg-course-card${ok?' is-done':''}" data-guide-course="${esc(x.id)}"><button type="button" class="mg-course-main" data-guide-doc="${esc(x.doc)}"><span class="mg-course-top"><span class="mg-course-mode" data-mode="${esc(x.mode||'')}">${esc((t.modes||{})[x.mode]||x.mode||'')}</span><span class="mg-course-min">${esc(fmt(t.minutes,{n:x.minutes||'—'}))}</span></span><strong>${esc(x.title)}</strong><span class="mg-course-sum">${esc(x.summary||'')}</span><span class="mg-course-skills">${(x.skills||[]).map(s=>`<em>${esc(s)}</em>`).join('')}</span></button><div class="mg-course-foot"><button type="button" class="btn small ghost" data-guide-doc="${esc(x.doc)}">${esc(t.viewLesson||'看说明')}</button>${has?`<button type="button" class="btn small primary" data-guide-start="${esc(x.lesson)}">${ok?esc(t.replayLesson||'再练一次'):esc(t.startLesson||'开始跟练')}</button>`:''}</div></article>`;}).join('')}</div></section>`;}).join(''):`<p class="mg-volume-lead">${esc(v.summary||'')}</p><p class="mg-volume-order">${esc(v.orderNote||t.volumeLead)}</p><ol class="mg-volume-list">${v.items.map((it,i)=>`<li id="${esc(it.key)}"><button type="button" class="mg-volume-row" ${it.doc?`data-guide-doc="${esc(it.doc)}"`:`data-guide-start="${esc(it.lesson)}"`}><span class="mg-vol-icon" aria-hidden="true">${ico(it.icon||'doc',20)}</span><span class="mg-volume-title"><span class="mg-toc-label">${esc(it.title)}</span></span>${it.minutes?`<em class="mg-volume-num" title="${esc(it.lesson?t.volumeLesson||'跟练':fmt(t.minutes,{n:it.minutes}))}">${esc(it.minutes)}</em>`:`<em class="mg-volume-num">${i+1}</em>`}</button></li>`).join('')}</ol>`;
       main.innerHTML=`<div class="mg-volume" data-guide-volume-id="${esc(v.id)}"><nav class="mg-crumb" aria-label="${esc(t.breadcrumb||'当前位置')}"><button type="button" class="mg-inline-link" data-guide-home>${esc(t.volumeBack||'返回目录')}</button><span>›</span><span>${esc(t.tocTitle||'目录')}</span><span>›</span><span>${esc(v.title)}</span></nav><h1>${esc(v.title)}</h1>${body}</div>`;
-      tocList=v.items.map(x=>({id:x.key,text:x.title,num:'',level:2}));tocActive='';side.hidden=false;aside.hidden=!tocList.length;
+      tocList=v.items.map(x=>({id:x.key,text:x.title,num:'',level:2}));tocActive='';hasToc=tocList.length>0;applyPanels();
       headingsBox.innerHTML=tocList.map(h=>`<button type="button" class="mg-heading-link" data-guide-anchor="${esc(h.id)}" data-level="2"><span class="mg-heading-text">${esc(h.text)}</span></button>`).join('');
       main.scrollTop=0;applyTree();setNav();setTocActive(tocList[0]?.id||'');main.focus({preventScroll:true});
     }
@@ -175,16 +291,63 @@
       const mode=course?.mode||d.mode||'',modeName=(t.modes||{})[mode]||d.modeLabel||'',toc=numberedHeadings(rd.headings);
       main.innerHTML=`<article class="mg-article" data-guide-doc-id="${esc(id)}"><header class="mg-article-head"><nav class="mg-crumb" aria-label="${esc(t.breadcrumb||'当前位置')}"><button type="button" class="mg-inline-link" data-guide-home>${esc(t.home||'首页')}</button><span>›</span><span>${esc(c.catalog.sections.find(s=>s.id===d.section)?.title||'')}</span><span>›</span><span>${esc(d.title)}</span></nav><div class="mg-title-row"><div class="mg-title-copy"><div class="mg-title-tags">${modeName?`<span class="mg-mode-chip" data-mode="${esc(mode)}">${esc(modeName)}</span>`:''}${course&&level?`<span class="mg-level-chip" data-level="${esc(level.id)}">${esc(level.title)}</span>`:''}<span class="mg-mini">${esc(fmt(t.minutes,{n:d.minutes||course?.minutes||'—'}))}</span></div><h1>${esc(d.title)}</h1><p>${esc(d.summary||'')}</p></div>${course&&runtimeById(course.lesson)?`<div class="mg-course-cta"><span>${done.has(course.lesson)?esc(t.alreadyDone||'已完成，可随时重练'):esc(t.courseCta||'边看边练')}</span><button type="button" class="btn primary" data-guide-start="${esc(course.lesson)}">${esc(done.has(course.lesson)?t.replayLesson||'再练一次':t.startLesson||'开始跟练')}</button></div>`:''}</div>${toc.length?`<nav class="mg-page-toc" aria-label="${esc(t.onThisPage||'本页目录')}"><span>${esc(t.onThisPage||'本页目录')}</span>${toc.map(h=>`<button type="button" class="mg-toc-chip" data-guide-anchor="${esc(h.id)}">${esc(h.num)} ${esc(h.text)}</button>`).join('')}</nav>`:''}</header><div class="mg-content">${rd.html}</div><footer class="mg-pager">${prev?`<button type="button" class="mg-page-card prev" data-guide-doc="${esc(prev.id)}"><small>← ${esc(t.prevDoc||'上一篇')}</small><b>${esc(prev.title)}</b></button>`:'<span></span>'}${next?`<button type="button" class="mg-page-card next" data-guide-doc="${esc(next.id)}"><small>${esc(t.nextDoc||'下一篇')} →</small><b>${esc(next.title)}</b></button>`:'<span></span>'}</footer></article>`;
       fillGlossary(main,c);paintHeadingNumbers(main,toc);
-      side.hidden=false;aside.hidden=!toc.length;tocList=toc;tocActive='';
+      tocList=toc;tocActive='';hasToc=toc.length>0;applyPanels();
       headingsBox.innerHTML=toc.map(h=>`<button type="button" class="mg-heading-link${h.level===3?' sub':''}" data-guide-anchor="${esc(h.id)}" data-level="${h.level}"><span class="mg-heading-num">${esc(h.num)}</span><span class="mg-heading-text">${esc(h.text)}</span></button>`).join('');
       main.scrollTop=0;applyTree();setNav();syncToc();if(anchor){scrollAnchor(anchor,true);requestAnimationFrame(()=>scrollAnchor(anchor,true));}else main.focus({preventScroll:true});
     }
-    function renderRoute(){const h=route.history[route.index];route.doc=h.doc||null;route.volume=h.volume||null;route.anchor=h.anchor||'';route.section=docById(c,route.doc)?.section||null;if(route.doc)renderDoc(route.doc,route.anchor);else if(route.volume)renderVolume(route.volume);else{renderHome();applyTree();setNav();}}
+    function renderTerm(tid){
+      const idx=c.terms.findIndex(x=>x.id===tid);if(idx<0){navigate(c.catalog.glossaryDoc||'reference/glossary');return;}
+      const term=c.terms[idx],prev=c.terms[idx-1],next=c.terms[idx+1];
+      app.dataset.view='term';
+      const relTerms=(term.related||[]).map(id=>c.terms.find(x=>x.id===id)).filter(Boolean);
+      const reads=(term.reads||[]).map(r=>({r,d:docById(c,r.doc)})).filter(x=>x.d);
+      const secs=[
+        {id:'term-desc',num:'1.',text:'详细说明',level:2},
+        ...(term.exampleCode?[{id:'term-example',num:'2.',text:t.glossaryExample||'使用案例',level:2}]:[]),
+        ...(term.tip?[{id:'term-tip',num:term.exampleCode?'3.':'2.',text:t.glossaryTip||'注意与技巧',level:2}]:[]),
+        ...(relTerms.length?[{id:'term-related',num:String(2+(term.exampleCode?1:0)+(term.tip?1:0))+'.',text:t.glossaryRelatedTerms||'相关词条',level:2}]:[]),
+        ...(reads.length?[{id:'term-reads',num:String(2+(term.exampleCode?1:0)+(term.tip?1:0)+(relTerms.length?1:0))+'.',text:t.glossaryReads||'延伸阅读',level:2}]:[])
+      ];
+      const exampleHtml=term.exampleCode?`<section id="term-example" tabindex="-1"><h2><span class="mg-hnum">${esc(secs.find(s=>s.id==='term-example').num)}</span>${esc(t.glossaryExample||'使用案例')}</h2>${term.exampleTitle?`<p class="mg-term-ex-title">${esc(term.exampleTitle)}</p>`:''}<div class="mg-code-box" data-lang="${esc(term.exampleLang||'text')}"><div class="mg-code-head"><span class="mg-code-lang">${esc(({rgl:'RGL 剧本',text:'示例 / 说明',json:'JSON'})[term.exampleLang]||term.exampleLang||'示例')}</span><button type="button" class="mg-code-copy" data-guide-copy aria-label="复制代码">${ico('copy',12)}<span>${esc(t.copyCode||'复制')}</span></button></div><pre class="mg-code"><code>${esc(term.exampleCode)}</code></pre></div>${term.exampleNote?`<p class="mg-term-ex-note">${MW.Features.GuideMarkdown.inline(term.exampleNote,{file:'',assetBase:c.assetBase})}</p>`:''}</section>`:'';
+      const tipHtml=term.tip?`<section id="term-tip" tabindex="-1"><h2><span class="mg-hnum">${esc(secs.find(s=>s.id==='term-tip').num)}</span>${esc(t.glossaryTip||'注意与技巧')}</h2><aside class="mg-callout mg-callout-tip" role="note"><div class="mg-callout-head"><span class="mg-callout-icon" aria-hidden="true">${ico('callout-tip',15)}</span><b>提示</b></div><div class="mg-callout-body"><p>${MW.Features.GuideMarkdown.inline(term.tip,{file:'',assetBase:c.assetBase})}</p></div></aside></section>`:'';
+      const relHtml=relTerms.length?`<section id="term-related" tabindex="-1"><h2><span class="mg-hnum">${esc(secs.find(s=>s.id==='term-related').num)}</span>${esc(t.glossaryRelatedTerms||'相关词条')}</h2><div class="mg-term-rel-grid">${relTerms.map(x=>`<button type="button" class="mg-term-rel-card" data-guide-term-page="${esc(x.id)}"><span class="mg-gloss-badge">${esc(x.category||'词条')}</span><b>${esc(x.title)}</b><small>${esc(x.brief||'')}</small></button>`).join('')}</div></section>`:'';
+      const readsHtml=reads.length?`<section id="term-reads" tabindex="-1"><h2><span class="mg-hnum">${esc(secs.find(s=>s.id==='term-reads').num)}</span>${esc(t.glossaryReads||'延伸阅读')}</h2><div class="mg-term-read-list">${reads.map(({r,d})=>`<button type="button" class="mg-term-read-item" data-guide-doc="${esc(r.doc)}" data-guide-anchor="${esc(r.anchor||'')}">${ico(d.id==='reference/commands'?'cmd':'doc',15)}<span><b>${esc(r.label||d.title)}</b><small>${esc(d.summary||'')}</small></span><span class="mg-read-arrow" aria-hidden="true">→</span></button>`).join('')}</div></section>`:'';
+      main.innerHTML=`<article class="mg-article mg-term-article" data-guide-term-id="${esc(term.id)}">
+        <header class="mg-article-head">
+          <nav class="mg-crumb" aria-label="${esc(t.breadcrumb||'当前位置')}"><button type="button" class="mg-inline-link" data-guide-home>${esc(t.home||'首页')}</button><span>›</span><button type="button" class="mg-inline-link" data-guide-doc="${esc(c.catalog.glossaryDoc||'reference/glossary')}">${esc(t.glossaryTitle||'词条百科')}</button><span>›</span><span>${esc(term.title)}</span></nav>
+          <div class="mg-title-row"><div class="mg-title-copy">
+            <div class="mg-title-tags">${term.category?`<span class="mg-gloss-badge">${esc(term.category)}</span>`:''}${term.abbr?`<span class="mg-level-chip">${esc(term.abbr)}</span>`:''}<span class="mg-mini">${(idx+1)} / ${c.terms.length}</span></div>
+            <h1>${esc(term.title)}</h1>
+            <p>${esc(term.brief||'')}</p>
+          </div>
+          <div class="mg-course-cta"><button type="button" class="btn ghost" data-guide-doc="${esc(c.catalog.glossaryDoc||'reference/glossary')}">← ${esc(t.glossaryBack||'返回词条百科')}</button></div></div>
+          ${(term.tags||[]).length?`<div class="mg-term-tags">${term.tags.map(tg=>`<em>#${esc(tg)}</em>`).join('')}</div>`:''}
+        </header>
+        <div class="mg-content">
+          <section id="term-desc" tabindex="-1"><h2><span class="mg-hnum">1.</span>详细说明</h2><p>${MW.Features.GuideMarkdown.inline(term.detail||term.brief||'',{file:'',assetBase:c.assetBase})}</p></section>
+          ${exampleHtml}${tipHtml}${relHtml}${readsHtml}
+        </div>
+        <footer class="mg-pager">${prev?`<button type="button" class="mg-page-card prev" data-guide-term-page="${esc(prev.id)}"><small>← 上一词条</small><b>${esc(prev.title)}</b></button>`:'<span></span>'}${next?`<button type="button" class="mg-page-card next" data-guide-term-page="${esc(next.id)}"><small>下一词条 →</small><b>${esc(next.title)}</b></button>`:'<span></span>'}</footer>
+      </article>`;
+      tocList=secs;tocActive='';hasToc=secs.length>0;applyPanels();
+      headingsBox.innerHTML=secs.map(h=>`<button type="button" class="mg-heading-link" data-guide-anchor="${esc(h.id)}" data-level="2"><span class="mg-heading-num">${esc(h.num)}</span><span class="mg-heading-text">${esc(h.text)}</span></button>`).join('');
+      main.scrollTop=0;applyTree();setNav();setTocActive(secs[0]?.id||'');main.focus({preventScroll:true});
+    }
+    function renderRoute(){closeDrawers();const h=route.history[route.index];route.doc=h.doc||null;route.volume=h.volume||null;route.term=h.term||null;route.anchor=h.anchor||'';route.section=docById(c,route.doc)?.section||null;if(route.term)renderTerm(route.term);else if(route.doc)renderDoc(route.doc,route.anchor);else if(route.volume)renderVolume(route.volume);else{renderHome();applyTree();setNav();}}
+    function navigateTerm(tid){
+      hideSearch();hidePop();
+      if(!c.terms.some(x=>x.id===tid))return;
+      if(route.term===tid){main.scrollTop=0;return;}
+      route.history=route.history.slice(0,route.index+1);route.history.push({doc:null,volume:null,term:tid,anchor:''});route.index=route.history.length-1;
+      renderRoute();
+    }
     function navigate(docId,anchor='',push=true){
-      hideSearch();hidePop();const target=routeFor(c,docId);const want=target.doc,at=anchor||'';
-      if(push&&want===route.doc&&!route.volume&&at===(route.anchor||'')){scrollAnchor(at);return;}
-      if(push){route.history=route.history.slice(0,route.index+1);route.history.push({doc:want,volume:null,anchor:at});route.index=route.history.length-1;}
-      route.doc=want;route.volume=null;route.anchor=at;route.section=docById(c,want)?.section||null;renderRoute();
+      hideSearch();hidePop();const target=routeFor(c,docId);
+      if(target.term){navigateTerm(target.term);return;}
+      const want=target.doc,at=anchor||'';
+      if(push&&want===route.doc&&!route.volume&&!route.term&&at===(route.anchor||'')){scrollAnchor(at);return;}
+      if(push){route.history=route.history.slice(0,route.index+1);route.history.push({doc:want,volume:null,term:null,anchor:at});route.index=route.history.length-1;}
+      route.doc=want;route.volume=null;route.term=null;route.anchor=at;route.section=docById(c,want)?.section||null;renderRoute();
     }
     function navigateVolume(vid){
       hideSearch();hidePop();
@@ -196,7 +359,7 @@
       const q=searchInput.value.trim(),groups=searchCorpus(c,q),tokens=q.toLowerCase().split(/\s+/).filter(Boolean);searchClear.hidden=!q;activeResult=-1;
       if(!q){panel.innerHTML='';hideSearch();return;}
       const flat=groups.flatMap(g=>g.rows);if(!flat.length){panel.innerHTML=`<div class="mg-search-empty">${esc(t.noResults)}</div>`;panel.hidden=false;searchInput.setAttribute('aria-expanded','true');return;}
-      panel.innerHTML=groups.map(g=>`<div class="mg-result-group"><small>${esc((t.searchKinds||{})[g.type]||g.type)}</small>${g.rows.map(x=>{const sub=x.type==='command'?`<code>${esc(x.syntax)}</code><span>${esc(x.summary)}</span>`:x.type==='term'?`<span>${esc(x.summary)}</span>`:`<span>${esc(x.summary)}</span><small>${esc(snippet(c.docs[x.doc||x.id]?.md?.plain||x.text||'',tokens))}</small>`;return `<button type="button" class="mg-result" role="option" aria-selected="false" data-guide-doc="${esc(x.doc||x.id)}" data-guide-anchor="${esc(x.anchor||'')}"><strong>${esc(x.title)}</strong>${sub}</button>`;}).join('')}</div>`).join('');
+      panel.innerHTML=groups.map(g=>`<div class="mg-result-group"><small>${esc((t.searchKinds||{})[g.type]||g.type)}</small>${g.rows.map(x=>{const sub=x.type==='command'?`<code>${esc(x.syntax)}</code><span>${esc(x.summary)}</span>`:x.type==='term'?`<span>${esc(x.summary)}</span>`:`<span>${esc(x.summary)}</span><small>${esc(snippet(c.docs[x.doc||x.id]?.md?.plain||x.text||'',tokens))}</small>`;const attr=x.type==='term'?`data-guide-term-page="${esc(x.id)}"`:`data-guide-doc="${esc(x.doc||x.id)}" data-guide-anchor="${esc(x.anchor||'')}"`;return `<button type="button" class="mg-result" role="option" aria-selected="false" ${attr}><strong>${esc(x.title)}</strong>${sub}</button>`;}).join('')}</div>`).join('');
       panel.hidden=false;searchInput.setAttribute('aria-expanded','true');
     }
     function moveResult(step){const items=[...panel.querySelectorAll('.mg-result')];if(!items.length)return;activeResult=(activeResult+step+items.length)%items.length;items.forEach((x,i)=>{x.classList.toggle('active',i===activeResult);x.setAttribute('aria-selected',String(i===activeResult));});const cur=items[activeResult];cur.scrollIntoView({block:'nearest'});searchInput.setAttribute('aria-activedescendant','');}
@@ -211,6 +374,23 @@
     searchInput.addEventListener('blur',()=>{setTimeout(()=>{if(!searchInput.matches(':focus')&&!panel.matches(':hover'))hideSearch();},140);},opts);
     panel.addEventListener('pointerdown',e=>e.preventDefault(),opts);
     app.addEventListener('click',e=>{
+      const zoomBtn=e.target.closest('[data-guide-zoom]');if(zoomBtn){e.preventDefault();e.stopPropagation();openLb(zoomBtn);return;}
+      const swatchBtn=e.target.closest('[data-guide-copy-text]');if(swatchBtn){
+        e.preventDefault();e.stopPropagation();
+        const val=swatchBtn.dataset.guideCopyText||'';
+        const done=()=>{swatchBtn.classList.add('is-copied');MW.toast?.(`已复制色值 ${val}`,'ok',1200);setTimeout(()=>swatchBtn.classList.remove('is-copied'),1200);};
+        if(navigator.clipboard?.writeText)navigator.clipboard.writeText(val).then(done).catch(()=>{});
+        else{const ta=document.createElement('textarea');ta.value=val;ta.style.position='fixed';ta.style.opacity='0';document.body.append(ta);ta.select();try{document.execCommand('copy');done();}catch{}ta.remove();}
+        return;
+      }
+      const copyBtn=e.target.closest('[data-guide-copy]');if(copyBtn){
+        e.preventDefault();e.stopPropagation();
+        const code=copyBtn.closest('.mg-code-box')?.querySelector('pre code')?.textContent||'';
+        const done=()=>{copyBtn.innerHTML=`${ico('check',12)}<span>${esc(t.copiedCode||'已复制')}</span>`;copyBtn.classList.add('is-copied');setTimeout(()=>{copyBtn.innerHTML=`${ico('copy',12)}<span>${esc(t.copyCode||'复制')}</span>`;copyBtn.classList.remove('is-copied');},1400);};
+        if(navigator.clipboard?.writeText)navigator.clipboard.writeText(code).then(done).catch(()=>{});
+        else{const ta=document.createElement('textarea');ta.value=code;ta.style.position='fixed';ta.style.opacity='0';document.body.append(ta);ta.select();try{document.execCommand('copy');done();}catch{}ta.remove();}
+        return;
+      }
       if(e.target.closest('.mg-term-close')){hidePop();return;}
       const term=e.target.closest('.mg-term');if(term){e.preventDefault();e.stopPropagation();openPop(term,true);return;}
       if(e.target.closest('#guideExit')){close();return;}
@@ -221,7 +401,8 @@
       if(e.target.closest('[data-guide-back]')){if(route.index>0){hideSearch();hidePop();route.index--;renderRoute();}return;}
       if(e.target.closest('[data-guide-forward]')){if(route.index<route.history.length-1){hideSearch();hidePop();route.index++;renderRoute();}return;}
       const docBtn=e.target.closest('[data-guide-doc]');if(docBtn){e.preventDefault();e.stopPropagation();navigate(docBtn.dataset.guideDoc,docBtn.dataset.guideAnchor||'',true);return;}
-      const anchorBtn=e.target.closest('[data-guide-anchor]');if(anchorBtn){e.preventDefault();e.stopPropagation();if(route.doc){scrollAnchor(anchorBtn.dataset.guideAnchor,!anchorBtn.classList.contains('mg-heading-link'));}return;}
+      const termPageBtn=e.target.closest('[data-guide-term-page]');if(termPageBtn){e.preventDefault();e.stopPropagation();navigateTerm(termPageBtn.dataset.guideTermPage);return;}
+      const anchorBtn=e.target.closest('[data-guide-anchor]');if(anchorBtn){e.preventDefault();e.stopPropagation();if(route.doc||route.term||route.volume){scrollAnchor(anchorBtn.dataset.guideAnchor,!anchorBtn.classList.contains('mg-heading-link'));}return;}
     },opts);
     app.addEventListener('pointerover',e=>{const b=e.target.closest('.mg-term');if(b&&(!e.relatedTarget||!b.contains(e.relatedTarget)))openPop(b,false);},opts);
     app.addEventListener('pointerout',e=>{const b=e.target.closest('.mg-term');if(b&&(!e.relatedTarget||!b.contains(e.relatedTarget)))scheduleHide();},opts);
@@ -233,12 +414,14 @@
     window.addEventListener('resize',placePop,opts);
     app.addEventListener('keydown',e=>{
       if(e.isComposing||e.keyCode===229)return;
+      if(e.key==='Escape'&&lb&&!lb.hidden){e.preventDefault();e.stopPropagation();closeLb();return;}
       if(e.key==='Escape'&&!pop.hidden){e.preventDefault();e.stopPropagation();hidePop();return;}
+      if((e.ctrlKey||e.metaKey)&&!e.altKey&&String(e.key).toLowerCase()==='f'){e.preventDefault();searchInput.focus();searchInput.select();return;}
       if(e.key==='/'&&!/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();searchInput.focus();searchInput.select();return;}
       if(e.key==='Escape'&&!panel.hidden){e.preventDefault();e.stopPropagation();hideSearch();searchInput.blur();}
     },opts);
     document.addEventListener('keydown',e=>{
-      if(e.key==='Escape'&&view?.box===box&&!box.hidden&&pop.hidden&&panel.hidden){e.preventDefault();close();}
+      if(e.key==='Escape'&&view?.box===box&&!box.hidden&&(!lb||lb.hidden)&&pop.hidden&&panel.hidden){e.preventDefault();close();}
     },opts);
     tree.innerHTML=treeHTML(c,null);app.querySelectorAll('.mg-tree-link').forEach(b=>b.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();navigate(b.dataset.guideDoc,'',true);},{signal:ac.signal}));
     route.history=[{doc:null,anchor:''}];route.index=0;const startRoute=routeFor(c,startDoc||'home');if(startRoute.doc){route.history.push({doc:startRoute.doc,anchor:startAnchor||''});route.index=1;}renderRoute();

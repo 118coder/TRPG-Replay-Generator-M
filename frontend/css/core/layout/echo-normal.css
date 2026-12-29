@@ -1242,6 +1242,12 @@ body[data-mode="normal"] .en-dlg .en-dlg-form2 {
 
 body[data-mode="normal"] .en-dlg .en-dlg-pad {
   padding: 12px 16px;
+  overflow: auto;
+  min-height: 0;
+}
+
+body[data-mode="normal"] .en-dlg .attr-dlg.en-dlg-settings {
+  max-height: min(92vh, 760px);
 }
 
 body[data-mode="normal"] .en-dlg .en-dlg-field {

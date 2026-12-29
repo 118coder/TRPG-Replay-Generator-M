@@ -73,11 +73,24 @@
       })), { keepEmpty: !q });
 
       // 2. 调整图层与常用变换预设
+      const stackRows = (MW.Features?.Stage?.OpticsExtra?.STACKS || []).map((st) => ({
+        kind: 'shaderStack',
+        id: 'stack.' + st.id,
+        name: st.name,
+        alias: st.alias || '',
+        doc: st.doc || '',
+        drag: 'mw-shader-stack:' + st.id,
+        cmd: 'shaderStack:' + st.id,
+        badge: '✦',
+        badgeCls: 'is-color',
+        global: true,
+      }));
       push('common', '常用与变换预设', '◐', [
         { kind: 'adjustLayer', id: 'adjust.layer', name: '调整图层', alias: 'tztc adjustment', doc: '单层统一色相/饱和/曝光/对比/模糊/发光', drag: 'mw-adjust:layer', cmd: 'adjustLayer', badge: '◐', badgeCls: 'is-adj', global: true },
         { kind: 'memoryStack', id: 'memory.stack', name: '调整图层 · 回忆色调', alias: 'hysd memory retro', doc: '暖光低饱和发光预设', drag: 'mw-memory:stack', cmd: 'memoryStack', badge: '◐', badgeCls: 'is-adj', global: true },
         { kind: 'fx', id: 'transform.flipX', name: '水平翻转', alias: 'spfz flipx flip 镜像', doc: '独立效果图层：水平镜像下方画面', drag: 'mw-preset:transform.flipX', cmd: 'fx:transform.flipX', badge: '⇋', badgeCls: 'is-fx', global: true },
         { kind: 'fx', id: 'transform.flipY', name: '垂直翻转', alias: 'czfz flipy flip 镜像', doc: '独立效果图层：垂直镜像下方画面', drag: 'mw-preset:transform.flipY', cmd: 'fx:transform.flipY', badge: '⇵', badgeCls: 'is-fx', global: true },
+        ...stackRows,
       ]);
 
       // 3. 动作预设

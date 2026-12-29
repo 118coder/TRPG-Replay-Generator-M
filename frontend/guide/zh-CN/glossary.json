@@ -22,6 +22,18 @@
           "doc": "reference/commands",
           "anchor": "core-lines"
         }
+      ],
+      "category": "剧本与语法",
+      "exampleTitle": "一段包含场景、配乐、对白与句尾音效的 RGL 剧本",
+      "exampleLang": "rgl",
+      "exampleCode": "#s 第一幕 · 雪夜旧宅\n<background>:bg_street\n<BGM>:音乐_雪夜\n[KP]:雪落在屋檐上，像有人轻轻叩门。{音效_门;10}\n[小白.default]:……门是虚掩的。\n[小白,小黑]:我去看一眼。",
+      "exampleNote": "每一行都是一条独立的演出指令或对白。保存与导出时始终以标准英文标签落盘，顶栏切「中文指令」只是换一种更易读的显示方式。",
+      "tip": "冒号 `:`、方括号 `[ ]`、尖括号 `< >` 和逗号 `,` 必须使用英文半角符号；打成中文全角会触发编译报错。",
+      "related": [
+        "method",
+        "character",
+        "sfx",
+        "bgm"
       ]
     },
     {
@@ -43,6 +55,18 @@
           "doc": "basic/voice-synthesis",
           "anchor": "voice-exec"
         }
+      ],
+      "category": "音频与配音",
+      "exampleTitle": "给单句台词绑定录音或待合成星标",
+      "exampleLang": "rgl",
+      "exampleCode": "[小白.开心]:门开了！\n[小黑.冷静]:别急着进去。{*}",
+      "exampleNote": "在专业模式切到「全轨道」后，每句对白的配音会单独出现在声音小节轨上。选中那一条配音按 Delete 只会删掉配音，不会删台词、立绘或句尾音效。",
+      "tip": "角色表里的「试听」使用的是本机系统语音，不代表最终云端音色；需要变声或混入成片时请使用真实音频文件。",
+      "related": [
+        "voice-star",
+        "sfx",
+        "section",
+        "track"
       ]
     },
     {
@@ -64,6 +88,17 @@
           "doc": "advanced/pro-sections",
           "anchor": "delete-one-voice"
         }
+      ],
+      "category": "音频与配音",
+      "exampleTitle": "延迟、重复播放句尾音效的三种写法",
+      "exampleLang": "rgl",
+      "exampleCode": "[KP]:木门被推开了。{音效_开门}\n[小白]:谁在那里？{音效_脚步;8}\n[小黑]:走廊尽头传来连续的敲击声……{音效_敲门;*3}",
+      "exampleNote": "`;8` 表示台词开始后延迟 8 帧响起；`*3` 表示连续播放 3 次（默认写法按帧率换算间隔）。音效与配音轨彼此独立，方便单独微调。",
+      "tip": "一句话里叠太多音效时记得错开延迟帧数，避免音量互相盖住或爆音。",
+      "related": [
+        "voice",
+        "bgm",
+        "section"
       ]
     },
     {
@@ -85,6 +120,17 @@
           "doc": "reference/commands",
           "anchor": "bgm"
         }
+      ],
+      "category": "音频与配音",
+      "exampleTitle": "切换背景音乐并在结尾淡出停止",
+      "exampleLang": "rgl",
+      "exampleCode": "<BGM>:音乐_雪夜\n[KP]:夜色渐渐沉了下来。\n<BGM>:stop\n[KP]:四周忽然一片寂静。",
+      "exampleNote": "`<BGM>` 启动后会自动循环播放，一直持续到下一次换曲或写 `stop` 为止。裁剪单个对白画面小节不会把背景音乐一起剪断。",
+      "tip": "建议在媒体库里先把 BGM 的基础音量适当调低（例如 35–55），避免盖过角色配音。",
+      "related": [
+        "sfx",
+        "voice",
+        "track"
       ]
     },
     {
@@ -106,6 +152,17 @@
           "doc": "reference/commands",
           "anchor": "dialogue"
         }
+      ],
+      "category": "剧本与语法",
+      "exampleTitle": "给换背景与角色入场加上过渡动画",
+      "exampleLang": "rgl",
+      "exampleCode": "<background><cross=24>:bg_hall\n[小白]<fade=18>:屋里的灯还亮着。\n<background><black=30>:bg_dark",
+      "exampleNote": "尖括号里的 `cross=24`、`fade=18`、`black=30` 分别表示 24 帧交叉溶解、18 帧淡入、30 帧黑场过渡（30fps 下 30 帧 = 1 秒）。",
+      "tip": "不写 `=帧数` 时会使用当前工程或设置里的默认时长；切到中文指令时会自动显示成 `<交叉溶解=24>`，保存后仍回写规范英文。",
+      "related": [
+        "rgl",
+        "at",
+        "keyframe"
       ]
     },
     {
@@ -123,6 +180,17 @@
           "doc": "reference/commands",
           "anchor": "at"
         }
+      ],
+      "category": "剧本与语法",
+      "exampleTitle": "在并行轨道上定时安排独立演出",
+      "exampleLang": "rgl",
+      "exampleCode": "<at>:time=(0,90),track=1\n<background><cross=15>:bg_flash\n<at>:duration=45\n[KP]:这一段演出持续 1.5 秒（30fps）。",
+      "exampleNote": "`track=0` 是主线，`track=1` 及以上是并行轨道，适合让光效、提示条或背景变化与主线对白同时进行。",
+      "tip": "在专业模式时间轴里拖动并行段小节时，会自动更新对应的定时范围，不必手动心算帧号。",
+      "related": [
+        "method",
+        "track",
+        "section"
       ]
     },
     {
@@ -144,6 +212,17 @@
           "doc": "reference/commands",
           "anchor": "compose"
         }
+      ],
+      "category": "剪辑与演出",
+      "exampleTitle": "在剧本中引用演出台生成的草稿行",
+      "exampleLang": "rgl",
+      "exampleCode": "#s 第二幕 · 双人互动演出\n<compose>:{\"id\":\"duet_01\",\"name\":\"双人碰撞模板\",\"duration\":150}\n[小白]:刚才那一下好险！",
+      "exampleNote": "真正的 `<compose>` 行内嵌完整图层、关键帧与特效参数 JSON。平时无需手写，在演出台里可视化编排后点「应用到剧本」即可自动写入。",
+      "tip": "演出台修改默认保存在草稿里；切换模式或关闭前必须点「应用到剧本」，变化才会写回原剧本。",
+      "related": [
+        "container",
+        "keyframe",
+        "draft"
       ]
     },
     {
@@ -165,6 +244,17 @@
           "doc": "advanced/pro-sections",
           "anchor": "keyframes"
         }
+      ],
+      "category": "剪辑与演出",
+      "exampleTitle": "两段关键帧让角色从左侧滑到中间再移向右侧",
+      "exampleLang": "text",
+      "exampleCode": "第  0 帧：位置 X = -420（画外左侧），不透明度 = 0%\n第 24 帧：位置 X =    0（画布中央），不透明度 = 100%  [缓出]\n第 48 帧：位置 X =  420（画布右侧），不透明度 = 100%  [缓入缓出]",
+      "exampleNote": "在演出台容器时间轴中展开图层属性行，点亮属性左侧的小时钟图标，再移动播放头改数值，摸工坊就会自动补齐中间的平滑过渡帧。",
+      "tip": "选中单个关键帧拖动只改变该时间点的值，不会挪动整个图层；如果图层被锁住，需先解锁才能打点。",
+      "related": [
+        "compose",
+        "container",
+        "method"
       ]
     },
     {
@@ -182,6 +272,18 @@
           "doc": "advanced/pro-timeline",
           "anchor": "tracks-overview"
         }
+      ],
+      "category": "剪辑与演出",
+      "exampleTitle": "专业模式全轨道的典型分工（自上而下）",
+      "exampleLang": "text",
+      "exampleCode": "主线轨   ：对白大节（决定整句起止）\n并行轨   ：并行段 1–64、检定、血量\n画面轨   ：视频 / 调整图层 / 立绘(Am1–Am10) / 气泡(Bb) / 常驻(AmS/BbS)\n声音轨   ：音效 / 对白配音 / 背景音乐(BGM)",
+      "exampleNote": "每条轨道左侧都提供「显隐」「锁定」「只看此层」控制；点时间轴「普通 / 全轨道」可以在紧凑视图和细拆视图之间切换。",
+      "tip": "只想删一条配音或微调音效位置时，先切到「全轨道」，锁住不想误触的主线轨再操作。",
+      "related": [
+        "section",
+        "at",
+        "voice",
+        "sfx"
       ]
     },
     {
@@ -199,6 +301,17 @@
           "doc": "advanced/pro-sections",
           "anchor": "big-vs-small"
         }
+      ],
+      "category": "剪辑与演出",
+      "exampleTitle": "大节 vs 小节：按 Delete 前先确认选中范围",
+      "exampleLang": "text",
+      "exampleCode": "选中 [主轨大节] + Delete      → 删除整句（含台词/画面/配音）\n选中 [主轨大节] + Shift+Del   → 波纹删除并把后面所有内容往前收拢\n选中 [配音小节] + Delete      → 仅删这一条配音，台词与音效保留\n选中 [画面小节] 拖右边缘      → 仅缩短该画面，不截断声音",
+      "exampleNote": "分清「大节」和「小节」是专业模式剪辑最重要的一步；删错了随时按 `Ctrl+Z` 撤销。",
+      "tip": "不确定选中了哪个范围时，看右边检查器的标题栏，上面会明确标出当前是整句大节还是单个独立小节。",
+      "related": [
+        "track",
+        "voice",
+        "sfx"
       ]
     },
     {
@@ -216,6 +329,17 @@
           "doc": "advanced/avg-cards",
           "anchor": "fragments-and-blocks"
         }
+      ],
+      "category": "AVG 模式",
+      "exampleTitle": "在剧本中用注释标题或换背景划分 AVG 片段",
+      "exampleLang": "rgl",
+      "exampleCode": "# mw-fragment 序章 · 雨夜车站\n<background>:bg_station\n[小白]:最后一班车还没来吗？\n\n# mw-fragment 第一幕 · 进站\n<background>:bg_train\n[小黑]:快上车，门要关了！",
+      "exampleNote": "AVG 左侧树会自动按 `# mw-fragment` 和背景切换拆出清晰片段，让你像浏览章节一样快速定位要修的那一段对白。",
+      "tip": "同景重铺同一个背景不会切分新片段；把某个片段暂时隐藏也不会删除它在成片里的内容。",
+      "related": [
+        "card",
+        "inspector",
+        "position"
       ]
     },
     {
@@ -233,6 +357,17 @@
           "doc": "advanced/avg-cards",
           "anchor": "select-edit"
         }
+      ],
+      "category": "AVG 模式",
+      "exampleTitle": "AVG 卡片的常用快捷操作",
+      "exampleLang": "text",
+      "exampleCode": "单击卡片        → 选中并同步右侧检查器与预览画面\nCtrl + 单击     → 多选多张不连续卡片（批量改属性）\nShift + 单击    → 连选一段连续卡片\n双击对白正文    → 直接在卡片内行内修改台词",
+      "exampleNote": "AVG 卡片与普通/专业模式的剧本源码实时同源，你在卡片上改完一个字，切回源码视图看到的就是同一行。",
+      "tip": "选中某张卡片后按「试播」会直接从当前卡片开始播放，不用每次都从片头重看一遍。",
+      "related": [
+        "fragment",
+        "inspector",
+        "preview"
       ]
     },
     {
@@ -250,6 +385,17 @@
           "doc": "advanced/avg-inspector",
           "anchor": "inspector-basics"
         }
+      ],
+      "category": "AVG 模式",
+      "exampleTitle": "通过检查器批量调整多句台词的登场方式",
+      "exampleLang": "text",
+      "exampleCode": "1. 在中栏用 Shift+单击 选中第 3–6 张对白卡片\n2. 右侧检查器自动切换为「批量编辑」模式\n3. 统一调整「立绘淡入」「角色表情」或「站位」\n4. 所有改动打包为 1 条撤销记录，误操作可一次撤回",
+      "exampleNote": "检查器只展示当前选中对象真正支持的字段，避免把无关参数堆在一起让人找不到重点。",
+      "tip": "如果某张卡片被锁定了，检查器会提示先解锁，防止批量修改时误伤已经定稿的镜头。",
+      "related": [
+        "card",
+        "position",
+        "character"
       ]
     },
     {
@@ -271,6 +417,17 @@
           "doc": "reference/commands",
           "anchor": "avg-metadata"
         }
+      ],
+      "category": "AVG 模式",
+      "exampleTitle": "站位注释会精确写入该句行尾，不破坏角色原坐标",
+      "exampleLang": "rgl",
+      "exampleCode": "[小白.开心]:我就在前面！ # mw-pos:near-left\n[小黑.冷静]:慢一点，小心脚下。 # mw-pos:mid-right",
+      "exampleNote": "站位由「远/中/近」×「左/中左/中/中右/右」组合而成，只对当前这一句生效；点检查器里的「恢复基准」即可回到媒体库默认位置。",
+      "tip": "常驻立绘（AmS1–AmS8）和常驻气泡（BbS1–BbS8）位置固定，不参与自动避让或站位偏移。",
+      "related": [
+        "inspector",
+        "fragment",
+        "character"
       ]
     },
     {
@@ -288,6 +445,17 @@
           "doc": "basic/character-config",
           "anchor": "role_and_diff"
         }
+      ],
+      "category": "剧本与语法",
+      "exampleTitle": "调用角色差分与多人同框发言",
+      "exampleLang": "rgl",
+      "exampleCode": "[小白]:默认使用 default 差分。\n[小白.开心]:切到「开心」差分（换立绘/表情/音色）。\n[小白.惊讶,小黑.冷静]:两人同时在场，排第一的小白开口说话。",
+      "exampleNote": "摸工坊最多支持同屏 10 名角色（`Am1`–`Am10`），超过 10 人会报 `E_CHAR_MAX` 提醒拆分镜头。",
+      "tip": "每个角色自带的 `default` 差分不能删除或改名；删除角色最后一个差分会连带删除整个角色。",
+      "related": [
+        "media",
+        "position",
+        "rgl"
       ]
     },
     {
@@ -305,6 +473,17 @@
           "doc": "basic/media-management",
           "anchor": "import_and_create"
         }
+      ],
+      "category": "媒体与画面",
+      "exampleTitle": "媒体对象引用逻辑：同一张图摆两个位置",
+      "exampleLang": "text",
+      "exampleCode": "立绘素材文件：portraits/xiaobai.png\n├─ 媒体对象「小白_左」 → pos=(480, 1080), scale=0.8\n└─ 媒体对象「小白_右」 → pos=(1440, 1080), scale=0.8\n剧本里写名称即可，改图片路径时只需改一处。",
+      "exampleNote": "批量新增或直接拖入的文件会自动复制到本机素材库；左键单个导入通常只引用原文件路径。",
+      "tip": "如果移动或重命名了硬盘上的原文件导致缺图，点左栏「找回素材」就能一次性重新指认。",
+      "related": [
+        "character",
+        "pack",
+        "container"
       ]
     },
     {
@@ -322,6 +501,17 @@
           "doc": "advanced/stage-atelier",
           "anchor": "rack-and-templates"
         }
+      ],
+      "category": "剪辑与演出",
+      "exampleTitle": "在演出台中使用「调整图层」与容器组合",
+      "exampleLang": "text",
+      "exampleCode": "图层顺序（从上到下）：\n├─ [气泡轨 Bb]        → 保持文字清晰锐利\n├─ [调整图层]         → 模糊=6, 饱和度=-25（仅作用下方）\n├─ [角色容器 1]       → 含立绘与呼吸关键帧\n└─ [背景层 BG1]       → 随调整图层一起虚化暗调",
+      "exampleNote": "把常用组合打进容器或预合成，就能在不同镜头间重复套用，还能在容器设置里打开「内置模板条」一键切换动作。",
+      "tip": "调整图层只影响它下方的所有图层；想让对白文字保持清晰，务必把调整图层放在气泡层下方。",
+      "related": [
+        "compose",
+        "keyframe",
+        "draft"
       ]
     },
     {
@@ -344,6 +534,17 @@
           "doc": "basic/project-management",
           "anchor": "export_project_files"
         }
+      ],
+      "category": "导出与工程",
+      "exampleTitle": "交接给 Premiere Pro 的推荐清单",
+      "exampleLang": "text",
+      "exampleCode": "1. 先 Ctrl+S 保存当前工程，确认无缺件报错\n2. 导出 → 选择「进 PR 精剪」预设（XML + 同名 SRT）\n3. 在 Premiere 中：文件 → 导入 → 选中导出的 .xml\n4. 核对序列帧率与常驻轨（AmS1–8 / BbS1–8 均独立分轨）",
+      "exampleNote": "导出的 XML 会按展开后的槽位生成独立视频轨和音频轨，同时保留媒体标签色，方便在 PR 里按颜色批量选中调整。",
+      "tip": "PR XML 是一次性交换格式，并非双向同步；复杂的演出台滤镜或调整图层建议先单独导成黑白蒙版视频再叠加。",
+      "related": [
+        "pack",
+        "track",
+        "preview"
       ]
     },
     {
@@ -366,6 +567,17 @@
           "doc": "advanced/pro-pr",
           "anchor": "handoff-checklist"
         }
+      ],
+      "category": "导出与工程",
+      "exampleTitle": "便携工程 ZIP 目录结构示例",
+      "exampleLang": "text",
+      "exampleCode": "雪夜旧宅-便携工程.zip\n├─ 雪夜旧宅.emprojects   （标准工程文件）\n└─ media/                （自动收集的全部引用素材）\n   ├─ backgrounds/\n   ├─ portraits/\n   └─ audio/",
+      "exampleNote": "换电脑或发给队友时，对方解压后直接打开 `.emprojects`，摸工坊会自动在同目录 `media/` 里找齐全部图片、音频和字体。",
+      "tip": "千万别只复制单个 `.emprojects` 文件发给别人，那样几乎一定会缺素材报错。",
+      "related": [
+        "pr-xml",
+        "media",
+        "draft"
       ]
     },
     {
@@ -383,6 +595,17 @@
           "doc": "basic/voice-synthesis",
           "anchor": "voice-exec"
         }
+      ],
+      "category": "音频与配音",
+      "exampleTitle": "用星标标记待配音台词，再导出参数批量合成",
+      "exampleLang": "rgl",
+      "exampleCode": "[小白.开心]:我们出发吧！{*}\n[小黑.冷静]:路上小心。{*}",
+      "exampleNote": "工具栏里的「添加语音合成星标」只给已绑定音源的台词加上 `{*}` 待办标记，并不会立刻联网生成音频文件。",
+      "tip": "去掉 `{*}` 只是取消合成请求标记，不会删除你已经录好或导入的音频文件。",
+      "related": [
+        "voice",
+        "character",
+        "rgl"
       ]
     },
     {
@@ -404,6 +627,17 @@
           "doc": "advanced/avg-playback",
           "anchor": "try-play"
         }
+      ],
+      "category": "剪辑与演出",
+      "exampleTitle": "快速复看一小段的实用快捷键组合",
+      "exampleLang": "text",
+      "exampleCode": "I / O           → 设置预览入点 / 出点\nX               → 按当前选中片段一键圈定复看范围\nShift + Space   → 单次从入点播放到出点\nTab             → 画布全屏专注预览（再按退出）",
+      "exampleNote": "预览与离线出片共用同一套 Rust 时间轴与共享规则内核，画面排版、富文本和混音位置严格同源。",
+      "tip": "高帧率或叠多层滤镜的演出段，可以在监看顶部临时切到较轻预览画质；导出时依然按全高清无损渲染。",
+      "related": [
+        "card",
+        "track",
+        "pr-xml"
       ]
     },
     {
@@ -424,6 +658,204 @@
         {
           "doc": "basic/project-management",
           "anchor": "save_workflow"
+        }
+      ],
+      "category": "导出与工程",
+      "exampleTitle": "安全编辑的三层防丢机制",
+      "exampleLang": "text",
+      "exampleCode": "第 1 层：演出台独立草稿（点「应用到剧本」才写回原剧本）\n第 2 层：自动保存 + Ctrl+S（写本地 .emprojects，默认不动原 .rgpj）\n第 3 层：恢复点与磁盘备份（保存/删除/覆盖前自动留存历史副本）",
+      "exampleNote": "哪怕在演出台里把草稿改乱了，只要没点应用就能直接放弃回到上一版；即使保存出错，首页「恢复点」也能把副本安全找回。",
+      "tip": "想把修改写回旧版回声工坊 `.rgpj` 时，务必走「导出 → 回声工坊工程」并手动确认，系统会先做备份。",
+      "related": [
+        "compose",
+        "pack",
+        "container"
+      ]
+    },
+    {
+      "id": "interactive-mode",
+      "title": "互动模式",
+      "abbr": "<interactive:...>",
+      "brief": "自动管理席位轮换、非发言弱化、平滑滑入退场与镜像朝向的对话编排模式。",
+      "detail": "包含双人/多人交替（turn / turn3–turn10）与主角模式（host），支持同场单席制与双席制、四种多人阵型以及 \\S[差分] 中途切立绘。可在专业模式顶栏「多人互动」或 AVG 插入菜单一键生成。",
+      "tags": [
+        "互动",
+        "轮换",
+        "弱化",
+        "镜像"
+      ],
+      "category": "剪辑与演出",
+      "exampleTitle": "三人弧形阵型互动对话示例",
+      "exampleLang": "rgl",
+      "exampleCode": "<interactive:settings>:double\n<interactive:turn3:settings>:layout=arc,weaken=dim,dur=15\n<interactive:turn3>:on\n[小白]:大家到齐了吗？\n[小黑]:刚听到楼下响动。\\S[惊讶]等等！\n<interactive:turn3>:off",
+      "exampleNote": "退出时立绘会按 `out_dur` 平滑滑回普通模式站位，不会生硬闪跳。",
+      "tip": "常规多人防重叠在互动模式下会自动关闭，以免打乱你指定的席位坐标。",
+      "related": [
+        "formation",
+        "character",
+        "rgl"
+      ],
+      "reads": [
+        {
+          "doc": "advanced/interactive-mode",
+          "anchor": "interactive-overview"
+        },
+        {
+          "doc": "advanced/multi-actor",
+          "anchor": "multi-formations"
+        }
+      ]
+    },
+    {
+      "id": "sprite-layered",
+      "title": "简易精灵立绘",
+      "abbr": "Sprite",
+      "brief": "由身体底图加独立眼睛、嘴部透明图层构成的可眨眼、可随配音张嘴的立绘类型。",
+      "detail": "使用 MW.spriteFaceSpec 统一判定分层规则；眨眼按固定种子高斯分布生成保证预览与导出一致；口型只响应主发言人配音，次要角色与常驻立绘始终闭嘴。",
+      "tags": [
+        "精灵",
+        "眨眼",
+        "口型",
+        "分层"
+      ],
+      "category": "媒体与画面",
+      "exampleTitle": "精灵立绘在普通模式的核心参数",
+      "exampleLang": "text",
+      "exampleCode": "身体图 (filepath)  → 角色主体透明 PNG\n眼睛图层 (eyepath) → 睁/闭眼序列帧（blink_mean=4.0s, blink_std=1.0s）\n嘴部图层 (mouthpath) → 随主发言人配音 dB 响度包络同步张合",
+      "exampleNote": "身体、眼睛和嘴部建议导出相同画布尺寸，导入后在右侧「眨眼与口型」分组手动绑定。",
+      "tip": "右键属性栏支持复制 / 粘贴属性，可把眨眼参数快速复用到其他差分上。",
+      "related": [
+        "spine",
+        "live2d",
+        "voice"
+      ],
+      "reads": [
+        {
+          "doc": "advanced/sprite-animation",
+          "anchor": "sprite-setup"
+        },
+        {
+          "doc": "detail/media-animation",
+          "anchor": "sprite-face-spec"
+        }
+      ]
+    },
+    {
+      "id": "spine",
+      "title": "Spine 立绘",
+      "abbr": "mwSp PNG",
+      "brief": "内置 WebGL 运行库离线驱动的骨骼动画立绘，支持 2.1–4.3 并封装为单文件 PNG。",
+      "detail": "3.7–4.3 原生运行，2.1–3.6 JSON 与 3.4–3.6 二进制 .skel 由 Rust 内核自动兼容转换。支持多皮肤叠加、插槽搜索与覆盖（跟随动画/隐藏/固定附件）、0.16s 同模型动作平滑过渡。",
+      "tags": [
+        "Spine",
+        "骨骼",
+        "叠皮",
+        "插槽"
+      ],
+      "category": "媒体与画面",
+      "exampleTitle": "Spine 导入推荐目录准备",
+      "exampleLang": "text",
+      "exampleCode": "角色文件夹/\n├── hero.skel (或 .json)\n├── hero.atlas (或 .txt)\n└── images/ (全部贴图 .png / .webp / .jpg)",
+      "exampleNote": "建议直接拖入整个文件夹以保留子目录路径，避免多张贴图重名；导入后自动打包进 mwspine_*.png。",
+      "tip": "3.x 图集边缘发黑请将 Alpha 切为「预乘」，边缘发白发亮请切为「直通」。",
+      "related": [
+        "sprite-layered",
+        "live2d",
+        "pack"
+      ],
+      "reads": [
+        {
+          "doc": "advanced/spine-portrait",
+          "anchor": "spine-versions"
+        }
+      ]
+    },
+    {
+      "id": "live2d",
+      "title": "Live2D 立绘",
+      "abbr": "MOC3 / mwL2",
+      "brief": "由 MIT 开源 PurismCore 离线驱动的 Cubism 3.0–5.3 动态模型，封装为单文件 PNG。",
+      "detail": "支持 .model3.json 或裸 .moc3、motion3 动作、exp3 表情、physics3 物理、pose3 姿态与 cdi3 参数中文名，已接入主发言人语音口型同步（lipSyncIds）与动作叠加自动眨眼。当前不支持 Cubism 2、ZIP 直拖与鼠标视线跟随。",
+      "tags": [
+        "Live2D",
+        "L2D",
+        "MOC3",
+        "物理"
+      ],
+      "category": "媒体与画面",
+      "exampleTitle": "Live2D 解压目录结构",
+      "exampleLang": "text",
+      "exampleCode": "模型文件夹/\n├── model.model3.json\n├── model.moc3 (Cubism 3.0–5.3)\n├── textures/ (PNG/WebP/JPEG)\n└── motions/ & expressions/ (可选)",
+      "exampleNote": "导入时请先解压 ZIP 再拖入整个文件夹；封装后的 mwl2d_*.png 可随便携工程 ZIP 完整搬运。",
+      "tip": "若动作文件未带眨眼曲线，系统会自动叠加眨眼；边缘发黑请把 Alpha 手动切为「预乘」。",
+      "related": [
+        "spine",
+        "sprite-layered",
+        "pack"
+      ],
+      "reads": [
+        {
+          "doc": "advanced/live2d-portrait",
+          "anchor": "live2d-support"
+        }
+      ]
+    },
+    {
+      "id": "formation",
+      "title": "多人阵型",
+      "abbr": "SeatLayout",
+      "brief": "多人同屏时的 4 种预设站位与景深缩放方案：linear、arc、two_row、court。",
+      "detail": "摸工坊支持单句最多 10 名动态角色（Am1–Am10），阵型按人数自动安排横排、弧形半圆、前后双排或三阶错落；人数偏少时自动平滑退化为更自然的排法。",
+      "tags": [
+        "阵型",
+        "多人",
+        "站位",
+        "同屏"
+      ],
+      "category": "剪辑与演出",
+      "exampleTitle": "四类官方阵型与推荐人数",
+      "exampleLang": "text",
+      "exampleCode": "linear  → 左右排开（兼容旧双人工程）\narc     → 弧形透视（推荐 3–5 人）\ntwo_row → 前后双排交错（推荐 6–8 人）\ncourt   → 三阶扇形错落（推荐 9–10 人）",
+      "exampleNote": "配合项目设置里的实时「图层叠放预览」，可直观核对主角与气泡的遮挡顺序。",
+      "tip": "排在第一位的角色是主发言人，同伴默认按 secondary_alpha=60 半透明显示且不生成气泡。",
+      "related": [
+        "interactive-mode",
+        "character"
+      ],
+      "reads": [
+        {
+          "doc": "advanced/multi-actor",
+          "anchor": "multi-formations"
+        }
+      ]
+    },
+    {
+      "id": "fx-console",
+      "title": "FX 控制台",
+      "abbr": "Ctrl+Space",
+      "brief": "演出台编辑画面中随时唤起的快速效果搜索面板，支持拼音首字母模糊匹配。",
+      "detail": "参考 AE 插件体验打造，可直接搜索内置效果、调整图层、回忆色调、水平/垂直翻转与自存动画预设；记住最近 8 项，按 Enter 添加并关闭，Shift+Enter 连续叠加不关闭。",
+      "tags": [
+        "FX",
+        "演出台",
+        "搜索",
+        "拼音"
+      ],
+      "category": "剪辑与演出",
+      "exampleTitle": "常用拼音首字母快搜",
+      "exampleLang": "text",
+      "exampleCode": "sx   → 色相          bhd  → 饱和度\nbg   → 曝光          tztc → 调整图层\nzp   → 震屏          spfz → 水平翻转",
+      "exampleNote": "在演出台「演出编辑」页按 Ctrl+Space 唤起，Esc 关闭。",
+      "tip": "如果效果未添加到图层，右侧「特效控件」会保持空白提示；位置缩放透明度在时间轴的「变换」里。",
+      "related": [
+        "compose",
+        "keyframe",
+        "container"
+      ],
+      "reads": [
+        {
+          "doc": "advanced/stage-basics",
+          "anchor": "stage-qol"
         }
       ]
     }

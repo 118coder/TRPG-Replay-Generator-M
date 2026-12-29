@@ -8,9 +8,12 @@
   const presets={
     原声:[0,0,0,'不改变声音'],机器人:[90,0,8,'金属环调'],牛头人:[92,-7,12,'低沉厚声'],空灵呼唤:[82,3,60,'高音与回声'],
     五音不全:[95,0,6,'逐拍跑调'],小精灵:[94,7,10,'轻快高音'],旧电台:[94,0,0,'窄频颗粒'],深海:[90,-4,35,'缓慢起伏'],
-    双生:[62,1,15,'双声叠唱'],星际通讯:[90,2,19,'断续电波'],山谷:[85,0,72,'层层回响'],颤音:[94,0,4,'快速起伏']
+    双生:[62,1,15,'双声叠唱'],星际通讯:[90,2,19,'断续电波'],山谷:[85,0,72,'层层回响'],颤音:[94,0,4,'快速起伏'],
+    古神低语:[88,-5,48,'深沉异界低语'],幽魂飘渺:[86,2,65,'空灵漂浮鬼影'],扩音器:[94,0,12,'高穿刺喊话器'],
+    留声机:[90,0,8,'复古黑胶温润'],教堂圣咏:[85,0,78,'宏大圣殿混响'],电话:[95,0,0,'窄带电话通讯'],
+    深渊号角:[90,-9,72,'深邃巨兽铜号'],冰晶回响:[86,5,58,'清透晶铃共鸣'],磁带失真:[88,0,10,'模拟磁带抖动'],呢喃低语:[84,0,42,'气声耳语氛围']
   };
-  const beats=['关闭','森林语','泡泡语','低声咕哝','哒哒哒','木鱼','机械键盘','像素跳音','风铃','电报码','水滴'];
+  const beats=['关闭','森林语','泡泡语','低声咕哝','哒哒哒','木鱼','机械键盘','像素跳音','风铃','电报码','水滴','古钟','心跳','羽毛笔','骰子','雨滴敲窗','钟摆滴答','刀锋出鞘','老打字机'];
   const bound=(n,lo,hi,fallback)=>Number.isFinite(+n)&&n!==''?Math.min(hi,Math.max(lo,Math.round(+n))):fallback;
   const isAssetKey=name=>/^音效\/.+/.test(name);
   const audioLibrary=()=>Array.isArray(MW.S?.summary?.mediaByType?.Audio)?MW.S.summary.mediaByType.Audio:[];
@@ -282,6 +285,14 @@
         case '风铃':hz*=2;len=.26;break;
         case '水滴':hz*=1.2;len=.086;break;
         case '电报码':hz=780*f;len=(code%2?.35:.86)*beat.gap/1000;pace=code%2?.65:1.2;break;
+        case '古钟':hz=185*f*2**(pitch/24);len=.34;pace=1.35;break;
+        case '心跳':hz=68*f;len=.18;pace=i%2===0?.78:1.55;break;
+        case '羽毛笔':hz=1800*f;len=.055;pace=.72+seed%5*.08;break;
+        case '骰子':hz=920*f+(seed%7)*110;len=.12;pace=1.08;break;
+        case '雨滴敲窗':hz=(1150+(seed%9)*120)*f;len=.068;pace=.68+(seed%7)*.13;break;
+        case '钟摆滴答':hz=(i%2?820:540)*f;len=.048;pace=1.25;break;
+        case '刀锋出鞘':hz=(1620+(seed%5)*140)*f;len=.14;pace=1.12;break;
+        case '老打字机':hz=(980+(seed%8)*85)*f;len=.046;pace=.82+(seed%4)*.08;break;
       }
       events.push({start:Math.round(start),len:Math.round(rate*len),hz,seed});start+=step*pace;i++;
     }
@@ -314,16 +325,52 @@
           case '风铃':a=(.7*sin(p)+.3*sin(2.68*p))*Math.exp(-3*x);break;
           case '水滴':a=sin(p*(1+.84*x))*Math.exp(-2.8*x);break;
           case '电报码':a=.62*sin(p);break;
+          case '古钟':a=(.62*sin(p)+.26*sin(2.02*p)+.18*sin(2.76*p)+.12*sin(4.11*p))*Math.exp(-2.9*x);break;
+          case '心跳':{
+            const b1=sin(p*(1-.28*x))*Math.exp(-10*x);
+            const y=x-.42;
+            const b2=y>0?.7*sin(p*.86)*Math.exp(-11*y):0;
+            a=1.15*(b1+b2);break;
+          }
+          case '羽毛笔':{
+            const n=Math.sin((i*1.91+seed)*12.9898)*43758.5453;
+            const white=(n-Math.floor(n))*2-1;
+            const env=Math.sin(Math.PI*x)*(.65+.35*sin(tau*28*t));
+            a=(.72*white+.22*sin(p))*env;break;
+          }
+          case '骰子':{
+            const taps=[0,.28,.51,.68,.82];
+            let s=0;
+            for(let k=0;k<taps.length;k++){
+              const d=x-taps[k];
+              if(d>=0)s+=sin(p*(1+k*.17))*Math.exp(-d*26)*(.85-k*.12);
+            }
+            a=s*.72;break;
+          }
+          case '雨滴敲窗':a=sin(p*(1+1.1*x))*Math.exp(-7.5*x)*.88;break;
+          case '钟摆滴答':a=(.78*sin(p)+.35*sin(2.4*p))*Math.exp(-12*x);break;
+          case '刀锋出鞘':{
+            const sw=Math.sin(Math.PI*x);
+            const n=Math.sin((i*2.3+seed)*12.9898)*43758.5453;
+            a=(.45*sin(p*(1+.65*x))+.32*sin(p*1.91)+.28*((n-Math.floor(n))*2-1))*sw*Math.exp(-1.6*x);break;
+          }
+          case '老打字机':{
+            const n=Math.sin((i*1.7+seed)*12.9898)*43758.5453;
+            const click=((n-Math.floor(n))*2-1)*Math.exp(-16*x)*.7+sin(p)*Math.exp(-8*x)*.5;
+            const ding=seed%7===0?sin(tau*2450*t)*Math.exp(-5*x)*.45:0;
+            a=click+ding;break;
+          }
         }
         out[start+i-from]+=a*Math.min(1,i/110,(len-i)/310)*beat.volume*.006;
       }
     }
     return out;
   }
+  const echoDelay=fx=>!fx?4560:fx.name==='教堂圣咏'?14400:fx.name==='深渊号角'?13440:fx.name==='山谷'?12480:fx.name==='古神低语'?10560:fx.name==='冰晶回响'?9600:fx.name==='空灵呼唤'?8640:4560;
   // 固定原时长的双窗移调。按绝对采样号读源，前后各留一个窗，回声读前两次反射。
   function process(input,origin,offset,length,fx){
     if(!fx)return input.subarray(offset,offset+length);
-    const out=new Float32Array(length),win=1920,echo=fx.echo/100,delay=fx.name==='山谷'?12480:fx.name==='空灵呼唤'?8640:4560;
+    const out=new Float32Array(length),win=1920,echo=fx.echo/100,delay=echoDelay(fx);
     const lead=echo?2*delay:0, wet=new Float32Array(length+lead),mix=fx.mix/100;
     const read=i=>{const j=Math.floor(i),f=i-j;return (input[j]||0)*(1-f)+(input[j+1]||0)*f;};
     const ratio=2**(fx.pitch/12);
@@ -333,6 +380,11 @@
       let r=ratio;
       if(fx.name==='五音不全')r*= [1,.79,1.26,.91,1.19,.67,1.02][Math.floor(t*6)%7];
       if(fx.name==='双生')r+=.012*sin(17*t);
+      if(fx.name==='古神低语')r+=.022*sin(3.7*t)+.014*sin(11.3*t);
+      if(fx.name==='幽魂飘渺')r+=.015*sin(5.2*t);
+      if(fx.name==='留声机')r+=.006*sin(tau*1.1*t);
+      if(fx.name==='磁带失真')r+=.011*sin(tau*0.75*t)+.005*sin(tau*3.4*t);
+      if(fx.name==='冰晶回响')r+=.004*sin(tau*7.5*t);
       let v=dry;
       if(r!==1){
         const a=n%win,b=(a+win/2)%win,w=.5-.5*Math.cos(tau*a/win);
@@ -345,6 +397,27 @@
         case '深海':v*=.69+.31*sin(16*t);break;
         case '星际通讯':v=Math.tanh(v*2)*(.4+.6*sin(tau*125*t))*(n%6700<5400?1:.15);break;
         case '颤音':v*=.59+.41*sin(tau*8*t);break;
+        case '古神低语':v=Math.tanh((v+0.42*read(i-64))*1.8)*(.62+.38*sin(tau*23*t+sin(tau*2.1*t)));break;
+        case '幽魂飘渺':v*=.58+.42*sin(tau*4.2*t);break;
+        case '扩音器':v=Math.tanh((v-0.62*read(i-18))*3.2)*0.88;break;
+        case '留声机':{
+          const h=Math.sin(n*0.7319)*43758.5453;
+          const crackle=(h-Math.floor(h))>0.9992?((h-Math.floor(h))-0.9992)*140:0;
+          v=Math.tanh((v-0.28*read(i-24))*1.65)+crackle*0.18;break;
+        }
+        case '电话':v=Math.tanh((v-0.72*read(i-16))*2.4)*0.82;break;
+        case '深渊号角':v=Math.tanh((v+0.48*read(i-96))*2.1)*(.66+.34*sin(tau*18*t));break;
+        case '冰晶回响':v=v*(.62+.38*sin(tau*14*t))+0.25*sin(tau*1680*t)*Math.abs(v);break;
+        case '磁带失真':{
+          const h=Math.sin(n*0.9173)*43758.5453;
+          const hiss=((h-Math.floor(h))*2-1)*0.035;
+          v=Math.tanh((v-0.18*read(i-32))*1.9)+hiss;break;
+        }
+        case '呢喃低语':{
+          const h=Math.sin(n*1.3711)*43758.5453;
+          const breath=(h-Math.floor(h))*2-1;
+          v=breath*Math.min(1,Math.abs(v)*2.8)*0.75+0.28*(v-read(i-10));break;
+        }
       }
       wet[k+lead]=v;
       if(k>=0){
@@ -437,7 +510,7 @@
   function render(ctx,magic,buf,from,length){
     const {fx,beat,asset}=magic;
     if(magic.builtin)buf=builtinBuffer(ctx,magic.builtin);
-    const pad=fx?28000:0,origin=from-pad,to=from+length+(fx?2400:0);
+    const pad=fx?Math.max(28000,fx.echo?2*echoDelay(fx)+1920:0):0,origin=from-pad,to=from+length+(fx?2400:0);
     const channels=buf?Math.min(2,buf.numberOfChannels):1;
     const result=ctx.createBuffer(channels,length,rate);
     for(let ch=0;ch<channels;ch++){

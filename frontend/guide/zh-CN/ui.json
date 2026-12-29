@@ -1,5 +1,5 @@
 {
-  "dialogTitle": "引导模式",
+  "dialogTitle": "引导与文档",
   "dialogSub": "离线使用手册 · {docs} 篇文档 · {courses} 节实战 · {terms} 个词条",
   "brand": "摸工坊使用手册",
   "offlineNote": "内置离线手册",
@@ -22,6 +22,10 @@
   "backToWorkshop": "返回摸工坊",
   "headingToc": "标题目录",
   "treeTitle": "完整目录",
+  "collapseTree": "收起目录",
+  "expandTree": "展开目录",
+  "collapseToc": "收起标题目录",
+  "expandToc": "展开标题目录",
   "pagesUnit": "篇",
   "tocTitle": "目录",
   "tocLead": "按「第一次上手 → 基础教程 → 进阶教程 → 实战训练 → 细节」的顺序学习；遇到问题再查常见问题Q&A。",
@@ -65,6 +69,11 @@
           "label": "常见问题Q&A"
         },
         {
+          "doc": "reference/glossary",
+          "icon": "词",
+          "label": "词条百科"
+        },
+        {
           "volume": "intro",
           "icon": "简",
           "label": "简介"
@@ -93,9 +102,24 @@
   "prevDoc": "上一篇",
   "nextDoc": "下一篇",
   "termLabel": "词条",
+  "glossaryTitle": "词条百科",
   "closeTerm": "关闭释义",
   "termRelated": "相关阅读",
   "openTerm": "打开词条表",
+  "openTermPage": "查看百科与案例",
+  "glossarySearchPlaceholder": "筛选词条、简称或标签…",
+  "glossaryAll": "全部",
+  "glossaryBack": "返回词条百科",
+  "glossaryExample": "使用案例",
+  "glossaryTip": "注意与技巧",
+  "glossaryRelatedTerms": "相关词条",
+  "glossaryReads": "延伸阅读",
+  "lightboxLabel": "图片预览",
+  "lightboxActual": "原尺寸",
+  "lightboxFit": "适应窗口",
+  "lightboxClose": "关闭预览",
+  "copyCode": "复制",
+  "copiedCode": "已复制",
   "loadError": "使用手册加载失败：{msg}",
   "modes": {
     "start": "开始使用",

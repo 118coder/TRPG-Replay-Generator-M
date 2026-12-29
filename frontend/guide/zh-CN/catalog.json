@@ -11,19 +11,19 @@
       "id": "quick",
       "title": "快速入门",
       "summary": "一次简单操作的全流程：先熟悉按钮，再看结果。",
-      "courses": 4
+      "courses": 7
     },
     {
       "id": "function",
       "title": "功能练习",
       "summary": "指令、模块和常用工作流训练，把功能用起来。",
-      "courses": 4
+      "courses": 6
     },
     {
       "id": "advanced",
       "title": "进阶练习",
       "summary": "多步、多效果、回改与纠错，熟练后继续挑战。",
-      "courses": 4
+      "courses": 6
     }
   ],
   "volumes": [
@@ -94,7 +94,7 @@
     {
       "id": "advanced",
       "title": "进阶教程",
-      "summary": "在《进阶教程》章节，介绍自定义图层顺序、颜色标签、常驻立绘与气泡、正则、透明背景视频、移动与自由位置、棋盘与战棋，并扩展摸工坊的专业模式、AVG 模式与演出台。",
+      "summary": "在《进阶教程》章节，深入讲解互动模式、多人同屏、精灵立绘、Spine 立绘、Live2D 立绘、自定义图层顺序、演出台基础、专业模式与 AVG 模式。",
       "orderNote": "本章节包含以下内容，逻辑上无先后顺序，请按照需求查阅：",
       "items": [
         {
@@ -156,6 +156,38 @@
         {
           "type": "doc",
           "id": "advanced/stage-atelier"
+        },
+        {
+          "type": "doc",
+          "id": "advanced/sound-magic-beats"
+        },
+        {
+          "type": "doc",
+          "id": "advanced/adjust-layer-keyframes"
+        },
+        {
+          "type": "doc",
+          "id": "advanced/interactive-mode"
+        },
+        {
+          "type": "doc",
+          "id": "advanced/multi-actor"
+        },
+        {
+          "type": "doc",
+          "id": "advanced/sprite-animation"
+        },
+        {
+          "type": "doc",
+          "id": "advanced/spine-portrait"
+        },
+        {
+          "type": "doc",
+          "id": "advanced/live2d-portrait"
+        },
+        {
+          "type": "doc",
+          "id": "advanced/stage-basics"
         }
       ]
     },
@@ -243,6 +275,10 @@
         {
           "type": "doc",
           "id": "reference/glossary"
+        },
+        {
+          "type": "doc",
+          "id": "detail/command-zh-and-search"
         }
       ]
     },
@@ -338,13 +374,22 @@
         "advanced/avg-cards",
         "advanced/avg-inspector",
         "advanced/avg-playback",
-        "advanced/stage-atelier"
+        "advanced/stage-atelier",
+        "advanced/sound-magic-beats",
+        "advanced/adjust-layer-keyframes",
+        "advanced/interactive-mode",
+        "advanced/multi-actor",
+        "advanced/sprite-animation",
+        "advanced/spine-portrait",
+        "advanced/live2d-portrait",
+        "advanced/stage-basics"
       ]
     },
     {
       "id": "courses",
       "title": "实战训练",
       "items": [
+        "courses/full-workflow",
         "courses/move",
         "courses/n-audio",
         "courses/pair",
@@ -356,7 +401,13 @@
         "courses/move-two-keys",
         "courses/battle-log",
         "courses/review-range",
-        "courses/avg-source"
+        "courses/avg-source",
+        "courses/layer-order-preview",
+        "courses/script-bgm",
+        "courses/media-sprite-filter",
+        "courses/pro-timeline-marker",
+        "courses/stage-fx-browse",
+        "courses/stage-workarea"
       ]
     },
     {
@@ -380,7 +431,8 @@
         "detail/text-engine",
         "reference/commands",
         "reference/keyboard",
-        "reference/glossary"
+        "reference/glossary",
+        "detail/command-zh-and-search"
       ]
     },
     {
@@ -1185,6 +1237,275 @@
       "mode": "avg",
       "minutes": 3,
       "badge": "进阶"
+    },
+    {
+      "id": "advanced/sound-magic-beats",
+      "file": "docs/advanced/sound-magic-beats.md",
+      "section": "advanced",
+      "mode": "normal",
+      "title": "音效魔术与节奏音短指令",
+      "summary": "用单句、全局和预设短指令给对白加机器人、空灵呼唤与节奏音。",
+      "minutes": 4,
+      "tags": [
+        "音效魔术",
+        "节奏音",
+        "变声",
+        "短指令",
+        "预设"
+      ]
+    },
+    {
+      "id": "advanced/adjust-layer-keyframes",
+      "file": "docs/advanced/adjust-layer-keyframes.md",
+      "section": "advanced",
+      "mode": "stage",
+      "title": "特效箱子、调整图层与逐属性关键帧",
+      "summary": "使用特效箱子、AE 风格逐属性关键帧小时钟和调整图层一键调色虚化。",
+      "minutes": 5,
+      "tags": [
+        "特效箱子",
+        "调整图层",
+        "关键帧",
+        "动画",
+        "演出台"
+      ]
+    },
+    {
+      "id": "detail/command-zh-and-search",
+      "file": "docs/detail/command-zh-and-search.md",
+      "section": "detail",
+      "mode": "reference",
+      "title": "中文指令显示、查找与工具栏导航",
+      "summary": "中文/英文显示映射、实例查找条、Alt+F10 工具栏与输入法保护说明。",
+      "minutes": 3,
+      "tags": [
+        "中文指令",
+        "查找",
+        "快捷键",
+        "工具栏",
+        "命令面板"
+      ]
+    },
+    {
+      "id": "advanced/interactive-mode",
+      "file": "docs/advanced/interactive-mode.md",
+      "section": "advanced",
+      "title": "互动模式详解：席位、弱化与过渡",
+      "summary": "turn/turn3–10/host 指令、单双席位制、弱化参数、默认立绘保护与中途切立绘。",
+      "tags": [
+        "互动模式",
+        "turn",
+        "host",
+        "镜像",
+        "弱化",
+        "席位"
+      ],
+      "mode": "normal",
+      "minutes": 10
+    },
+    {
+      "id": "advanced/sprite-animation",
+      "file": "docs/advanced/sprite-animation.md",
+      "section": "advanced",
+      "title": "精灵立绘与动图详解",
+      "summary": "普通/精灵/组合/内置动画选择、拖入自动识别、眨眼口型同步与 GIF 全局时钟。",
+      "tags": [
+        "精灵立绘",
+        "Sprite",
+        "眨眼",
+        "口型",
+        "GIF",
+        "拖入"
+      ],
+      "mode": "normal",
+      "minutes": 9
+    },
+    {
+      "id": "advanced/spine-portrait",
+      "file": "docs/advanced/spine-portrait.md",
+      "section": "advanced",
+      "title": "Spine 立绘详解",
+      "summary": "2.1–4.3 兼容转换、文件夹自动配对、多皮肤叠加、插槽规则与 PMA 排查。",
+      "tags": [
+        "Spine",
+        "骨骼立绘",
+        "叠皮",
+        "插槽",
+        "PMA",
+        "mwSp"
+      ],
+      "mode": "normal",
+      "minutes": 10
+    },
+    {
+      "id": "advanced/live2d-portrait",
+      "file": "docs/advanced/live2d-portrait.md",
+      "section": "advanced",
+      "title": "Live2D 立绘详解",
+      "summary": "Cubism 3.0–5.0 离线驱动（含 5.3 兼容说明）、表情动作物理、参数微调与支持边界。",
+      "tags": [
+        "Live2D",
+        "L2D",
+        "MOC3",
+        "PurismCore",
+        "mwL2"
+      ],
+      "mode": "normal",
+      "minutes": 8
+    },
+    {
+      "id": "advanced/multi-actor",
+      "file": "docs/advanced/multi-actor.md",
+      "section": "advanced",
+      "title": "多人同屏详解",
+      "summary": "10 人动态容量、4 种阵型坐标退化、主次弱化静音、自动防重叠与图层叠放预览。",
+      "tags": [
+        "多人同屏",
+        "Am10",
+        "阵型",
+        "arc",
+        "two_row",
+        "court"
+      ],
+      "mode": "normal",
+      "minutes": 8
+    },
+    {
+      "id": "advanced/stage-basics",
+      "file": "docs/advanced/stage-basics.md",
+      "section": "advanced",
+      "title": "演出台基础教程",
+      "summary": "四页分工、7 大菜单、工具条、图层类型、B/N 工作区、双模曲线与 FX 控制台。",
+      "tags": [
+        "演出台",
+        "FX控制台",
+        "工作区",
+        "曲线编辑器",
+        "预合成",
+        "调整图层"
+      ],
+      "mode": "stage",
+      "minutes": 12
+    },
+    {
+      "id": "courses/layer-order-preview",
+      "file": "docs/courses/layer-order-preview.md",
+      "section": "courses",
+      "title": "用图层叠放预览检查遮挡",
+      "summary": "把 Bb 移到 Am1 下方触发遮挡警告，再一键恢复默认层序。",
+      "tags": [
+        "图层顺序",
+        "预览",
+        "遮挡",
+        "实战课",
+        "quick"
+      ],
+      "mode": "normal",
+      "minutes": 2,
+      "badge": "入门"
+    },
+    {
+      "id": "courses/script-bgm",
+      "file": "docs/courses/script-bgm.md",
+      "section": "courses",
+      "title": "给开场换背景和过渡效果",
+      "summary": "在源码视图把背景切换为交叉溶解进入旧宅大厅。",
+      "tags": [
+        "背景",
+        "交叉溶解",
+        "源码",
+        "实战课",
+        "quick"
+      ],
+      "mode": "pro",
+      "minutes": 2,
+      "badge": "入门"
+    },
+    {
+      "id": "courses/media-sprite-filter",
+      "file": "docs/courses/media-sprite-filter.md",
+      "section": "courses",
+      "title": "查立绘分类与简易精灵筛选",
+      "summary": "打开立绘分类，用下拉筛出简易精灵立绘并切回全部。",
+      "tags": [
+        "立绘",
+        "精灵",
+        "筛选",
+        "实战课",
+        "quick"
+      ],
+      "mode": "normal",
+      "minutes": 2,
+      "badge": "入门"
+    },
+    {
+      "id": "courses/pro-timeline-marker",
+      "file": "docs/courses/pro-timeline-marker.md",
+      "section": "courses",
+      "title": "在专业时间轴打颜色标记",
+      "summary": "选中主轨第 1 句并添加标记，认识 6 色小旗与跳转键。",
+      "tags": [
+        "标记",
+        "M",
+        "时间轴",
+        "实战课",
+        "function"
+      ],
+      "mode": "pro",
+      "minutes": 3,
+      "badge": "功能"
+    },
+    {
+      "id": "courses/stage-fx-browse",
+      "file": "docs/courses/stage-fx-browse.md",
+      "section": "courses",
+      "title": "在演出台搜「震屏」效果预设",
+      "summary": "从空的特效控件直达效果分类树并搜索震屏。",
+      "tags": [
+        "演出台",
+        "震屏",
+        "效果预设",
+        "实战课",
+        "function"
+      ],
+      "mode": "stage",
+      "minutes": 3,
+      "badge": "功能"
+    },
+    {
+      "id": "courses/stage-workarea",
+      "file": "docs/courses/stage-workarea.md",
+      "section": "courses",
+      "title": "用 B 和 N 圈定演出台工作区",
+      "summary": "用 B/N 把演出台循环范围限定在 12–48 帧。",
+      "tags": [
+        "工作区",
+        "B",
+        "N",
+        "演出台",
+        "实战课",
+        "advanced"
+      ],
+      "mode": "stage",
+      "minutes": 4,
+      "badge": "进阶"
+    },
+    {
+      "id": "courses/full-workflow",
+      "file": "docs/courses/full-workflow.md",
+      "section": "courses",
+      "title": "全流程实战：15 分钟做出第一支视频",
+      "summary": "贯穿普通、专业、AVG、演出台与导出预设的 21 步完整项目实践。",
+      "tags": [
+        "全流程",
+        "15分钟",
+        "实战课",
+        "综合",
+        "advanced"
+      ],
+      "mode": "pro",
+      "minutes": 15,
+      "badge": "全流程"
     }
   ],
   "courses": [
@@ -1262,6 +1583,63 @@
         "站位",
         "AVG",
         "缩放"
+      ]
+    },
+    {
+      "id": "layer-order-preview",
+      "doc": "courses/layer-order-preview",
+      "lesson": "layer-order-preview",
+      "level": "quick",
+      "mode": "normal",
+      "title": "用图层叠放预览检查遮挡",
+      "summary": "把 Bb 移到 Am1 下方触发遮挡警告，再一键恢复默认层序。",
+      "minutes": 2,
+      "skills": [
+        "图层预览",
+        "防遮挡"
+      ],
+      "tags": [
+        "图层顺序",
+        "预览",
+        "项目设置"
+      ]
+    },
+    {
+      "id": "script-bgm",
+      "doc": "courses/script-bgm",
+      "lesson": "script-bgm",
+      "level": "quick",
+      "mode": "pro",
+      "title": "给开场换背景和过渡效果",
+      "summary": "在源码视图把背景切换为交叉溶解进入旧宅大厅。",
+      "minutes": 2,
+      "skills": [
+        "背景切换",
+        "过渡动画"
+      ],
+      "tags": [
+        "背景",
+        "交叉溶解",
+        "源码"
+      ]
+    },
+    {
+      "id": "media-sprite-filter",
+      "doc": "courses/media-sprite-filter",
+      "lesson": "media-sprite-filter",
+      "level": "quick",
+      "mode": "normal",
+      "title": "查立绘分类与简易精灵筛选",
+      "summary": "打开立绘分类，用下拉筛出简易精灵立绘并切回全部。",
+      "minutes": 2,
+      "skills": [
+        "立绘分类",
+        "筛选"
+      ],
+      "tags": [
+        "立绘",
+        "精灵",
+        "媒体库"
       ]
     },
     {
@@ -1343,6 +1721,63 @@
       ]
     },
     {
+      "id": "pro-timeline-marker",
+      "doc": "courses/pro-timeline-marker",
+      "lesson": "pro-timeline-marker",
+      "level": "function",
+      "mode": "pro",
+      "title": "在专业时间轴打颜色标记",
+      "summary": "选中主轨第 1 句并添加标记，认识 6 色小旗与跳转键。",
+      "minutes": 3,
+      "skills": [
+        "时间轴标记",
+        "跳转"
+      ],
+      "tags": [
+        "标记",
+        "M",
+        "时间轴"
+      ]
+    },
+    {
+      "id": "stage-fx-browse",
+      "doc": "courses/stage-fx-browse",
+      "lesson": "stage-fx-browse",
+      "level": "function",
+      "mode": "stage",
+      "title": "在演出台搜「震屏」效果预设",
+      "summary": "从空的特效控件直达效果分类树并搜索震屏。",
+      "minutes": 3,
+      "skills": [
+        "效果搜索",
+        "预设"
+      ],
+      "tags": [
+        "演出台",
+        "震屏",
+        "FX"
+      ]
+    },
+    {
+      "id": "full-workflow",
+      "doc": "courses/full-workflow",
+      "lesson": "full-workflow",
+      "level": "advanced",
+      "mode": "pro",
+      "title": "全流程实战：15 分钟做出第一支视频",
+      "summary": "贯穿普通、专业、AVG、演出台与导出预设的 21 步完整项目实践。",
+      "minutes": 15,
+      "skills": [
+        "全流程",
+        "综合实战"
+      ],
+      "tags": [
+        "全流程",
+        "15分钟",
+        "项目实践"
+      ]
+    },
+    {
       "id": "move-two-keys",
       "doc": "courses/move-two-keys",
       "lesson": "move-two-keys",
@@ -1416,6 +1851,25 @@
         "源码",
         "背景",
         "AVG"
+      ]
+    },
+    {
+      "id": "stage-workarea",
+      "doc": "courses/stage-workarea",
+      "lesson": "stage-workarea",
+      "level": "advanced",
+      "mode": "stage",
+      "title": "用 B 和 N 圈定演出台工作区",
+      "summary": "用 B/N 把演出台循环范围限定在 12–48 帧。",
+      "minutes": 4,
+      "skills": [
+        "工作区",
+        "B/N"
+      ],
+      "tags": [
+        "工作区",
+        "循环预览",
+        "演出台"
       ]
     }
   ]

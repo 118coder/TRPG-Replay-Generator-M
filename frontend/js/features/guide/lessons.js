@@ -123,7 +123,100 @@
         ['#avgBlocks [data-view="text"]','切到源码视图','在 AVG 卡片工具栏点「源码」。',()=>!!document.querySelector('#avgBlocks [data-avg-raw="3"]')],
         ['#avgBlocks [data-avg-raw="3"]','把第 3 行改成旧宅大厅背景','把输入框内容改成 <background>:bg_hall，按回车或点别处提交。',()=>completed()&&MW.getLine(3)?.trim()==='<background>:bg_hall',{example:'<background>:bg_hall',fill(el){el.value='<background>:bg_hall';}}],
         ['#avgBlocks [data-view="card"]','切回卡片视图确认','切回「卡片」，确认第 3 行仍是刚改的背景。',()=>!!document.querySelector('#avgBlocks .avg-blk')&&MW.getLine(3)?.trim()==='<background>:bg_hall']
-      ),success:'你在 AVG 源码里改了背景，并安全回到卡片。修改的是练习副本，没有污染原工程。'}
+      ),success:'你在 AVG 源码里改了背景，并安全回到卡片。修改的是练习副本，没有污染原工程。'},
+
+    {id:'layer-order-preview',mode:'normal',section:'普通模式',title:'用图层叠放预览检查遮挡',keywords:'图层 顺序 预览 项目设置 遮挡 Bb Am1 恢复默认',
+      intro:'打开项目设置，用上下箭头把对话气泡挪到主角立绘下面，亲眼看清遮挡警告，再一键恢复默认。',
+      notes:['左上角项目工具里的齿轮按钮是「项目设置」，管当前工程的画布、帧率和图层顺序。','文本框下方的 16:9 迷你画布和顶→底列表会实时同步，不用手打英文逗号。','点「恢复默认」可以随时回到 BG2,BG1,Am3,Am2,Am1,AmS,Bb,BbS。'],line:1,
+      steps:actions(
+        ['#echoNormal [data-act="settings"]','打开项目设置','点普通模式左栏项目工具里的齿轮按钮。',()=>!!$('#psZorderPreview')],
+        ['#psZorderPreview [data-move="down"][aria-label="Bb 下移"]','把 Bb 下移一层','点 Bb 右侧的 ↓ 箭头，观察左侧迷你画布里 Bb 与 AmS 的前后关系变化。',()=>{const v=$('#psZorder')?.value||'';return v.indexOf('Bb')>=0&&v.indexOf('AmS')>=0&&v.indexOf('Bb')<v.indexOf('AmS');}],
+        ['#psZorderPreview [data-move="down"][aria-label="Bb 下移"]','再把 Bb 移到 Am1 下方','再点一次 ↓，现在 Am1 会压住对话气泡，底部也会立刻弹出橙色提醒。',()=>$('#psZorderPreview [data-zpv-notes]')?.innerText.includes('Bb')],
+        ['#psZorderPreview [data-zpv-reset]','一键恢复默认顺序','点右上角「恢复默认」，回到安全的默认层序。',()=>$('#psZorder')?.value==='BG2,BG1,Am3,Am2,Am1,AmS,Bb,BbS'],
+        ['.en-dlg .attr-foot button[data-close="1"]','关闭项目设置','点「取消」关掉弹窗，不改练习工程。',()=>!$('.en-dlg')]
+      ),success:'你已经学会用「图层叠放预览」所见即所得地排查遮挡，再也不用盲猜逗号顺序了。'},
+
+    {id:'script-bgm',mode:'pro',section:'写剧本',title:'给开场换背景和过渡效果',keywords:'背景 切换 过渡 交叉溶解 cross bg_hall 源码',
+      intro:'在专业模式源码里把开场背景换成旧宅大厅，并加上 18 帧交叉溶解过渡。',
+      script:'<background>:bg_street\n[小白]:外面还在下雪。',line:1,
+      prepare(){MW.Workbench?.reveal('lines');MW.setDockCollapsed(false);MW.Editor.setMode('script');},
+      steps:actions(
+        ['.dock-tab[data-dock="code"]','打开源码','切到「源码」视图，看到第一行的 <background>:bg_street。',()=>S.ui.dock==='code'&&!$('#codeView').hidden],
+        ['#codeInput','改成交叉溶解切入旧宅大厅','把第一行改为 <background><cross=18>:bg_hall，保存时始终使用标准英文写法。',()=>completed()&&/^<background><cross=18>:bg_hall/.test(S.doc.rgl),{
+          example:'<background><cross=18>:bg_hall',
+          fill(el){el.value=el.value.replace(/^[^\n]*/,'<background><cross=18>:bg_hall');}
+        }],
+        ['.dock-tab[data-dock="script"]','切回剧本卡片','点「剧本」，确认修改没有语法报错且画面已切换。',()=>S.ui.dock==='script'&&completed()]
+      ),success:'你已经会用 <background><cross=18>:... 给换场景加上平滑过渡效果。'},
+
+    {id:'media-sprite-filter',mode:'normal',section:'普通模式',title:'查立绘分类与简易精灵筛选',keywords:'立绘 精灵 Sprite 筛选 分类 媒体库 Spine Live2D',
+      intro:'打开普通模式的「立绘」分类，认识顶部细分类筛选和底部四类立绘新建入口。',
+      notes:['立绘页底部并排提供了「立绘」「简易精灵立绘」「Spine立绘」「Live2D立绘」四个新建入口。','顶部类型下拉可以快速过滤普通立绘、简易精灵立绘、组合立绘和内置动画。','筛选只是临时查看，清空后所有素材都会显示出来。'],line:1,
+      steps:actions(
+        ['#echoNormal [data-open="media-Animation"]','打开立绘分类','在普通模式左栏「媒体库」里点「立绘」。',()=>window.MWEcho?.state.active==='media-Animation'],
+        ['#enFilter','筛出简易精灵立绘','在类型下拉框里选择「简易精灵立绘」（Sprite）。',()=>window.MWEcho?.state.filter==='Sprite',{example:'Sprite',fill(el){el.value='Sprite';}}],
+        ['#enFilter','切回全部立绘','把筛选下拉改回「全部」，让所有立绘重新显示。',()=>window.MWEcho?.state.filter==='',{example:'全部',fill(el){el.value='';}}]
+      ),success:'你已经熟悉立绘分类和筛选方式；正式工程里还能直接把图片或 Spine/Live2D 文件夹拖进对应入口。'},
+
+    {id:'pro-timeline-marker',mode:'pro',section:'专业模式',title:'在专业时间轴打颜色标记',keywords:'标记 marker M 颜色 时间轴 跳转',
+      intro:'选中第 1 句，在时间轴标尺上打一个标记，方便后续卡点、对白审核或跳回修改。',
+      script:'[小白]:门开了。\n[小黑]:我去看一眼。',line:1,
+      prepare(){MW.Workbench?.reveal('time');S.ui.timelineMode='normal';MW.Timeline.render();},
+      steps:actions(
+        ['#tlLanes [data-lane="main"] .clip[data-line="1"]','选中主轨第 1 句','点时间轴主轨的这句片段。',()=>!!$('.clip.selected[data-line="1"]')],
+        ['#tlMarkBtn','添加一个时间轴标记','点工具栏的标记按钮（平时按 M 也能打）。双击标尺小旗还能改颜色和备注。',()=>Array.isArray(S.doc?.overrides?.markers)&&S.doc.overrides.markers.length>0]
+      ),success:'标记已经落到标尺上！平时按 Shift+M / Ctrl+Shift+M 可以在多个标记间快速跳转，双击还能选 6 种颜色。'},
+
+    {id:'stage-fx-browse',mode:'stage',section:'演出台',title:'在演出台搜「震屏」效果预设',keywords:'演出台 效果 预设 震屏 搜索 FX',
+      intro:'打开双人立绘互动镜头，从空的「特效控件」直达左侧「效果和预设」树并搜索「震屏」。',
+      script:'<background>:bg_street\n[小白]:小心！\n[小黑]:怎么了？',line:2,
+      steps:actions(
+        ['#cmRack [data-cm="hubQuick:duet"]','打开双人镜头','点「双人立绘互动」进入演出台编辑画面。',()=>document.body.dataset.cmPage==='edit'],
+        ['#cmControls [data-cm="goPresets"]','浏览效果预设','「特效控件」默认只显示已加效果。点这里打开左侧「效果和预设」分类树。',()=>!!$('#cmSearch')&&$('#cmSearch').getClientRects().length>0],
+        ['#cmSearch','搜索「震屏」','输入震屏（平时也能按 Ctrl+Space 唤起 FX 控制台用拼音首字母 zp 快搜）。',()=>$('#cmSearch')?.value.includes('震屏'),{example:'震屏',fill(el){el.value='震屏';}}]
+      ),success:'你已经找到了效果预设库！正式制作时把效果拖到图层上，参数就会出现在右侧「特效控件」里。'},
+
+    {id:'stage-workarea',mode:'stage',section:'演出台',title:'用 B 和 N 圈定演出台工作区',keywords:'演出台 工作区 B N 范围 循环 裁剪',
+      intro:'在演出台时间轴上用 B 键定起点、N 键定终点，只反复循环预览最需要打磨的那几十帧。',
+      script:'<background>:bg_street\n[小白]:走到这里，刚好能看见那扇门。\n[小黑]:我在这儿等你。',line:2,
+      steps:actions(
+        ['#cmRack [data-cm="hubQuick:duet"]','打开双人镜头','点「双人立绘互动」进入时间轴。',()=>document.body.dataset.cmPage==='edit'],
+        ['#cmFrame','把播放头移到第 12 帧','输入 12 按回车，作为工作区起点。',()=>MW.Composer.head===12,number('12')],
+        ['#cmWorkArea','按 B 设置工作区起点','直接按键盘 B，把起点吸到第 12 帧。',()=>MW.Composer.doc?.extra?.workArea?.in===12,{key:'b'}],
+        ['#cmFrame','把播放头移到第 48 帧','输入 48 按回车，作为工作区终点。',()=>MW.Composer.head===48,number('48')],
+        ['#cmWorkArea','按 N 设置工作区终点','直接按键盘 N（终点按含当前帧计算，存储为下一帧 49），循环播放将只在 12–48 帧间来回看。',()=>MW.Composer.doc?.extra?.workArea?.out===49,{key:'n'}]
+      ),success:'工作区已设为 12–48 帧。按 Shift+Home / End 可瞬跳起止点；想真正裁剪总时长，再走顶部「合成 → 裁剪合成到工作区」。'},
+
+    {id:'full-workflow',mode:'pro',section:'全流程实战',title:'全流程实战：15 分钟做出第一支视频',keywords:'全流程 实战 完整 项目 15分钟 普通 专业 AVG 演出台 导出 入门 综合',
+      intro:'用一份完整的《雪夜旧宅》练习副本，从检查素材、图层预览、改写剧本、时间轴复看、AVG 站位、演出台关键帧一直走到导出预设核对。全程不碰你的原工程。',
+      notes:['这是一节贯穿五大环节的综合练习：普通模式 → 专业模式 → AVG 模式 → 演出台 → 导出面板。','每一步都会高亮真实按钮；输入步骤可以点「填入示例」加快体验，也可以自己动手改。','建议同时翻阅对应专题文档：互动模式、多人同屏、演出台基础、导出成片。'],line:8,
+      prepare(){MW.Workbench?.reveal('lines');MW.setDockCollapsed(false);MW.Editor.setMode('script');try{MW.Composer.doc=null;}catch{}},
+      steps:actions(
+        ['#modeSwitch [data-mode="normal"]','1. 进入普通模式','先认识素材与工程设置。点顶栏「普通」。',()=>S.mode==='normal'],
+        ['#echoNormal [data-open="media-Audio"]','2. 打开音频素材页','检查工程里的背景音乐与音效。正式做片时可以直接把音频文件拖进来。',()=>window.MWEcho?.state.active==='media-Audio'],
+        ['#echoNormal [data-act="settings"]','3. 打开项目设置','检查分辨率、帧率与实时「图层叠放预览」。',()=>!!$('#psZorderPreview')],
+        ['.en-dlg .attr-foot button[data-close="1"]','4. 确认层序并关闭','看到默认底 BG2 → 顶 BbS 安全无遮挡，点「取消」返回。',()=>!$('.en-dlg')],
+        ['#modeSwitch [data-mode="pro"]','5. 切到专业模式','点顶栏「专业」，准备改写剧本和看多轨时间轴。',()=>S.mode==='pro'],
+        ['.dock-tab[data-dock="code"]','6. 打开源码视图','点「源码」直接编辑 RGL 文本。',()=>S.ui.dock==='code'&&!$('#codeView').hidden],
+        ['#codeInput','7. 让小白和小黑同框登场','把带 [小白] 的那一行改成 [小白,小黑]（英文半角逗号）。排第一的说话，同伴半透明同框且不抢口型。',()=>completed()&&/\[小白,小黑/.test(S.doc.rgl),{
+          example:'[小白,小黑]',
+          fill(el){el.value=el.value.replace(/\[小白(\.[^\]\n]+)?\]/,'[小白,小黑$1]');}
+        }],
+        ['.dock-tab[data-dock="script"]','8. 切回对白卡片','确认刚才的双人同框没有报错。',()=>S.ui.dock==='script'&&completed()],
+        ['#tlModeSeg [data-tl="pro"]','9. 展开全轨道时间轴','点「全轨道」，看清配音、音效与画面的独立小节。',()=>S.ui.timelineMode==='pro'],
+        ['#tlLanes [data-lane="main"] .clip[data-line="8"]','10. 选中主轨第 8 行小白的台词','点高亮的主轨片段（刚改成双人同框的那一句）。',()=>!!$('.clip.selected[data-line="8"]')],
+        ['#tlReview','11. 按 X 设临时复看范围','直接按键盘 X 圈定这段（Shift+空格可只看这段，不会裁短剧本）。',()=>!!$('#tlReview')?.hasAttribute('data-range'),{key:'x'}],
+        ['#modeSwitch [data-mode="avg"]','12. 切到 AVG 模式','点顶栏「AVG」，逐句精调表情与角色站位。',()=>S.mode==='avg'],
+        [pos+' .pos-cell[data-pos-dist="near"][data-pos-key="cright"]','13. 把小白调到近景中右','点高亮站位格，观察右侧预览里人物放大并向右移动。',()=>completed()&&$(pos+' [data-pos-tune="zoom"]')?.value==='118'],
+        ['#modeSwitch [data-mode="stage"]','14. 切到演出台','点顶栏「演出台」，为关键镜头做动画。',()=>S.mode==='stage'],
+        ['#cmRack [data-cm="hubQuick:duet"]','15. 打开双人立绘互动镜头','点快速开始里的「双人立绘互动」。',()=>document.body.dataset.cmPage==='edit'],
+        ['#cmControls [data-cm="goProps"]','16. 展开位置与透明度','先点开时间轴里的变换数值行。',()=>!!$('#cmTracks [data-track-input][data-token="p:x"]')],
+        ['#cmFrame','17. 移到第 24 帧','输入 24 按回车，先定位时间点。',()=>MW.Composer.head===24,number('24')],
+        ['#cmTracks [data-track-input][data-token="p:x"]','18. 打下 X = 960 位移关键帧','输入 960 按回车，让小白走到画布水平中心。',()=>MW.Composer.layer?.type==='角色'&&MW.Composer.layer.keys.some(k=>k.t===24&&k.x===960),number('960')],
+        ['#modeSwitch [data-mode="pro"]','19. 回到专业模式准备导出','点顶栏「专业」。正式项目里记得先在演出台点「应用到剧本」。',()=>S.mode==='pro'],
+        ['#exportBtn','20. 打开导出面板核对预设','点右上角「导出」（本课只核对预设，不启动导出）。',()=>!!$('#modalRoot.open [data-exp-preset="share"]')],
+        ['#modalRoot.open [data-exp-preset="share"]','21. 选看「便携工程 ZIP」','以后换电脑或分享给朋友，选这个预设就会自动打包素材并执行彩排核验。',()=>!!$('#modalRoot.open [data-exp-preset="share"]')?.classList.contains('active')]
+      ),success:'恭喜走完全流程实战！你已经亲手打通了「素材/图层预览 → 剧本同框 → 时间轴复看 → AVG 站位 → 演出台关键帧 → 导出预设核对」。接下来可以打开任意一节专题手册继续深入！'}
 
   ];
 })(window.MW);

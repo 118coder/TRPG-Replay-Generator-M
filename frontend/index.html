@@ -9,6 +9,7 @@
 <meta name="description" content="摸工坊：把跑团日志变成有画面的视频。五种模式（普通 / 专业 / AVG / 演出台 / 战斗剧本）、实时预览、时间轴、AI 与 MCP。">
 <!-- GPU 加速模式默认全程开启：首帧绘制前就挂上，避免启动时先按软件合成画一遍 -->
 <script>try{document.documentElement.dataset.gpu=localStorage.getItem('mw.gpuMode')==='0'?'0':'1';}catch(e){document.documentElement.dataset.gpu='1';}</script>
+<script>try{if(location.protocol.startsWith('http')){window.__mwEarlyWasm=fetch('assets/moworkshop-rules.wasm',{cache:'no-cache'}).catch(()=>null);window.__mwEarlyCatalog=fetch('/api/perf/catalog',{cache:'no-cache'}).catch(()=>null);window.__mwEarlyRules=fetch('/api/rules',{method:'POST',headers:{'Content-Type':'application/json'},body:'{"op":"catalog"}'}).catch(()=>null);}}catch(e){}</script>
 <!-- 层顺序声明 + 元素默认值 -->
 <link rel="stylesheet" href="css/core/reset.css">
 <!-- token 层：契约默认值（素灰+蓝），下面被皮肤覆盖 -->
@@ -80,6 +81,7 @@
 <link rel="stylesheet" href="css/components/workbench.css">
 <link rel="stylesheet" href="css/components/reel.css">
 <link rel="stylesheet" href="css/components/workspace-views.css">
+<link rel="stylesheet" href="css/components/changelog.css">
 <link rel="stylesheet" href="css/components/stage-layout.css">
 <link rel="stylesheet" href="css/components/guide.css">
 <link rel="stylesheet" href="css/components/battle-editor.css">
@@ -579,7 +581,7 @@
 </g></symbol><symbol id="i-echo-warning" viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M12 2.6 23 20.9H1L12 2.6Zm-1.25 6.1v6.1h2.5V8.7h-2.5Zm0 7.9v2.5h2.5v-2.5h-2.5Z"/></symbol><symbol id="i-echo-ai" viewBox="0 0 24 24"><path fill="currentColor" d="M10.6 2c.75 4.9 2.8 6.95 7.7 7.7-4.9.75-6.95 2.8-7.7 7.7-.75-4.9-2.8-6.95-7.7-7.7 4.9-.75 6.95-2.8 7.7-7.7Z"/><path fill="currentColor" d="M18.6 13.2c.36 2.3 1.34 3.28 3.64 3.64-2.3.36-3.28 1.34-3.64 3.64-.36-2.3-1.34-3.28-3.64-3.64 2.3-.36 3.28-1.34 3.64-3.64Z"/></symbol><symbol id="i-echo-download" viewBox="0 0 24 24"><path fill="currentColor" d="M10.7 3h2.6v7.2h3.4L12 15.2 7.3 10.2h3.4V3ZM4 16.5h2.2V19h11.6v-2.5H20V21H4v-4.5Z"/></symbol><symbol id="i-echo-folder-search" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" d="M3 6.5h6l2 2h10V19H3V6.5Z"/><circle cx="10.7" cy="13" r="2.7" fill="none" stroke="currentColor" stroke-width="2.2"/><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="m12.7 15 3.2 3.2"/></symbol></defs>
 </svg>
 
-<main id="projectHome" aria-label="项目首页">
+<main id="projectHome" aria-label="项目首页"><aside id="homeChangelogRail" class="cl-home-rail" aria-label="更新记录预览"></aside><div class="home-main-col"><button type="button" id="homeUpdateStrip" class="cl-home-strip" hidden aria-label="查看最近更新记录"></button>
   <section>
     <div class="home-head">
       <img class="home-logo" src="assets/moworkshop-echo-m.png" alt="摸工坊" draggable="false">
@@ -591,13 +593,13 @@
     <div class="home-actions">
       <button id="homeOpen" class="home-card-primary"><svg><use href="#i-folder"/></svg><strong>打开工程</strong><small>回声 .rgpj / 本地 .emprojects</small></button>
       <button id="homeSmart"><svg><use href="#i-sparkle"/></svg><strong>从对话稿新建</strong><small>自动识别角色与分集</small></button>
-      <button id="homeDemo"><svg><use href="#i-play"/></svg><strong>引导模式</strong><small>查手册、搜词条、跟着实战课</small></button>
+      <button id="homeDemo"><svg><use href="#i-play"/></svg><strong>引导与文档</strong><small>查手册、搜词条、跟着实战课</small></button>
       <button id="homeNew"><svg><use href="#i-plus"/></svg><strong>新建空白工程</strong><small>从零开始制作视频</small></button>
     </div>
     <header><h2>最近项目</h2><div class="home-recent-actions"><button id="homeRecovery" class="btn small ghost" type="button" title="找回旧版本或作为副本打开">恢复点</button><button id="clearRecent" class="btn small ghost" type="button">清除历史</button></div></header>
     <div id="recentList" aria-live="polite">正在读取项目…</div>
   </section>
-</main>
+</div></main>
 <div id="app">
   <!-- 回声工坊风格：左侧深灰图标栏（点击委托到已有功能，不改原 JS） -->
   <nav class="echo-rail" id="echoRail" aria-label="主导航">
@@ -634,7 +636,7 @@
     </button>
   </nav>
 
-  <header class="topbar" data-tauri-drag-region="deep">
+  <header class="topbar" data-tauri-drag-region="deep"><button type="button" id="homeUpdatesBtn" class="home-updates-top-btn" aria-label="打开更新记录">更新记录</button>
     <button class="project-chip" id="projectChip" title="工程信息 / 保存与切换">
       <span class="dot"></span>
       <span class="name" id="projectName">雪夜旧宅</span>
@@ -947,6 +949,11 @@
 <script src="js/features/stage/portrait-normalize.js"></script><script src="js/frame-layout.js"></script>
 <script src="js/domain/stage-math.js"></script>
 <script src="js/features/stage/background-painters.js"></script>
+<script src="js/features/stage/background-painters-extra.js"></script>
+<script src="js/features/stage/background-painters-more.js"></script>
+<script src="js/features/stage/background-painters-atlas.js"></script>
+<script src="js/features/stage/background-painters-night.js"></script>
+<script src="js/features/stage/background-painters-urban.js"></script>
 <script src="js/features/stage/bubble-geometry.js"></script><script src="js/features/stage/gif-frames.js"></script>
 <script src="js/domain/sound-magic.js"></script>
 <script src="js/vendor/spine-webgl.js"></script>
@@ -1075,7 +1082,9 @@
 <script src="js/features/perf/quickbar.js"></script>
 <script src="js/perf-stage.js"></script>
 <script src="js/film-color.js"></script>
+<script src="js/features/stage/lens-shaders.js"></script>
 <script src="js/lens-pixels.js"></script>
+<script src="js/features/stage/optics-shaders.js"></script>
 <script src="js/optics.js"></script>
 <script src="js/cine.js"></script>
 <script src="js/domain/system-panels.js"></script>
@@ -1091,12 +1100,16 @@
 <script src="js/features/composer/rack-hall.js"></script>
 <script src="js/features/composer/stage-hub.js"></script>
 <script src="js/features/composer/ae-panels.js"></script>
+<script src="js/features/composer/lut-gallery.js"></script>
+<script src="js/features/composer/color-lab.js"></script>
 <script src="js/features/composer/system-template-studio.js"></script>
 <script src="js/containers.js"></script>
 <script src="js/atelier.js"></script>
+<script src="js/features/guide/icons.js"></script>
 <script src="js/features/guide/markdown.js"></script>
 <script src="js/features/guide/lessons.js"></script>
 <script src="js/features/guide/guide.js"></script>
+<script src="js/features/guide/changelog.js"></script>
 <script src="js/smart-project.js"></script>
 <script src="js/dialog-design.js"></script>
 <script src="js/avg-tools.js"></script>

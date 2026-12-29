@@ -354,46 +354,216 @@ pub(crate) fn serve_asset(app: &App, raw: &str) -> (u16, &'static str, Vec<u8>) 
     }
 }
 
+pub(crate) struct StaticReply {
+    pub status: u16,
+    pub mime: &'static str,
+    pub body: Vec<u8>,
+    pub etag: Option<String>,
+    pub gzip: bool,
+    pub cache_control: &'static str,
+}
+
+struct CachedStatic {
+    len: u64,
+    mtime_ns: u128,
+    etag: String,
+    mime: &'static str,
+    raw: Vec<u8>,
+}
+
+const STATIC_CACHE_MAX_BYTES: usize = 64 * 1024 * 1024;
+const STATIC_CACHE_MAX_FILE: u64 = 10 * 1024 * 1024;
+
+struct StaticCache {
+    bytes: usize,
+    entries: std::collections::HashMap<PathBuf, CachedStatic>,
+}
+
+fn static_cache() -> &'static std::sync::Mutex<StaticCache> {
+    static CACHE: std::sync::OnceLock<std::sync::Mutex<StaticCache>> = std::sync::OnceLock::new();
+    CACHE.get_or_init(|| {
+        std::sync::Mutex::new(StaticCache {
+            bytes: 0,
+            entries: std::collections::HashMap::new(),
+        })
+    })
+}
+
+fn mime_for(path: &Path) -> (&'static str, bool) {
+    match path
+        .extension()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        "html" => ("text/html; charset=utf-8", true),
+        "css" => ("text/css; charset=utf-8", true),
+        "js" | "mjs" => ("application/javascript; charset=utf-8", true),
+        "json" | "map" => ("application/json; charset=utf-8", true),
+        "svg" => ("image/svg+xml", true),
+        "wasm" => ("application/wasm", true),
+        "png" => ("image/png", false),
+        "jpg" | "jpeg" => ("image/jpeg", false),
+        "webp" => ("image/webp", false),
+        "gif" => ("image/gif", false),
+        "woff2" => ("font/woff2", false),
+        "otf" => ("font/otf", false),
+        "ttf" => ("font/ttf", false),
+        "ico" => ("image/x-icon", false),
+        // 音频：浏览器 <audio> 需要正确 MIME，否则 octet-stream 会静默失败
+        "wav" => ("audio/wav", false),
+        "mp3" => ("audio/mpeg", false),
+        "ogg" => ("audio/ogg", false),
+        "m4a" | "m4b" => ("audio/mp4", false),
+        "flac" => ("audio/flac", false),
+        "aac" => ("audio/aac", false),
+        "opus" => ("audio/ogg", false),
+        "wma" => ("audio/x-ms-wma", false),
+        "aiff" | "aif" => ("audio/aiff", false),
+        // 视频
+        "mp4" | "m4v" => ("video/mp4", false),
+        "webm" => ("video/webm", false),
+        "mov" => ("video/quicktime", false),
+        "mkv" => ("video/x-matroska", false),
+        "ogv" => ("video/ogg", false),
+        "avi" => ("video/x-msvideo", false),
+        _ => ("application/octet-stream", false),
+    }
+}
+
+pub(crate) fn etag_matches(if_none_match: Option<&str>, etag: &str) -> bool {
+    let Some(raw) = if_none_match else {
+        return false;
+    };
+    let clean = raw.trim();
+    if clean == "*" {
+        return true;
+    }
+    clean.split(',').any(|part| {
+        let t = part.trim();
+        let t = t.strip_prefix("W/").unwrap_or(t).trim();
+        t == etag
+    })
+}
+
+pub(crate) fn serve_static_cached(
+    path: &Path,
+    accept_gzip: bool,
+    if_none_match: Option<&str>,
+) -> StaticReply {
+    let meta = match fs::metadata(path) {
+        Ok(m) if m.is_file() => m,
+        _ => {
+            return StaticReply {
+                status: 404,
+                mime: "text/plain; charset=utf-8",
+                body: b"404 Not Found".to_vec(),
+                etag: None,
+                gzip: false,
+                cache_control: "no-store",
+            }
+        }
+    };
+    let len = meta.len();
+    let mtime_ns = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let etag = format!("\"mw-{len:x}-{mtime_ns:x}\"");
+    let (mime, _compressible) = mime_for(path);
+    let is_font = matches!(mime, "font/otf" | "font/ttf" | "font/woff2");
+    let cache_control = if is_font {
+        "public, max-age=86400"
+    } else {
+        "no-cache"
+    };
+    if etag_matches(if_none_match, &etag) {
+        return StaticReply {
+            status: 304,
+            mime,
+            body: Vec::new(),
+            etag: Some(etag),
+            gzip: false,
+            cache_control,
+        };
+    }
+
+    if len <= STATIC_CACHE_MAX_FILE {
+        if let Ok(guard) = static_cache().lock() {
+            if let Some(hit) = guard.entries.get(path) {
+                if hit.len == len && hit.mtime_ns == mtime_ns {
+                    return StaticReply {
+                        status: 200,
+                        mime: hit.mime,
+                        body: hit.raw.clone(),
+                        etag: Some(hit.etag.clone()),
+                        gzip: false,
+                        cache_control,
+                    };
+                }
+            }
+        }
+    }
+
+    let raw = match fs::read(path) {
+        Ok(b) => b,
+        Err(_) => {
+            return StaticReply {
+                status: 404,
+                mime: "text/plain; charset=utf-8",
+                body: b"404 Not Found".to_vec(),
+                etag: None,
+                gzip: false,
+                cache_control: "no-store",
+            }
+        }
+    };
+    // 本机 loopback（127.0.0.1）带宽极高：冷启动直接零 CPU 压缩发原始字节更快，
+    // 热启动走 ETag/304 零字节校验；大字体文件另加 24h cache-control 避免重复校验。
+    let _ = accept_gzip;
+    let body = raw.clone();
+
+    if len <= STATIC_CACHE_MAX_FILE {
+        if let Ok(mut guard) = static_cache().lock() {
+            let add_size = raw.len();
+            if let Some(old) = guard.entries.remove(path) {
+                guard.bytes = guard.bytes.saturating_sub(old.raw.len());
+            }
+            if guard.bytes + add_size > STATIC_CACHE_MAX_BYTES {
+                guard.entries.clear();
+                guard.bytes = 0;
+            }
+            guard.bytes += add_size;
+            guard.entries.insert(
+                path.to_path_buf(),
+                CachedStatic {
+                    len,
+                    mtime_ns,
+                    etag: etag.clone(),
+                    mime,
+                    raw,
+                },
+            );
+        }
+    }
+
+    StaticReply {
+        status: 200,
+        mime,
+        body,
+        etag: Some(etag),
+        gzip: false,
+        cache_control,
+    }
+}
+
 pub(crate) fn serve_file(path: &Path) -> (u16, &'static str, Vec<u8>) {
     match fs::read(path) {
         Ok(bytes) => {
-            let mime: &'static str = match path
-                .extension()
-                .and_then(|s| s.to_str())
-                .unwrap_or("")
-                .to_ascii_lowercase()
-                .as_str()
-            {
-                "html" => "text/html; charset=utf-8",
-                "css" => "text/css; charset=utf-8",
-                "js" | "mjs" => "application/javascript; charset=utf-8",
-                "json" | "map" => "application/json; charset=utf-8",
-                "png" => "image/png",
-                "jpg" | "jpeg" => "image/jpeg",
-                "webp" => "image/webp",
-                "gif" => "image/gif",
-                "svg" => "image/svg+xml",
-                "woff2" => "font/woff2",
-                "ico" => "image/x-icon",
-                // 音频：浏览器 <audio> 需要正确 MIME，否则 octet-stream 会静默失败
-                "wav" => "audio/wav",
-                "mp3" => "audio/mpeg",
-                "ogg" => "audio/ogg",
-                "m4a" | "m4b" => "audio/mp4",
-                "flac" => "audio/flac",
-                "aac" => "audio/aac",
-                "opus" => "audio/ogg",
-                "wma" => "audio/x-ms-wma",
-                "aiff" | "aif" => "audio/aiff",
-                // 视频
-                "mp4" | "m4v" => "video/mp4",
-                "webm" => "video/webm",
-                "mov" => "video/quicktime",
-                "mkv" => "video/x-matroska",
-                "ogv" => "video/ogg",
-                "avi" => "video/x-msvideo",
-                _ => "application/octet-stream",
-            };
+            let (mime, _) = mime_for(path);
             (200, mime, bytes)
         }
         Err(_) => (404, "text/plain; charset=utf-8", b"404 Not Found".to_vec()),

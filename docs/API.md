@@ -357,3 +357,21 @@ try {
 ## 时间轴定位：同名章节与区间
 
 `moworkshop_state`、`moworkshop_compile`、`moworkshop_validate` 均返回按时间排列的 `chapters`。例如 `{"title":"码头","line":3,"start":10,"end":22}` 表示第 3 行 `#s` 开始，覆盖第 10 至 21 帧。行号从 1 起，帧号从 0 起，区间不含 `end`。同名章节用 `line` 区分，不要拿标题当唯一键。修改后重新读 `state`，用新的 `revision` 和位置。不要和 `smart_project.episodes` 从 1 起、两端都含的发言序号混用。
+
+## 共享调色规则（`POST /api/rules` · `film.*`）
+
+原生 `/api/rules` 与浏览器 `frontend/assets/moworkshop-rules.wasm` 共用 `crates/kernel/src/film_color.rs`（纳入 `rules::revision()`），请求体为 `{ "op": "film.<操作>", ... }`，返回 `{ "ok": true, "value": ... }`：
+
+| `op` | 参数 | 返回 `value` |
+|---|---|---|
+| `film.looks` | 无 | 28 款内置色表名称数组（前 18 项保持旧模板索引兼容） |
+| `film.lookTable` | `{ look }` | `{ n: 17, bytesB64 }`（红最快、蓝最慢 RGB8 三维查找表） |
+| `film.basicTable` | `{ exposure, brightness, contrast, saturation, warmth, tone, mix }` | `{ n: 33, bytesB64 }` |
+| `film.parseCube` | `{ text }` | `"N:<base64>"` 紧凑色表串（校验 `LUT_3D_SIZE 2..=65`） |
+| `film.pack` | `{ n, dataB64, lo?, hi? }` | `"N:<base64>"` |
+| `film.unpack` | `{ raw }` | `{ n, bytesB64 }` |
+| `film.exportCube` | `{ raw?, look?, title?, exposure?, ... }` | `{ title, filename, n, text }`（Adobe `.cube` 往返一致，非法路径字符替换为 `_`） |
+| `film.histogram` | `{ rgbaB64 }`（`len % 4 == 0`、`<= 4 MiB`） | `{ pixels, meanLuma, shadowClip, highlightClip, r[64], g[64], b[64], luma[64], autoBlack, autoWhite, autoGamma }`（整数千分比归一化，原生 MSVC 与 WASM 逐字节一致） |
+| `film.autoWhiteBalance` | `{ rgbaB64 }`（`len % 4 == 0`、`<= 4 MiB`） | `{ meanR, meanG, meanB, warmth, tint, gainR, gainG, gainB }`（灰世界白平衡建议，原生与 WASM 逐字节一致） |
+| `film.cdlTable` | `{ n?: 17\|33, lift?[3], gamma?[3], gain?[3], contrast?, pivot?, saturation?, warmth?, tint?, mix? }` | `{ n, bytesB64 }`（DaVinci 式三向 CDL + 对比度/枢纽/饱和度/冷暖/色调烘焙为 3D LUT） |
+| `film.vectorscope` | `{ rgbaB64 }`（`len % 4 == 0`、`<= 4 MiB`） | `{ pixels, avgSat, skinRatio, bins[1024] }`（BT.709 32×32 Cb/Cr 对数增强密度图，供 ColorLab 矢量示波器消费） |

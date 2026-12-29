@@ -10,11 +10,12 @@ use std::sync::Arc;
 
 pub(crate) fn handle(mut stream: TcpStream, app: Arc<App>) -> std::io::Result<()> {
     let _ = stream.set_nodelay(true);
-    let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(15)));
+    let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(65)));
     let mut leftover = Vec::<u8>::new();
     let mut buf = vec![0u8; 16384];
-    for _req_idx in 0..64 {
-        let keep_alive = handle_one(&mut stream, &app, &mut leftover, &mut buf)?;
+    for req_idx in 0..512 {
+        let allow_keep = req_idx + 1 < 512;
+        let keep_alive = handle_one(&mut stream, &app, &mut leftover, &mut buf, allow_keep)?;
         if !keep_alive {
             break;
         }
@@ -27,6 +28,7 @@ fn handle_one(
     app: &App,
     leftover: &mut Vec<u8>,
     buf: &mut [u8],
+    allow_keep: bool,
 ) -> std::io::Result<bool> {
     let mut data = std::mem::take(leftover);
     if data.is_empty() {
@@ -71,6 +73,8 @@ fn handle_one(
     let mut content_len = 0usize;
     let mut range: Option<String> = None;
     let mut conn_hdr = "";
+    let mut accept_gzip = false;
+    let mut if_none_match: Option<String> = None;
     for l in lines {
         if let Some((k, v)) = l.split_once(':') {
             if k.eq_ignore_ascii_case("content-length") {
@@ -83,15 +87,22 @@ fn handle_one(
             if k.eq_ignore_ascii_case("connection") {
                 conn_hdr = v.trim();
             }
+            if k.eq_ignore_ascii_case("accept-encoding") {
+                accept_gzip = v.to_ascii_lowercase().contains("gzip");
+            }
+            if k.eq_ignore_ascii_case("if-none-match") {
+                if_none_match = Some(v.trim().to_string());
+            }
         }
     }
-    let want_keep = if conn_hdr.eq_ignore_ascii_case("close") {
-        false
-    } else if conn_hdr.eq_ignore_ascii_case("keep-alive") {
-        true
-    } else {
-        version == "HTTP/1.1"
-    };
+    let want_keep = allow_keep
+        && if conn_hdr.eq_ignore_ascii_case("close") {
+            false
+        } else if conn_hdr.eq_ignore_ascii_case("keep-alive") {
+            true
+        } else {
+            version == "HTTP/1.1"
+        };
     if method == "POST"
         && (raw_path.starts_with("/api/perf/upload-video?")
             || raw_path.starts_with("/api/perf/upload-texture?")
@@ -169,6 +180,137 @@ fn handle_one(
                 )
         })
     };
+    let ka_hdr = if want_keep {
+        "Connection: keep-alive\r\nKeep-Alive: timeout=60\r\n"
+    } else {
+        "Connection: close\r\n"
+    };
+    // Virtual bundle path for cold-start speed: collapses ~295 CSS/JS tags into ~6 immutable bundles
+    if (method == "GET" || method == "HEAD") && super::static_bundle::enabled() {
+        let clean_path = raw_path.split('?').next().unwrap_or(&raw_path);
+        let bundle_rep = if clean_path == "/" || clean_path == "/index.html" {
+            super::static_bundle::serve_index(&app.frontend, if_none_match.as_deref())
+        } else {
+            clean_path.strip_prefix("/__bundle/").map(|bkey| {
+                super::static_bundle::serve_bundle(&app.frontend, bkey, if_none_match.as_deref())
+            })
+        };
+        if let Some(rep) = bundle_rep {
+            let reason = match rep.status {
+                200 => "OK",
+                304 => "Not Modified",
+                404 => "Not Found",
+                _ => "OK",
+            };
+            let mut hdr = format!(
+                "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nCache-Control: {}\r\nAccess-Control-Allow-Origin: *\r\n",
+                rep.status, reason, rep.mime, rep.cache_control
+            );
+            if let Some(ref et) = rep.etag {
+                hdr.push_str(&format!("ETag: {et}\r\n"));
+            }
+            if rep.status != 304 {
+                hdr.push_str(&format!("Content-Length: {}\r\nAccept-Ranges: bytes\r\n", rep.body.len()));
+            }
+            hdr.push_str(&format!("{ka_hdr}\r\n"));
+            stream.write_all(hdr.as_bytes())?;
+            if method != "HEAD" && rep.status != 304 {
+                stream.write_all(&rep.body)?;
+            }
+            stream.flush()?;
+            return Ok(want_keep);
+        }
+    }
+    // Fast static frontend path: in-memory cache + strong ETag/304 + gzip for text/WASM assets
+    if (method == "GET" || method == "HEAD")
+        && !raw_path.starts_with("/api/")
+        && !raw_path.starts_with("/__live")
+        && std::env::var_os("MW_LIVE_DIR").is_none()
+    {
+        let clean_path = raw_path.split('?').next().unwrap_or(&raw_path);
+        let target = if clean_path == "/" || clean_path == "/index.html" {
+            Some(app.frontend.join("index.html"))
+        } else {
+            let rel = clean_path.trim_start_matches('/');
+            let candidate = app.frontend.join(rel);
+            let front_canon = super::canonical(&app.frontend).unwrap_or_else(|| app.frontend.clone());
+            super::canonical(&candidate).filter(|p| {
+                if !p.starts_with(&front_canon) {
+                    return false;
+                }
+                if let Some(dir) = super::canonical(&app.frontend.join("assets/portraits")) {
+                    if p.starts_with(&dir)
+                        && !p
+                            .strip_prefix(dir)
+                            .ok()
+                            .and_then(Path::to_str)
+                            .is_some_and(moworkshop_kernel::project::is_portrait_file)
+                    {
+                        return false;
+                    }
+                }
+                true
+            })
+        };
+        if let Some(file_path) = target {
+            let rep = super::serve_static_cached(&file_path, accept_gzip, if_none_match.as_deref());
+            let reason = match rep.status {
+                200 => "OK",
+                304 => "Not Modified",
+                404 => "Not Found",
+                _ => "OK",
+            };
+            let mut hdr = format!(
+                "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nCache-Control: {}\r\nAccess-Control-Allow-Origin: *\r\n",
+                rep.status, reason, rep.mime, rep.cache_control
+            );
+            if let Some(ref et) = rep.etag {
+                hdr.push_str(&format!("ETag: {et}\r\n"));
+            }
+            if rep.gzip {
+                hdr.push_str("Content-Encoding: gzip\r\nVary: Accept-Encoding\r\n");
+            }
+            if rep.status != 304 {
+                hdr.push_str(&format!(
+                    "Content-Length: {}\r\nAccept-Ranges: bytes\r\n",
+                    rep.body.len()
+                ));
+            }
+            hdr.push_str(&format!("{ka_hdr}\r\n"));
+            stream.write_all(hdr.as_bytes())?;
+            if method != "HEAD" && rep.status != 304 {
+                stream.write_all(&rep.body)?;
+            }
+            stream.flush()?;
+            return Ok(want_keep);
+        }
+    }
+
+    // Fast cached JSON path for `/api/perf/catalog` (~232 KB): pre-serialized bytes + strong ETag/304
+    if (method == "GET" || method == "HEAD")
+        && raw_path.split('?').next() == Some("/api/perf/catalog")
+    {
+        let rep = super::perf_catalog_reply(app, if_none_match.as_deref());
+        let reason = if rep.status == 304 { "Not Modified" } else { "OK" };
+        let mut hdr = format!(
+            "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nCache-Control: {}\r\nAccess-Control-Allow-Origin: *\r\n",
+            rep.status, reason, rep.mime, rep.cache_control
+        );
+        if let Some(ref et) = rep.etag {
+            hdr.push_str(&format!("ETag: {et}\r\n"));
+        }
+        if rep.status != 304 {
+            hdr.push_str(&format!("Content-Length: {}\r\n", rep.body.len()));
+        }
+        hdr.push_str(&format!("{ka_hdr}\r\n"));
+        stream.write_all(hdr.as_bytes())?;
+        if method != "HEAD" && rep.status != 304 {
+            stream.write_all(&rep.body)?;
+        }
+        stream.flush()?;
+        return Ok(want_keep);
+    }
+
     let (status, mime, body) = if method == "OPTIONS" {
         (204, "text/plain", Vec::new())
     } else if method == "GET" || method == "HEAD" {
@@ -257,18 +399,24 @@ fn handle_one(
     let reason = match status {
         200 => "OK",
         204 => "No Content",
+        304 => "Not Modified",
         400 => "Bad Request",
+        403 => "Forbidden",
         404 => "Not Found",
+        413 => "Payload Too Large",
         500 => "Internal Server Error",
         _ => "OK",
     };
-    let conn_out = if want_keep { "keep-alive" } else { "close" };
+    // 本机回环直接发原始 JSON 字节（避免 debug/低算力 CPU 在首屏阻塞 gzip 压缩 80~180ms）
+    let _ = accept_gzip;
     let head = format!(
-        "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nAccept-Ranges: bytes\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Headers: Content-Type\r\nAccess-Control-Allow-Methods: GET,POST,OPTIONS\r\nCache-Control: no-store\r\nConnection: {}\r\n\r\n",
-        status, reason, mime, body.len(), conn_out
+        "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nAccept-Ranges: bytes\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Headers: Content-Type\r\nAccess-Control-Allow-Methods: GET,POST,OPTIONS\r\nCache-Control: no-store\r\n{}\r\n",
+        status, reason, mime, body.len(), ka_hdr
     );
     stream.write_all(head.as_bytes())?;
-    stream.write_all(&body)?;
+    if method != "HEAD" {
+        stream.write_all(&body)?;
+    }
     stream.flush()?;
     Ok(want_keep)
 }
@@ -336,7 +484,10 @@ fn file_mime(path: &Path) -> String {
         "webp" => "image/webp",
         "gif" => "image/gif",
         "svg" => "image/svg+xml",
+        "wasm" => "application/wasm",
         "woff2" => "font/woff2",
+        "otf" => "font/otf",
+        "ttf" => "font/ttf",
         "ico" => "image/x-icon",
         "wav" => "audio/wav",
         "mp3" => "audio/mpeg",

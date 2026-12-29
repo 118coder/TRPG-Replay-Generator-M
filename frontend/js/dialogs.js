@@ -79,7 +79,7 @@
 
   let closingModal = false;
   function close(force = false) {
-    if (!modal.root.classList.contains('open') || closingModal) return;
+    if (!modal.root?.classList.contains('open') || closingModal) return;
     if (state.exportingMovie) return MW.toast('出片中，可用「停止出片」取消','warn');
     if (state.recording) return MW.toast('正在录制，完成后再关闭', 'warn');
     if (!force && modal.beforeClose) {
@@ -1498,6 +1498,34 @@
       }
       const pageSel = String(window.getSelection ? window.getSelection() : '');
       const items = [];
+      // 引导文档页专属右键菜单：只保留阅读/复制/全选/搜索，不混入编辑器动作
+      if ((document.body.dataset.guide === '1' && e.target.closest?.('#guideView')) || (document.body.dataset.changelog === '1' && e.target.closest?.('#changelogView'))) {
+        if (pageSel.trim()) {
+          items.push({ label: '复制选中文字', kbd: 'Ctrl+C', icon: 'copy', action: async () => { if (!(await copyToClipboard(pageSel, null))) MW.toast && MW.toast('复制失败', 'warn'); } });
+          if (document.body.dataset.guide === '1') items.push({ label: '在手册中搜索选中内容', icon: 'search', action: () => {
+            const inp = document.querySelector('#guideSearch');
+            if (inp) { inp.value = pageSel.trim().slice(0, 60); inp.focus(); inp.dispatchEvent(new Event('input', { bubbles: true })); }
+          } });
+          items.push({ sep: true });
+        }
+        const codeEl = e.target.closest?.('.mg-code-box')?.querySelector('pre code');
+        if (codeEl) {
+          items.push({ label: '复制整段代码', icon: 'copy', action: async () => { if (await copyToClipboard(codeEl.textContent || '', null)) MW.toast && MW.toast('已复制代码', 'ok', 1200); } });
+        }
+        const area = document.querySelector('#guideScroll .mg-article, #guideScroll .mg-volume, #guideScroll .mg-home, #changelogView .cl-article');
+        if (area) {
+          items.push({ label: '全选本页内容', kbd: 'Ctrl+A', icon: 'list-checks', action: () => {
+            const sel = window.getSelection?.(); if (!sel) return;
+            const range = document.createRange(); range.selectNodeContents(area);
+            sel.removeAllRanges(); sel.addRange(range);
+          } });
+        }
+        items.push({ sep: true });
+        if (document.body.dataset.changelog === '1') items.push({ label: '返回首页', kbd: 'Esc', icon: 'exit', action: () => MW.Features?.Changelog?.close?.() });
+        else items.push({ label: '返回摸工坊', kbd: 'Esc', icon: 'exit', action: () => MW.Guide?.close?.() });
+        showContext(x, y, items);
+        return;
+      }
       if (pageSel.trim()) {
         items.push({ label: '复制', kbd: 'Ctrl+C', icon: 'copy', action: async () => { if (!(await copyToClipboard(pageSel, null))) MW.toast && MW.toast('复制失败', 'warn'); } });
         items.push({ sep: true });
@@ -1598,6 +1626,13 @@
     const addRow = (k, d) => { const key = String(k) + '|' + String(d); if (!k || seen.has(key)) return; seen.add(key); rows.push([k, d]); };
     for (const [k, d] of list) addRow(k, d);
     addRow('Ctrl+Shift+P', '全局搜索 / 命令面板（可搜容器设置、AVG、时间轴命令）');
+    addRow('Ctrl+E', '导出工程 / 视频（全模式统一）');
+    addRow('Ctrl+Alt+E / Ctrl+Alt+Q', '普通模式媒体页：固定预览 / 解除固定预览');
+    addRow('Alt+V', '粘贴属性（普通模式媒体 / 角色差分）');
+    addRow('Alt+Shift+V', '专业模式：添加视频轨');
+    addRow('Alt+M', 'AVG 模式：循环切换四视图');
+    addRow('Ctrl+F', '当前界面查找 / 搜索（全模式统一）');
+    addRow('Ctrl+Z / Ctrl+Y 或 Ctrl+Shift+Z', '撤销 / 重做（全模式统一）');
     addRow('/（容器设置）', '聚焦搜索框；Esc 清空全部筛选');
     addRow('↑↓←→ / Home / End（容器设置）', '移动选中卡片；Space 上场/候场；Enter 编辑；Delete 删除');
     addRow('Ctrl/Shift+点击（容器设置）', '多选容器，批量上场/候场、替换、锁定、复制、删除');

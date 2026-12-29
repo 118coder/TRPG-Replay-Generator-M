@@ -3,6 +3,107 @@ use super::{krender, perf, App};
 use serde_json::{json, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
+use std::time::UNIX_EPOCH;
+
+struct CachedPerfCatalog {
+    projects: PathBuf,
+    sig: Option<(u64, u128)>,
+    etag: String,
+    body: Vec<u8>,
+}
+
+fn perf_catalog_cache() -> &'static Mutex<Option<CachedPerfCatalog>> {
+    static C: OnceLock<Mutex<Option<CachedPerfCatalog>>> = OnceLock::new();
+    C.get_or_init(|| Mutex::new(None))
+}
+
+fn file_sig(path: &Path) -> Option<(u64, u128)> {
+    let m = fs::metadata(path).ok()?;
+    if !m.is_file() {
+        return None;
+    }
+    let mt = m
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    Some((m.len(), mt))
+}
+
+/// 预序列化 `/api/perf/catalog` JSON 并附带强 ETag（随 `presets.json` 大小/时间自动失效）。
+pub(crate) fn perf_catalog_reply(
+    app: &App,
+    if_none_match: Option<&str>,
+) -> super::asset_serve::StaticReply {
+    let sig = file_sig(&presets_path(app));
+    if let Ok(guard) = perf_catalog_cache().lock() {
+        if let Some(hit) = guard.as_ref() {
+            if hit.projects == app.projects && hit.sig == sig {
+                if super::asset_serve::etag_matches(if_none_match, &hit.etag) {
+                    return super::asset_serve::StaticReply {
+                        status: 304,
+                        mime: "application/json; charset=utf-8",
+                        body: Vec::new(),
+                        etag: Some(hit.etag.clone()),
+                        gzip: false,
+                        cache_control: "no-cache",
+                    };
+                }
+                return super::asset_serve::StaticReply {
+                    status: 200,
+                    mime: "application/json; charset=utf-8",
+                    body: hit.body.clone(),
+                    etag: Some(hit.etag.clone()),
+                    gzip: false,
+                    cache_control: "no-cache",
+                };
+            }
+        }
+    }
+    let cat = perf::catalog_json();
+    let body = serde_json::to_vec(&json!({
+        "ok": true,
+        "groups": cat["groups"],
+        "effects": cat["effects"],
+        "commands": perf::builtin_commands(),
+        "items": catalog_items(app),
+    }))
+    .unwrap_or_else(|_| b"{\"ok\":false}".to_vec());
+    let mut h: u64 = 0xcbf29ce484222325;
+    for &b in &body {
+        h ^= u64::from(b);
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    let etag = format!("\"mw-pc-{h:016x}\"");
+    if let Ok(mut guard) = perf_catalog_cache().lock() {
+        *guard = Some(CachedPerfCatalog {
+            projects: app.projects.clone(),
+            sig,
+            etag: etag.clone(),
+            body: body.clone(),
+        });
+    }
+    if super::asset_serve::etag_matches(if_none_match, &etag) {
+        return super::asset_serve::StaticReply {
+            status: 304,
+            mime: "application/json; charset=utf-8",
+            body: Vec::new(),
+            etag: Some(etag),
+            gzip: false,
+            cache_control: "no-cache",
+        };
+    }
+    super::asset_serve::StaticReply {
+        status: 200,
+        mime: "application/json; charset=utf-8",
+        body,
+        etag: Some(etag),
+        gzip: false,
+        cache_control: "no-cache",
+    }
+}
 
 
 // ---- 演出台的预设 / 指令存储：工程目录下的 .moworkshop\presets.json（跨工程共用） ----

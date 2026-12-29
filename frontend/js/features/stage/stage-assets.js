@@ -155,8 +155,8 @@
       return rec;
     }
 
-    function spineFrame(key,t,actor,fps) {
-      if (MW.Live2D?.is(key)) return MW.Live2D.frame(key,t,actor,requireAsset,fps);
+    function spineFrame(key,t,actor,fps,extra) {
+      if (MW.Live2D?.is(key)) return MW.Live2D.frame(key,t,actor,requireAsset,fps,extra);
       return MW.Spine?.frame(key,t,actor,requireAsset,fps);
     }
     /* GIF 时间基准对齐 Spine 的 per-actor clock：角色第一次出场的帧为 0，
@@ -220,20 +220,29 @@
       }
       let rec = imgCache.get(url);
       if (rec) {
-        if (!warm) { imgCache.delete(url); imgCache.set(url, rec); }
+        if (!warm) {
+          rec.warm = false;
+          // 预热图已解码完成（complete && naturalWidth>0）却尚未等到 onload/.decode().then 时，
+          // 直接同步提升为 ready，消除切段首帧空白/多等一帧的竞态。
+          if (!rec.ready && !rec.error && rec.img?.complete && rec.img.naturalWidth > 0) {
+            rec.ready = true; rec.error = false; rec.waitAt = 0;
+          }
+          imgCache.delete(url); imgCache.set(url, rec);
+        }
       } else {
         trimImages();
-        rec = { img: new Image(), ready: false, url };
+        rec = { img: new Image(), ready: false, url, warm: !!warm };
         imgCache.set(url, rec);
         const done = ok => {
           if (imgCache.get(url) !== rec) return;
+          if (rec.ready === ok && rec.error === !ok) return;
           rec.ready = ok; rec.error = !ok;
           invalidate(); MW.emit('asset-loaded', url);
         };
         rec.img.onload = () => {
           // 预热图在后台先解码完（并在小画布上触碰一次完成纹理上传）再标记 ready；
-          // 切场景首帧不必再同步解码/上传 4K 图，避免像“强制刷新”一样停一下再跳新画面。
-          if (warm && !getOffline() && rec.img.decode) {
+          // 若在解码期间已被前台绘制需要（!rec.warm），则立刻标记 ready，不再额外延后一拍。
+          if (rec.warm && !getOffline() && rec.img.decode) {
             rec.img.decode().then(() => {
               try { const warmCanvas = makeCanvas(2, 2); warmCanvas.getContext('2d').drawImage(rec.img, 0, 0, 2, 2); } catch (_) {}
               done(true);
@@ -272,6 +281,10 @@
           preloadAsset(sp.spriteMeta.eye);
           preloadAsset(sp.spriteMeta.mouth);
           if (sp.spriteMeta.voiceAsset) voiceEnvelope(sp.spriteMeta.voiceAsset, fps, sp.spriteMeta.tick || 1, true);
+        }
+        if (sp.primary && MW.Live2D?.is?.(sp.portrait)) {
+          const va = MW.S.tl?.audio?.find((a) => a.voice && a.asset && a.start <= (seg.end ?? Infinity) && a.end >= (seg.start ?? 0));
+          if (va?.asset) voiceEnvelope(va.asset, fps, 1, true);
         }
         (sp.layers || []).forEach((l) => preloadAsset(l.portrait));
       });

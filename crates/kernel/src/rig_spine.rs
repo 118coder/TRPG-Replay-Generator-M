@@ -26,7 +26,7 @@ mod atlas;
 mod tests;
 
 pub use self::atlas::{looks_like_atlas, normalize_atlas_for_3x, parse_atlas_pages};
-pub use self::base64::decode_base64;
+pub use self::base64::{decode_base64, encode_base64};
 pub use self::binary_skel::decode_legacy_skel;
 pub use self::json_norm::normalize_json;
 pub use self::version::{detect_version_bytes, infer_json_version, is_legacy_minor, minor_of, normalize_version};

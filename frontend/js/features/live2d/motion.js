@@ -1,7 +1,7 @@
 /* Layer: Feature (Live2D)
  * Responsibility: Deterministic motion3 / exp3 / pose3 / idle-blink / physics3 parameter evaluation.
  * Depends on: none (pure math over PurismCore model arrays).
- * Exposes: MW.Features.Live2D.createMotion() -> { applyMotion, applyExpression, applyPose, applyBlink, createPhysicsState, clonePhys, stepPhysics }.
+ * Exposes: MW.Features.Live2D.createMotion() -> { applyMotion, applyExpression, applyPose, applyBlink, applyLipSync, motionTouchesParams, createPhysicsState, clonePhys, stepPhysics }.
  */
 (function(){
   'use strict';
@@ -100,6 +100,17 @@
       }
     }
 
+    function motionTouchesParams(motion,idxList,model){
+      if(!motion||!idxList?.length||!model?.paramMap)return false;
+      const wanted=new Set(idxList);
+      for(const c of motion.Curves||[]){
+        if(c.Target!=='Parameter')continue;
+        const idx=model.paramMap.get(c.Id);
+        if(idx!=null&&wanted.has(idx))return true;
+      }
+      return false;
+    }
+
     function applyBlink(model,seconds,hasMotion){
       if(hasMotion||!model.blinkIds?.length)return;
       const cyc=((seconds%4.2)+4.2)%4.2;
@@ -111,6 +122,15 @@
       }
       const P=model.rig.parameters;
       for(const idx of model.blinkIds)P.values[idx]=P.minimumValues[idx]+(P.maximumValues[idx]-P.minimumValues[idx])*open;
+    }
+
+    function applyLipSync(model,openness){
+      if(!model.lipIds?.length||!Number.isFinite(openness))return;
+      const o=Math.max(0,Math.min(1,openness));
+      const P=model.rig.parameters;
+      for(const idx of model.lipIds){
+        P.values[idx]=P.minimumValues[idx]+(P.maximumValues[idx]-P.minimumValues[idx])*o;
+      }
     }
 
     function createPhysicsState(phys){
@@ -168,6 +188,6 @@
       }
     }
 
-    return {applyMotion,applyExpression,applyPose,applyBlink,createPhysicsState,clonePhys,stepPhysics};
+    return {applyMotion,applyExpression,applyPose,applyBlink,applyLipSync,motionTouchesParams,createPhysicsState,clonePhys,stepPhysics};
   };
 })();

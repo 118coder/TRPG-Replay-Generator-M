@@ -207,7 +207,7 @@
     if(l.fx==='transform.flipX'||l.fx==='transform.flipY'){
       // 翻转预设：作为独立效果图层镜像绘制顺序位于本层下方的全部合成结果。
       z.clearRect(0,0,W,H);z.save();z.translate(W/2,H/2);
-      z.scale(l.fx==='transform.flipX'?-1:1,l.fx==='transform.flipY'?1:-1);
+      z.scale(l.fx==='transform.flipX'?-1:1,l.fx==='transform.flipY'?-1:1);
       z.drawImage(g.canvas,-W/2,-H/2);z.restore();
     }else if(l.fx==='adjust.layer'){
       // AE 风格调整图层：作用于绘制顺序上位于它下方的全部合成结果，参数可独立打点。
@@ -245,14 +245,14 @@
       transform(...camera);
     }else if(q.c.kind==='fx'){
       const lens={[k]:amount,bars:k==='bars'?+P.size:0,speedDir:P.dir,maskX:x,maskY:y,maskR:+P.radius,maskSoft:+P.soft};
-      const mood={memory:'sepia',dream:'pastel',tense:'cold',horror:'horror',retro:'warm',cyber:'vivid'}[k];
+      const mood={memory:'sepia',dream:'pastel',tense:'cold',horror:'horror',retro:'warm',cyber:'vivid',sanloss:'horror',crimson:'sunset',celestial:'pastel',abyss:'night',sunset:'sunset',moonlit:'night',toxic:'horror',nostalgia:'sepia',cyberpunk:'vivid',winter:'cold',golden:'sunset',horror_bw:'horror'}[k];
       const scene={lens,lensParams:P,grade:k==='grade'?P.grade:mood,sprites:[]};
-      if(mood)Object.assign(lens,({memory:{film:.4,mono:.35},dream:{bloom:.7,blur:.14},tense:{speed:.5},horror:{scan:.5,mono:.65},retro:{film:1,bars:80},cyber:{ca:.6,scan:.4}})[k]);
+      if(mood)Object.assign(lens,({memory:{film:.4,mono:.35},dream:{bloom:.7,blur:.14},tense:{speed:.5},horror:{scan:.5,mono:.65},retro:{film:1,bars:80},cyber:{ca:.6,scan:.4},sanloss:{ca:.9,scan:.55,film:.45},crimson:{speed:.55,bloom:.35},celestial:{bloom:.95,godray:.75,blur:.08},abyss:{blur:.18,mono:.25},sunset:{bloom:.6,godray:.55,film:.25},moonlit:{bloom:.5,godray:.45,blur:.08},toxic:{blur:.14,film:.6,ca:.35},nostalgia:{film:.75,bloom:.55,bars:64},cyberpunk:{ca:.85,scan:.65,bloom:.72},winter:{bloom:.48,mono:.22},golden:{bloom:.78,godray:.72},horror_bw:{mono:1,film:.92}})[k]);
       if(k==='bgblur')lens.blur=amount;
       const filter=A.lensFilterString(scene);
       if(filter!=='none'){z.filter=filter;z.clearRect(0,0,W,H);z.drawImage(g.canvas,0,0);z.filter='none';}
       if(k==='flash'||k==='dim'){z.fillStyle=k==='flash'?(P.color||'#fff'):'#000';z.globalAlpha=clamp(amount*(k==='flash'?fade:1),0,1);z.fillRect(0,0,W,H);}
-      if(k==='vignette'||k==='horror'||k==='tense'){
+      if(k==='vignette'||k==='horror'||k==='tense'||k==='sanloss'||k==='crimson'||k==='abyss'||k==='sunset'||k==='moonlit'||k==='toxic'||k==='nostalgia'||k==='cyberpunk'||k==='winter'||k==='golden'||k==='horror_bw'){
         const v=z.createRadialGradient(960,540,100,960,540,1090);v.addColorStop(0,'transparent');v.addColorStop(1,`rgba(0,0,0,${clamp(amount,0,1)})`);z.fillStyle=v;z.fillRect(0,0,W,H);
       }
       if(camera)transform(...camera);
@@ -263,7 +263,7 @@
       z.translate(x,y);z.rotate(keys.r*Math.PI/180);z.scale(keys.s/100,keys.s/100);z.translate(-960,-540);
       A.drawFxShot(z,q.c,p,lt,t,scene);
     }
-    z.restore();g.save();g.globalAlpha=clamp(keys.o/100*(['memory','dream','tense','horror','retro','cyber'].includes(k)?amount:1),0,1);
+    z.restore();g.save();g.globalAlpha=clamp(keys.o/100*(['memory','dream','tense','horror','retro','cyber','sanloss','crimson','celestial','abyss','sunset','moonlit','toxic','nostalgia'].includes(k)?amount:1),0,1);
     if(g.globalAlpha>=1)g.clearRect(0,0,W,H);
     else if(q.c.kind==='color'||l.fx==='adjust.layer'||String(l.fx||'').startsWith('transform.')){
       // 交叉淡化原图和处理结果，保留半透明立绘边缘的覆盖率。

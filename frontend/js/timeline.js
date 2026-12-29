@@ -11,6 +11,7 @@
   let timelineActive = false, suppressClipClick = false;
   let dropHintEl = null;
   let markListSig = '';
+  let tlRenderRev = 0, tlLastObj = null, tlLastSig = '';
 
   /* ---------------- 时间轴打标（工程级，随 .emprojects / .rgpj 保存） ----------------
    * 标记只记录帧位置、名称、颜色，用于快速跳转；不改剧本、不参与编译和画面。 */
@@ -98,7 +99,7 @@
     if (known || !path) return known;
     if (!soundSubscribed) {
       soundSubscribed = true;
-      SD.subscribe(MW.debounce(() => { if (MW.S.mode === 'pro') render(); }, 180));
+      SD.subscribe(MW.debounce(() => { if (MW.S.mode === 'pro') { tlRenderRev++; render(); } }, 180));
     }
     SD.measure(path);
     return 0;
@@ -228,7 +229,7 @@
     MW.on('edit-source',()=>{previousHit=null;selectedClip=null;sequenceScope=null;clipClipboard=null;});
     let lastSelection=null;
     MW.on('project',()=>{previousHit=null;selectedClip=null;timelineActive=false;clipClipboard=null;lastSelection=null;manualPan=false;markListSig='';});
-    MW.on('markers',()=>{if(MW.S.mode==='pro')render();});
+    MW.on('markers',()=>{if(MW.S.mode==='pro'){tlRenderRev++;render();}});
     MW.on('playing',()=>{manualPan=false;});
     // 播放时主动翻看别处，直到下次播放或明确定位才继续跟随。
     const hold=()=>{if(MW.S.playing)manualPan=true;};
@@ -242,16 +243,18 @@
       if(event?.reveal&&!event.seek){manualPan=false;scrollToSelection();}
     });
     MW.on('tick', tick);
+    MW.on('compiled', () => { tlRenderRev++; });
     MW.on('doc', change=>{
+      tlRenderRev++;
       if (change?.mcp || change?.history) { selectedClip=null; clipEditorCtrl.close(); }
       if(!change?.willCompile)render();
     });
     MW.on('mode',()=>{
       if(MW.S.mode!=='pro'){ timelineActive=false; selectedClip=null; clipEditorCtrl.close(); return; }
-      followOnOpen=lastSelection!==MW.S.selection.line;lastSelection=MW.S.selection.line;render();
+      followOnOpen=lastSelection!==MW.S.selection.line;lastSelection=MW.S.selection.line;render({cached:true});
     });
-    MW.on('command-language', render);
-    MW.on('view', render);
+    MW.on('command-language', () => { tlRenderRev++; render(); });
+    MW.on('view', () => { tlRenderRev++; render(); });
     document.addEventListener('pointerdown', (e) => {
       timelineActive = !!e.target?.closest?.('#timelineWrap,#tlClipPop');
       if (selectedClip && e.target?.closest?.('#scriptList,#scriptEditor')) sections.clear();
@@ -362,7 +365,14 @@
   function contentWidth() {
     // 自定义轨道上的循环视频可以拉得比剧情长：内容宽度要跟着最晚片段延伸
     const tl = MW.S.tl;
-    const last = Math.max(totalFrames(), ...((tl && tl.cues) || []).map((c) => (c.start || 0) + (c.frames || 0) + 30));
+    let last = totalFrames();
+    const cues = tl && tl.cues;
+    if (cues) {
+      for (let i = 0; i < cues.length; i++) {
+        const end = (cues[i].start || 0) + (cues[i].frames || 0) + 30;
+        if (end > last) last = end;
+      }
+    }
     return Math.max(scrollEl.clientWidth, frameToX(last) + 160);
   }
 
@@ -440,7 +450,7 @@
   function refreshWindow(){
     if(!clipWindow||dragging||MW.S.mode!=='pro')return;
     const left=scrollEl.scrollLeft,width=scrollEl.clientWidth;
-    if(left<clipWindow.left||left+width>clipWindow.right)render();
+    if(left<clipWindow.left||left+width>clipWindow.right){tlRenderRev++;render();}
   }
   /* ---------------- 全片导航条（已抽离至 features/timeline/timeline-map.js） ---------------- */
   const timelineMapCtrl = MW.Features.Timeline.createTimelineMap({
@@ -547,9 +557,16 @@
     lanesEl._content='patched';tick();
   }
 
-  function render() {
+  function render(opts) {
     if (!rulerEl || MW.S.mode!=='pro') return;
     const tl = MW.S.tl;
+    if (tl !== tlLastObj) { tlLastObj = tl; tlRenderRev++; }
+    const quickSig = `${tlRenderRev}|${MW.S.ui.timelineMode}|${zoom}|${sequenceScope||''}|${MW.CommandZh?.language?.()||''}|${MW.$('#tlFilter')?.value||''}|${localStorage.getItem(LAYER_MODE_KEY)||''}|${localStorage.getItem(LAYER_FOCUS_KEY)||''}`;
+    if (opts?.cached && quickSig === tlLastSig && lanesEl._content != null && !lanesEl.querySelector('.tl-empty')) {
+      if (followOnOpen) { followOnOpen = false; requestAnimationFrame(() => { if (MW.S.mode === 'pro') scrollToSelection(); }); }
+      markSelected(); markCutSelection(); tick(); requestAnimationFrame(() => { if (MW.S.mode === 'pro') updateFoldHint(); });
+      return;
+    }
     const w = contentWidth();
     contentEl.style.width = w + 'px';
     updateMap(tl);
@@ -602,6 +619,7 @@
     if(lanesEl._content!==html||lanesEl.querySelector('.tl-empty')){
       lanesEl.innerHTML=html;lanesEl._content=html;
     }
+    tlLastSig = quickSig;
     if(scope)for(const clip of lanesEl.querySelectorAll('.clip[data-line]')){
       const n=+clip.dataset.line;clip.hidden=!clip.hasAttribute('data-sequence')&&(n<scope.firstLine||n>scope.lastLine);
     }else for(const clip of lanesEl.querySelectorAll('.clip[hidden]'))clip.hidden=false;
@@ -769,7 +787,7 @@
         action:()=>{
           if (!el.isConnected || sound.raw !== MW.getLine(sound.line)) return MW.toast('片段已变化，请重新选择','warn');
           if (el.closest('[data-lane][hidden]')) {
-            expandedNodes.set('root',true); expandedNodes.set('sfx',true); render();
+            expandedNodes.set('root',true); expandedNodes.set('sfx',true); tlRenderRev++; render();
           }
           selectedClip=sound; timelineActive=true;
           MW.selectLine(sound.line,{seek:false});

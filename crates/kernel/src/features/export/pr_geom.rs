@@ -241,25 +241,56 @@ pub(super) fn bubble_origin_dims(
     }
 }
 
-fn bubble_text_lines(text: &str, line_limit: usize) -> Vec<String> {
+const AVOID_START: &[char] = &[',', '.', '?', '!', '，', '。', '？', '！', '、'];
+const AVOID_END: &[char] = &['<', '(', '[', '《', '（', '【', '“'];
+
+fn bubble_text_lines(text: &str, line_limit: usize, is_rich_text: bool) -> Vec<String> {
     let plain = crate::richtext::plain_text(text);
-    let mut text = plain.as_str();
-    if let Some(rest) = text.strip_prefix('^') {
-        text = rest;
+    let force_manual = plain.starts_with('^');
+    let text = plain.strip_prefix('^').unwrap_or(&plain);
+    if text.is_empty() {
+        return Vec::new();
     }
-    if text.contains('#') {
-        return text.split('#').map(str::to_string).collect();
+    let manual = force_manual || text.contains('#') || text.contains('\n');
+    if manual || line_limit == 0 {
+        return text
+            .split(['#', '\n'])
+            .map(str::to_string)
+            .collect();
     }
-    if line_limit > 0 {
-        let chars: Vec<char> = text.chars().collect();
-        if chars.len() > line_limit {
-            return chars
-                .chunks(line_limit)
-                .map(|chunk| chunk.iter().collect())
-                .collect();
+    let plain_mode = !is_rich_text;
+    let mut out: Vec<Vec<char>> = Vec::new();
+    let mut line: Vec<char> = Vec::new();
+    let mut pending: Option<char> = None;
+    for ch in text.chars() {
+        if plain_mode && AVOID_START.contains(&ch) {
+            if !line.is_empty() {
+                line.push(ch);
+                continue;
+            }
+            if let Some(prev) = out.last_mut() {
+                prev.push(ch);
+                continue;
+            }
         }
+        if let Some(p) = pending.take() {
+            line.push(p);
+        }
+        if line.len() >= line_limit {
+            if plain_mode && line.len() > 1 && line.last().is_some_and(|c| AVOID_END.contains(c)) {
+                pending = line.pop();
+            }
+            out.push(std::mem::take(&mut line));
+            if let Some(p) = pending.take() {
+                line.push(p);
+            }
+        }
+        line.push(ch);
     }
-    vec![text.to_string()]
+    if !line.is_empty() {
+        out.push(line);
+    }
+    out.into_iter().map(|chars| chars.into_iter().collect()).collect()
 }
 
 pub(super) fn statement_for_line(project: &Project, line: usize) -> Option<&Statement> {
@@ -315,7 +346,7 @@ pub(super) fn dynamic_bubble_target_dims(b: &BubbleState, img_w: f64, img_h: f64
     } else {
         1.5
     };
-    let lines = bubble_text_lines(&b.text, b.line_limit);
+    let lines = bubble_text_lines(&b.text, b.line_limit, b.is_rich_text);
     let line_count = lines.len().max(1) as f64;
     // Echo renders text with pygame fonts; the kernel has no font metrics, so use a
     // deterministic CJK-ish estimate (full-width glyph = font size, ASCII = 0.55em).

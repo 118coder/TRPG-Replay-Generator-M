@@ -32,7 +32,7 @@
     const fld = (id, label, val) => `<label class="en-dlg-field">${label}
       <input class="input en-dlg-control" id="${id}" value="${esc(val == null ? '' : val)}"></label>`;
     host.innerHTML = `<div class="attr-mask" data-close="1"></div>
-      <div class="attr-dlg" role="dialog" aria-label="项目设置" style="width:min(640px,94vw)">
+      <div class="attr-dlg en-dlg-settings" role="dialog" aria-label="项目设置" style="width:min(680px,95vw)">
         <div class="attr-head"><b>项目设置</b><span>${esc(meta.name || '未命名工程')}</span><button data-close="1">×</button></div>
         <div class="en-dlg-form en-dlg-form2 en-dlg-pad">
           ${fld('psName', '工程名', meta.name)}
@@ -43,6 +43,7 @@
           ${fld('psHeight', '画布高', cfg.height)}
           ${fld('psFps', '帧率', cfg.frameRate)}
           ${fld('psZorder', '图层顺序（逗号分隔）', (cfg.zorder || []).join(','))}
+          <div class="en-dlg-field-full" id="psZorderPreview"></div>
           <label class="en-dlg-field en-dlg-field-full">描述
             <textarea class="textarea en-dlg-textarea" id="psDescribe">${esc(meta.describe || '')}</textarea></label>
         </div>
@@ -50,6 +51,7 @@
           <button data-close="1">取消</button><button class="primary" id="psOk">确定</button></div>
       </div>`;
     document.body.appendChild(host);
+    MW.EchoOrder?.mountZorderPreview?.(host.querySelector('#psZorder'), host.querySelector('#psZorderPreview'));
     const close = () => host.remove();
     host.querySelectorAll('[data-close]').forEach((b) => b.onclick = close);
     host.querySelector('#psOk').onclick = () => {

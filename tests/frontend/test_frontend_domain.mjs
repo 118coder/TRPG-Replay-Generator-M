@@ -288,6 +288,55 @@ ok('sound magic: builtin audio blobs and rule parsing', () => {
   assert.equal(M.generated({ beat, asset: true, builtin: 'sfx:door' }), true);
 });
 
+ok('sound magic: TRPG extra voice presets and rhythm beats + 5-language roundtrip', () => {
+  const M = MW.SoundMagic, S = MW.SoundSyntax;
+  const newPresets = ['古神低语', '幽魂飘渺', '扩音器', '留声机', '教堂圣咏', '电话', '深渊号角', '冰晶回响', '磁带失真', '呢喃低语'];
+  const newBeats = ['古钟', '心跳', '羽毛笔', '骰子', '雨滴敲窗', '钟摆滴答', '刀锋出鞘', '老打字机'];
+  const fakeCtx = {
+    createBuffer(ch, len, sr) {
+      const data = Array.from({ length: ch }, () => new Float32Array(len));
+      return {
+        numberOfChannels: ch, length: len, sampleRate: sr,
+        getChannelData: (i) => data[i],
+        copyToChannel: (src, i) => data[i].set(src),
+      };
+    },
+  };
+  for (const name of newPresets) {
+    const r = M.parse(`# 音效魔术:${name}`);
+    assert.ok(r && r.name === name, `preset parse failed: ${name}`);
+    for (const lang of ['zh-CN', 'zh-TW', 'ja', 'ko', 'en']) {
+      const localized = S.translateLine(`<全局:音效魔术=${name}>`, lang);
+      const back = S.toChineseLine(localized);
+      assert.equal(back, `<全局:音效魔术=${name}>`, `preset ${name} roundtrip failed for ${lang}: ${localized} -> ${back}`);
+    }
+    const buf = M.render(fakeCtx, { fx: r, beat: M.parse('# 节奏音:古钟'), asset: false, text: '测试古神低语。' }, null, 0, 12000);
+    const ch0 = buf.getChannelData(0);
+    assert.ok(ch0.some((v) => Math.abs(v) > 1e-4), `preset ${name} rendered silent`);
+    assert.ok(ch0.every((v) => Number.isFinite(v) && Math.abs(v) <= 1.0001), `preset ${name} out of range`);
+  }
+  for (const name of newBeats) {
+    const b = M.parse(`# 节奏音:${name}`);
+    assert.ok(b && b.name === name, `beat parse failed: ${name}`);
+    for (const lang of ['zh-CN', 'zh-TW', 'ja', 'ko', 'en']) {
+      const localized = S.translateLine(`<全局:节奏音=${name}>`, lang);
+      const back = S.toChineseLine(localized);
+      assert.equal(back, `<全局:节奏音=${name}>`, `beat ${name} roundtrip failed for ${lang}: ${localized} -> ${back}`);
+    }
+    const buf = M.render(fakeCtx, { fx: null, beat: b, asset: false, text: '骰子敲响古钟。' }, null, 0, 24000);
+    const ch0 = buf.getChannelData(0);
+    assert.ok(ch0.some((v) => Math.abs(v) > 1e-4), `beat ${name} rendered silent`);
+  }
+  // 教堂圣咏长双反射回声跨分块拼接须零跳变
+  const cath = M.parse('# 音效魔术:教堂圣咏');
+  const beat = M.parse('# 节奏音:古钟');
+  const whole = M.render(fakeCtx, { fx: cath, beat, asset: false, text: '宏大圣殿残响测试句子。' }, null, 0, 48000).getChannelData(0);
+  const part = M.render(fakeCtx, { fx: cath, beat, asset: false, text: '宏大圣殿残响测试句子。' }, null, 18000, 12000).getChannelData(0);
+  let maxDelta = 0;
+  for (let i = 0; i < 12000; i++) maxDelta = Math.max(maxDelta, Math.abs(whole[18000 + i] - part[i]));
+  assert.ok(maxDelta < 1e-5, `cathedral echo chunk mismatch: ${maxDelta}`);
+});
+
 ok('sound random typing pool: max 5 / deterministic selection / five languages', () => {
   const M = MW.SoundMagic, S = MW.SoundSyntax;
   const line = '# 节奏音:随机打字音(森林语,木鱼,哒哒哒) 每几轮播放一次节奏音=2 从第几句开始=1 模式=叠加';

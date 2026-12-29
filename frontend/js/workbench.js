@@ -53,7 +53,7 @@
     n.a=mutate(n.a,target,fn);n.b=mutate(n.b,target,fn);return n.a&&n.b?n:n.a||n.b;
   }
   let view=null,tree=null,profile='',menu=null,full=null,gesture=null,chrome=null,hint=null,pending=0;
-  let panes=[],cuts=[],targets=[],bounds=null,undo=[],redo=[];
+  let panes=[],cuts=[],targets=[],bounds=null,undo=[],redo=[],lastRootW=-1,lastRootH=-1,tabScrollRAF=0;
   const previous=new Map();
   /* ---------------- 拖拽视觉：浮签 / 落点标签 / 尺寸提示 ---------------- */
   let ghost=null,sizeTag=null,measureTag=null,dropHead=null,moveRAF=0,moveEvent=null,barEls=[],rimEls=[],cutEls=[];
@@ -142,6 +142,7 @@
   function draw(){
     if(!view||!tree||!chrome?.isConnected)return;
     if(!stageLayout())return;
+    lastRootW=view.root.clientWidth;lastRootH=view.root.clientHeight;
     const active=new Set(panes.map(p=>p.n.active));
     if(view.key==='pro')place($('#proQuick'),{x:margin,y:0,w:bounds.w,h:36},6);
     for(const p of targets)if(!active.has(p.id))for(const el of p.els)style(el,{display:'none'});
@@ -162,9 +163,17 @@
     rimEls=panes.map((_,i)=>chrome.querySelector(`[data-wb-rim="${i}"]`));
     cutEls=cuts.map((_,i)=>chrome.querySelector(`[data-wb-cut="${i}"]`));
     if(selector&&focus!==body)chrome.querySelector(selector)?.focus({preventScroll:true});
-    for(const tab of chrome.querySelectorAll('[aria-selected=true]')){
-      const row=tab.parentElement;row.scrollLeft=clamp(tab.offsetLeft-row.offsetLeft-4,0,Math.max(0,row.scrollWidth-row.clientWidth));
-    }
+    if(tabScrollRAF)cancelAnimationFrame(tabScrollRAF);
+    const snapChrome=chrome;
+    tabScrollRAF=requestAnimationFrame(()=>{
+      tabScrollRAF=0;
+      if(!snapChrome?.isConnected)return;
+      const tabs=snapChrome.querySelectorAll('[aria-selected=true]');
+      if(!tabs.length)return;
+      const reads=[];
+      for(const tab of tabs){const row=tab.parentElement;if(row)reads.push([row,tab.offsetLeft,row.offsetLeft,row.scrollWidth,row.clientWidth]);}
+      for(const [row,tl,rl,sw,cw] of reads)row.scrollLeft=clamp(tl-rl-4,0,Math.max(0,sw-cw));
+    });
   }
   // 拖动分隔线或浮动窗时只更新几何样式，不重建标题、标签和按钮，避免每帧重排整块 DOM。
   function updateGeometry(){
@@ -186,14 +195,16 @@
   }
   function changed(){
     if(!view)return;
-    if(view.key==='pro'){MW.Stage?.resize();MW.Timeline?.layoutChanged();}
+    if(view.key==='pro')MW.scheduleLayout?.();
     if(view.key==='edit')MW.Composer?.reflow?.();
   }
   function mount(){
     if(!tree||!view)return;
     const {root,cfg}=view;targets=panelNodes(root,cfg);if(targets.some(p=>p.els.some(el=>!el)))return;
+    // 在修改 body.dataset.workbench 之前读取计算样式，避免全局样式失效后同步强制重算。
+    const isStatic=getComputedStyle(root).position==='static';
     body.dataset.workbench=view.key;H.drawer();
-    if(getComputedStyle(root).position==='static')style(root,{position:'relative'});
+    if(isStatic)style(root,{position:'relative'});
     if(view.key==='pro'){
       if(body.dataset.focusInsp==='1')MW.setInspFold(false);
       if($('#scriptDock').classList.contains('collapsed'))MW.setDockCollapsed(false);
@@ -208,7 +219,7 @@
     if(gesture)cancel();unpaint();view=root?{key,cfg,root}:null;profile=id;
     if(!same){const saved=cfg&&H.pref(profile,null);tree=cfg&&valid(saved,cfg)?saved:defaultTree(cfg);}
     button.setAttribute('aria-pressed',String(!!tree));
-    if(tree)mount();else MW.Stage?.resize();
+    if(tree)mount();else if(S.mode==='pro')MW.Stage?.resize();
   }
   function request(){if(!pending)pending=requestAnimationFrame(()=>{pending=0;refresh();});}
   function save(){if(profile&&!H.inLesson)H.save(profile,tree);}
@@ -547,7 +558,12 @@
   }
   button.onclick=()=>menu?closeMenu():openMenu();
   const watch=new MutationObserver(request);watch.observe(body,{attributes:true,attributeFilter:['data-composer','data-mode','data-cm-page','data-avg-view','data-focus']});
-  const size=new ResizeObserver(()=>{if(view&&tree&&!gesture){draw();changed();}});
+  const size=new ResizeObserver(()=>{
+    if(!view||!tree||gesture)return;
+    const w=view.root.clientWidth,h=view.root.clientHeight;
+    if(w===lastRootW&&h===lastRootH)return;
+    draw();changed();
+  });
   for(const sel of ['#echoNormal','#workspace','#avgStudio','#composer']){const root=$(sel);watch.observe(root,{childList:true});size.observe(root);}
   // 选择容器会重新生成属性区，不能保留已经不在文档里的节点引用。
   const rackWatch=new MutationObserver(()=>{if(view?.key==='rack'&&tree)request();});

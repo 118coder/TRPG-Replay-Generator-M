@@ -3,7 +3,7 @@
   'use strict';
   const {S,clamp,esc,Dialogs:D,Atelier:H}=MW,$=s=>document.querySelector(s),fps=()=>S.tl?.fps||30;
   const hint=msg=>MW.toast(msg,'warn'),isDialog=p=>p?.type==='dialog',onAvg=()=>S.mode==='avg'&&!MW.Composer?.active&&!MW.AVG.state.debug;
-  const bgNames={'bg:street':'雪夜街道','bg:hall':'宅邸大厅','bg:study':'书房','bg:window':'窗前','bg:void':'空场景',white:'白场',black:'黑场'};
+  const bgNames={'bg:street':'雪夜街道','bg:hall':'宅邸大厅','bg:study':'书房','bg:window':'窗前','bg:library':'古籍书阁','bg:forest':'迷雾森林','bg:shrine':'和风神社','bg:tavern':'暮色酒馆','bg:hospital':'废旧医院','bg:train':'夜行列车','bg:classroom':'夕阳教室','bg:court':'庄严法庭','bg:cathedral':'彩窗教堂','bg:harbor':'雾港码头','bg:office':'深夜侦探社','bg:attic':'阴森阁楼','bg:dungeon':'地下石牢','bg:rooftop':'黄昏天台','bg:cemetery':'月夜墓园','bg:museum':'深夜博物馆','bg:observatory':'星空天文台','bg:bamboo':'月下竹林','bg:castle':'古堡悬崖','bg:bridge':'雾夜石拱桥','bg:subway':'末班地铁站','bg:lab':'秘密地下实验室','bg:bazaar':'灯笼夜市','bg:ocean':'深海舷窗','bg:void':'空场景',white:'白场',black:'黑场'};
   const sceneTitle=k=>bgNames[S.summary?.mediaAssets?.[k]||k]||bgNames[String(k||'').replace(/^bg_/,'bg:')]||k;
   // 使用浏览器自带的中文拼音排序分区，不向网络发送角色名。
   const initialsCache=new Map(),compare=new Intl.Collator('zh-CN-u-co-pinyin',{sensitivity:'base'}).compare;

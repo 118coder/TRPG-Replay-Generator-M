@@ -1261,7 +1261,7 @@ ok("PR 式时间轴快捷键：Ctrl+K 添加编辑点 / Ctrl+Shift+K 多轨 / �
                                   "pasteTimelineClip()", "k === 's'", "e.key === '+' || e.key === '='",
                                   "e.key === '-'", "e.key === '\\\\'"))
    and "Ctrl+Shift+P" in main_js and "k === 'p'" in main_js
-   and "if (mod && k === 'k' && MW.S.mode !== 'pro')" in main_js
+   and "Ctrl+K 专用于时间轴在播放头切开片段" in main_js
    and all(x in test_round12 for x in ("test_video_same_source_twice", "test_pr_add_edit_shortcuts",
                                         "test_alt_drag_copy_and_clipboard", "test_global_search_shortcut_moved"))
    and "test_editor_round12.py" in read(ROOT / "tools" / "cloud_branch.py")
@@ -1591,6 +1591,253 @@ ok("Demo 0.2.0 统一契约：四处版本号一致 + 默认 echo 皮肤 + AVG �
        and 'data-perf-quick="1"' in _raw(ROOT / "frontend" / "css" / "core" / "layout" / "perf-stage.css")
    ))(),
    "请检查 Cargo.toml / src-tauri/Cargo.toml / tauri.conf.json / core.js 版本号、echo 默认皮肤、dubbing.js 清理与 perf-stage 收口")
+
+ok("第122轮：3D LUT 调色引擎固化进 Rust/WASM + 模块化 WebGL2 着色器 + 翻转轴向修复 + Live2D 静态缓冲缓存",
+   (ROOT / "crates" / "kernel" / "src" / "film_color.rs").is_file()
+   and 'include_str!("film_color.rs")' in _raw(RS / "rules.rs")
+   and 'film.parseCube' in _raw(JS / "film-color.js")
+   and (JS / "features" / "stage" / "lens-shaders.js").is_file()
+   and (JS / "features" / "stage" / "optics-shaders.js").is_file()
+   and "features/stage/lens-shaders.js" in _raw(ROOT / "frontend" / "index.html")
+   and "features/stage/lens-shaders.js" in _raw(ROOT / "frontend" / "movie.html")
+   and "features/stage/optics-shaders.js" in _raw(ROOT / "frontend" / "index.html")
+   and "features/stage/optics-shaders.js" in _raw(ROOT / "frontend" / "movie.html")
+   and "l.fx==='transform.flipX'?-1:1,l.fx==='transform.flipY'?-1:1" in _raw(JS / "scene-engine.js")
+   and "STATIC_DRAW" in _raw(JS / "features" / "live2d" / "renderer.js")
+   and "disposeModel" in _raw(JS / "live2d-portrait.js")
+   and "Ctrl+Shift+P 命令" in _raw(JS / "main.js")
+   and '["Ctrl+Shift+P", "命令面板"]' in _raw(RS / "lib.rs")
+   and "test_shaders_and_fx.py" in _raw(ROOT / "tools" / "cloud_branch.py")
+   and "shaders_and_fx" in _raw(ROOT / "tools" / "cloud_regression.py"),
+   "请检查 film_color.rs、lens-shaders.js、optics-shaders.js、flipY 修复、Live2D STATIC_DRAW 缓存与云端登记")
+
+ok("第123轮：28 款 LUT 可视化图库 + 4 款程序化跑团背景 + openTemplate 直进编辑页",
+   (JS / "features" / "composer" / "lut-gallery.js").is_file()
+   and (JS / "features" / "stage" / "background-painters-extra.js").is_file()
+   and "features/composer/lut-gallery.js" in _raw(ROOT / "frontend" / "index.html")
+   and "features/stage/background-painters-extra.js" in _raw(ROOT / "frontend" / "index.html")
+   and "features/stage/background-painters-extra.js" in _raw(ROOT / "frontend" / "movie.html")
+   and "LutGallery.html(" in _raw(JS / "composer.js")
+   and "LutGallery.hydrate(" in _raw(JS / "composer.js")
+   and "delete l.p.lutdata" in _raw(JS / "composer.js")
+   and "createExtraBackgrounds" in _raw(JS / "features" / "stage" / "stage-background.js")
+   and all(k in _raw(JS / "avg-tools.js") for k in ("bg:library", "bg:forest", "bg:shrine", "bg:tavern"))
+   and all(k in _raw(JS / "composer.js") for k in ("bg:library", "bg:forest", "bg:shrine", "bg:tavern"))
+   and "grid-auto-rows:max-content" in _raw(ROOT / "frontend" / "css" / "core" / "layout" / "composer.css"),
+   "请检查 lut-gallery.js、background-painters-extra.js、HTML 加载顺序、LUT 网格防压缩 CSS 与背景发现列表")
+
+ok("第124–125轮：透明图层着色器光晕/防黑边 + 35 个着色器/10 组滤镜组合 + 音效魔术 6 新预设 4 新节奏音与五语同步",
+   all(k in _raw(JS / "features" / "stage" / "lens-shaders.js") for k in ("'radialblur'", "'vhs'", "'godrays'", "'rainglass'", "'crosshatch'", "'oldfilm'", "haloA"))
+   and all(k in _raw(JS / "features" / "stage" / "optics-shaders.js") for k in ("'critImpact'", "'analogTape'", "'sacredDawn'", "'sketchDiary'"))
+   and all(k in _raw(JS / "domain" / "sound-magic.js") for k in ("古神低语", "幽魂飘渺", "扩音器", "留声机", "教堂圣咏", "电话", "古钟", "心跳", "羽毛笔", "骰子", "echoDelay"))
+   and all(k in _raw(JS / "domain" / "sound-syntax.js") for k in ("古神低语", "教堂圣咏", "古钟", "骰子")),
+   "请检查 lens-shaders.js 35 模式与透明光晕、optics-shaders.js 10 组合、sound-magic.js 与 sound-syntax.js 五语映射")
+
+ok("第127轮：4 款新增跑团背景（共 8 扩展 / 12 总程序化场景）+ 4 款新增转场（共 32 种）",
+   all(k in _raw(JS / "features" / "stage" / "background-painters-extra.js") for k in ("paintHospital", "paintTrain", "paintClassroom", "paintCourt"))
+   and all(k in _raw(JS / "avg-tools.js") for k in ("bg:hospital", "bg:train", "bg:classroom", "bg:court"))
+   and all(k in _raw(JS / "composer.js") for k in ("bg:hospital", "bg:train", "bg:classroom", "bg:court"))
+   and all(k in _raw(JS / "features" / "stage" / "post-fx.js") for k in ("case 'curtain_lr':", "case 'hexgrid':", "case 'slashwipe':", "case 'swirlwipe':"))
+   and all(k in _raw(RS / "features" / "perf" / "catalog_build" / "transitions.rs") for k in ('"curtain_lr"', '"hexgrid"', '"slashwipe"', '"swirlwipe"')),
+   "请检查 background-painters-extra.js、post-fx.js、transitions.rs 与 avg-tools/composer 场景下拉")
+
+ok("第128轮：LUT 图库分类筛选/搜索/拖入 .cube 导入 + test_system_containers 同步",
+   all(k in _raw(JS / "features" / "composer" / "lut-gallery.js") for k in ("CATEGORIES", "LOOK_CAT", "onDropFile", "cm-lut-search", "data-lut-cat"))
+   and "applyLutFile" in _raw(JS / "composer.js")
+   and "is-drop-over" in _raw(ROOT / "frontend" / "css" / "components" / "composer.css"),
+   "请检查 lut-gallery.js 分类/搜索/拖入导入与 composer.js::applyLutFile")
+
+ok("第129轮：4 款新增粒子（共 29）+ 2 款新增瞬时特效（共 16）",
+   all(k in _raw(RS / "features" / "perf" / "catalog_build" / "particles.rs") for k in ('"bat"', '"butterfly"', '"spores"', '"confetti"'))
+   and all(k in _raw(RS / "features" / "perf" / "catalog_build" / "flashes.rs") for k in ('"irisflash"', '"inkburst"'))
+   and all(k in _raw(JS / "features" / "stage" / "scene-effects.js") for k in ("kind === 'bat'", "kind === 'butterfly'", "kind === 'spores'", "kind === 'confetti'"))
+   and all(k in _raw(JS / "features" / "stage" / "post-fx.js") for k in ("case 'irisflash':", "case 'inkburst':")),
+   "请检查 particles.rs、flashes.rs、scene-effects.js 与 post-fx.js 新增演出效果")
+
+ok("第130轮：Rust .cube 导出往返 + LUT 一键导出按钮 + 5 款新 GLSL 着色器（共 40 / 12 组合）",
+   "pub fn format_cube(" in _raw(RS / "film_color.rs")
+   and '"film.exportCube"' in _raw(RS / "film_color.rs")
+   and "exportCube" in _raw(JS / "film-color.js")
+   and "data-lut-export" in _raw(JS / "features" / "composer" / "lut-gallery.js")
+   and "exportLutCube" in _raw(JS / "composer.js")
+   and all(k in _raw(JS / "features" / "stage" / "lens-shaders.js") for k in ("'duotone'", "'anaglyph'", "'waterripple'", "'hexmosaic'", "'lightleak'"))
+   and all(k in _raw(JS / "features" / "stage" / "optics-shaders.js") for k in ("'posterDuo'", "'dreamRipple'")),
+   "请检查 film_color.rs format_cube/exportCube、lut-gallery 导出按钮与 lens-shaders.js 40 模式")
+
+ok("第131轮：4 款新氛围预设（共 14）+ LUT 标题栏防折行",
+   all(k in _raw(RS / "features" / "perf" / "catalog_build" / "moods.rs") for k in ('"sunset"', '"moonlit"', '"toxic"', '"nostalgia"'))
+   and all(k in _raw(RS / "features" / "perf" / "apply" / "state.rs") for k in ('"sunset"', '"moonlit"', '"toxic"', '"nostalgia"'))
+   and all(k in _raw(JS / "scene-engine.js") for k in ("sunset:'sunset'", "moonlit:'night'", "toxic:'horror'", "nostalgia:'sepia'"))
+   and "<b>色表预览</b>" in _raw(JS / "features" / "composer" / "lut-gallery.js"),
+   "请检查 moods.rs、apply/state.rs、scene-engine.js 新增氛围与 lut-gallery 标题栏")
+
+ok("第132轮：4 款模块化新跑团背景（共 16 总程序化场景）+ cloud_regression 纳入 system_containers",
+   all(k in _raw(JS / "features" / "stage" / "background-painters-more.js") for k in ("paintCathedral", "paintHarbor", "paintOffice", "paintAttic"))
+   and "background-painters-more.js" in _raw(ROOT / "frontend" / "index.html")
+   and "background-painters-more.js" in _raw(ROOT / "frontend" / "movie.html")
+   and "createMoreBackgrounds" in _raw(JS / "features" / "stage" / "stage-background.js")
+   and all(k in _raw(JS / "avg-tools.js") for k in ("bg:cathedral", "bg:harbor", "bg:office", "bg:attic"))
+   and all(k in _raw(JS / "composer.js") for k in ("bg:cathedral", "bg:harbor", "bg:office", "bg:attic"))
+   and "system_containers" in _raw(ROOT / "tools" / "cloud_regression.py"),
+   "请检查 background-painters-more.js、HTML 加载顺序、stage-background.js 与 cloud_regression.py")
+
+ok("第133轮：4 款新粒子（共 33：天灯/奥术符文/雷电电弧/流星雨）+ 灰烬泡泡精绘 + 16 背景互异断言",
+   all(k in _raw(RS / "features" / "perf" / "catalog_build" / "particles.rs") for k in ('"lantern"', '"rune"', '"thunder_spark"', '"meteor"'))
+   and all(k in _raw(JS / "features" / "stage" / "scene-effects.js") for k in ("kind === 'lantern'", "kind === 'rune'", "kind === 'thunder_spark'", "kind === 'meteor'", "kind === 'ash'", "kind === 'bubble'"))
+   and "28 款程序化跑团背景渲染互异校验通过" in _raw(ROOT / "tools" / "test_shaders_and_fx.py"),
+   "请检查 particles.rs、scene-effects.js 与 test_shaders_and_fx.py")
+
+ok("第134轮：4 款剧场幕布预设（共 8：圆孔/菱形/快门/红绒帷幕）",
+   all(k in _raw(RS / "features" / "perf" / "catalog_build.rs") for k in ('"iris"', '"diamond"', '"shutter"', '"velvet"'))
+   and all(k in _raw(RS / "features" / "perf" / "catalog_build" / "curtains.rs") for k in ('"iris_close"', '"diamond_close"', '"shutter_snap"', '"velvet_drop"'))
+   and all(k in _raw(JS / "stage.js") for k in ("case 'iris':", "case 'diamond':", "case 'shutter':", "case 'velvet':")),
+   "请检查 catalog_build.rs、curtains.rs、apply.rs 与 stage.js::drawCurtain")
+
+ok("第135轮：LUT 按住对比原图 + 自定义纹理上浮粒子列表补齐",
+   "data-lut-compare" in _raw(JS / "features" / "composer" / "lut-gallery.js")
+   and "bypassLayerId" in _raw(JS / "composer.js")
+   and "'lantern'" in _raw(JS / "features" / "stage" / "scene-effects.js"),
+   "请检查 lut-gallery.js 对比原图按钮、composer.js bypassLayerId 与 scene-effects.js rising 列表")
+
+ok("第136轮：4 款新立绘动作（呼吸/惊颤/悬浮/旋身）",
+   all(k in _raw(RS / "features" / "perf" / "catalog_build" / "acts.rs") for k in ('"breathe"', '"shiver"', '"float"', '"spin"'))
+   and all(k in _raw(JS / "features" / "stage" / "scene-effects.js") for k in ("case 'breathe':", "case 'shiver':", "case 'float':", "case 'spin':")),
+   "请检查 acts.rs 与 scene-effects.js actFor")
+
+ok("第137轮：PR XML DynamicBubble 换行对齐回声（^ 手动 / 标点避头尾 / 富文本）",
+   all(k in _raw(RS / "features" / "export" / "pr_geom.rs") for k in ("AVOID_START", "AVOID_END", "is_rich_text", "force_manual"))
+   and "dynamic_bubble_wrapping_matches_echo_manual_and_kinsoku_rules" in _raw(RS / "features" / "export" / "tests.rs"),
+   "请检查 pr_geom.rs::bubble_text_lines 与 export/tests.rs")
+
+ok("第138轮：6 款新 WebGL2 着色器（共 46）+ 3 组新滤镜组合（共 15）",
+   all(k in _raw(JS / "features" / "stage" / "lens-shaders.js") for k in ("'inkwash'", "'caustics'", "'orton'", "'frosted'", "'chromawave'", "'sketchbook'"))
+   and all(k in _raw(JS / "features" / "stage" / "optics-shaders.js") for k in ("'scrollInk'", "'abyssCaustic'", "'dreamOrton'")),
+   "请检查 lens-shaders.js 46 模式与 optics-shaders.js 15 组合")
+
+ok("第139轮：LUT 图库收藏星标 + 方向键导航（stopPropagation 防穿时间轴）",
+   all(k in _raw(JS / "features" / "composer" / "lut-gallery.js") for k in ("FAV_KEY", "data-lut-fav", "ArrowRight", "e.stopPropagation()")),
+   "请检查 lut-gallery.js 收藏与方向键导航")
+
+ok("第140轮：4 款新跑团背景（共 20：地下石牢/黄昏天台/月夜墓园/深夜博物馆）",
+   all(k in _raw(JS / "features" / "stage" / "background-painters-atlas.js") for k in ("paintDungeon", "paintRooftop", "paintCemetery", "paintMuseum"))
+   and "background-painters-atlas.js" in _raw(ROOT / "frontend" / "index.html")
+   and "background-painters-atlas.js" in _raw(ROOT / "frontend" / "movie.html")
+   and "createAtlasBackgrounds" in _raw(JS / "features" / "stage" / "stage-background.js")
+   and all(k in _raw(JS / "avg-tools.js") for k in ("bg:dungeon", "bg:rooftop", "bg:cemetery", "bg:museum"))
+   and all(k in _raw(JS / "composer.js") for k in ("bg:dungeon", "bg:rooftop", "bg:cemetery", "bg:museum")),
+   "请检查 background-painters-atlas.js、HTML 加载顺序与下拉菜单")
+
+ok("第141轮：Rust/WASM film.histogram 64 阶 RGB/亮度直方图与自动色阶建议 + LUT Scope",
+   "pub fn histogram(" in _raw(RS / "film_color.rs")
+   and '"film.histogram"' in _raw(RS / "film_color.rs")
+   and "function histogram(" in _raw(JS / "film-color.js")
+   and all(k in _raw(JS / "features" / "composer" / "lut-gallery.js") for k in ("cm-lut-hist", "drawScope", "data-lut-scope-auto")),
+   "请检查 film_color.rs::histogram、film-color.js 与 lut-gallery.js Scope")
+
+ok("第142轮：4 款新转场（共 36：书页翻卷/聚光/镜面碎裂/信号横切）+ 音效魔术 22 变声 18 节奏音五语同步",
+   all(k in _raw(RS / "features" / "perf" / "catalog_build" / "transitions.rs") for k in ('"pageflip"', '"spotlight"', '"shatterwipe"', '"glitchbars"'))
+   and all(k in _raw(JS / "features" / "stage" / "post-fx.js") for k in ("case 'pageflip':", "case 'spotlight':", "case 'shatterwipe':", "case 'glitchbars':"))
+   and all(k in _raw(JS / "domain" / "sound-magic.js") for k in ("深渊号角", "冰晶回响", "磁带失真", "呢喃低语", "雨滴敲窗", "钟摆滴答", "刀锋出鞘", "老打字机"))
+   and all(k in _raw(JS / "domain" / "sound-syntax.js") for k in ("深渊号角", "冰晶回响", "磁带失真", "呢喃低语", "雨滴敲窗", "钟摆滴答", "刀锋出鞘", "老打字机")),
+   "请检查 transitions.rs、post-fx.js、sound-magic.js 与 sound-syntax.js")
+
+ok("第143轮：cine.levels 直方图 Scope + 一键应用自动色阶",
+   all(k in _raw(JS / "features" / "composer" / "lut-gallery.js") for k in ("scopeHtml", "hydrateScope", "data-lut-auto"))
+   and "applyAutoLevels" in _raw(JS / "composer.js"),
+   "请检查 lut-gallery.js scopeHtml/hydrateScope 与 composer.js::applyAutoLevels")
+
+ok("第144轮：4 款暗房/TRPG 着色器（共 50 模式里程碑）+ 2 组滤镜组合（共 17）",
+   all(k in _raw(JS / "features" / "stage" / "lens-shaders.js") for k in ("'emboss'", "'solarize'", "'retropal'", "'focuspulse'"))
+   and all(k in _raw(JS / "features" / "stage" / "optics-shaders.js") for k in ("'relicStone'", "'feverDream'")),
+   "请检查 lens-shaders.js 50 模式与 optics-shaders.js 17 组合")
+
+ok("第146轮：Rust/WASM 自动白平衡 / CDL 3D LUT 烘焙 / 矢量示波器",
+   all(k in _raw(RS / "film_color.rs") for k in ('"film.autoWhiteBalance"', '"film.cdlTable"', '"film.vectorscope"'))
+   and all(k in _raw(JS / "film-color.js") for k in ("function autoWhiteBalance(", "function cdlTable(", "function vectorscope(")),
+   "请检查 film_color.rs 与 film-color.js 新增色彩科学接口")
+
+ok("第147轮：DaVinci 式 ColorLab 三向色轮工作台 + A/B 分屏对比",
+   (JS / "features" / "composer" / "color-lab.js").is_file()
+   and "color-lab.js" in _raw(ROOT / "frontend" / "index.html")
+   and "ColorLab" in _raw(JS / "composer.js")
+   and "splitCompare" in _raw(JS / "composer.js")
+   and "cm-color-lab" in _raw(ROOT / "frontend" / "css" / "components" / "composer.css"),
+   "请检查 color-lab.js、index.html、composer.js 与 composer.css")
+
+ok("第148轮：10 款新 WebGL2 着色器（共 60 模式）+ 5 组滤镜组合（共 22）",
+   all(k in _raw(JS / "features" / "stage" / "lens-shaders.js") for k in ("'watercolor'", "'blueprint'", "'neonedge'", "'anamorphic'", "'frostedge'", "'infrared'", "'ledmatrix'", "'filmweave'", "'prismtunnel'", "'comicink'"))
+   and all(k in _raw(JS / "features" / "stage" / "optics-shaders.js") for k in ("'cyberNeon'", "'scifiLens'", "'frozenGlass'", "'aeroDream'", "'mangaDraft'")),
+   "请检查 lens-shaders.js 60 模式与 optics-shaders.js 22 组合")
+
+ok("第149轮：FX Console 分类筛选标签条（8 类浏览 300+ 效果）",
+   all(k in _raw(JS / "features" / "composer" / "fx-console.js") for k in ("entryCategory", "data-fxc-cat", "cm-fxc-cats"))
+   and "cm-fxc-cats" in _raw(ROOT / "frontend" / "css" / "components" / "composer.css"),
+   "请检查 fx-console.js 与 composer.css")
+
+ok("第150轮：8 款新模块化跑团背景（共 28 总程序化场景）",
+   all(k in _raw(JS / "features" / "stage" / "background-painters-night.js") for k in ("paintObservatory", "paintBamboo", "paintCastle", "paintBridge"))
+   and all(k in _raw(JS / "features" / "stage" / "background-painters-urban.js") for k in ("paintSubway", "paintLab", "paintBazaar", "paintOcean"))
+   and "background-painters-night.js" in _raw(ROOT / "frontend" / "index.html")
+   and "background-painters-urban.js" in _raw(ROOT / "frontend" / "movie.html")
+   and all(k in _raw(JS / "avg-tools.js") for k in ("bg:observatory", "bg:bamboo", "bg:castle", "bg:bridge", "bg:subway", "bg:lab", "bg:bazaar", "bg:ocean"))
+   and all(k in _raw(JS / "composer.js") for k in ("bg:observatory", "bg:bamboo", "bg:castle", "bg:bridge", "bg:subway", "bg:lab", "bg:bazaar", "bg:ocean")),
+   "请检查 background-painters-night.js / urban.js、HTML 加载顺序与下拉菜单")
+
+ok("第151轮：22 款演出效果扩展（6 粒子 + 4 闪效 + 4 氛围 + 4 幕布 + 4 动作）",
+   all(k in _raw(RS / "features" / "perf" / "catalog_build" / "particles.rs") for k in ('"talisman"', '"gold_coin"', '"glass_shard"', '"ink_petal"', '"maple"', '"snow_storm"'))
+   and all(k in _raw(RS / "features" / "perf" / "catalog_build" / "flashes.rs") for k in ('"critical_cross"', '"heartbeat_red"', '"rune_circle"', '"static_burst"'))
+   and all(k in _raw(RS / "features" / "perf" / "catalog_build" / "moods.rs") for k in ('"cyberpunk"', '"winter"', '"golden"', '"horror_bw"'))
+   and all(k in _raw(RS / "features" / "perf" / "catalog_build" / "curtains.rs") for k in ('"split_diag"', '"blinds_shut"', '"barn_door"', '"heart_iris"'))
+   and all(k in _raw(RS / "features" / "perf" / "catalog_build" / "acts.rs") for k in ('"shake_head"', '"bounce"', '"recoil"', '"bow"'))
+   and all(k in _raw(JS / "features" / "stage" / "scene-effects.js") for k in ("kind === 'talisman'", "kind === 'gold_coin'", "kind === 'snow_storm'", "case 'shake_head':", "case 'bow':"))
+   and all(k in _raw(JS / "features" / "stage" / "post-fx.js") for k in ("case 'critical_cross':", "case 'heartbeat_red':", "case 'rune_circle':", "case 'static_burst':"))
+   and all(k in _raw(JS / "stage.js") for k in ("case 'diag':", "case 'blinds':", "case 'barndoor':", "case 'heart':")),
+   "请检查第151轮演出效果目录与前端渲染")
+
+ok("第152轮：冷启动与运行期性能优化（虚拟打包/ETag 304/WASM 流式编译/并行启动/目录缓存）",
+   (ROOT / "crates" / "server" / "src" / "static_bundle.rs").is_file()
+   and "serve_static_cached" in _raw(ROOT / "crates" / "server" / "src" / "asset_serve.rs")
+   and '"wasm" => ("application/wasm"' in _raw(ROOT / "crates" / "server" / "src" / "asset_serve.rs")
+   and "instantiateStreaming" in _raw(JS / "kernel-rules.js")
+   and "earlyBoot" in _raw(JS / "main.js")
+   and "static CACHED: OnceLock<Value>" in _raw(RS / "features" / "perf" / "catalog.rs")
+   and "perfCatalog" in _raw(JS / "core.js"),
+   "请检查第152轮冷启动性能优化")
+
+ok("第153轮：页面切换与组件懒加载优化（惰性 GPU 探测/AVG 去双渲染与画布复用/舞台隐藏早退/工作台与素材库防抖重排）",
+   "peek()" in _raw(JS / "gpu-mode.js")
+   and "refreshGpuNote" in _raw(JS / "preferences.js")
+   and "warmGpu" not in _raw(JS / "main.js")
+   and "_lastTreeHtml" in _raw(JS / "features" / "avg-studio" / "tree-view.js")
+   and "_chromeSig" in _raw(JS / "features" / "avg-studio" / "preview-view.js")
+   and "_lastTabsHtml" in _raw(JS / "avg-studio.js")
+   and "lastRootW" in _raw(JS / "workbench.js")
+   and "if (fw <= 0 || fh <= 0) return;" in _raw(JS / "stage.js")
+   and "_drawnKey" in _raw(JS / "panels.js")
+   and "mbCache" in _raw(JS / "editor.js"),
+   "请检查第153轮页面切换与组件懒加载优化")
+
+ok("第154轮：WASM 发布配置（opt-level=3 + fat LTO） / 并行预取 / 演出目录 ETag 304 / 零卡顿模式切换 / 单共享 WebGL2 着色器切片",
+   "[profile.wasm-release]" in _raw(ROOT / "Cargo.toml")
+   and "opt-level = 3" in _raw(ROOT / "Cargo.toml").split("[profile.wasm-release]", 1)[1]
+   and "'--profile','wasm-release'" in _raw(ROOT / "tools" / "build_rules.py")
+   and "__mwEarlyWasm" in _raw(ROOT / "frontend" / "index.html")
+   and "__mwEarlyCatalog" in _raw(JS / "core.js")
+   and "__mwEarlyRules" in _raw(JS / "kernel-rules.js")
+   and "perf_catalog_reply" in _raw(ROOT / "crates" / "server" / "src" / "perf_support.rs")
+   and "if(tree)mount();else if(S.mode==='pro')MW.Stage?.resize();" in _raw(JS / "workbench.js")
+   and "editorRev" in _raw(JS / "editor.js")
+   and "render({cached:true})" in _raw(JS / "timeline.js")
+   and "parseFragParts" in _raw(JS / "lens-pixels.js")
+   and "buildModeFragment" in _raw(JS / "lens-pixels.js"),
+   "请检查第154轮 WASM、冷启动与着色器优化")
+
+ok("第155轮：高频组件首开零卡顿（FX Console 索引缓存与空闲预热 / 模板卡与场景缩略图分帧绘制）",
+   "resolveEntries" in _raw(JS / "features" / "composer" / "fx-console.js")
+   and "warm" in _raw(JS / "features" / "composer" / "fx-console.js")
+   and "tplPaintToken" in _raw(JS / "composer.js")
+   and "libThumbToken" in _raw(JS / "panels.js"),
+   "请检查第155轮高频组件分帧与缓存优化")
 
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

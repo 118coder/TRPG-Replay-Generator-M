@@ -96,7 +96,7 @@ def test_home_and_defaults(page):
     ev("()=>MW.Skin.setTheme('light')")
 
     # Home now opens the offline guide first. Only explicit practice starts a disposable copy.
-    assert page.locator('#homeDemo strong').inner_text() == '引导模式'
+    assert page.locator('#homeDemo strong').inner_text() == '引导与文档'
     page.locator('#homeDemo').click()
     page.wait_for_selector('#guideSearch')
     assert ev('()=>MW.Home.active && !MW.Atelier.practicing && !MW.S.doc')

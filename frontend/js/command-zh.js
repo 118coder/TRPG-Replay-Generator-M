@@ -45,9 +45,10 @@
     method_protocol:'停用默认切换条件',secondary_alpha:'非发言角色透明度',secondary_brightness:'非发言角色亮度',
     am_dur_default:'立绘切换时长',bb_dur_default:'气泡切换时长',bg_dur_default:'背景切换时长',tx_dur_default:'文字效果时长',formula:'动画曲线',
     dialog_mode:'对话模式',interactive_mode:'互动模式',mirror_left:'左侧镜像',mirror_right:'右侧镜像',major_side:'主角侧',
-    host_char:'主角角色',interactive_host:'互动主角',weaken_type:'弱化方式',interactive_weaken:'互动弱化',weaken_rate:'弱化速度',
+    host_char:'主角角色',interactive_host:'互动主角',weaken_type:'弱化方式',interactive_weaken:'互动弱化',weaken_rate:'弱化幅度',
     portrait_in:'入场时长',portrait_out:'退场时长',portrait_dist:'入场距离',interactive_exit_method_default:'默认互动退场',
-    seat_system:'同场席位制',same_seat:'同场席位制',interactive_seats:'同场席位制'});
+    seat_system:'同场席位制',same_seat:'同场席位制',interactive_seats:'同场席位制',
+    seat_layout:'站位阵型',layout:'站位阵型',interactive_layout:'站位阵型'});
   // 互动模式取值包含内核接受的全部别名；反向统一回译成规范词（普通/turn 等）。
   const modeWords = dictEntries([
     ['normal','普通'],['off','关闭'],['turn','交替'],['host','主角'],
@@ -60,6 +61,14 @@
     ['one','同场单席制'],['单席','同场单席制'],['单席制','同场单席制'],['同场单席制','同场单席制'],['old','同场单席制'],['老','同场单席制'],
     ['two','同场双席制'],['双席','同场双席制'],['双席制','同场双席制'],['同场双席制','同场双席制'],['new','同场双席制'],['新','同场双席制']
   ]);
+  const layoutWords = dictEntries([
+    ['linear','线性'],['arc','弧形'],['two_row','双排'],['court','三阶'],
+    ['row','线性'],['flat','线性'],['curve','弧形'],['u','弧形'],
+    ['tworow','双排'],['double_row','双排'],['stagger','双排'],
+    ['tier','三阶'],['semi','三阶'],
+    ['单排','线性'],['默认','线性'],['半弧','弧形'],['三角','弧形'],
+    ['双排交错','双排'],['三排','三阶'],['议事庭','三阶'],['扇形','三阶']
+  ]);
   const settings = new Map([
     ['formula',dict({linear:'线性',quadratic:'二次',quadraticR:'反二次',sigmoid:'正形曲线',right:'右形曲线',left:'左形曲线',sincurve:'正弦'})],
     ['inline_method_apply',dict({both:'全部',animation:'立绘',bubble:'气泡',none:'禁用'})],
@@ -69,7 +78,8 @@
     ['major_side',dict({left:'左',right:'右'})],
     ['weaken_type',dict({dim:'变暗',opacity:'半透明',blur:'模糊',exit:'退场',none:'保持'})],
     ['interactive_weaken',dict({dim:'变暗',opacity:'半透明',blur:'模糊',exit:'退场',none:'保持'})],
-    ['seat_system',seatWords],['same_seat',seatWords],['interactive_seats',seatWords]
+    ['seat_system',seatWords],['same_seat',seatWords],['interactive_seats',seatWords],
+    ['seat_layout',layoutWords],['layout',layoutWords],['interactive_layout',layoutWords]
   ]);
   const methodWord = dict({replace:'直接替换',delay:'延迟替换',cross:'交叉溶解',black:'黑场',white:'白场',push:'推入',cover:'覆盖',
     pass:'滑动',leap:'跃入',static:'静止',circular:'环绕',shake:'震动',shake8:'震屏',fade:'淡出',slide:'滑出',slidefade:'滑出淡出',up:'向上',down:'向下',left:'向左',right:'向右',
@@ -119,7 +129,7 @@
   const interactiveCommandKey = dict({...turnNames,host:'主角模式',mirror:'镜像翻转',flip:'翻转',clear:'立绘退场',exit:'退场',off:'退出互动模式',normal:'普通',settings:'设置'});
   const interactiveActionKey = dict({settings:'设置'});
   const interactiveKinds = {...turnNames,host:'主角模式',normal:'普通',interactive:'互动',mirror:'镜像翻转',flip:'翻转',clear:'立绘退场',exit:'退场',off:'退出互动模式',double:'同场双席制',single:'同场单席制'};
-  const interactiveKeys = {mode:'模式',host:'主角',major:'主角侧',weaken:'弱化',rate:'弱化速度',dur:'切换时长',back:'后退距离',down:'下沉距离',
+  const interactiveKeys = {mode:'模式',host:'主角',major:'主角侧',layout:'站位阵型',weaken:'弱化',rate:'弱化幅度',dur:'切换时长',back:'后退距离',down:'下沉距离',
     in_dur:'入场时长',out_dur:'退场时长',dist:'滑入距离',exit:'退场效果',mirror_left:'左侧镜像',mirror_right:'右侧镜像',target:'目标',side:'方位',flip:'翻转'};
   const interactiveOptions = new Map([
     ['mode',dictEntries([
@@ -129,6 +139,7 @@
       ['protagonist','主角模式'],['mc','主角模式'],['主角','主角模式'],['主持人','主角模式']
     ])],
     ['major',dict({left:'左',right:'右'})],
+    ['layout',layoutWords],
     ['weaken',dict({dim:'变暗',opacity:'半透明',blur:'模糊',exit:'退场',none:'保持'})],
     ['side',dict({left:'左',right:'右',both:'全部'})],
     ['flip',dict({toggle:'切换',1:'开启',0:'关闭',true:'真',false:'假',yes:'启用',no:'禁用',on:'开启',off:'关闭'})],

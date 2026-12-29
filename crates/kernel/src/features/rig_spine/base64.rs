@@ -66,3 +66,32 @@ pub fn decode_base64(input: &str) -> Result<Vec<u8>, String> {
     }
     Ok(out)
 }
+
+const B64_ALPHA: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+/// Encodes raw bytes to standard Base64 with `=` padding (zero external crates).
+pub fn encode_base64(input: &[u8]) -> String {
+    let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
+    let (chunks, rem) = input.as_chunks::<3>();
+    for c in chunks {
+        let n = ((c[0] as u32) << 16) | ((c[1] as u32) << 8) | (c[2] as u32);
+        out.push(B64_ALPHA[((n >> 18) & 63) as usize] as char);
+        out.push(B64_ALPHA[((n >> 12) & 63) as usize] as char);
+        out.push(B64_ALPHA[((n >> 6) & 63) as usize] as char);
+        out.push(B64_ALPHA[(n & 63) as usize] as char);
+    }
+    if rem.len() == 1 {
+        let n = (rem[0] as u32) << 16;
+        out.push(B64_ALPHA[((n >> 18) & 63) as usize] as char);
+        out.push(B64_ALPHA[((n >> 12) & 63) as usize] as char);
+        out.push('=');
+        out.push('=');
+    } else if rem.len() == 2 {
+        let n = ((rem[0] as u32) << 16) | ((rem[1] as u32) << 8);
+        out.push(B64_ALPHA[((n >> 18) & 63) as usize] as char);
+        out.push(B64_ALPHA[((n >> 12) & 63) as usize] as char);
+        out.push(B64_ALPHA[((n >> 6) & 63) as usize] as char);
+        out.push('=');
+    }
+    out
+}

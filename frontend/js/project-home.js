@@ -95,6 +95,7 @@
   async function show(){
     document.body.dataset.home='1';document.title='摸工坊 · 最近项目';
     syncHomeVersion();
+    MW.Features?.Changelog?.refreshHome?.();
     S.mode='normal';document.body.dataset.mode='normal';S.ready=true;
     home.inert=false;
     try{
@@ -157,7 +158,7 @@
   };
   // 首页没有可操作的时间轴，阻止快捷键穿透；弹窗仍使用其原有键盘处理。
   window.addEventListener('keydown',e=>{
-    if(homeActive()&&!$('#modalRoot.open')&&!$('#guideView:not([hidden])')&&!e.target.closest('#nativeDialogRoot'))e.stopPropagation();
+    if(homeActive()&&!$('#modalRoot.open')&&!$('#guideView:not([hidden])')&&!$('#changelogView')&&!e.target.closest('#nativeDialogRoot'))e.stopPropagation();
   },true);
   MW.Home={remember,show,enter,close,rows,slotName,slotParts,get active(){return homeActive();},
     shouldStart:r=>!r.source && ![...new URLSearchParams(location.search).keys()].some(k=>!['desktop','tauri','skin','theme','noReloc'].includes(k))};

@@ -47,10 +47,12 @@
   MW.GPU = {
     defaultOn: true,
     get on() { return on; },
+    get probed() { return probed; },
     get available() { probe(); return !software; },
     get software() { probe(); return software; },
     get renderer() { probe(); return renderer; },
     get vendor() { probe(); return vendor; },
+    peek() { return { on, probed, software, renderer, vendor }; },
     apply, set, read, probe,
     toggle() { return set(!on); },
   };

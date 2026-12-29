@@ -133,7 +133,19 @@ pub fn apply(
                 unknown(diag);
                 return None;
             }
-            let mode = if perf.get("mode").is_some() {
+            let mode = if perf.get("mode").is_some()
+                || matches!(
+                    action.as_str(),
+                    "iris_close"
+                        | "diamond_close"
+                        | "shutter_snap"
+                        | "velvet_drop"
+                        | "split_diag"
+                        | "blinds_shut"
+                        | "barn_door"
+                        | "heart_iris"
+                )
+            {
                 perf.text(def, "mode")
             } else if !scene.curtain.mode.is_empty() {
                 scene.curtain.mode.clone()
@@ -151,13 +163,23 @@ pub fn apply(
             let d = perf.val(def, "dur", 24.0).max(1.0) as u64;
             let hold = perf.val(def, "hold", 12.0).max(0.0) as u64;
             let size = perf.val(def, "size", 0.0).max(0.0);
-            if matches!(action.as_str(), "closeopen" | "blink") {
-                // 往返幕布（眨眼 / 合上再打开）结束时画面必定恢复打开，不能把 scene.curtain.closed
+            if matches!(action.as_str(), "closeopen" | "blink" | "shutter_snap") {
+                // 往返幕布（眨眼 / 合上再打开 / 快门合拍）结束时画面必定恢复打开，不能把 scene.curtain.closed
                 // 留在 true，否则 open cue 结束后的下一帧会回退成全屏黑屏；同时保留先前黑边/模式设置。
                 scene.curtain.closed = false;
             } else {
                 scene.curtain = CurtainState {
-                    closed: action == "close",
+                    closed: matches!(
+                        action.as_str(),
+                        "close"
+                            | "iris_close"
+                            | "diamond_close"
+                            | "velvet_drop"
+                            | "split_diag"
+                            | "blinds_shut"
+                            | "barn_door"
+                            | "heart_iris"
+                    ),
                     mode: mode.clone(),
                     color: color.clone(),
                     size,
@@ -182,9 +204,16 @@ pub fn apply(
                 });
             };
             match action.as_str() {
-                "close" => push("close", 0, d),
+                "close"
+                | "iris_close"
+                | "diamond_close"
+                | "velvet_drop"
+                | "split_diag"
+                | "blinds_shut"
+                | "barn_door"
+                | "heart_iris" => push("close", 0, d),
                 "open" => push("open", 0, d),
-                "closeopen" | "blink" => {
+                "closeopen" | "blink" | "shutter_snap" => {
                     push("close", 0, d);
                     push("hold", d, hold);
                     push("open", d + hold, d);

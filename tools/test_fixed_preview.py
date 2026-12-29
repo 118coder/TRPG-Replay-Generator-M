@@ -171,9 +171,9 @@ def run():
                 assert not st['fixed'] and len(st['active']) == 1 and 'hei-normal.png' in st['active'][0], st
                 print('PASS 右键解除固定预览：切到别的图片后仍可解除，固定层清空', flush=True)
 
-                # 4. Ctrl+E 固定 + Ctrl+Q 解除 + 画布右键菜单双向入口
+                # 4. Ctrl+Alt+E 固定 + Ctrl+Alt+Q 解除 + 画布右键菜单双向入口
                 select_card(page, '固定红')
-                page.keyboard.press('Control+e')
+                page.keyboard.press('Control+Alt+e')
                 page.wait_for_timeout(150)
                 assert len(canvas_state(page)['fixed']) == 1, canvas_state(page)
                 select_card(page, '切换绿')
@@ -187,10 +187,10 @@ def run():
                 click_ctx(page, 'unfixPreview')
                 assert not canvas_state(page)['fixed']
                 select_card(page, '固定红')
-                page.keyboard.press('Control+e')
+                page.keyboard.press('Control+Alt+e')
                 page.wait_for_timeout(150)
                 assert len(canvas_state(page)['fixed']) == 1
-                page.keyboard.press('Control+q')
+                page.keyboard.press('Control+Alt+q')
                 page.wait_for_timeout(150)
                 assert not canvas_state(page)['fixed']
                 print('PASS Ctrl+E / Ctrl+Q 与画布右键菜单固定/解除一致', flush=True)

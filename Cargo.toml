@@ -20,3 +20,12 @@ opt-level = 3
 lto = "thin"
 codegen-units = 1
 strip = true
+
+# 浏览器共享规则 WASM 专用发布配置（保持 opt-level=3 热路径算力，并开启 fat LTO 与 panic=abort）
+[profile.wasm-release]
+inherits = "release"
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
