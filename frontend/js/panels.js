@@ -466,7 +466,7 @@
         { label: '应用到当前句（插入或替换背景）', icon: 'plus', action: () => applyBackground(name) },
         { sep: true },
         { label: '重命名', icon: 'pencil-line', action: () => renameAsset(name) },
-        { label: '删除', icon: 'trash', danger: true, action: () => deleteAsset(name) },
+        { label: '移除引用', icon: 'trash', danger: true, action: () => deleteAsset(name) },
       ]);
       return;
     }
@@ -480,7 +480,7 @@
         { label: kind === 'bgm' ? '插入/替换当前 BGM' : '加到当前台词音效', icon: 'plus', action: () => kind === 'bgm' ? applyMusic(name) : applySfx(name) },
         { sep: true },
         { label: '重命名', icon: 'pencil-line', action: () => renameAsset(name) },
-        { label: '删除', icon: 'trash', danger: true, action: () => deleteAsset(name) },
+        { label: '移除引用', icon: 'trash', danger: true, action: () => deleteAsset(name) },
       ]);
       return;
     }
@@ -494,12 +494,12 @@
         { label: '用到当前句', icon: 'plus', action: () => useBubble(name) },
         { sep: true },
         { label: '重命名', icon: 'pencil-line', action: () => renameAsset(name) },
-        { label: '删除', icon: 'trash', danger: true, action: () => deleteAsset(name) },
+        { label: '移除引用', icon: 'trash', danger: true, action: () => deleteAsset(name) },
       ]);
     }
   }
 
-  /* ---------------- 素材改名 / 删除：名字和剧本里的引用一起改，工程内的文件才动磁盘 ---------------- */
+  /* ---------------- 素材改名 / 移除：仅改名可改受管文件；移除只改素材定义 ---------------- */
   function managedContext() {
     const src = MW.S.source && MW.S.source.path ? String(MW.S.source.path).replace(/\\/g, '/') : '';
     return { projectsDir: (MW.S.server && MW.S.server.projectsDir) || '', projectRoot: src.includes('/') ? src.slice(0, src.lastIndexOf('/')) : '' };
@@ -552,27 +552,19 @@
   async function deleteAsset(name) {
     const doc = MW.S.doc;
     if (!doc || !MW.Features.Library) return;
-    const path = mediaPathOf(name);
-    const managed = !!path && MW.Features.Library.isManagedPath(path, managedContext());
-    const tip = managed
-      ? `会同时删除素材文件：\n${path}\n剧本里用到它的地方会提示素材缺失。`
-      : '它引用的是工程外的文件：只从素材库移除，不删除磁盘上的文件。';
-    if (!await MW.native.confirm(`删除素材「${name}」？\n\n${tip}`, '删除素材')) return;
+    if (!await MW.native.confirm(`移除素材「${name}」？\n只移除工程里的素材定义，不会删除原文件。使用它的剧本和角色可能会提示缺少素材。`, '移除引用')) return;
+    if (MW.S.doc !== doc) return;
     const lines = String(doc.media || '').split('\n');
     const idx = lines.findIndex((l) => { const m = l.match(/^([^=]+?)\s*=/); return m && m[1].trim() === name; });
     if (idx < 0) return MW.toast('找不到这个素材的定义', 'warn');
-    MW.mark('删除素材');
+    MW.mark('移除素材引用');
     lines.splice(idx, 1);
     doc.media = lines.join('\n');
     MW.S.ui.dirty = true;
     if (MW.S.ui.libPick && MW.S.ui.libPick.name === name) MW.S.ui.libPick = null;
-    if (managed) {
-      try { await MW.api.assetFileDelete(path); }
-      catch (e) { MW.toast(`素材已移除，但文件没有删除：${e && e.message ? e.message : e}`, 'warn', 4600); }
-    }
     MW.compileNow();
     MW.emit('doc');
-    MW.toast(managed ? `已删除「${name}」和它的文件` : `已从素材库移除「${name}」`, 'ok', 2200);
+    MW.toast(`已移除「${name}」的引用，原文件已保留`, 'ok', 2200);
   }
   function useBubble(name) {
     const line = MW.S.selection.line;

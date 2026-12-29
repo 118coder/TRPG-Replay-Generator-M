@@ -4,7 +4,7 @@ body[data-home] :is(#echoNormal,#avgStudio,#composer,#perfStudio,#swDrawer) {dis
 }
 @layer structure {
 #projectHome {display:none}
-body[data-home] #projectHome {display:grid;position:fixed;inset:36px 0 0;place-items:center;overflow:auto;padding:24px;z-index:25}
+body[data-home] #projectHome {display:grid;position:fixed;inset:36px 0 0;place-items:safe center;overflow:auto;padding:24px;z-index:25}
 body[data-home] #app {grid-template-columns:1fr;grid-template-rows:36px 1fr}
 body[data-home] #app .topbar {grid-column:1;grid-row:1}
 #projectHome section {width:min(100%,680px);padding:clamp(18px,3vw,38px)}
@@ -74,7 +74,6 @@ body[data-mode=pro][data-focus=stage] {
 #projectHome {background-color:var(--bg-sunken);background-image:radial-gradient(var(--line-1) 1px,transparent 1px);background-size:18px 18px;color:var(--fg-1)}
 #projectHome section {background:var(--bg-surface);border:1px solid var(--line-1);border-radius:14px;box-shadow:var(--shadow-2)}
 #projectHome h1 {font-size:27px;font-weight:700;letter-spacing:.05em;display:flex;align-items:baseline;gap:10px}
-.home-ver {font-size:12px;font-weight:600;letter-spacing:0;color:var(--accent-ink);background:var(--accent-soft);border:1px solid var(--accent-line);border-radius:var(--r-pill);padding:1px 8px}
 .home-sub {color:var(--fg-2);font-size:12px;margin-top:4px}
 #projectHome h2 {font-size:15px;font-weight:600}
 .home-actions button,.video-files button {border:1px solid var(--line-1);border-radius:8px;background:var(--bg-sunken);color:var(--fg-1);cursor:pointer}

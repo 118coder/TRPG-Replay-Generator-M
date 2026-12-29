@@ -328,6 +328,60 @@ fn commands(text: &str, out: &mut Vec<Link>) {
         }
     }
 }
+/// 只改当前稿中的独立视频片段。与重定位、打包共用引用索引，不替换对白或合成层。
+/// old_to_new 按旧行号顺序排列：0 代表已移除，其余为新行号，供编辑器迁移行属性。
+pub(super) struct VideoEdit<'a> {
+    pub lines: Vec<&'a str>,
+    pub old_to_new: Vec<usize>,
+    pub removed: usize,
+}
+
+pub(super) fn detach_video<'a>(text: &'a str, path: &str) -> Result<VideoEdit<'a>, String> {
+    let mut links = Vec::new();
+    commands(text, &mut links);
+    let lines = text.split('\n').collect::<Vec<_>>();
+    let mut omit = vec![false; lines.len()];
+    let mut removed = 0;
+    for link in links {
+        if link.field != "video" || !matches!(link.place, Place::Script(_)) {
+            continue;
+        }
+        let src = link.value.replace('\\', "/");
+        if src != path && !(cfg!(windows) && src.eq_ignore_ascii_case(path)) {
+            continue;
+        }
+        let i = link.line - 1;
+        let raw = lines[i].trim_start_matches('\u{feff}').trim();
+        let cmd = if let Some(rest) = raw.strip_prefix("<at>:") {
+            let pos = rest.find('<').ok_or("无法确认视频所在行")?;
+            moworkshop_kernel::perf::parse_at_checked(&rest[..pos])?;
+            &rest[pos..]
+        } else {
+            raw
+        };
+        let (head, body) = cmd.split_once(">:").ok_or("视频指令格式不完整")?;
+        let sources = top_tokens(body).into_iter().filter_map(top_eq).filter(|(key, _)| *key == "src").count();
+        if sources != 1 || !matches!(head.trim(), "<fx:video.play" | "<fx:video.bg" | "<fx:video.insert") {
+            return Err(format!("第 {} 行的视频指令有歧义，请先核对，未移除引用", link.line));
+        }
+        omit[i] = true;
+        removed += 1;
+        // 只带走专属的上一行排程，不能让它落到下一句对白上，也不能连带前一个内联片段。
+        if i > 0 && lines[i - 1].trim().strip_prefix("<at>:").is_some_and(|body| {
+            moworkshop_kernel::perf::parse_at_checked(body).is_ok()
+        }) {
+            omit[i - 1] = true;
+        }
+    }
+    let mut kept = Vec::new();
+    let mut old_to_new = Vec::with_capacity(lines.len());
+    for (line, skip) in lines.into_iter().zip(omit) {
+        if !skip { kept.push(line); }
+        old_to_new.push(if skip { 0 } else { kept.len() });
+    }
+    Ok(VideoEdit { lines: kept, old_to_new, removed })
+}
+
 pub(super) const WORKSPACE: &str = "\n[mw-edit-workspace-v1]\n";
 fn workspace(doc: &ProjectDoc) -> Option<(String, serde_json::Value)> {
     let (prefix, raw) = doc.meta.describe.rsplit_once(WORKSPACE)?;

@@ -36,7 +36,7 @@
 | `crates/server/src/relink.rs` | 素材找回：只索引缺失文件名，按目录扫描候选（限上限）；`run` 预览/应用替换、`linked_copy` 另存时重连素材、`check` 脱机检测；不按遍历顺序猜文件、不改磁盘原件 |
 | `crates/server/src/media_links.rs` | 文件引用索引：定位媒体表/剧本声音/音乐/视频/贴图/演出图层/立绘等引用到原字符串位置，供更名/重定位精确替换，避免全局替换 |
 | `crates/server/src/characters.rs` | 角色表物理行号操作：`character_rows` 查询与 `batch_characters` 批量预览/提交（保留表头、空行、自定义列；同步立绘映射） |
-| `crates/server/src/video_store.rs` | 本地素材库：媒体/视频/贴图流式上传写入 `projects/.moworkshop/{media,videos,textures}`；按名解析唯一文件；视频改名/超级键/删除（清 `video_meta.json`）；不编辑工程 |
+| `crates/server/src/video_store.rs` | 本地素材库：媒体/视频/贴图流式上传写入 `projects/.moworkshop/{media,videos,textures}`；按名解析唯一文件；视频改名/超级键/移除列表引用（`video_meta.json` 标记 `detached`，保留原件）；当前稿移除计划由 `media_links.rs` 返回 |
 | `crates/kernel/src/features/perf/builtin_items.rs` | 内置演出预设/模板（公开剧情播放器参数整理转化的 JSON 清单 `builtin_items()`，`source:"builtin"`、id 前缀 `preset.a/b.*` / `template.a/b.*`）；服务端 `catalog_items` 与用户 `presets.json` 合并，内置条目不可直接删除（`E_BUILTIN`） |
 | `crates/server/src/workshop.rs` | 创意工坊：模板包列表/发布/套用/删除；模板存 `projects/.moworkshop/templates/`，meta 兼容回声 `main.rgint` 字段 |
 | `crates/server/src/smart.rs` | 智能建项服务端：在 `--projects` 目录内独占新建多集 `.rgpj`（`smart_project`）；文件名合法性检查；不覆盖已有文件 |
@@ -48,7 +48,7 @@
 - 服务启动：`crates/server/src/lib.rs` 的 `run(port, frontend, projects)`、`run_with_open(...)`、`run_on(listener, ...)`（桌面宿主传入已绑定 `TcpListener`）。`main.rs` 解析参数后调用。
 - 关键路由（完整表见 `docs/API.md` 与 `route_get`/`route_post`）：
   - GET：`/api/health`、`/api/bootstrap`、`/api/catalog`、`/api/projects`、`/api/project/load`、`/api/sample`、`/api/media`、`/api/media/check`、`/api/media/scan`、`/api/media/export`、`/api/asset`、`/api/asset/frames`（POST 也有 frames）、`/api/episodes`、`/api/perf/catalog`、`/api/perf/videos`、`/api/mcp/tools`、`/api/ffmpeg`、`/api/pack/download`、静态前端文件。
-  - POST：`/api/compile`、`/api/export`、`/api/rules`、`/api/frame-manifest`、`/api/encode`、`/api/video-to-mp4`、`/api/movie`、`/api/project/save`、`/api/project/delete`、`/api/project/pack`、`/api/rgpj/open`、`/api/rgpj/save`、`/api/remap`、`/api/rename`、`/api/import`、`/api/fix`、`/api/media/relink`、`/api/workshop/{list,publish,apply,delete}`、`/api/perf/{render,parse,save,delete,probe,rename-video,video-key,delete-video}`、`/api/media/{file-rename,file-delete}`（专业素材库右键改名 / 删除，只动工程内与上传库里的文件）、`/api/audio/{envelope,probe,convert}`、`/api/snippets`、`/api/dialog/pick`、`/api/assistant`、`/api/mcp`、流式上传 `/api/perf/upload-video`、`/api/perf/upload-texture`、`/api/media/upload`。
+  - POST：`/api/compile`、`/api/export`、`/api/rules`、`/api/frame-manifest`、`/api/encode`、`/api/video-to-mp4`、`/api/movie`、`/api/project/save`、`/api/project/delete`、`/api/project/pack`、`/api/rgpj/open`、`/api/rgpj/save`、`/api/remap`、`/api/rename`、`/api/import`、`/api/fix`、`/api/media/relink`、`/api/workshop/{list,publish,apply,delete}`、`/api/perf/{render,parse,save,delete,probe,rename-video,video-key,detach-video,delete-video}`、`/api/media/{file-rename,file-delete}`（专业库仅显式改名能改文件名；旧 `delete-video`、`file-delete` 直接拒绝）、`/api/audio/{envelope,probe,convert}`、`/api/snippets`、`/api/dialog/pick`、`/api/assistant`、`/api/mcp`、流式上传 `/api/perf/upload-video`、`/api/perf/upload-texture`、`/api/media/upload`。
 - 路由实现位于 `crates/server/src/infra/http/*`：`lib.rs` 的 `route_get` 调 `get::route_get`，`route_post` 按 `routes_core::owns` → `routes_workshop::owns` → `routes_perf::owns` → `routes_ai::owns` → `routes_logs::owns` 分发到各 `handle`；路由组通过 `super::super::super::*` 复用 `lib.rs` 的 `pub(crate)` 辅助（`App`、`json_ok/json_err`、`asset_target`、保存函数等）。第四十四轮 `lib.rs` 用 `pub(crate) use project_store::*` 等重导出 7 个拆分模块，路由与能力模块的 `use super::*` 无需改导入路径。
 - 路由前置安全检查（`lib.rs::handle` 中）：流式上传限制方法/路径；静态/资产请求特殊处理（`Range` 支持）；`/api/mcp` 接受 POST（或特定 GET）；其他 unknown API 返回 404。
 
@@ -116,3 +116,7 @@ py -3 -B tools/ui_test.py --base http://127.0.0.1:8787    # 前端自检
 ## 第 156 轮 · 工程会话
 
 `lib.rs` 的写路由与 GET load / 导出快照使用 `project_session::lock`；先取工程锁再短持 `app.last`，不可反向。`mcp::run` 另存须释放编辑器锁，命令行只绑定启动参数里的源，工具不能传任意路径重开。`checked_local` 核对规范路径；外部便携包、回声源必须已打开。普通列表只读 v3 头。首次外部另存后仅由 Rust 临时记忆工作稿的素材根（不接受前端传任意根路径），避免连续保存或改名时把绝对序列路径冲回旧相对路径；重新加载后清除。`project_store` 管解析、编码、备份与改名；`project_open` 管原地或副本打开，禁止用默认集兜底不存在的指定集。测试见 `backup_tests` 和第 156 轮 UI 回归。
+
+## 第 157 轮 · 存档目标与语音状态
+
+工程冲突附带候选名和 `revision`，覆盖前用 `write_checked` 重新核对文件字节，`create_project_backup(..., true)` 绕过滚动备份间隔；`fork` 使用 `publish_new`，拒绝覆盖抢先创建的文件。`get.rs` 的 `GET /api/voice/status` 仅调用 `dubbing::local_status` 枚举本机可用声音，不生成音频或联网。

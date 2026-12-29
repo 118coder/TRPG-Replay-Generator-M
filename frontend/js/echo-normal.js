@@ -2028,11 +2028,11 @@
       case 'deleteMedia': {
         const m = S.sel;
         if (!m) return MW.toast('先选一个材料', 'warn');
-        if (!await MW.native.confirm(`删除素材「${m.name}」？\n引用它的剧本行不会被自动改写。`, '删除素材')) return;
+        if (!await MW.native.confirm(`移除素材「${m.name}」？\n只移除工程里的素材定义，不会删除原文件。引用它的剧本行不会自动改写。`, '移除引用')) return;
         if (deleteMedia(m.name)) {
           S.sel = null;
           render();
-          MW.toast(`已删除「${m.name}」`, 'ok', 1600);
+          MW.toast(`已移除「${m.name}」的引用，原文件已保留`, 'ok', 1800);
         }
         break;
       }
@@ -2666,12 +2666,12 @@
       const targets = (Array.isArray(S.multi) && S.multi.length > 1) ? [...new Set(S.multi)] : (S.sel ? [S.sel.name] : []);
       if (!targets.length) return;
       const msg = targets.length > 1 ? `删除选中的 ${targets.length} 个素材？` : `删除素材「${targets[0]}」？`;
-      if (await MW.native.confirm(msg, '删除素材')) {
+      if (await MW.native.confirm(msg + '\n只移除工程里的素材定义，不会删除原文件。引用它们的剧本行不会自动改写。', '移除引用')) {
         let removed = 0;
         for (const nm of targets) if (deleteMedia(nm)) removed++;
         S.sel = null; S.multi = [];
         render();
-        if (removed) MW.toast(`已删除 ${removed} 个素材`, 'ok', 1600);
+        if (removed) MW.toast(`已移除 ${removed} 个素材引用，原文件已保留`, 'ok', 1600);
       }
       return;
     }
@@ -2799,6 +2799,12 @@
         syncMedia();ensureTab();
         // 首次打开工程：立即用新 doc 重绘左树/卡片/角色，不等后续 compiled/doc 的延迟刷新
         if (MW.S.mode === 'normal' && S.ready) requestAnimationFrame(() => { try { syncMedia(); render(); } catch (e) { console.error(e); } });
+      });
+      MW.on('video-detached', (path) => {
+        if (S.videoSel === path) S.videoSel = '';
+        delete S.videoKeyDraft[path];
+        S.videoDoc = null;
+        if (MW.S.mode === 'normal' && activeTab()?.type === 'Video') refreshVideoList(true);
       });
       MW.on('mode', () => {
         clearTimeout(MW._normRenderTimer);

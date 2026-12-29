@@ -1180,6 +1180,24 @@
 
 
 
+  /** @param {{name:string,copyName:string,revision:string|null}} existing */
+  async function resolveSaveConflict(existing) {
+    const warning=existing.revision
+      ? '覆盖前会把旧版本先留成一个恢复点，随后替换同名工程的全部剧本。'
+      : '旧版文件夹或无法读取的工程不支持覆盖，请保存为副本。';
+    const choice=await MW.native.projectConflict(
+      `「${existing.name}」已存在。\n保存为「${existing.copyName}」可保留原工程。\n${warning}`, !!existing.revision);
+    if(choice==='copy')return {request:{fork:true}};
+    if(choice!=='overwrite'||!existing.revision)return null;
+    let backup;
+    try{backup=await MW.Recovery?.backupStoredProject?.(existing.name,'before-overwrite');}catch(e){backup={ok:false,error:e?.message||String(e)};}
+    if(!backup?.ok){
+      const why=backup?.error||backup?.failed?.map(x=>x.error).filter(Boolean)[0]||'本机恢复点暂不可用';
+      if(!await MW.native.confirm('覆盖前的恢复点没有完全保存成功：'+why+'\n\n旧版本可能无法从恢复点找回。仍要继续覆盖吗？','覆盖前提醒'))return null;
+    }
+    return {request:{overwrite:true,overwriteRevision:existing.revision},guarded:!!backup?.ok};
+  }
+
   async function openProject() {
     if(MW.Atelier.practicing)return MW.Atelier.finish();
     let projects = [],books=[];
@@ -1204,26 +1222,10 @@
         const saveAs=async(value,copy=false)=>{
           const name=value?.trim();if(!name)return;
           const old=MW.S.doc.meta.name;
-          const rename=!copy && name!==old && MW.S.localBundle?.name && !MW.S.localBundle.portable;
-          let guarded=false, check;
-          try{check=await MW.api.inspectName(name);}catch(e){return MW.toast(e.message,'warn');}
-          const key=check.name;
-          const existing=(copy||name!==old)&&check.exists?{name:key}:null;
-          if(rename && existing && key!==MW.S.localBundle.name)return MW.toast('已有同名工程，请换名；如需覆盖，请选另存为','warn');
-          if(existing&&!rename){
-            if(!await MW.native.confirm('本机已有同名工程「'+key+'」。确定要覆盖该副本吗？覆盖前会把旧版本先留成一个恢复点。','覆盖已有工程'))return;
-            let backup=null;
-            try{backup=await MW.Recovery?.backupStoredProject?.(existing.name,'before-overwrite');}catch(e){backup={ok:false,error:e?.message||String(e)};}
-            if(!backup?.ok){
-              const why=backup?.error||backup?.failed?.map(x=>x.error).filter(Boolean)[0]||'本机恢复点暂不可用';
-              if(!await MW.native.confirm('覆盖前的恢复点没有完全保存成功：'+why+'\n\n旧版本可能无法从恢复点找回。仍要继续覆盖吗？','覆盖前提醒'))return;
-            }else guarded=true;
-          }
           try{
             const action=copy?'copy':name!==old?'rename':undefined;
-            if(!await MW.saveProject(false,action?name:'',{action,overwrite:!!existing}))return;
+            if(!await MW.saveProject(false,action?name:'',{action}))return;
             close();
-            if(guarded)MW.toast('旧版本已留作恢复点；可在首页「恢复点」找回','ok',4200);
           }catch{ /* 保存错误由统一入口显示，失败前不改当前稿。 */ }
         };
         if(!MW.Home.active){
@@ -1673,7 +1675,7 @@
   settings.applyReading();
 
   MW.Dialogs = {
-    init, open, close, openNewProject, openRgpj, openEpisodes, openImport, openExport, openProblems, openHistory,
+    init, open, close, resolveSaveConflict, openNewProject, openRgpj, openEpisodes, openImport, openExport, openProblems, openHistory,
     openSettings, openPortrait, openMedia, openChars, openFxPalette, openAI, openMCP, openProject,
     openConsole, openCmdk, openShortcuts, openTour, openAbout, openWorkshop, openSuperKey, download, copyText,
     /** 收起新手引导（别的模式要抢用屏幕时用；收过一次就不再自动弹） */

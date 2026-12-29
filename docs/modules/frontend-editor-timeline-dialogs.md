@@ -16,7 +16,7 @@
 - **面板（`panels.js`）**：素材库与检查器（角色资料/媒体/台词/覆盖层属性）；素材箱单击只选中并高亮（`MW.S.ui.libPick`/`MW.selectLibAsset`），双击或明确按钮可快速投放，不因单纯点选改图片/时间轴；检查器视频参数含超级键字段并写回 `setVideoParams`；图层行显示槽位徽标 `Am1…Am10` / `AmS1…AmS8` / `BbS1…BbS8` / `Bb`（`data-layer-slot`），`MW.Panels = {init, renderLibrary, renderInspector}`。
 - **统一状态与命令入口（2026-12-23 第三十一轮）**：新增 `frontend/js/ui-state.js`（`MW.UIState.emptyHTML/loadingHTML/errorHTML/progressHTML/setProgress/errorToast/validate/clearValidation`）与 `frontend/css/components/ui-state.css`，容器设置、素材页、AVG 检查器/空态共用；`MW.Commands` 注册表新增容器设置与 AVG 命令（`stage.rack.*`、`avg.search/debug/dialogDesign`），`Ctrl+Shift+P` 全局搜索与 `dialogs.js` 命令面板动态合并注册表并显示 `.kbd` 快捷键，`F1` 快捷键表同步汇总；`composer.js` 工具栏 `.cm-state` 用 `data-state=saved|linked|draft|dirty` 明确草稿/剧本实例/已保存/有修改，数值输入走 `UIState.validate` 显示越界原因。
 - **外壳与状态周边**：`echo-shell.js`（左侧图标栏/专业快捷条）、`preferences.js`（本机首选项键与读写）、`skin.js`（皮肤运行时/明暗/增强器）、`updater.js`（Tauri 更新浮窗）、`native-chrome.js`（浏览器外壳快捷键/拖入拦截）、`gpu-mode.js`（GPU 合成模式）、`project-home.js`（首页/最近工程）、`atelier.js`（练习/新建向导共用操作）、`smart-project.js`（智能建项）、`avg-studio.js`/`avg-tools.js`/`studio-camera.js`（AVG 工作台）、`rgl-editor.js`（普通模式源码编辑器）、`ui-gallery.js`/`ui-audit.js`（调试页/运行时审计）。
-- **第九轮交互（2026-12-21）**：剧本卡片声音条目（`features/editor/sound-chips.js`：名称 · 时长，最多 3 条，时长全应用共用 `MW.SoundDuration` 缓存）；时间轴音效块按音频实际长度铺开（`timeline.js` 用同一份时长）；演出台「结尾还原」开关（`features/perf/restore-at-end.js` 纯逻辑，`perf-stage.js` 把复位行写成真实剧本行并跟演出一起撤销 / 移动 / 改时间）与效果栏目带内置预设；专业素材库窗口外拖入与右键重命名 / 删除（`features/library/library-files.js` 规则 + `panels.js` 的 `onLibFileDrag/onLibFileDrop/importDroppedMedia/renameAsset/deleteAsset`，视频库也有「重命名」）；右键「定位剧本位置」落到各自的源码并高亮整句（专业：剧本坞源码页 `#codeLocateBand`；AVG：`MW.AVG.locateSource` 切「源码」视图）；预览倍速到 3×；各模式记住自己的位置（`MW.ModeMemory`）。
+- **第九轮交互（2026-12-21）**：剧本卡片声音条目（`features/editor/sound-chips.js`：名称 · 时长，最多 3 条，时长全应用共用 `MW.SoundDuration` 缓存）；时间轴音效块按音频实际长度铺开（`timeline.js` 用同一份时长）；演出台「结尾还原」开关（`features/perf/restore-at-end.js` 纯逻辑，`perf-stage.js` 把复位行写成真实剧本行并跟演出一起撤销 / 移动 / 改时间）与效果栏目带内置预设；专业素材库窗口外拖入与右键重命名 / 移除引用（不删原件；`features/library/library-files.js` 规则 + `panels.js` 的 `onLibFileDrag/onLibFileDrop/importDroppedMedia/renameAsset/deleteAsset`，视频库也有「重命名」）；右键「定位剧本位置」落到各自的源码并高亮整句（专业：剧本坞源码页 `#codeLocateBand`；AVG：`MW.AVG.locateSource` 切「源码」视图）；预览倍速到 3×；各模式记住自己的位置（`MW.ModeMemory`）。
 
 ## 入口文件
 
@@ -168,3 +168,7 @@ py -3 -B tools/ui_skin/ui_audit.py --base http://127.0.0.1:8787 --live --skin ec
 ## 第 156 轮 · 工程窗口与导出
 
 `inspectName` 在 Rust 端预检真实文件名；保存、另存、改名动作分离，覆盖前仍须确认和留恢复点。只在服务成功后更新标题、来源和最近项目。整本 `.rgpj` 下载不调用原件写回；时间轴 JSON 是当前稿快照。工程弹窗的目录不复用冷启动的旧列表。
+
+## 第 157 轮 · 同名选择
+
+普通存档不再用列表或旧标题提前猜同名。`MW.saveWithChoice` 只处理明确标记为 `nameOccupied` 的冲突，调用 `MW.Dialogs.resolveSaveConflict` 和已有的 `nativeDialog` 队列；取消不覆盖、不切集、不关闭底下的新建窗口。静默编程调用默认仍抛出冲突，需向用户询问的入口显式传 `interactive:true`。首页 `#homeUpdateStrip` 位于底栏，左侧入口使用产品版本；语音检测按点击和每次重回首页更新，不回写过时请求。

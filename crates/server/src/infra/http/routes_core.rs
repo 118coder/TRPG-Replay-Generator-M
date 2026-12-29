@@ -374,6 +374,9 @@ pub(crate) fn handle(
             if let Err(e) = fs::create_dir_all(parent) {
                 return json_err(500, "E_IO", format!("创建导出目录失败：{e}"));
             }
+            if target.exists() && (is_video_file(&target) || video_store::is_import(&target) || asset_files::is_asset_file(&target)) {
+                return json_err(409, "E_MEDIA_PROTECTED", "不能覆盖现有媒体文件，请换一个导出名称");
+            }
             let tmp_name = format!(
                 ".{}.mwtmp-{}",
                 target
@@ -387,13 +390,8 @@ pub(crate) fn handle(
                 let _ = fs::remove_file(&tmp_path);
                 return json_err(500, "E_IO", format!("写入导出文件失败：{e}"));
             }
-            let rename_res = fs::rename(&tmp_path, &target).or_else(|_| {
-                if target.exists() {
-                    let _ = fs::remove_file(&target);
-                }
-                fs::rename(&tmp_path, &target)
-            });
-            if let Err(e) = rename_res {
+            // 替换不成功时只清理本次临时输出，不能先删用户文件再重试。
+            if let Err(e) = fs::rename(&tmp_path, &target) {
                 let _ = fs::remove_file(&tmp_path);
                 return json_err(500, "E_IO", format!("保存导出文件失败：{e}"));
             }

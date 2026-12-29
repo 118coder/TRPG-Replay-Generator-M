@@ -54,7 +54,6 @@ pub(crate) fn is_exported_video_name(name: &str) -> bool {
 /// 不再自动递归扫描工程根目录，避免把导出的成片、黑白蒙版或目录里的大量无关视频挤爆素材库。
 pub(crate) fn list_videos(app: &App, limit: usize) -> Vec<Value> {
     let mut out = video_store::list(app, limit);
-    video_store::merge_meta(app, &mut out);
     out.sort_by(|a, b| {
         a.get("name")
             .and_then(|v| v.as_str())

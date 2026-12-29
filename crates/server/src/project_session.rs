@@ -99,7 +99,9 @@ struct Context {
     episode: String,
     episodes: Vec<String>,
     new_episode: String,
+    fork: bool,
     overwrite: bool,
+    overwrite_revision: String,
 }
 
 pub(super) fn echo_bundle(
@@ -399,13 +401,54 @@ pub(super) fn sample(app: &App) -> ProjectDoc {
     doc
 }
 
-pub(super) fn save(app: &App, req: &Value) -> Result<Value, String> {
+/// 后缀计入 safe_name 的 64 字符上限；旧文件夹工程也占用名称。
+fn free_copy_name(dir: &Path, base: &str) -> Result<String, String> {
+    for i in 1..=10_000 {
+        let suffix = if i == 1 {
+            "-副本".to_owned()
+        } else {
+            format!("-副本-{i}")
+        };
+        let prefix: String = base.chars().take(64 - suffix.chars().count()).collect();
+        let candidate = format!("{}{suffix}", prefix.trim_end_matches('-'));
+        if !occupied(dir, &candidate) {
+            return Ok(candidate);
+        }
+    }
+    Err("同名副本过多，请换个工程名".into())
+}
+
+pub(super) enum SaveError {
+    NameConflict(Value),
+    Other(String),
+}
+impl From<String> for SaveError {
+    fn from(message: String) -> Self {
+        Self::Other(message)
+    }
+}
+impl From<&str> for SaveError {
+    fn from(message: &str) -> Self {
+        Self::Other(message.into())
+    }
+}
+
+pub(super) fn save(app: &App, req: &Value) -> Result<Value, SaveError> {
     let mut c = context(app, req)?;
     let raw = req["name"].as_str().unwrap_or_default().trim();
     let name = safe_name(raw);
     if raw.is_empty() || name.starts_with('.') || (name == "未命名工程" && raw != name) {
         return Err("请换一个有效的工程名".into());
     }
+    let fork = c.fork;
+    let name = if fork {
+        if c.action != Intent::AddEpisode {
+            c.action = Intent::Copy;
+        }
+        free_copy_name(&app.projects, &name)?
+    } else {
+        name
+    };
     let occupied = occupied(&app.projects, &name);
     if c.action == Intent::Inspect {
         return Ok(json!({"ok":true,"name":name,"exists":occupied}));
@@ -426,15 +469,38 @@ pub(super) fn save(app: &App, req: &Value) -> Result<Value, String> {
     }
     let local = !c.project_name.is_empty() && c.portable_path.is_empty();
     let same = local && c.project_name == name;
-    let rename = c.action == Intent::Rename && local && !same;
-    if occupied && !same && (rename || !c.overwrite) {
-        return Err("同名工程已存在，请换名或明确选择另存为覆盖".into());
+    let conflict = occupied && (!same || c.action == Intent::Copy);
+    if conflict && !c.overwrite {
+        let dest = emproject_path(&app.projects, &name);
+        let revision = if dest.is_file() && !dest.is_symlink() {
+            fs::read(&dest).ok().map(|raw| file_revision(&raw))
+        } else {
+            None
+        };
+        return Err(SaveError::NameConflict(json!({
+            "code":"E_CONFLICT", "reason":"nameOccupied", "message":"同名工程已存在",
+            "name":name, "copyName":free_copy_name(&app.projects,&name)?, "revision":revision
+        })));
     }
-    if local && !same && !matches!(c.action, Intent::Copy | Intent::Rename) {
+    if c.overwrite {
+        if !conflict
+            || c.overwrite_revision.is_empty()
+            || fork
+            || emproject_path(&app.projects, &name).is_symlink()
+        {
+            return Err("覆盖目标已变化或尚未确认，请重新保存".into());
+        }
+        // 选择覆盖是另存到用户明确选中的目标，不同时删除另一个来源工程。
+        if c.action != Intent::AddEpisode {
+            c.action = Intent::Copy;
+        }
+    }
+    let rename = c.action == Intent::Rename && local && !same;
+    if local && !same && !fork && !matches!(c.action, Intent::Copy | Intent::Rename) {
         return Err("工程名称已改变，请明确选择改名或另存为".into());
     }
-    if matches!(c.action, Intent::Rename | Intent::Copy) {
-        doc.meta.name = raw.into();
+    if fork || matches!(c.action, Intent::Rename | Intent::Copy) {
+        doc.meta.name = if fork { name.clone() } else { raw.into() };
     }
     let base = source_bundle(app, &c)?;
     let draft_root = base
@@ -468,13 +534,22 @@ pub(super) fn save(app: &App, req: &Value) -> Result<Value, String> {
             return Err("旧版文件夹工程请先另存为，原目录和素材不会被删除".into());
         }
         rename_project_atomic(&app.projects, &c.project_name, &name, &bytes)?
+    } else if fork {
+        let dest = emproject_path(&app.projects, &name);
+        publish_new(&app.projects, &dest, &bytes)?;
+        dest.to_string_lossy().into_owned()
     } else {
-        write_emproject_atomic(&app.projects, &name, &bytes)?
+        write_checked(
+            &app.projects,
+            &name,
+            &bytes,
+            c.overwrite.then_some(c.overwrite_revision.as_str()),
+        )?
     };
     for d in b.docs.values() {
         relink::register(app, d);
     }
-    if matches!(c.action, Intent::Copy | Intent::Rename) {
+    if fork || matches!(c.action, Intent::Copy | Intent::Rename) {
         if let Ok(mut source) = app.rgpj.lock() {
             *source = None;
         }
@@ -482,6 +557,6 @@ pub(super) fn save(app: &App, req: &Value) -> Result<Value, String> {
     remember_source(app, &name, Path::new(&path), &b, false, draft_root);
     Ok(
         json!({"ok":true,"path":path,"name":name,"title":b.doc.meta.name,"episode":b.episode,"episodes":b.episodes,"bundle":true,
-        "renamedFrom":rename.then_some(c.project_name)}),
+        "detached":fork || matches!(c.action,Intent::Copy|Intent::Rename),"renamedFrom":rename.then_some(c.project_name)}),
     )
 }

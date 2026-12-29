@@ -1,8 +1,8 @@
-//! 素材库文件的改名 / 删除（专业素材库右键）。
+//! 素材库文件的改名（专业素材库右键）。
 //!
 //! 只动「本应用管理得到」的文件：上传进素材库的（`projects/.moworkshop/media`）和当前工程目录里的。
 //! 引用的是别处的外部文件时一律拒绝——那种只在素材库解除引用，不碰磁盘上的原件。
-//! 视频不在这里：它们有自己的库（`/api/perf/rename-video`、`/api/perf/delete-video`）。
+//! 视频不在这里：它们有自己的库（`/api/perf/rename-video`、`/api/perf/detach-video`）。
 use super::*;
 
 const EXTENSIONS: &[&str] = &[
@@ -10,7 +10,7 @@ const EXTENSIONS: &[&str] = &[
     "opus", "wma", "aiff", "aif", "otf", "ttf",
 ];
 
-fn is_asset_file(path: &Path) -> bool {
+pub(super) fn is_asset_file(path: &Path) -> bool {
     path.extension()
         .and_then(|e| e.to_str())
         .map(|e| e.to_ascii_lowercase())
@@ -171,13 +171,6 @@ pub(super) fn rename(app: &App, raw: &str, new_name: &str) -> Result<Value, Stri
     }))
 }
 
-pub(super) fn delete(app: &App, raw: &str) -> Result<Value, String> {
-    let raw = raw.trim();
-    let (file, _) = managed(app, raw)?;
-    fs::remove_file(&file).map_err(|e| format!("删除文件失败：{e}"))?;
-    Ok(json!({ "ok": true, "path": raw }))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -262,14 +255,11 @@ mod tests {
         let err = rename(&app, &shared.to_string_lossy(), "随便").unwrap_err();
         assert!(err.contains("工程外"), "{err}");
         assert!(shared.is_file());
-        let err = delete(&app, &shared.to_string_lossy()).unwrap_err();
-        assert!(err.contains("工程外"), "{err}");
-        assert!(shared.is_file());
         // 相对路径不能爬出工程目录；不是素材的扩展名不收；空名字不收
         assert!(rename(&app, "@/../外面的共享素材/共用背景.png", "x").is_err());
         assert!(rename(&app, "@/背景 旧名.png", "   ").is_err());
         fs::write(own.with_file_name("剧本.txt"), b"x").unwrap();
-        assert!(delete(&app, "@/剧本.txt").is_err());
+        assert!(managed(&app, "@/剧本.txt").is_err());
         assert!(rename(&app, "背景 旧名.png", "x").unwrap_err().contains("只支持"));
         // 没打开工程时 @/ 无从解析
         *app.current_root.lock().unwrap() = None;
@@ -278,16 +268,16 @@ mod tests {
     }
 
     #[test]
-    fn delete_removes_only_the_requested_file() {
+    fn old_delete_api_refuses_all_media_and_keeps_bytes() {
         let (base, app, uploaded, own, shared) = fixture();
-        let r = delete(&app, &uploaded.to_string_lossy()).unwrap();
-        assert_eq!(r["ok"], true);
-        assert!(!uploaded.exists());
-        delete(&app, "@/背景 旧名.png").unwrap();
-        assert!(!own.exists());
-        assert!(shared.is_file(), "工程外文件不受影响");
-        // 已经删掉的再删一次：明确报找不到，而不是悄悄成功
-        assert!(delete(&app, &uploaded.to_string_lossy()).is_err());
+        for (file, path) in [(&uploaded, uploaded.to_string_lossy().into_owned()),
+                             (&own, "@/背景 旧名.png".to_string()),
+                             (&shared, shared.to_string_lossy().into_owned())] {
+            let before = fs::read(file).unwrap();
+            let (status, _, _) = route_post("/api/media/file-delete", json!({"path":path}), &app);
+            assert_eq!(status, 403);
+            assert_eq!(fs::read(file).unwrap(), before);
+        }
         let _ = fs::remove_dir_all(&base);
     }
 

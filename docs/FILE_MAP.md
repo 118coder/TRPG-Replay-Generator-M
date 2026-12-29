@@ -117,13 +117,13 @@
 | `crates/server/src/dubbing.rs` | feature/infra | 配音：Windows SAPI 语音（MTA worker）、云端 Azure/Aliyun/Tencent BYOK、`catalog`/`directory`/`plan`/`take_with_client`/`take` | lib、audio_ops、richtext::plain_text、voice_catalog.tsv、windows crate | 2 个单测；只改台词尾部音效/时轴；单句/星标/既有录音保护；密钥不落盘 |
 | `crates/server/src/voice_catalog.tsv` | data | 内置音源目录表（service/Voice/描述/语言/style/role） | 被 `dubbing.rs` `include_str!` | 更新需与 `frontend/js/voices.js` 数据保持一致 |
 | `crates/server/src/characters.rs` | feature/infra | 角色表物理行号查询/批量预览与提交（保留表头、空行、自定义列、同步立绘映射） | lib（json/kmedia/ProjectDoc） | MCP `character_rows`/`batch_characters`；全部行成功才更新会话 |
-| `crates/server/src/media_links.rs` | feature | 文件引用索引：把媒体表、剧本声音、音乐、视频、贴图、演出图层、立绘等引用定位到原字符串范围，供精确替换 | kernel::echo_log、serde_json raw_value | 供 `relink`/组合操作使用；不做全局替换/重排模板 |
+| `crates/server/src/media_links.rs` | feature | 文件引用索引：把媒体表、剧本声音、音乐、视频、贴图、演出图层、立绘等引用定位到原字符串范围，供精确替换和 `detach_video` 当前剧本片段移除/行号映射 | kernel::echo_log、serde_json raw_value | 供 `relink`/组合操作使用；不做全局替换/重排模板 |
 | `crates/server/src/movie.rs` | feature/infra | 离线成片：临时回环端口 + 一次性 `X-Movie` secret、无头 Edge/Chrome、`movie.html` 帧/PCM 协议、ffmpeg 编码（H.264/AAC、PNG、原视频+黑白蒙版双视频 `matte`、旧兼容 MOV、Alpha、纯音频）、`outDir`/默认工程目录导出、`renderer=echo|voukoder`（现代 x264/x265 预设、HEVC 10bit）、`hwaccels` 运行时探测 NVENC/QSV/AMF 自动选择并缓存回退、`layers` 组级+逐槽位（`am1..10`/`ams1..8`/`bbs1..8`）、任务状态/取消、成功才发布 | lib、kernel::render、std::process/thread | 2 个单测；透明/蒙版默认 `bg=false`；无逐帧落盘/全片 base64 |
 | `crates/server/src/package.rs` | feature/infra | 便携工程 ZIP：把用到的素材收进 `media/`（图片/声音/视频/字体/序列；`@texture`/`@video` 放 `media/textures|videos` 且保留库键引用，普通素材改成 `@/media/...`），生成标准 `<工程名>/<工程名>.emprojects` + `README.txt` + `素材索引.json`，再离线彩排（解压、重开、核对引用与编译）；返回路径/文件/字节/跳过项/彩排报告 | lib 辅助、zip、kernel | 单测覆盖普通素材、`@texture` 战斗图、通配符序列帧；下载走 `GET /api/pack/download` |
 | `crates/server/src/relink.rs` | feature/infra | 素材找回：索引缺失文件名、目录扫描候选（上限）、`run` 预览/应用、`linked_copy`/`linked_copy_at`、`check`/`legacy_scan` | lib、media_links | 不猜文件/不改磁盘原件；应用需 `ifRevision`/`choices`；`linked_copy_at` 按指定基准目录重链相对素材；音频扩展名含 m4b/aiff/aif |
 | `crates/server/src/smart.rs` | feature/infra | 智能建项服务端：文件名校验、目录内独占新建多集 `.rgpj`、`files` 列表 | lib、kernel::smart | 与 kernel `smart.rs` 成对；不覆盖；测试 `tools/test_smart.py` |
-| `crates/server/src/video_store.rs` | infra | 本地素材库：流式上传视频/贴图/媒体到 `projects/.moworkshop/{videos,textures,media}`、按名解析、视频改名/超级键/删除（`@video/` 与工程内 `@/` 路径安全校验，删除时清理 `video_meta.json`） | lib、std::net/fs | 媒体流式上传不缓冲整文件；按扩展名+文件头校验（音频含 mp3/wav/flac/ogg/m4a/m4b/aac/opus/wma/aiff/aif）；不自动改工程 |
-| `crates/server/src/asset_files.rs` | infra | 素材库文件的改名 / 删除：`managed(app, raw)` 只认「应用管得到」的文件（`@/` 工程内相对写法，或落在 `projects/.moworkshop/media`、当前工程目录内的绝对路径；扩展名白名单；拒绝 `..`）；`rename` 保留扩展名、非法字符换下划线、同名拒绝并报 `unchanged`；`delete` 只删请求的那一个文件 | lib（`App`、`canonical`）、`video_store::media_dir` | 供 `/api/media/file-rename`、`/api/media/file-delete` 调用；工程外文件一律拒绝（前端只解除引用）；单测 3 项 |
+| `crates/server/src/video_store.rs` | infra | 本地素材库：流式上传视频/贴图/媒体到 `projects/.moworkshop/{videos,textures,media}`、按名解析、视频改名/超级键/移除引用（`@video/` 写入 `video_meta.json` 的 `detached`，不删媒体；`@/` 只解除当前稿引用） | lib、std::net/fs | 媒体流式上传不缓冲整文件；按扩展名+文件头校验（音频含 mp3/wav/flac/ogg/m4a/m4b/aac/opus/wma/aiff/aif）；不自动改工程 |
+| `crates/server/src/asset_files.rs` | infra | 受管素材显式改名，扩展名、同名及目录限制；不提供磁盘删除 | `App`、`canonical`、`video_store::media_dir` | `/api/media/file-rename`；旧文件删除接口的原件保护回归 |
 | `crates/server/src/workshop.rs` | feature | 创意工坊模板包：列表/发布/套用/删除；模板存 `projects/.moworkshop/templates/`；meta 兼容回声 `main.rgint` | kernel::model、lib | 3 个单测；内置预设 + 用户模板；套用替换当前 doc |
 | `crates/server/src/xlsx.rs` | infra | `.xlsx` 角色表 → 回声九列 TSV（zip + 最小 XML 扫描；中英文列别名；缺列补 `NA`/0） | zip crate | 3 个单测；不引入额外 XML 依赖 |
 | `crates/server/src/explorer.rs` | feature/infra | 内置素材资源管理器只读接口：`/api/fs/list` 列目录（目录优先、名称排序、最多 3000 项、快速访问/磁盘）、`/api/fs/preview` 返回图片/音频 data URL（24/16MiB 上限）；路径默认目录、隐藏文件过滤、路径清理 | serde_json、std::fs | 4 个单测；同源保护；不写文件 |
@@ -192,7 +192,7 @@
 | `frontend/js/stage.js` | 入口/控制器（渲染） | 舞台 Canvas 2D 渲染与播放：`MW.Stage`（draw/proof/renderFrame/movieFrame/thumb/hitTest/line preview + 预览自动语音 `playPreviewVoice`/`hidePreviewVoice`/文本测量/字体）、`MW.StageSound`、透明层过滤 `layerAllowedFor`（组级+逐槽位）、图层槽位消费、独立 Am/Bb 转场、放置延时转场、交叉溶解混合、视频超级键 `keyedVideo`（HSV 色度抠像+溢色中和+边缘收缩/羽化+查找表，含取色 helper）、GIF 立绘/背景按项目全局帧取帧（角色首次出场为时钟 0，跨句连续不从头）、`Sound.tracks` 消费 `seg.audio`、缓存/预加载 | `MW.EchoOrder`、`MW.FrameLayout`、`MW.SceneEngine`、`MW.StageDomain`、`MW.Features.Stage.*`、`MW.StagePro` | 2558 行（原 5049 行）；预览=出片共用；第 44 轮把绘制/命中/声音/交互等拆到 `features/stage/` 21 个模块（`MW.Features.Stage.*`），控制器保留组合/派发与 `MW.Stage` 入口；既有 `domain/stage-math.js` 与 `background-painters/bubble-geometry/gif-frames/interactive-preview` 继续使用 |
 | `frontend/js/stage-pro.js` | feature | 专业画布编辑辅助：坐标可视化、构图检查、吸附、多选/组合变换、锁定、副屏浮动工作区；`MW.StagePro` | `MW.Stage`、`MW.FrameLayout`、`MW.Dialogs` | 检查器只读，用户主动操作才写回；覆盖层不进入导出 |
 | `frontend/js/scene-engine.js` | domain/feature | 演出模板 v1 引擎：`decode/encode/pose/flipState/setFlipKey/trimFlipKeys/validateGroups/retimeRegion/retime/framePlan/render/playCue/...`；`MW.SceneEngine` | `MW.Rules`、`MW.Stage.compositeTools`、`MW.Containers` | 未知字段保守往返；帧整数/区间左闭右开；测试 `test_scene_roundtrip/flip.mjs` |
-| `frontend/js/echo-normal.js` | 入口/控制器（普通模式） | 回声普通模式工作台：媒体库/角色配置/剧本页/画布/属性面板/IPW/变体条、项目卡、导入/重定位/属性对话框；画布右键「适配画布大小」(contain)、「填充画布大小」(cover)、「恢复适配前位置」（会话态 `S.fitRestore`，撤销/切工程清空）；音频页底部保留【音效】【背景音乐】【音效魔术师】，音频属性“音效魔术师→用途”默认【不定义】并按素材记忆用途草稿，支持 mp3/wav/flac/ogg/m4a/m4b/aac/opus/wma/aiff/aif；角色差分页对齐回声工坊（列表式差分、绿色标题条、右侧 角色/媒体/语音/自定义 分组、自定义列 添加+/删除-、底部仅【角色差分】、右键菜单 全选/删除/复制/粘贴/粘贴（上方）/粘贴属性/保存/排序：按名称/立绘/气泡/语音）；路径类“选择”直接弹系统资源管理器（一次选择+一次选文件，取消不改）；音源选择弹窗 `openVoiceChooser` 按回声工坊 `GUI_VoiceChooser` 重做（标题/五服务页签/音源与语速语调行/Azure 风格强度扮演/测试文本/四等宽按钮）；视频媒体页 `videoCardHTML`/`videoBody`/`videoRightHTML`/`footerHTML` 复用三栏布局，底部按钮统一 `.variant` + 图标，右键含插入/复制路径/删除视频（确认后删文件并刷新列表），列表只显示用户导入/自备视频；`window.MWEcho` + `debug` | `MW.*`、`MW.MediaCodec`、`MW.CanvasFit`、`MW.Features.EchoNormal.*`、`MW.RGLEditor`、`MW.Stage` | 2824 行（原 5476 行）；第 44 轮新增 6 个 `features/echo-normal/` 模块（共 9 个，`MW.Features.EchoNormal.*`）；状态 `S` 为模块内局部（非 `MW.S`） |
+| `frontend/js/echo-normal.js` | 入口/控制器（普通模式） | 回声普通模式工作台：媒体库/角色配置/剧本页/画布/属性面板/IPW/变体条、项目卡、导入/重定位/属性对话框；画布右键「适配画布大小」(contain)、「填充画布大小」(cover)、「恢复适配前位置」（会话态 `S.fitRestore`，撤销/切工程清空）；音频页底部保留【音效】【背景音乐】【音效魔术师】，音频属性“音效魔术师→用途”默认【不定义】并按素材记忆用途草稿，支持 mp3/wav/flac/ogg/m4a/m4b/aac/opus/wma/aiff/aif；角色差分页对齐回声工坊（列表式差分、绿色标题条、右侧 角色/媒体/语音/自定义 分组、自定义列 添加+/删除-、底部仅【角色差分】、右键菜单 全选/删除/复制/粘贴/粘贴（上方）/粘贴属性/保存/排序：按名称/立绘/气泡/语音）；路径类“选择”直接弹系统资源管理器（一次选择+一次选文件，取消不改）；音源选择弹窗 `openVoiceChooser` 按回声工坊 `GUI_VoiceChooser` 重做（标题/五服务页签/音源与语速语调行/Azure 风格强度扮演/测试文本/四等宽按钮）；视频媒体页 `videoCardHTML`/`videoBody`/`videoRightHTML`/`footerHTML` 复用三栏布局，底部按钮统一 `.variant` + 图标，右键含插入/复制路径/移除视频引用（确认后只改列表和当前稿），列表只显示用户导入/自备视频；`window.MWEcho` + `debug` | `MW.*`、`MW.MediaCodec`、`MW.CanvasFit`、`MW.Features.EchoNormal.*`、`MW.RGLEditor`、`MW.Stage` | 2824 行（原 5476 行）；第 44 轮新增 6 个 `features/echo-normal/` 模块（共 9 个，`MW.Features.EchoNormal.*`）；状态 `S` 为模块内局部（非 `MW.S`） |
 | `frontend/js/rgl-editor.js` | feature/入口（编辑器） | 普通模式源码编辑器：行号/高亮镜像、TAE 联想 `MW.api.snippets`、右键菜单、诊断标红、行内预览（右键预览自动播本句台词 `playVoice`）、中文指令显示/还原；左侧工具栏保留保存/撤回/重做/查找、预览/音效魔术、导出 PR/视频、星标/智能导入（已移除试听当前台词/配音台/插入指令图标，指令插入走 Tab 键）；`MW.RGLEditor` | `MW.api`、`MW.CommandZh`、`MW.Stage`、`MW.on` | 953 行（原 1789 行）；第 44 轮拆出 `features/editor/` 的 `rgl-highlight/rgl-context/rgl-completion.js`（另有既存 `sound-chips.js`）；值/菜单对齐原版 `GUI_Snippets`/`CodeView`；`rgl-editor.css` 分开结构/视觉 |
 | `frontend/js/char-stage.js` | feature | 角色表情管理与语义站位：`MW.PosState`（`# mw-pos:` 解析/写入）、`MW.CharStage`（缩略网格、`posSectionHTML`、`openCharStudio`） | `MW.S`、`MW.Dialogs`、`MW.Stage` | 站位注释跨模式/导出/导入同步 |
 | `frontend/js/diff-batch.js` | feature | 角色总表/单角色批改弹窗：`labels/kinds`、行解析/校验、一次事务提交 | `MW.S`、`MW.esc`、`MW.toast` | 行号只对弹窗打开时快照有效；与 server `characters.rs` 校验对齐 |
@@ -222,7 +222,7 @@
 | `frontend/js/project-home.js` | feature/入口 | 首页/最近工程入口：`MW.Home.shouldStart/show/enter/remember`；清除历史不删项目/源工程/媒体 | `MW.S`、`MW.api`、`MW.Composer` | 首页显隐由 `body[data-home]`/CSS 控制 |
 | `frontend/js/global-search.js` | feature | 全局搜索 / 命令面板 Ctrl/⌘+Shift+P：章节/片段/台词/指令/资源 + `MW.Commands` 注册表命令收集、分组/命中高亮、快捷键显示、源码/正文、点击定位或执行命令 | `MW.S`、`MW.line`/`segment`、`MW.Commands`、`MW.Dialogs`? | 所有模式共用；AVG 跟随选中 |
 | `frontend/js/ui-state.js` | feature | 统一状态组件与表单校验（`MW.UIState`）：空态/加载/错误/骨架/进度/取消/错误提示/数值范围步进校验 | `MW.toast` | 样式在 `components/ui-state.css`；只用主题 token |
-| `frontend/js/video-library.js` | feature | 共享视频库：上传（`/api/perf/upload-video`）/刷新/列表/插入/右键删除（`remove` 调 `/api/perf/delete-video`）；列表项可拖入时间轴（payload video）；`MW.VideoLibrary` | `MW.api`、`MW.Timeline.openAddVideo`、`MW.LibraryDrop`、`MW.showContext` | 导入只存素材，选择“插入”或拖入才改剧本；视频列表排除离线出片产物 |
+| `frontend/js/video-library.js` | feature | 共享视频库：上传（`/api/perf/upload-video`）/刷新/列表/插入/右键移除引用（`remove` 调 `/api/perf/detach-video`，复用撤销与行迁移）；列表项可拖入时间轴（payload video）；`MW.VideoLibrary` | `MW.api`、`MW.Timeline.openAddVideo`、`MW.LibraryDrop`、`MW.showContext` | 导入只存素材，选择“插入”或拖入才改剧本；视频列表排除离线出片产物 |
 | `frontend/js/sequences.js` | feature | 总剪辑台/作品轨道：解析/编辑 `# mw-sequence:` 与 `# mw-global:` 注释，预览后一次撤销；`MW.Sequences` | `MW.Dialogs`、`MW.Timeline`、`MW.mutateScript` | 序列头之间仍是普通剧本，行号指回原稿 |
 | `frontend/js/dialog-design.js` | feature | 对话框设计器：校验 `# mw-dialog:` 中文数值/枚举并生成/编辑注释；`MW.Dialogs` 打开 | `MW.S`、`MW.Dialogs`、`MW.Atelier`、`MW.Stage`/`scene-engine` | 不执行样式字符串/用户代码；字体枚举安全映射 |
 | `frontend/js/smart-project.js` | feature | 智能建项弹窗：格式识别/分集/角色分配/模板，生成独立工程后再询问打开；`Dialogs.openSmart` | `MW.Dialogs`、`MW.api`、`MW.Atelier` | 输入与当前工程隔离；生成不切稿 |
@@ -397,7 +397,7 @@
 | `tools/test_editor_fixes.py` | script（测试） | 编辑器修复回归：AVG 方括号/源码标签/剧本列表/时长文案、专业模式剧本卡片与默认回声工坊主题、素材箱选中不改稿+时间轴右键替换、时间轴定位稳定/Ctrl+K/Delete、背景视频裁切、超级键抠像与循环 | Python、Playwright+msedge、`MW_TEST_*` | **本轮新增**；已加入 CI 与云构建上传清单；默认经 `release_paths`，需新服务端与工作区前端 |
 | `tools/test_editor_round8.py` | script（测试） | 第二轮回归：默认主题跟随系统、共享卡片/多角色“旁白，山崎”/右键定位、AVG 下方面板移除、层级轨道展开/全轨道/zorder 排序联动、裁剪删除同步、素材拖入默认 3 秒+左右边缘裁剪 | Python、Playwright+msedge、`MW_TEST_*` | **本轮新增**；已加入 CI 与云构建上传清单；含新旧内核背景/音乐时长验证 |
 | `tools/test_editor_round10.py` | script（测试） | 第十轮回归（5 条，每条独立跑、失败截图进 `qa-report/`）：鼠标中键拖动防护、眨眼回神柔边、文字混合选项多重描边、时间轴自定义轨道（层级/排序/图片视频音频）、视频静音与循环（不循环/从头/倒退） | Python、Playwright+msedge、`MW_TEST_*` | **本轮新增**；已加入云端 `editor` 回归组与云构建上传清单 |
-| `tools/test_editor_round9.py` | script（测试） | 第九轮回归（8 条）：剧本卡片声音条目、时间轴音效块按实际长度、演出台结尾还原、效果栏目带内置预设、素材库窗口外拖入与右键改名 / 删除、倍速到 3×、右键定位到各自源码、各模式记住自己的位置 | Python、Playwright+msedge、`MW_TEST_*` | 已加入云端 `editor` 回归组 |
+| `tools/test_editor_round9.py` | script（测试） | 第九轮回归（8 条）：剧本卡片声音条目、时间轴音效块按实际长度、演出台结尾还原、效果栏目带内置预设、素材库窗口外拖入与右键改名 / 移除定义保留音频、倍速到 3×、右键定位到各自源码、各模式记住自己的位置 | Python、Playwright+msedge、`MW_TEST_*` | 已加入云端 `editor` 回归组 |
 | `tools/test_parity_text_prefs.py` | script（测试） | Echo 文本/媒体/偏好对齐：偏好默认值/迁移/旧别名/非法值回退 + Node VM 运行 `preferences.js` | Python、Node、本机 `回声工坊源码参考/` | **本轮新增**；本机对齐验收，不依赖用户工程 |
 | `tools/test_workspace_views.py` | script（测试） | 工作区视图切换回归 | Python、Playwright+msedge、`MW_TEST_*` | 隔离服务/临时工程 |
 | `tools/test_richtext_rules_ui.py` | script（测试） | 共享规则/文字外观/输入对齐真实浏览器回归 | Python、Playwright+msedge、`MW_TEST_SERVER`（必填）、`MW_TEST_FRONTEND`、`MW_TEST_OUT` | 默认截图输出到 `交接文档/验收截图-...`，建议改临时目录 |
@@ -631,7 +631,7 @@
 | `props-form.js` | 属性面板 HTML 表单控件（行/下拉/路径/颜色）、文字混合选项编辑器、角色差分属性面板、内联值编辑 |
 | `char-page.js` | 角色页模型与差分卡交互：角色组/行查找、立绘/动画解析、差分多选/复制/粘贴/删除/排序/右键菜单、角色/差分重命名、音源选择弹窗 |
 | `media-tools.js` | 媒体库工具：批量添加弹窗、外部文件拖放导入、元素复制/粘贴、媒体重命名/广播、属性复制/粘贴、属性弹窗 DOM 绑定 |
-| `video-page.js` | 视频媒体页：库列表/搜索/卡片、预览画布、属性面板（播放偏好+Ultra Key）、超级键草稿/绘制/应用、视频重命名/删除、底栏操作、DOM 绑定与视频页签键盘处理 |
+| `video-page.js` | 视频媒体页：库列表/搜索/卡片、预览画布、属性面板（播放偏好+Ultra Key）、超级键草稿/绘制/应用、视频重命名/移除引用、底栏操作、DOM 绑定与视频页签键盘处理 |
 | `episodes.js` | 剧本文件（分集）页逻辑：激活剧本页签、新建分集草稿、分集右键菜单、排序/删除与切换/打开分集 |
 | `dialogs-io.js` | 普通模式弹窗与 IO：工程设置、导出媒体/剧本菜单、原生文件/路径选择、媒体重定位（找回缺失素材）弹窗与自动检查 |
 
@@ -1235,3 +1235,11 @@
 | `crates/kernel/src/features/rgpj/{import,export}.rs` | 共享表只转换一次，逐集转换正文、行扩展和标记，`rgpj.rs` 导出接口。 |
 | `frontend/index.html`、`frontend/js/{core,main,project-home,stage,dialogs,infra/http}.js`、`features/{echo-normal/episodes,dialogs/project-extra}.js` | 提前发起首屏数据、一次性消费索引、声音按需解锁；传来源与当前稿，成功后更新界面；不在 JS 拼工程。 |
 | `tools/test_round156_project_bundle.py`（新增）、`test_round112_project_guard.py`、`test_round116_portable_export.py` | 隔离 Edge、两台本机服务，真改名、另存、冲突、跨库往返、原件不变与序列重开；登记在 `cloud_branch.py` 和 `cloud_regression.py` 的 `ui` 组。 |
+
+## 第 157 轮 · 重名弹窗与底部状态
+
+| 位置 | 入口 | 维护约束 |
+|---|---|---|
+| `crates/server/src/{project_session,project_store}.rs`、`infra/http/routes_perf.rs` | `NameConflict`、`free_copy_name`、`write_checked`、`publish_new` | 目录查重、版本、备份和整本写入在 Rust。 |
+| `frontend/js/{core,dialogs}.js`、`features/dialogs/project-extra.js`、`features/echo-normal/episodes.js`、`css/components/feedback.css` | `saveWithChoice`、`resolveSaveConflict` | 只显示一个浮窗，取消不切集或丢稿。 |
+| `frontend/index.html`、`js/project-home.js`、`js/features/guide/changelog.js`、`css/components/{workspace-views,changelog}.css` | `.home-status`、`refreshVoice` | 版本入口不依赖更新数据，状态只代表 `dubbing::local_status`。 |

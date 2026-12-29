@@ -19,6 +19,9 @@ pub(crate) fn route_get(raw_path: &str, app: &App) -> (u16, &'static str, Vec<u8
             _ => {}
         }
     }
+    if path == "/api/voice/status" {
+        return json_ok(dubbing::local_status());
+    }
     if path == "/api/health" {
         let secs = app.started.elapsed().as_secs();
         return json_ok(

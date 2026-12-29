@@ -183,6 +183,15 @@ fn cloud_voice_entry(service: &str, voice: &str) -> Option<&'static CloudVoice> 
         .find(|v| v.service.eq_ignore_ascii_case(service) && v.voice == voice)
 }
 
+/// 首页只检测本机合成音源，不加载云端目录、不发送凭据或发起付费合成。
+pub(super) fn local_status() -> Value {
+    match system::voices() {
+        Ok(voices) if !voices.is_empty() => json!({"ok":true,"state":"online","count":voices.len()}),
+        Ok(_) => json!({"ok":true,"state":"offline","reason":"没有检测到系统语音包"}),
+        Err(reason) => json!({"ok":true,"state":"unavailable","reason":reason}),
+    }
+}
+
 pub fn catalog() -> Value {
     let cloud: Vec<Value> = cloud_catalog_rows()
         .iter()

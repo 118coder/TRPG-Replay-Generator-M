@@ -15,11 +15,11 @@
 | `routes_core.rs` | `/api/media/relink`、`/api/movie`、`/api/rules`、`/api/compile`、`/api/export`、`/api/frame-manifest`、`/api/encode`、`/api/video-to-mp4`、`/api/project/pack` |
 | `routes_workshop.rs` | `/api/workshop/list`、`/api/workshop/publish`、`/api/workshop/apply`、`/api/workshop/delete`、`/api/import`、`/api/remap`、`/api/assistant`、`/api/rgpj/open`、`/api/rgpj/save`、`/api/rename` |
 | `routes_ai.rs` | `/api/ai/models`（识别外部接口模型列表）、`/api/ai/chat`（聊天代理，支持 Chat Completions / Anthropic Messages / Responses / Google Interactions / Google generateContent；绕开浏览器 CORS） |
-| `routes_perf.rs` | `/api/perf/render`、`/api/perf/parse`、`/api/perf/save`、`/api/perf/delete`、`/api/perf/probe`、`/api/perf/rename-video`、`/api/perf/video-key`、`/api/media/file-rename`、`/api/media/file-delete`、`/api/snippets`、`/api/project/save`、`/api/project/delete`、`/api/fix`、`/api/audio/envelope`、`/api/audio/probe`、`/api/audio/convert`、`/api/asset/frames`、`/api/dialog/pick`、`/api/fs/list`、`/api/fs/preview`、`/api/mcp` |
-| `asset_files.rs` | 素材库文件的改名 / 删除规则（只动「应用管得到」的文件：上传进 `projects/.moworkshop/media` 的和当前工程目录里的；工程外的外部文件一律拒绝），供上面两个 `/api/media/file-*` 路由调用 |
+| `routes_perf.rs` | `/api/perf/render`、`/api/perf/parse`、`/api/perf/save`、`/api/perf/delete`、`/api/perf/probe`、`/api/perf/rename-video`、`/api/perf/detach-video`、`/api/perf/delete-video`、`/api/perf/video-key`、`/api/media/file-rename`、`/api/media/file-delete`、`/api/snippets`、`/api/project/save`、`/api/project/delete`、`/api/fix`、`/api/audio/envelope`、`/api/audio/probe`、`/api/audio/convert`、`/api/asset/frames`、`/api/dialog/pick`、`/api/fs/list`、`/api/fs/preview`、`/api/mcp` |
+| `asset_files.rs` | 只保留受管素材改名。媒体移除不得走磁盘删除。 |
 | `lib.rs`（流式上传，非 JSON） | `POST /api/media/upload?name=`、`POST /api/perf/upload-video?name=`、`POST /api/perf/upload-texture?name=`（请求体为原始字节，见 6.2） |
 
-跨站保护：`/api/movie`、`/api/media/relink`、`/api/media/file-rename`、`/api/media/file-delete`、`/api/dialog/pick`、`/api/fs/list`、`/api/fs/preview`、`/api/audio/convert`、`/api/ai/models`、`/api/ai/chat`、`/api/perf/rename-video`、`/api/perf/video-key`、部分 `/api/mcp` 写操作以及 `/api/media/scan`、`/api/media/check` 会校验 `Origin`（允许本机同端口、`tauri://localhost` 等 Tauri 来源），否则返回 `403 E_ORIGIN`。
+跨站保护：`/api/movie`、`/api/media/relink`、`/api/media/file-rename`、`/api/media/file-delete`、`/api/dialog/pick`、`/api/fs/list`、`/api/fs/preview`、`/api/audio/convert`、`/api/ai/models`、`/api/ai/chat`、`/api/perf/rename-video`、`/api/perf/detach-video`、`/api/perf/delete-video`、`/api/perf/video-key`、部分 `/api/mcp` 写操作以及 `/api/media/scan`、`/api/media/check` 会校验 `Origin`（允许本机同端口、`tauri://localhost` 等 Tauri 来源），否则返回 `403 E_ORIGIN`。
 
 ## 1. 读取
 
@@ -42,9 +42,10 @@
 | GET | `/api/pack/download?name=` | 下载已打包的工程 zip（服务端 URL 解码 + 路径校验） |
 | GET | `/api/perf/videos`、`/api/perf/catalog` | 演出台/媒体视频列表（每项含已保存的 `superkey` 视频资产抠像设置；只列用户导入/工程内自备视频，自动排除 `成片/` 目录和 `成片-`/`黑白蒙版-` 导出产物）、效果/指令/预设模板目录（`items` 合并内置与用户条目；内置条目带 `builtIn:true`、`source:"builtin"` 与 `doc` 参数说明） |
 | POST | `/api/perf/rename-video` | 普通模式视频页改名：`{ path, newName }`；重命名工程视频文件并同步移动超级键元数据，返回 `{ path, name, oldPath }` |
-| POST | `/api/perf/delete-video` | 普通/专业视频库删除：`{ path }`（`@video/...` 素材库视频或工程内 `@/...` 视频，同源保护）；从磁盘删除视频文件并清理 `video_meta.json` 超级键记录，返回 `{ ok, path }` |
+| POST | `/api/perf/detach-video` | `{path,rgl}` 同源、写隔离。Rust 返回 `{ok,path,lines,relocate,removed}`：当前稿余下的行、按旧行序排列的新行号（0 表示移除）、视频片段数。`@video/` 在共享列表中隐藏，`@/` 只处理当前稿；保留文件及超级键。未保存时不直接写工程。 |
+| POST | `/api/perf/delete-video` | 退役；旧客户端请求一律 `403 E_MEDIA_PROTECTED`，不改文件或列表。 |
 | POST | `/api/media/file-rename` | 专业素材库右键「重命名」：`{ path, newName }`（`@/...` 工程内相对写法或素材库 / 工程目录内的绝对路径，同源保护）；只改应用管得到的文件，文件名里的非法字符换成下划线、没写扩展名自动补原扩展名；返回 `{ ok, unchanged, path, name, oldPath }`（传进来是 `@/` 写法，返回的 `path` 也是 `@/`）；同名已存在 / 工程外文件 / 非素材扩展名返回 `400` |
-| POST | `/api/media/file-delete` | 专业素材库右键「删除」：`{ path }`（规则同上）；从磁盘删除该素材文件，返回 `{ ok, path }`；工程外的外部文件拒绝（前端只解除引用、不碰原件） |
+| POST | `/api/media/file-delete` | 退役；一律 `403 E_MEDIA_PROTECTED`。普通和专业素材库均只解除媒体定义。 |
 | POST | `/api/rename` | 素材/角色/差分更名广播：`{ doc, kind, old, new, mediaType?, charName? }`；`kind=media` 走内核 `rename_media_checked`：先校验旧定义唯一、新名不与现有素材/内置节奏音冲突、三段文本可解析且音频引用归属可确认，再只替换 `<dialog>` 音效框与全局/预设/角色头节奏音里的精确素材名（不碰同名普通文字和其他资源）；校验失败返回 `400 E_RENAME` 且不改动任何内容（错误信息带“未做任何修改”） |
 | POST | `/api/perf/video-key` | 保存视频资产超级键：`{ path, key, keycolor, tolerance, softness, spill }` → `{ path, superkey }`（存储于 `projects/.moworkshop/video_meta.json`） |
 | POST | `/api/perf/save` | 保存用户预设/指令/演出模板：`{ item }`（`kind = preset / command / template`）；返回的 `items` 为内置条目与用户条目的合并结果（同 id 用户条目覆盖内置） |
@@ -101,9 +102,9 @@
 
 | 方法 | 路径 | 请求 | 说明 |
 |---|---|---|---|
-| POST | `/api/project/save` | `{name, doc, action?, projectName?, portablePath?, originPath?, mediaSource?, episode?, episodes?, newEpisode?, overwrite?}` | 保存完整 v3，返回 `{path,name,title,episode,episodes,bundle,renamedFrom}`；参数见第 156 轮。 |
+| POST | `/api/project/save` | `{name, doc, action?, projectName?, portablePath?, originPath?, mediaSource?, episode?, episodes?, newEpisode?, fork?, overwrite?, overwriteRevision?}` | 保存完整 v3，返回 `{path,name,title,episode,episodes,bundle,renamedFrom,detached}`；见第 156、157 轮。 |
 | POST | `/api/project/episodes` | `{ name, action:"reorder"|"delete", order?, episode? }` | 对本地完整 `.emprojects` 调整 `episodes` 顺序或删除整集（至少保留一集），返回 `{name, episodes, changed, removed}` |
-| POST | `/api/project/delete` | `{ name }` | 删除 `projects\<name>.emprojects`，同时清理同名旧版文件夹工程 |
+| POST | `/api/project/delete` | `{ name }` | 仅删除选中的 `.emprojects`；无单文件时仅移除可解析的旧工程 `project.json`。不删目录、素材、同名另一份工程或外部 `.rgpj`。 |
 | POST | `/api/project/pack` | `{doc, ...工程来源}` | 生成便携工程 ZIP（`<工程名>/<工程名>.emprojects` + `media/...` + `README.txt` + `素材索引.json`）并离线彩排；返回 `{path, files, bytes, skipped, rehearsal, downloadUrl}` |
 | POST | `/api/rgpj/open` | `{ path?, episode?, inspectOnly? }` | 打开/切换回声工程剧集；正常返回 `{doc, summary, diagnostics, episodes, episode, sourcePath}`；`inspectOnly:true` 只返回 `{episodes, episode, sourcePath}` |
 
@@ -378,6 +379,12 @@ try {
 
 ## 第 156 轮 · 工程来源与写操作
 
-- `/api/project/save` 的 `action`：`inspect` 仅传 name，返回规范名和是否存在；`save` 保存；`copy` 另存；`rename` 迁移库内工程；`addEpisode` 传 `newEpisode`，保存当前集并在同一文件新增，返回新选中集。指定覆盖须明确 `overwrite:true`，不能用它覆盖改名目标。冲突时读取 HTTP 409 的 `error.code` / `error.message`，不要当成成功后修补目录。
+- `/api/project/save` 的 `action`：`inspect` 仅传 name，返回规范名和是否存在；`save` 保存；`copy` 另存；`rename` 迁移库内工程；`addEpisode` 传 `newEpisode`，保存当前集并在同一文件新增，返回新选中集。重名处理见第 157 轮。冲突时读取 HTTP 409 的 `error.code` / `error.message`，不要当成成功后修补目录。
 - `/api/export` 的 `format: "rgpj"` 与 `/api/project/pack` 和保存共用来源：库内 `projectName`、已打开解压包 `portablePath`、已打开回声 `originPath` 三选一，加 `episode` 和 `episodes`。`doc` 是当前稿，服务器读取其他集；不要提交前端合成的 `docs`。未保存的单稿没有来源；声明多集却无来源会失败。原件写回仍为 `/api/rgpj/save`。
 - `GET /api/bootstrap` 含最近项目和回声列表，`server.defaultEpisode` 提供默认分集名，本机首集继续使用原来空集名的恢复点键。`GET /api/sample` 在示例同名已存在时建议未占用的标题，不覆盖现有工程；`localBundle.startup` 仅指启动指定打开。便携响应带 `portable:true`；切集按原路径打开，保存后改用响应里的本机路径。`GET /api/project/load` 的 `readOnly=1` 不切换活动工程。
+
+## 第 157 轮 · 同名确认与本机语音
+
+- `POST /api/project/save`：HTTP 409 且 `error.code=E_CONFLICT`、`error.reason=nameOccupied` 才显示三选一。`error.name` 是实际目标，`copyName` 是服务建议名，`revision` 是该版本文件的 SHA-256，不能安全覆盖时为 null。普通保存已打开的本机原稿不触发；对本机原稿显式同名另存仍需确认。其他 409（例如工程已移动）不得当作重名重试。
+- 用户取消则不再提交；选择副本时保留原请求并加 `fork:true`，服务在写锁内重新找空位并独占发布。明确覆盖才发 `overwrite:true,overwriteRevision:<revision>`；过期、缺少版本或备份失败一律拒绝。冲突改名转为另存，不同时删除另一份来源文件。客户端用返回的实际名称与 `detached` 更新来源。原 `.rgpj` 文件不在覆盖范围。
+- `GET /api/voice/status` 返回 `{ok:true,state:"online",count}` 或 `{ok:true,state:"offline"|"unavailable",reason}`。仅指 Windows 本机音源，不代表用户启用朗读或云端可用。

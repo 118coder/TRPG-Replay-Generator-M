@@ -23,10 +23,11 @@
       queue = task.catch(() => {});
       return task;
     }
-    function showOne({ title = '摸工坊', message = '', defaultValue = null, kind = 'confirm' }) {
+    function showOne({ title = '摸工坊', message = '', defaultValue = null, kind = 'confirm', canOverwrite = false }) {
       return new Promise((resolve) => {
         const root = host();
         const promptMode = kind === 'prompt';
+        const conflict = kind === 'projectConflict';
         const prevFocus = document.activeElement;
         let done = false;
         const finish = (value) => {
@@ -40,13 +41,14 @@
         };
         root.innerHTML = `<div class="native-dialog" role="alertdialog" aria-modal="true" aria-label="${esc(title)}" data-modal-overlay="1">
           <div class="nd-mask"></div>
-          <div class="nd-box">
+          <div class="nd-box${conflict ? ' nd-project-conflict' : ''}">
             <div class="nd-title">${esc(title)}</div>
             <div class="nd-msg">${esc(message).replace(/\n/g, '<br>')}</div>
             ${promptMode ? `<input class="input nd-input" id="ndInput" value="${esc(defaultValue == null ? '' : defaultValue)}">` : ''}
             <div class="nd-foot">
               <button class="btn ghost" data-r="0">取消</button>
-              <button class="btn primary" data-r="1">确定</button>
+              ${conflict ? `<button class="btn" data-r="overwrite" ${canOverwrite ? '' : 'disabled'}>覆盖原工程</button>
+              <button class="btn primary" data-r="copy">保存为副本</button>` : '<button class="btn primary" data-r="1">确定</button>'}
             </div>
           </div>
         </div>`;
@@ -55,6 +57,7 @@
         if (mask) mask.onclick = () => finish(promptMode ? null : false);
         const box = root.querySelector('.nd-box');
         box.querySelectorAll('[data-r]').forEach((b) => b.onclick = () => {
+          if (conflict) return finish(b.dataset.r === '0' ? null : b.dataset.r);
           const ok = b.dataset.r === '1';
           if (!ok) return finish(promptMode ? null : false);
           if (promptMode) { const v = root.querySelector('#ndInput').value; finish(v); }
@@ -76,11 +79,13 @@
             // 若焦点在某个按钮上，让按钮自身 click 生效（避免在「取消」按钮按回车却误确认）
             if (e.target && e.target.closest && e.target.closest('button[data-r]')) return;
             e.preventDefault(); e.stopPropagation();
-            if (promptMode) finish(root.querySelector('#ndInput').value); else finish(true);
+            if (conflict) finish('copy');
+            else if (promptMode) finish(root.querySelector('#ndInput').value); else finish(true);
           }
         };
         document.addEventListener('keydown', onKey, true);
-        setTimeout(() => { const el = promptMode ? root.querySelector('#ndInput') : root.querySelector('.btn.primary'); if (el) { el.focus(); if (el.select) el.select(); } }, 40);
+        const focus = () => { if (done) return; const el = box.querySelector(promptMode ? '#ndInput' : '.btn.primary'); el?.focus(); el?.select?.(); };
+        if (conflict) focus(); else setTimeout(focus, 40);
       });
     }
     const hasTauri = () => !!(window.__TAURI_INVOKE__ || window.__TAURI_INTERNALS__?.invoke || window.__TAURI__?.core?.invoke);
@@ -122,6 +127,7 @@
       return [];
     }
     return {
+      projectConflict: (message, canOverwrite) => show({ message, title: '已有同名工程', kind: 'projectConflict', canOverwrite }),
       confirm: (message, title) => show({ message, title: title || '确认', kind: 'confirm' }),
       prompt: (message, defaultValue, title) => show({ message, defaultValue, title: title || '输入', kind: 'prompt' }),
       alert: (message, title) => show({ message, title: title || '提示', kind: 'confirm' }).then(() => undefined),
@@ -299,7 +305,7 @@
     return '';
   }
   // 演出台的「示例画面」只是临时换上来看的：这时候绝不能把示例当成用户的工程存盘或导出
-  const WRITE_API = /^\/api\/(voice\/edit|pr\/handoff|project\/(save|pack|delete|backups|episodes)|rgpj\/save|export|import|rename|remap|fix|video-to-mp4|movie|encode|frame-manifest|perf\/rename-video|perf\/delete-video|perf\/video-key|media\/file-rename|media\/file-delete)\b/;
+  const WRITE_API = /^\/api\/(voice\/edit|pr\/handoff|project\/(save|pack|delete|backups|episodes)|rgpj\/save|export|import|rename|remap|fix|video-to-mp4|movie|encode|frame-manifest|perf\/rename-video|perf\/detach-video|perf\/video-key|media\/file-rename)\b/;
   const http = MW.Infra.createHttp({
     baseURL,
     guard(path) {
@@ -323,7 +329,7 @@
         return r;
       },
       (e) => {
-        if (!/^\/api\/logs\//.test(String(path || ''))) {
+        if (e?.payload?.error?.reason !== 'nameOccupied' && !/^\/api\/logs\//.test(String(path || ''))) {
           MW.Log?.error('api', `请求失败：${String(path || '').split('?')[0]}`, {
             status: e?.status || 0,
             message: e?.message || String(e),
@@ -400,6 +406,7 @@
   }
   const API = (MW.api = {
     health: () => request('/api/health', undefined, 5000),
+    voiceStatus: () => request('/api/voice/status', undefined, 5000),
     bootstrap: async () => {
       const early=window.__mwEarlyBoot;delete window.__mwEarlyBoot;
       const data=await early;
@@ -492,11 +499,10 @@
     perfProbe: (path, fps) => request('/api/perf/probe', { path, fps }, 20000),
     perfVideos: () => request('/api/perf/videos', undefined, 15000),
     videoRename: (path, newName) => request('/api/perf/rename-video', { path, newName }, 15000),
-    videoDelete: (path) => request('/api/perf/delete-video', { path }, 15000),
+    videoDetach: (path, rgl) => request('/api/perf/detach-video', { path, rgl }, 15000),
     videoKeySet: (path, superkey) => request('/api/perf/video-key', { path, superkey }, 15000),
-    // 专业素材库右键：改 / 删工程内和上传库里的素材文件（外部原件服务端会拒绝）
+    // 专业素材库只有明确改名才动文件；移除素材只改定义。
     assetFileRename: (path, newName) => request('/api/media/file-rename', { path, newName }, 15000),
-    assetFileDelete: (path) => request('/api/media/file-delete', { path }, 15000),
     sample: () => request('/api/sample', undefined, 15000),
   });
 
@@ -1501,14 +1507,31 @@
     }
     return true;
   };
+  // 冲突时原样重发来源和操作，只补用户的选择；由 Rust 决定可用名称、校验目标版本、写整本。
+  MW.saveWithChoice = async (name, doc, mediaSource, intent, interactive = true) => {
+    const current = S.doc;
+    try { return await API.save(name, doc, mediaSource, intent); }
+    catch (err) {
+      const conflict = err.payload?.error;
+      if (!interactive || err.code !== 'E_CONFLICT' || conflict?.reason !== 'nameOccupied') throw err;
+      if (current !== S.doc) return null;
+      const choice = await MW.Dialogs.resolveSaveConflict(conflict);
+      if (!choice || current !== S.doc) return null;
+      const result = await API.save(name, doc, mediaSource, {...intent, ...choice.request});
+      if (choice.guarded) MW.toast('旧版本已留作恢复点；可在首页「恢复点」找回','ok',4200);
+      return result;
+    }
+  };
+  // 取消后保留未存提示，继续编辑同名稿时不反复打断；手动保存随时可以重新选择。
+  const deferredConflicts = new WeakMap();
   // 新增剧本由 Rust 保存原集并创建新集。返回成功后才切换编辑器。
   MW.addEpisode = async newEpisode => {
     if(!S.doc || S.ui.saving || MW.Atelier?.practicing || S.ui.previewDoc)throw Error('请先结束预览、练习或保存');
     const owner=S.doc;
     return MW.replaceProject(async()=>{
       const name=S.localBundle?.name||owner.meta.name||'未命名工程';
-      const r=await API.save(name,owner,S.mediaSource,{...projectContext(),action:'addEpisode',newEpisode});
-      return API.load(r.name,r.episode);
+      const r=await MW.saveWithChoice(name,owner,S.mediaSource,{...projectContext(),action:'addEpisode',newEpisode});
+      return r ? API.load(r.name,r.episode) : null;
     },{keepTabs:true});
   };
   MW.saveProject = async (silent,asName='',options={}) => {
@@ -1517,7 +1540,7 @@
     if (!S.doc) return;
     if (!silent && MW.BattleWorkspace?.flushDatabase()===false) return;
     if (S.ui.previewDoc) return MW.toast('示例画面只是预览，没有需要保存的改动', 'warn');
-    if(S.ui.saving)throw Error('工程正在保存，请稍后再试');
+    if(S.ui.saving){if(!silent)return;throw Error('工程正在保存，请稍后再试');}
     S.ui.saving = true; MW.emit('save-state');
     try {
       const title=S.doc.meta.name||'未命名工程';
@@ -1538,10 +1561,16 @@
         });
       } catch (_) {}
       if(owner!==S.doc)throw Error('已经切换到另一工程，已取消保存');
-      const r=await API.save(name,owner,S.mediaSource,{...context,action,overwrite:!!options.overwrite});
+      const r=await MW.saveWithChoice(name,owner,S.mediaSource,{...context,action},!silent || options.interactive===true);
       if(owner!==S.doc)return r;
+      if(!r){
+        S.ui.saveError=null;
+        if(name===(b?.name && !changedTitle?b.name:title))deferredConflicts.set(owner,title);
+        return null;
+      }
+      deferredConflicts.delete(owner);
       const edited=docSignature(owner)!==sentSig;
-      if(action==='copy'||action==='rename'){
+      if(r.detached){
         S.source=null;
         if(owner.meta.name===title)owner.meta.name=r.title;
       }
@@ -1549,7 +1578,7 @@
       S.episodes=r.episodes;
       S.localBundle={name:r.name,title:r.title,path:r.path,episode:r.episode,episodes:r.episodes};
       MW.Home?.remember({name:r.name,title:r.title,kind:'local',path:r.path},r.renamedFrom);
-      if(action!=='save'){document.title=owner.meta.name+' · 摸工坊';MW.emit('doc');}
+      if(r.detached){document.title=owner.meta.name+' · 摸工坊';MW.emit('doc');}
       if(edited){S.ui.dirty=true;MW.autosave();if(!silent)MW.toast('上一次已保存，新修改还未保存','warn');return r;}
       S.ui.dirty = false;
       savedSig = docSignature(owner);
@@ -1563,7 +1592,7 @@
       S.ui.saving = false;
       S.ui.saveError = e.message;
       MW.emit('save-state');
-      if (!silent) MW.toast('保存失败：' + e.message, 'err');
+      if (!silent) { MW.toast('保存失败：' + e.message, 'err'); return null; }
       throw e;
     } finally { S.ui.saving = false; MW.emit('save-state'); }
   };
@@ -1585,7 +1614,7 @@
       MW.pause();MW.Perf?.exit();
       const owner=S.doc, raw=owner?.rgl;
       const prevSource=S.source, prevBundle=S.localBundle;
-      const r=await load();if(!r?.doc)throw Error('工程为空');MW.EditWorkspace?.restore(r.doc);
+      const r=await load();if(r===null)return false;if(!r?.doc)throw Error('工程为空');MW.EditWorkspace?.restore(r.doc);
       if(owner!==S.doc||raw!==owner?.rgl||MW.Atelier?.practicing)throw Error('打开时原稿有变化，已取消切换，请重试。');
       if(MW.Composer?.active)MW.Composer.exit();
       if(MW.Composer?.pending)await MW.Composer.pending;
@@ -1635,7 +1664,8 @@
   MW.autosave = debounce(() => {
     if (!S.doc || !S.ui.dirty || S.ui.saving || S.ui.previewDoc || MW.Atelier?.practicing) return;
     if (localStorage.getItem('mw.autosave') === 'off') return;
-    MW.saveProject(true).catch(() => {});
+    if (deferredConflicts.get(S.doc)===(S.doc.meta.name||'未命名工程')) return;
+    MW.saveProject(true,'',{interactive:true}).catch(() => {});
   }, 1600);
 
   /* ---------------- Toast ---------------- */

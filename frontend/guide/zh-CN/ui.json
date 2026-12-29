@@ -28,11 +28,16 @@
   "expandToc": "展开标题目录",
   "pagesUnit": "篇",
   "tocTitle": "目录",
-  "tocLead": "按「第一次上手 → 基础教程 → 进阶教程 → 实战训练 → 细节」的顺序学习；遇到问题再查常见问题Q&A。",
+  "tocLead": "按「简介 → 第一次上手 → 基础教程 → 进阶教程 → 实战训练 → 细节」的顺序学习；遇到问题再查常见问题Q&A。",
   "tocColumns": [
     {
       "title": "教程",
       "items": [
+        {
+          "volume": "intro",
+          "icon": "简",
+          "label": "简介"
+        },
         {
           "volume": "first",
           "icon": "首",
@@ -72,11 +77,6 @@
           "doc": "reference/glossary",
           "icon": "词",
           "label": "词条百科"
-        },
-        {
-          "volume": "intro",
-          "icon": "简",
-          "label": "简介"
         }
       ]
     }

@@ -3,7 +3,7 @@
   "locale": "zh-CN",
   "title": "摸工坊使用手册",
   "kicker": "内置离线文档中心",
-  "tagline": "按「第一次上手 → 基础教程 → 进阶教程 → 实战训练 → 细节」由浅入深学习，再按需查常用指令、快捷键与词条。",
+  "tagline": "按「简介 → 第一次上手 → 基础教程 → 进阶教程 → 实战训练 → 细节」由浅入深学习，再按需查常用指令、快捷键与词条。",
   "glossaryDoc": "reference/glossary",
   "homeLinks": [],
   "levels": [
@@ -27,6 +27,22 @@
     }
   ],
   "volumes": [
+    {
+      "id": "intro",
+      "title": "简介",
+      "summary": "介绍摸工坊能做什么、五种模式的分工，以及内置离线手册的目录、搜索、实战课与词条用法。",
+      "orderNote": "本章节包含以下内容：",
+      "items": [
+        {
+          "type": "doc",
+          "id": "intro/overview"
+        },
+        {
+          "type": "doc",
+          "id": "start/readme"
+        }
+      ]
+    },
     {
       "id": "first",
       "title": "第一次上手",
@@ -313,25 +329,17 @@
           "id": "reference/troubleshooting"
         }
       ]
-    },
-    {
-      "id": "intro",
-      "title": "简介",
-      "summary": "介绍摸工坊能做什么、五种模式的分工，以及内置离线手册的目录、搜索、实战课与词条用法。",
-      "orderNote": "本章节包含以下内容：",
-      "items": [
-        {
-          "type": "doc",
-          "id": "intro/overview"
-        },
-        {
-          "type": "doc",
-          "id": "start/readme"
-        }
-      ]
     }
   ],
   "sections": [
+    {
+      "id": "intro",
+      "title": "简介",
+      "items": [
+        "intro/overview",
+        "start/readme"
+      ]
+    },
     {
       "id": "first",
       "title": "第一次上手",
@@ -446,17 +454,36 @@
         "qa/export",
         "reference/troubleshooting"
       ]
-    },
-    {
-      "id": "intro",
-      "title": "简介",
-      "items": [
-        "intro/overview",
-        "start/readme"
-      ]
     }
   ],
   "docs": [
+    {
+      "id": "intro/overview",
+      "file": "docs/intro/overview.md",
+      "section": "intro",
+      "title": "简介",
+      "summary": "摸工坊的定位、五种模式与制作流程。",
+      "tags": [],
+      "mode": "start",
+      "minutes": 4
+    },
+    {
+      "id": "start/readme",
+      "file": "docs/start/readme.md",
+      "section": "intro",
+      "title": "怎样使用手册中心",
+      "summary": "先看搜索、目录、词条、实战课程和离线约定。",
+      "tags": [
+        "开始",
+        "搜索",
+        "目录树",
+        "词条",
+        "实战",
+        "离线"
+      ],
+      "mode": "start",
+      "minutes": 2
+    },
     {
       "id": "first/getting-started",
       "file": "docs/first/getting-started.md",
@@ -1003,33 +1030,6 @@
       ],
       "mode": "reference",
       "minutes": 5
-    },
-    {
-      "id": "intro/overview",
-      "file": "docs/intro/overview.md",
-      "section": "intro",
-      "title": "简介",
-      "summary": "摸工坊的定位、五种模式与制作流程。",
-      "tags": [],
-      "mode": "start",
-      "minutes": 4
-    },
-    {
-      "id": "start/readme",
-      "file": "docs/start/readme.md",
-      "section": "intro",
-      "title": "怎样使用手册中心",
-      "summary": "先看搜索、目录、词条、实战课程和离线约定。",
-      "tags": [
-        "开始",
-        "搜索",
-        "目录树",
-        "词条",
-        "实战",
-        "离线"
-      ],
-      "mode": "start",
-      "minutes": 2
     },
     {
       "id": "courses/move",

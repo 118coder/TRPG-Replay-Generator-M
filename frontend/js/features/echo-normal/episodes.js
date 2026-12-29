@@ -67,7 +67,7 @@
 
   async function ensureEditable(){
     if(!MW.S.localBundle?.portable)return true;
-    try{return !!await MW.saveProject(true);}catch(e){MW.toast(e.message,'warn');return false;}
+    try{return !!await MW.saveProject(true,'',{interactive:true});}catch(e){MW.toast(e.message,'warn');return false;}
   }
   // 只把用户的排序意图发给服务，列表只使用 Rust 实际写入并返回的版本。
   async function updateDirectory(action, args){
@@ -143,7 +143,7 @@
       // 这样来回切集不会误弹“工程未保存”，也不会丢掉刚编辑的内容。
       if (MW.hasUnsavedDocChanges?.() && MW.S.doc && !MW.S.ui.previewDoc) {
         try {
-          await MW.saveProject(true);
+          if(!await MW.saveProject(true,'',{interactive:true}))return;
           const lb = MW.S.localBundle;
           canBundle = !!(lb?.name && (!lb.episodes?.length || lb.episodes.includes(ep)));
         } catch (e) {

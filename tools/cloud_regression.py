@@ -90,7 +90,7 @@ def main():
         with launch() as url:
             check(*PY, 'tools/parity/ui_blink.py', '--base', url)
     elif group == 'ui':
-        tests('guide_content round92_layout round92_guide round92_battle round97_battle round98_battle round99_battle round101_battle round102_battle round104_battle round105_battle round106_battle round108_battle round109_recovery round111_recovery_pack round112_project_guard round113_disk_backups round116_portable_export round156_project_bundle round92_gestures')
+        tests('guide_content round92_layout round92_guide round92_battle round97_battle round98_battle round99_battle round101_battle round102_battle round104_battle round105_battle round106_battle round108_battle round109_recovery round111_recovery_pack round112_project_guard round113_disk_backups round116_portable_export round156_project_bundle round157_conflict_footer round92_gestures')
         with launch() as url:
             check(*PY, 'tools/ui_test.py', '--base', url)
             check(*PY, 'tools/ui_skin/ui_a11y.py', '--base', url)

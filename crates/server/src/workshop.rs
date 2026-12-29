@@ -210,11 +210,15 @@ pub fn remove(projects: &Path, id: &str) -> Result<Value, String> {
     let safe = id
         .strip_prefix("user:")
         .ok_or_else(|| "内建模板不能删除".to_string())?;
-    let dir = templates_dir(projects).join(safe);
-    if !dir.exists() {
-        return Err("模板不存在".to_string());
+    if safe.is_empty() || safe.trim_matches('.').is_empty() || safe_name(safe) != safe {
+        return Err("模板名称无效".into());
     }
-    fs::remove_dir_all(&dir).map_err(|e| format!("删除失败：{}", e))?;
+    let dir = templates_dir(projects).join(safe);
+    if !fs::symlink_metadata(&dir).is_ok_and(|m| m.is_dir()) {
+        return Err("模板不存在".into());
+    }
+    // 模板目录里可能同时放有用户的原始素材，移除时只处理模板定义。
+    fs::remove_file(dir.join("template.json")).map_err(|e| format!("删除模板失败：{e}"))?;
     Ok(json!({ "ok": true }))
 }
 
@@ -246,7 +250,10 @@ mod tests {
         assert!(arr.iter().any(|x| x["meta"]["name"] == "我的模板"));
         let applied = apply(&root, "user:我的模板").unwrap();
         assert_eq!(applied["doc"]["meta"]["name"], doc.meta.name);
+        let media = templates_dir(&root).join("我的模板/共享视频.mp4");
+        fs::write(&media, b"shared").unwrap();
         remove(&root, "user:我的模板").unwrap();
+        assert_eq!(fs::read(media).unwrap(), b"shared");
         assert!(apply(&root, "user:我的模板").is_err());
         let _ = fs::remove_dir_all(&root);
     }

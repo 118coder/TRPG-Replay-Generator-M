@@ -1,4 +1,4 @@
-/* 首页更新记录（顶部简述条 / 左侧预览栏 / 独立双栏更新公告视图）。
+/* 首页更新记录（底部版本入口 / 左侧预览栏 / 独立双栏更新公告视图）。
    全部使用契约 token，零硬编码颜色，兼容三套皮肤与浅/深主题。 */
 @layer components {
 /* 首页顶部左上角入口（仅在首页显示） */
@@ -6,19 +6,21 @@
 .home-updates-top-btn em{padding:0 5px;border-radius:var(--r-1);background:var(--accent-soft);color:var(--accent-ink);font-size:10.5px;font-style:normal;font-weight:600}
 .home-updates-top-btn:hover{border-color:var(--accent-line);background:var(--accent-soft);color:var(--accent-ink)}
 body[data-home] #homeUpdatesBtn{display:inline-flex;margin-right:auto}
-/* 首页主卡片保持原本正中位置，更新简述条与左侧折叠栏绝对/固定定位，不挤动主卡片 */
+/* 底部状态带独立于滚动的首页，不遮住短窗口的最后一个工程。 */
+body[data-home] #projectHome{--home-status-height:28px;bottom:var(--home-status-height)}
 .home-main-col{position:relative;width:min(100%,680px);min-width:0}
-/* 【打开工程】上方：最近更新简述条（悬浮在主卡片上方，不改变主卡片居中坐标） */
-.cl-home-strip{position:absolute;left:0;right:0;bottom:calc(100% + 12px);display:flex;align-items:center;gap:9px;width:100%;min-width:0;padding:9px 13px;border:1px solid var(--line-1);border-left:3px solid var(--accent);border-radius:var(--r-2);background:var(--bg-surface);color:var(--fg-1);font:inherit;font-size:12.5px;text-align:left;cursor:pointer;box-shadow:var(--shadow-1);transition:border-color var(--dur-fast) var(--ease-out),background var(--dur-fast) var(--ease-out)}
-.cl-home-strip[hidden]{display:none}
-.cl-home-strip:hover{border-color:var(--accent-line);background:color-mix(in srgb,var(--accent) 6%,var(--bg-surface))}
-.cl-strip-tag{flex:none;padding:1px 6px;border-radius:var(--r-1);background:var(--ok-soft);color:var(--ok-ink);font-size:11px;font-weight:700}
-.cl-strip-ver{flex:none;font-family:var(--font-mono);font-size:12px;color:var(--accent-ink)}
-.cl-strip-date{flex:none;color:var(--fg-3);font-size:11.5px;font-variant-numeric:tabular-nums}
-.cl-strip-text{flex:1;min-width:0;color:var(--fg-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.cl-strip-more{flex:none;color:var(--accent-ink);font-size:12px;font-weight:600;white-space:nowrap}
+.home-status{position:fixed;inset:auto 0 0;display:flex;align-items:stretch;justify-content:space-between;height:var(--home-status-height);background:var(--bg-surface);border-top:1px solid var(--line-1);color:var(--fg-2);font-size:12px}
+.home-status button{display:inline-flex;align-items:center;gap:7px;min-width:0;padding:0 13px;border:0;background:transparent;color:inherit;font:inherit;cursor:pointer;white-space:nowrap}
+.home-status button:hover{background:var(--accent-soft);color:var(--accent-ink)}
+.home-status button:focus-visible{outline:2px solid currentColor;outline-offset:-3px}
+#homeVersion{font-variant-numeric:tabular-nums;font-weight:600}
+.cl-strip-more{border-left:1px solid var(--line-2);padding-left:10px;margin-left:3px;color:var(--accent-ink)}
+#homeVoiceStatus::before{content:'';width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}
+#homeVoiceStatus[data-state=online]{color:var(--fg-on-accent);background:var(--accent)}
+#homeVoiceStatus[data-state=offline]::before,#homeVoiceStatus[data-state=unavailable]::before{background:var(--warn)}
+@media(max-width:480px){.home-status button{padding:0 7px;gap:4px;font-size:11px}}
 /* 首页最左侧更新栏：默认折叠成贴边拉手，展开后固定于最左侧覆盖留白，绝不推移主卡片 */
-.cl-home-rail{position:fixed;left:0;top:36px;bottom:0;z-index:26;display:flex;flex-direction:column;pointer-events:none}
+.cl-home-rail{position:fixed;left:0;top:36px;bottom:var(--home-status-height);z-index:26;display:flex;flex-direction:column;pointer-events:none}
 #projectHome[data-cl-rail=closed] .cl-home-rail{justify-content:center}
 #projectHome[data-cl-rail=closed] .cl-rail-panel{display:none}
 #projectHome[data-cl-rail=open] .cl-rail-tab{display:none}
@@ -126,9 +128,8 @@ body[data-home] #homeUpdatesBtn{display:inline-flex;margin-right:auto}
 .cl-lb-close{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border:1px solid color-mix(in srgb,var(--fg-inverse) 28%,transparent);border-radius:var(--r-2);background:transparent;color:var(--fg-inverse);cursor:pointer}
 .cl-lb-stage{flex:1;min-height:0;overflow:auto;display:grid;place-items:center;padding:24px;cursor:zoom-out}
 .cl-lb-stage img{max-width:100%;max-height:100%;width:auto;height:auto;border-radius:var(--r-2);box-shadow:var(--shadow-3);cursor:default}
-/* 响应式：矮屏预留顶部简述条空间；极窄屏自动隐藏左侧贴边拉手 */
-@media(max-height:660px){body[data-home] #projectHome{padding-top:64px}}
+/* 极窄屏自动隐藏左侧贴边拉手 */
 @media(max-width:780px){#projectHome .cl-home-rail{display:none}body[data-home] #projectHome{padding:18px}}
 @media(max-width:860px){.cl-shell{grid-template-columns:minmax(0,1fr)}.cl-side{max-height:38vh;border-right:0;border-bottom:1px solid var(--line-1)}.cl-main{padding:20px 18px 40px}}
-@media(max-width:640px){.cl-strip-date,.cl-strip-more{display:none}.cl-searchbox{width:150px}}
+@media(max-width:640px){.cl-strip-more{display:none}.cl-searchbox{width:150px}}
 }

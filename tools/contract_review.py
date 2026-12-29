@@ -569,8 +569,9 @@ ok("本机工程单文件 .emprojects：v3 魔数+CRC32+gzip 容器、便携清�
    and 'flate2 = { version = "1", default-features = false, features = ["rust_backend"] }' in read(ROOT / "crates" / "server" / "Cargo.toml")
    and "flate2" in read(ROOT / "Cargo.lock")
    and all(x in server_lib for x in ("fn checked_local(","file.strip_prefix(&base)","fn source_bundle(","c.portable_path", "c.origin_path", "canonical(&app.projects)"))
-   and 'emproject_path(&app.projects, name)' in routes_perf_js
-   and "format!(\"删除旧版工程目录失败" in routes_perf_js
+   and "project_source_path(&app.projects, name)" in routes_perf_js
+   and "fs::remove_file(&file)" in routes_perf_js and "remove_dir_all" not in routes_perf_js
+   and 'path.join("project.json").is_file()' in server_lib
    and "project_source_path(&app.projects, &name)" in get_rs
    and all(x in mcp_rs for x in ("project_session::tool_copy(", "create_bundle_copy(", "with_bundle_source("))
    and "旧版文件夹工程" in read(ROOT / "tools" / "test_editor_fixes.py")
@@ -1162,18 +1163,26 @@ ok("演出台「结尾还原」：复位行按演出前的画面状态生成（�
 ok("演出台各效果栏目带上内置 / 自存预设（按所属效果归类，内置排前面）",
    "function presetsOf(group)" in perf_stage_js and ".concat(presetsOf(P.group));" in perf_stage_js
    and "CAT.effects.filter((e) => e.group === g).length + presetsOf(g).length" in perf_stage_js and "test_presets_in_columns" in test_round9)
-ok("专业素材库：窗口外拖文件按文件夹规矩收（类型不对提示「…是音频文件夹，不接收图片」）+ 右键重命名 / 删除（外部原件不动）",
+ok("专业素材库：窗口外拖文件按文件夹规矩收（类型不对提示「…是音频文件夹，不接收图片」）+ 右键重命名 / 移除引用（所有原件不删）",
    all(x in read(JS / "features" / "library" / "library-files.js") for x in ("function folderRule(tab, sub)", "function checkFiles(rule, files)", "function previewCheck(rule, kinds)",
        "是${rule.noun}文件夹，不接收${kinds}", "function isManagedPath(path, ctx)", "function renameCheck(oldName, newName, takenNames)"))
    and all(x in panels_js for x in ("function onLibFileDrag(e)", "function onLibFileDrop(e)", "async function importDroppedMedia(rule, files, folder)",
-       "async function renameAsset(oldName)", "async function deleteAsset(name)", "{ label: '重命名', icon: 'pencil-line'", "{ label: '删除', icon: 'trash', danger: true",
-       "只从素材库移除，不删除磁盘上的文件"))
+       "async function renameAsset(oldName)", "async function deleteAsset(name)", "{ label: '重命名', icon: 'pencil-line'", "{ label: '移除引用', icon: 'trash', danger: true",
+       "只移除工程里的素材定义，不会删除原文件"))
    and all(x in read(server_rs / "asset_files.rs") for x in ("pub(super) fn managed(app: &App, raw: &str)", "pub(super) fn rename(app: &App, raw: &str, new_name: &str)",
-       "pub(super) fn delete(app: &App, raw: &str)", "fn outside_files_and_odd_paths_are_refused()", "fn rename_keeps_extension_and_reports_paths_the_way_they_came()"))
-   and all(x in read(server_rs / "lib.rs") for x in ('"/api/media/file-rename" | "/api/media/file-delete"'))
-   and all(x in read(server_rs / "infra" / "http" / "routes_perf.rs") for x in ('"/api/media/file-rename" =>', '"/api/media/file-delete" =>'))
-   and all(x in read(JS / "core.js") for x in ("assetFileRename: (path, newName)", "assetFileDelete: (path)", "media\\/file-rename|media\\/file-delete"))
+       "fn old_delete_api_refuses_all_media_and_keeps_bytes()", "fn outside_files_and_odd_paths_are_refused()", "fn rename_keeps_extension_and_reports_paths_the_way_they_came()"))
+   and '"/api/media/file-rename" =>' in routes_perf_js and 'assetFileRename: (path, newName)' in read(JS / "core.js")
    and "test_library_drop_and_file_ops" in test_round9)
+ok("媒体保护：新接口只移除引用，旧文件删除接口一律拒绝；视频列表、剧本行与撤销同步",
+   all(x in routes_perf_js for x in ('"/api/perf/delete-video" | "/api/media/file-delete" =>', 'json_err(403, "E_MEDIA_PROTECTED"', '"/api/perf/detach-video" =>'))
+   and all(x in read(server_rs / "http_transport.rs") for x in ('"/api/perf/detach-video"', '"/api/perf/delete-video"', '"/api/media/file-delete"'))
+   and not any(x in read(JS / "core.js")+panels_js for x in ("assetFileDelete", "videoDelete", "/api/media/file-delete", "/api/perf/delete-video"))
+   and "remove_file" not in read(server_rs / "asset_files.rs").split("#[cfg(test)]")[0]
+   and 'fs::remove_file(&file)' not in read(server_rs / "video_store.rs")
+   and 'remove_dir_all' not in read(server_rs / "workshop.rs").split("#[cfg(test)]")[0]
+   and "perf\\/detach-video" in read(JS / "core.js") and 'MW.api.videoDetach' in read(JS / "video-library.js")
+   and 'video_detach_keeps_originals_settings_and_unrelated_lines' in server_lib
+   and '原视频字节不能变化' in test_fixes and '原音频字节不能变化' in test_round9)
 ok("预览倍速支持到 3×（0.5 / 1 / 1.5 / 2 / 2.5 / 3）",
    "const speeds = [0.5, 1, 1.5, 2, 2.5, 3];" in main_js and "test_speed_chip" in test_round9)
 
@@ -1246,7 +1255,7 @@ ok("改名同步剧本引用 + 校验：音效框与节奏音指令精确替换�
 ok("切换剧本期数：先写回当前集再切，编辑内容保留，只对真实未保存改动提示",
    all(x in read(JS / "core.js") for x in ("function docSignature(doc)", "MW.hasUnsavedDocChanges =", "MW.confirmReplace", "savedSig = docSignature(owner)"))
    and "MW.markSaved?.(MW.S.doc)" in main_js
-   and all(x in read(JS / "echo-normal.js") for x in ("MW.hasUnsavedDocChanges?.()", "await MW.saveProject(true);", "切集前保存当前剧本失败"))
+   and all(x in read(JS / "echo-normal.js") for x in ("MW.hasUnsavedDocChanges?.()", "if(!await MW.saveProject(true,'',{interactive:true}))return;", "切集前保存当前剧本失败"))
    and all(x in test_round11 for x in ("test_episode_switch_preserves_edits_no_false_prompt", "第二期的新编辑内容", "MW.S.ui.dirty=true")))
 
 # ---- 契约 46（2026-12-21 第十二轮）：同一视频可重复插入 + PR 式时间轴快捷键 ----
@@ -1519,7 +1528,9 @@ ok("恢复包跨机迁移：导出校验包 + 首页导入 + 只开副本 + 防�
 ok("工程管理守护：删除/覆盖本地工程前自动逐集留恢复点，失败提醒可取消",
    all(x in read(JS / "domain" / "recovery.js") for x in ("'before-overwrite': '覆盖前留存'", "'before-delete': '删除前留存'"))
    and all(x in read(JS / "recovery.js") for x in ("async function backupStoredProject(", "MW.api.load(target, '', true)", "guarded:' + D.fingerprint", "backupStoredProject, clearAll"))
-   and all(x in read(JS / "dialogs.js") for x in ("backupStoredProject?.(existing.name,'before-overwrite')", "backupStoredProject?.(target,'before-delete')", "覆盖前提醒", "删除前提醒", "旧版本已留作恢复点", "旧工程已留作恢复点"))
+   and all(x in read(JS / "dialogs.js") for x in ("backupStoredProject?.(existing.name,'before-overwrite')", "backupStoredProject?.(target,'before-delete')", "覆盖前提醒", "删除前提醒", "resolveSaveConflict", "旧工程已留作恢复点"))
+   and all(x in core for x in ("旧版本已留作恢复点", "MW.saveWithChoice", "nameOccupied", 'data-r="copy"', 'data-r="overwrite"'))
+   and all(x in server_lib for x in ("free_copy_name", "publish_new", "overwrite_revision", "write_checked", "NameConflict"))
    and all(x in read(ROOT / "docs" / "本机恢复点与错误恢复.md") for x in ("删除前留存", "覆盖前留存", "backupStoredProject"))
    and "test_round112_project_guard.py" in cloud_branch_js and "round112_project_guard" in cloud_regression_js
    and (ROOT / "tools" / "test_round112_project_guard.py").is_file()

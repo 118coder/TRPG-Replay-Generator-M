@@ -2,7 +2,7 @@
 use super::super::super::*;
 
 pub(crate) fn owns(path: &str) -> bool {
-    matches!(path, "/api/perf/render" | "/api/perf/parse" | "/api/perf/save" | "/api/perf/delete" | "/api/perf/probe" | "/api/perf/rename-video" | "/api/perf/delete-video" | "/api/perf/video-key" | "/api/media/file-rename" | "/api/media/file-delete" | "/api/snippets" | "/api/project/save" | "/api/project/delete" | "/api/project/episodes" | "/api/project/backups" | "/api/fix" | "/api/audio/envelope" | "/api/audio/probe" | "/api/audio/convert" | "/api/asset/frames" | "/api/dialog/pick" | "/api/fs/list" | "/api/fs/preview" | "/api/mcp" | "/api/editor/sync")
+    matches!(path, "/api/perf/render" | "/api/perf/parse" | "/api/perf/save" | "/api/perf/delete" | "/api/perf/probe" | "/api/perf/rename-video" | "/api/perf/detach-video" | "/api/perf/delete-video" | "/api/perf/video-key" | "/api/media/file-rename" | "/api/media/file-delete" | "/api/snippets" | "/api/project/save" | "/api/project/delete" | "/api/project/episodes" | "/api/project/backups" | "/api/fix" | "/api/audio/envelope" | "/api/audio/probe" | "/api/audio/convert" | "/api/asset/frames" | "/api/dialog/pick" | "/api/fs/list" | "/api/fs/preview" | "/api/mcp" | "/api/editor/sync")
 }
 
 pub(crate) fn handle(
@@ -160,31 +160,24 @@ pub(crate) fn handle(
                 Err(e) => json_err(400, "E_VIDEO_RENAME", e),
             }
         },
-        "/api/perf/delete-video" => {
-            let path = req.get("path").and_then(|v| v.as_str()).unwrap_or("");
-            match video_store::delete(app, path) {
-                Ok(v) => json_ok(v),
-                Err(e) => json_err(400, "E_VIDEO_DELETE", e),
-            }
+        // 旧客户端也不能删除磁盘上的任何素材。
+        "/api/perf/delete-video" | "/api/media/file-delete" =>
+            json_err(403, "E_MEDIA_PROTECTED", "不能删除媒体原文件，请在素材库中移除引用"),
+        "/api/perf/detach-video" => match video_store::detach(app, req) {
+            Ok(v) => json_ok(v),
+            Err(e) => json_err(400, "E_VIDEO_DETACH", e),
         },
         "/api/perf/video-key" => match video_store::set_key(app, req) {
             Ok(v) => json_ok(v),
             Err(e) => json_err(400, "E_VIDEO_KEY", e),
         },
-        // 专业素材库右键「重命名 / 删除」：只改工程内和上传库里的文件，外部原件不动
+        // 专业素材库右键「重命名」：只改工程内和上传库里的文件，外部原件不动
         "/api/media/file-rename" => {
             let path = req.get("path").and_then(|v| v.as_str()).unwrap_or("");
             let name = req.get("newName").and_then(|v| v.as_str()).unwrap_or("");
             match asset_files::rename(app, path, name) {
                 Ok(v) => json_ok(v),
                 Err(e) => json_err(400, "E_ASSET_RENAME", e),
-            }
-        },
-        "/api/media/file-delete" => {
-            let path = req.get("path").and_then(|v| v.as_str()).unwrap_or("");
-            match asset_files::delete(app, path) {
-                Ok(v) => json_ok(v),
-                Err(e) => json_err(400, "E_ASSET_DELETE", e),
             }
         },
         "/api/perf/probe" => {
@@ -246,7 +239,11 @@ pub(crate) fn handle(
         },
         "/api/project/save" => match project_session::save(app,req) {
             Ok(v)=>json_ok(v),
-            Err(e)=>json_err(409,"E_CONFLICT",e),
+            Err(project_session::SaveError::NameConflict(error)) => {
+                let (_, mime, body) = json_ok(json!({"ok":false,"error":error}));
+                (409, mime, body)
+            }
+            Err(project_session::SaveError::Other(e))=>json_err(409,"E_CONFLICT",e),
         },
         "/api/project/episodes" => {
             let name = req.get("name").and_then(|v| v.as_str()).unwrap_or("").trim();
@@ -326,27 +323,24 @@ pub(crate) fn handle(
         },
         "/api/project/delete" => {
             let name = req.get("name").and_then(|v| v.as_str()).unwrap_or("");
-            let file = emproject_path(&app.projects, name);
-            let folder = app.projects.join(safe_name(name));
-            let mut removed = false;
-            if file.is_file() {
-                if let Err(e) = fs::remove_file(&file) {
-                    return json_err(500, "E_IO", format!("删除工程失败：{e}"));
-                }
-                removed = true;
+            if name.trim().is_empty() {
+                return json_err(400, "E_ARGS", "未指定工程");
             }
-            if folder.is_dir() {
-                if let Err(e) = fs::remove_dir_all(&folder) {
-                    return json_err(500, "E_IO", format!("删除旧版工程目录失败：{e}"));
-                }
-                removed = true;
+            // 与打开时选择同一个文件。绝不递归删目录，也不连带同名的另一份工程。
+            let (root, file) = project_source_path(&app.projects, name);
+            if !file.is_file() || !fs::symlink_metadata(&root).is_ok_and(|m| m.is_dir()) {
+                return json_err(404, "E_PROJECT_404", "工程不存在");
             }
-            if removed {
-                project_session::forget(app,&safe_name(name));
-                json_ok(json!({ "ok": true }))
-            } else {
-                json_err(404, "E_PROJECT_404", "工程不存在")
+            if root != app.projects && !fs::read_to_string(&file).is_ok_and(|text| {
+                project_store::parse_project_bundle(&text).is_ok()
+            }) {
+                return json_err(400, "E_PROJECT", "无法确认是摸工坊旧工程，未删除任何文件");
             }
+            if let Err(e) = fs::remove_file(&file) {
+                return json_err(500, "E_IO", format!("删除工程失败：{e}"));
+            }
+            project_session::forget(app, &safe_name(name));
+            json_ok(json!({ "ok": true }))
         },
         "/api/fix" => {
             let doc: ProjectDoc =

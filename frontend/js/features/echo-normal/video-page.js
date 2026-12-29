@@ -147,20 +147,9 @@
     render();
     MW.toast(`已重命名为「${r.name}」` + (count ? `，并同步 ${count} 处剧本引用` : ''), 'ok', 2600);
   }
-  async function deleteVideo(path) {
-    const v = (S.videos || []).find((x) => x.path === path) || selectedVideo();
-    if (!v) return;
-    if (!await MW.native.confirm(`删除视频「${v.name}」？\n会从磁盘删除这个视频文件，剧本里引用它的行不会自动改写。`, '删除视频')) return;
-    try {
-      if (MW.VideoLibrary?.remove) await MW.VideoLibrary.remove(v.path);
-      else await MW.api.videoDelete(v.path);
-    } catch (e) { MW.toast('删除视频失败：' + (e && e.message ? e.message : e), 'err', 3600); return; }
-    if (S.videoSel === v.path) S.videoSel = '';
-    delete S.videoKeyDraft[v.path];
-    S.videoDoc = null;
-    await refreshVideoList(true);
-    render();
-    MW.toast(`已删除视频「${v.name}」`, 'ok', 1800);
+  function deleteVideo(path) {
+    const v = (S.videos || []).find((x) => x.path === path);
+    if (v) return MW.VideoLibrary.remove(v);
   }
   async function applyVideoSuperkey() {
     const v = selectedVideo();
@@ -453,7 +442,7 @@
           { sep: true },
           { label: '复制路径', icon: 'copy', action: () => copyText(v.path) },
           { label: '重命名', icon: 'pencil-line', kbd: 'F2', action: () => { const inp = root.querySelector('#enVideoName'); if (inp) { inp.focus(); inp.select(); } } },
-          { label: '删除视频', icon: 'trash', kbd: 'Delete', danger: true, action: () => deleteVideo(path) },
+          { label: '移除视频引用', icon: 'trash', kbd: 'Delete', danger: true, action: () => deleteVideo(path) },
         ]);
       };
     });
@@ -581,7 +570,7 @@
     return `<footer class="en-actions en-newbar">
         <input type="file" hidden multiple accept=".mp4,.m4v,.webm,.mov,.mkv" data-video-file>
         <button class="variant primary" data-video-upload title="选择本机视频导入，进度在页面内提示">${icon('film')}导入视频</button>
-        <button class="variant" data-video-refresh title="重新读取工程目录里的视频">${icon('refresh')}刷新</button>
+        <button class="variant" data-video-refresh title="刷新已导入的视频列表">${icon('refresh')}刷新</button>
         <span class="sp"></span>
         ${v ? `<button class="variant" data-video-insert title="把选中视频插入当前时间轴">${icon('plus')}插入视频</button>
         <button class="variant" data-video-copy title="复制视频路径">${icon('copy')}复制路径</button>` : ''}

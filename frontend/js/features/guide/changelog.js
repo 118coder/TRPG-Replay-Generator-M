@@ -1,5 +1,5 @@
 /* Layer: feature (guide / changelog)
- * Responsibility: 首页更新简述条、左侧历代更新预览栏与独立双栏更新公告视图（支持分类筛选、分页、本篇搜索、目录跳转、图片与 WebP 动图灯箱）。
+ * Responsibility: 首页底部版本入口、左侧历代更新预览栏与独立双栏更新公告视图（支持分类筛选、分页、本篇搜索、目录跳转、图片与 WebP 动图灯箱）。
  * Depends on: MW.esc / MW.Features.GuideIcons（可选） / guide/zh-CN/changelog.json。
  * Exposes: MW.Features.Changelog = { init, refreshHome, open, close, get isOpen }
  */
@@ -87,8 +87,7 @@
       topBtn.onclick = () => open();
     }
     if (strip && latest) {
-      strip.innerHTML = `<span class="cl-strip-tag">最新</span><b class="cl-strip-ver">${esc(latest.version)}</b><span class="cl-strip-date">${esc(latest.date || '')}</span><span class="cl-strip-text">${esc(latest.summary || latest.title || '')}</span><span class="cl-strip-more">查看全部 →</span>`;
-      strip.hidden = false;
+      strip.title = `查看更新记录 · ${latest.date || ''} ${latest.summary || latest.title || ''}`;
       strip.onclick = () => open(latest.version + ':0');
     }
     if (rail && home) {
@@ -126,7 +125,8 @@
       const data = await loadData();
       renderStripAndRail(data);
     } catch {
-      if (strip) strip.hidden = true;
+      // 更新记录暂时不可读时，当前版本仍来自产品本身。
+      if (strip) strip.onclick = () => open();
     }
   }
 

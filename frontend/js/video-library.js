@@ -25,8 +25,13 @@
   async function load(force=false){
     if(!force&&files)return files;
     if(loading&&!force)return loading;
-    loading=(async()=>{try{const {videos=[]}=await MW.api.perfVideos();files=filterUserVideos(videos);return files;}finally{loading=null;}})();
-    return loading;
+    const request=loading=MW.api.perfVideos().then(({videos=[]})=>filterUserVideos(videos));
+    try{
+      const result=await request;
+      if(loading!==request)return loading||files||[];
+      files=result;
+      return files;
+    }finally{if(loading===request)loading=null;}
   }
   const videos=()=>files||[];
   function assetDragLabel(pick){
@@ -59,8 +64,7 @@
     async function refresh(){
       const id=++request;
       try{
-        const {videos:rawVideos=[]}=await MW.api.perfVideos();
-        const videos=filterUserVideos(rawVideos);
+        const videos=await load(true);
         if(id!==request || !root.isConnected)return;
         const pick=MW.libPick&&MW.libPick();
         const picked=path=>pick&&pick.kind==='video'&&(pick.path===path||pick.name===videos.find(v=>v.path===path)?.name);
@@ -171,11 +175,7 @@
               }catch(err){MW.toast&&MW.toast('视频改名失败：'+(err&&err.message?err.message:err),'err',3600);}
               refreshAll();
             }},
-            {label:'删除视频',icon:'trash',danger:true,action:async()=>{
-              if(!await MW.native.confirm(`删除视频「${v.name}」？\n会从磁盘删除这个视频文件，剧本里引用它的行不会自动改写。`,'删除视频'))return;
-              try{await remove(v.path);MW.toast&&MW.toast(`已删除视频「${v.name}」`,'ok',1800);}
-              catch(err){MW.toast&&MW.toast('删除视频失败：'+(err&&err.message?err.message:err),'err',3600);}
-            }},
+            {label:'移除视频引用',icon:'trash',danger:true,action:()=>remove(v)},
           ]);
         };
       }catch(e){
@@ -202,13 +202,28 @@
     };
     refresh();
   }
-  async function remove(path){
-    await MW.api.videoDelete(path);
-    if(files)files=files.filter(v=>v.path!==path);
-    if(MW.S&&MW.S.ui&&MW.S.ui.libPick&&MW.S.ui.libPick.path===path)MW.S.ui.libPick=null;
-    document.querySelectorAll('.video-library').forEach(el=>el.refreshVideos?.());
+  async function remove(v){
+    const doc=MW.S.doc;
+    if(!doc||!v?.path)return;
+    if(!await MW.native.confirm(`移除视频「${v.name}」？\n会从本机视频列表移除，并去掉当前剧本中使用它的视频片段。\n不会删除原文件，也不会改动其他剧本。`,'移除视频引用'))return;
+    if(MW.S.doc!==doc)return;
+    const before=doc.rgl;
+    try{
+      const edit=await MW.api.videoDetach(v.path,before);
+      if(MW.S.ui.libPick?.path===v.path)MW.S.ui.libPick=null;
+      refreshAll();
+      MW.emit('video-detached',v.path);
+      if(edit.removed){
+        if(MW.S.doc!==doc||doc.rgl!==before){
+          MW.toast('视频已从列表移除。剧本刚刚变化，未改写剧本，原文件已保留。','warn',4400);
+          return;
+        }
+        await MW.mutateScript(()=>edit.lines,'移除视频引用',{relocate:n=>edit.relocate[n-1]});
+      }
+      MW.toast((edit.removed?`已移除当前剧本的 ${edit.removed} 处视频引用`:'已从视频列表移除')+'，原文件已保留','ok',2600);
+    }catch(err){MW.toast('移除视频引用失败：'+(err?.message||err),'err',3600);}
   }
-  function refreshAll(){files=null;document.querySelectorAll('.video-library').forEach(el=>el.refreshVideos?.());}
+  function refreshAll(){files=null;loading=null;document.querySelectorAll('.video-library').forEach(el=>el.refreshVideos?.());}
   function setSuperkey(path, superkey){
     const list=files||[];
     const hit=list.find(v=>v.path===path);

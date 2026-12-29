@@ -7,6 +7,24 @@
   const home=$('#projectHome');
   const syncHomeVersion=()=>{const v=$('#homeVersion');if(v&&MW.PRODUCT_VERSION)v.textContent='v'+MW.PRODUCT_VERSION;};
   syncHomeVersion();
+  const voice=$('#homeVoiceStatus');
+  let voiceRequest=0;
+  async function refreshVoice(){
+    if(!voice || !homeActive())return;
+    const id=++voiceRequest;
+    const showStatus=(state,text,tip)=>{
+      voice.dataset.state=state;
+      voice.querySelector('span').textContent=text;
+      voice.title=tip+' · 点击重新检测';
+    };
+    showStatus('checking','正在检测本机语音合成…','检测系统音源，不调用云端服务');
+    const result=await MW.api.voiceStatus().catch(()=>null);
+    if(id!==voiceRequest || !homeActive())return;
+    if(result?.state==='online')showStatus('online','本机语音合成已上线',`检测到 ${result.count} 个系统音源`);
+    else if(result?.state==='offline')showStatus('offline','本机语音合成未上线',result.reason);
+    else showStatus('unavailable','本机语音合成检测失败',result?.reason||'暂时无法读取系统音源');
+  }
+  voice?.addEventListener('click',refreshVoice);
   let recent=null;
   try{
     const saved=JSON.parse(localStorage.getItem(key));
@@ -98,6 +116,7 @@
     MW.Features?.Changelog?.refreshHome?.();
     S.mode='normal';document.body.dataset.mode='normal';S.ready=true;
     home.inert=false;
+    if(voice){voice.dataset.state='checking';voice.querySelector('span').textContent='正在检测本机语音合成…';}
     try{
       // 只消费一次同批 bootstrap；回到首页、打开工程弹窗、写入后都重新读取。
       const {projects=[],rgpj=[]}=initial?.rgpj?initial:await MW.api.projects();
@@ -117,9 +136,14 @@
         :recent.filter(r=>r.kind==='local'?validNames.has(r.name):!!r.path));
     }catch(e){recent??=[];MW.toast('读取项目列表失败：'+e.message,'warn');}
     draw();
+    // 等首页可操作后再枚举系统音源，检测不能阻塞冷启动或打开工程。
+    const before=voiceRequest;
+    const probe=()=>{if(before===voiceRequest)void refreshVoice();};
+    if(window.requestIdleCallback)window.requestIdleCallback(probe,{timeout:800});else setTimeout(probe,0);
   }
   const homeActive=()=>document.body.dataset.home==='1';
   function enter(){
+    voiceRequest++;
     home.inert=true;
     delete document.body.dataset.home;
     document.title=(S.doc.meta.name||'未命名工程')+' · 摸工坊';

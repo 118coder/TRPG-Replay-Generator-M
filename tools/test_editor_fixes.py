@@ -452,7 +452,7 @@ def test_bgm_global_crossfade_preview(page):
     print('PASS 背景音乐全局交叉淡化：音乐1→音乐2旧曲淡出延长、新曲提前淡入、双方同时发声且自然过渡', flush=True)
 
 
-def test_video_asset_rename_and_superkey(page):
+def test_video_asset_rename_and_superkey(page, projects):
     """普通模式视频页：改名并同步引用；超级键面板应用并同步现有引用/后续插入；抠像预览。"""
     ev = page.evaluate
     fresh(page)
@@ -527,21 +527,42 @@ def test_video_asset_rename_and_superkey(page):
     page.wait_for_timeout(1300)
     lines = ev("MW.lines()")
     assert any('src=@video/开场视频.webm' in line and 'key=green' in line and 'tolerance=60' in line for line in lines), lines
-    # 右键删除：菜单里有红色危险项；确认后磁盘文件删除，列表与缓存同步移除
-    page.locator('#echoNormal .en-video-card').first.click(button='right')
-    page.wait_for_selector('#ctxRoot .ctx-menu')
-    del_item = page.locator('#ctxRoot .ctx-item', has_text='删除视频')
-    assert del_item.count() == 1 and 'danger' in (del_item.get_attribute('class') or '')
-    del_item.click()
+    # 键盘取消、右键移除、撤销：确认当前剧本精确改写，文件仍能播放且字节不变。
+    original = Path(projects) / '.moworkshop' / 'videos' / '开场视频.webm'
+    before_video = original.read_bytes()
+    assert len(before_video) > 12
+    card = page.locator('#echoNormal .en-video-card').first
+    card.click(); page.keyboard.press('Delete')
     page.wait_for_selector('.native-dialog')
-    assert '磁盘' in page.locator('.native-dialog .nd-msg').inner_text()
+    assert '不会删除原文件' in page.locator('.native-dialog .nd-msg').inner_text()
+    page.keyboard.press('Escape'); page.wait_for_selector('.native-dialog', state='hidden')
+    assert card.is_visible() and ev('MW.lines()') == lines and original.read_bytes() == before_video
+    card.click(button='right')
+    del_item = page.locator('#ctxRoot .ctx-item', has_text='移除视频引用')
+    del_item.click()
+    assert '当前剧本' in page.locator('.native-dialog .nd-msg').inner_text()
     page.locator('.native-dialog .btn.primary').click()
-    page.wait_for_function("()=>!document.querySelector('#echoNormal .en-video-card')", timeout=10000)
-    page.wait_for_timeout(350)
-    assert ev("()=>!MWEcho.state.videos.some(v=>v.name==='开场视频.webm') && !MW.VideoLibrary.videos().some(v=>v.name==='开场视频.webm')")
-    gone = ev("""async()=>{const r=await fetch('/api/asset?path='+encodeURIComponent('@video/开场视频.webm'));return r.status;}""")
-    assert gone == 404, gone
-    print('PASS 视频页改名同步引用 + 超级键面板/预览 + 现有引用与后续插入自动生效 + 右键删除文件', flush=True)
+    page.wait_for_function("()=>!document.querySelector('#echoNormal .en-video-card') && !MW.S.doc.rgl.includes('@video/开场视频.webm')", timeout=10000)
+    assert '[小白]:测试' in ev('MW.S.doc.rgl')
+    assert ev("async()=>!(await MW.VideoLibrary.refresh()).some(v=>v.name==='开场视频.webm') && !MWEcho.state.videos.some(v=>v.name==='开场视频.webm')")
+    status = ev("""async()=>{const r=await fetch('/api/asset?path='+encodeURIComponent('@video/开场视频.webm'));return [r.status,(await r.arrayBuffer()).byteLength];}""")
+    assert status == [200, len(before_video)], status
+    assert original.read_bytes() == before_video, '原视频字节不能变化'
+    ev('()=>MW.undo()')
+    assert ev('MW.lines()') == lines, '一次撤销应恢复全部视频片段'
+    # 原件可以重新导入。专业模式从列表移除无引用的另一份，不能误伤同名旧片段。
+    ev("async()=>{await MW.setMode('pro');MW.S.ui.libTab='video';MW.Panels.renderLibrary();}")
+    page.locator('#libBody .video-library input[type=file]').set_input_files(str(original))
+    row = page.locator('#libBody .video-file-row').first
+    row.wait_for()
+    copy = Path(projects) / '.moworkshop' / 'videos' / row.get_attribute('data-video-row').split('/')[-1]
+    assert copy != original and copy.read_bytes() == before_video
+    row.locator('.video-file-main').click(button='right')
+    page.locator('#ctxRoot .ctx-item', has_text='移除视频引用').click()
+    page.locator('.native-dialog .btn.primary').click()
+    row.wait_for(state='detached')
+    assert ev('MW.lines()') == lines and original.read_bytes() == copy.read_bytes() == before_video
+    print('PASS 视频：改名/超级键/插入、Delete 取消、右键移除仅改当前稿、撤销、重新导入及专业库移除，原件字节不变', flush=True)
 
 
 def test_video_list_hides_exported_outputs(page, projects):
@@ -1344,11 +1365,17 @@ def test_emprojects_save(page):
     assert lrow.get('format') == 'legacy' and lrow.get('file') == '旧版文件夹工程', lrow
     assert legacy_info['rgl'].startswith('[小白]:单文件工程测试。'), legacy_info
 
-    # 删除：单文件工程消失；旧版文件夹也能删除
+    # 旧版工程仅移除定义，绝不能递归删除旁边的媒体、脚本或同名目录。
+    sibling = proj_dir / info['name']
+    sibling.mkdir(exist_ok=True)
+    (sibling / '家庭录像.mov').write_bytes(b'home video')
+    (legacy / '片头.mp4').write_bytes(b'intro')
     left = ev("""async(names)=>{for(const n of names)await MW.api.deleteProject(n);
       const list=await MW.api.projects();return list.projects.map(p=>p.name);}""", [info['name'], '旧版文件夹工程'])
     assert info['name'] not in left and '旧版文件夹工程' not in left, left
-    assert not file.exists() and not legacy.exists(), (file, legacy)
+    assert not file.exists() and not (legacy / 'project.json').exists(), (file, legacy)
+    assert (legacy / 'script.rgl').is_file() and (legacy / '片头.mp4').read_bytes() == b'intro'
+    assert (sibling / '家庭录像.mov').read_bytes() == b'home video'
     print('PASS 本机工程保存为 .emprojects 单文件：保存/列表/弹窗显示/重开/旧版文件夹兼容/删除', flush=True)
 
 
@@ -3300,7 +3327,7 @@ def run():
                 test_superkey(page)
                 test_bgm_fade_effect(page)
                 test_bgm_global_crossfade_preview(page)
-                test_video_asset_rename_and_superkey(page)
+                test_video_asset_rename_and_superkey(page, projects)
                 test_video_list_hides_exported_outputs(page, projects)
                 test_script_interactions(page)
                 test_viewport_stability(page)

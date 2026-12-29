@@ -431,7 +431,7 @@ pub(crate) fn list_projects(dir: &Path) -> Vec<Value> {
                     "file": format!("{}.{}", stem, EMPROJECT_EXT),
                     "path": path.to_string_lossy(),
                 }));
-            } else if is_dir {
+            } else if is_dir && path.join("project.json").is_file() {
                 legacy.push((file_name, path));
             }
         }
@@ -557,15 +557,7 @@ fn prune_project_backups(root: &Path) -> Result<(), String> {
     Ok(())
 }
 
-pub(super) fn create_project_backup(
-    dir: &Path,
-    name: &str,
-    old: &[u8],
-) -> Result<Option<String>, String> {
-    backup_before_write(dir, name, old, false)
-}
-
-fn backup_before_write(
+fn create_project_backup(
     dir: &Path,
     name: &str,
     old: &[u8],
@@ -660,12 +652,29 @@ pub(crate) fn write_emproject_atomic(
     name: &str,
     bytes: &[u8],
 ) -> Result<String, String> {
+    write_checked(dir, name, bytes, None)
+}
+
+pub(super) fn file_revision(bytes: &[u8]) -> String {
+    super::audio_ops::hex_lower(&super::audio_ops::sha256(bytes))
+}
+
+/// 用户确认覆盖只对弹窗展示的那一版有效。整本备份不受普通滚动备份间隔限制。
+pub(super) fn write_checked(
+    dir: &Path,
+    name: &str,
+    bytes: &[u8],
+    revision: Option<&str>,
+) -> Result<String, String> {
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let path = emproject_path(dir, name);
-    if path.is_file() {
+    if path.is_file() || revision.is_some() {
         let old = fs::read(&path).map_err(|e| format!("读取旧工程以便备份失败：{e}"))?;
+        if revision.is_some_and(|v| v != file_revision(&old)) {
+            return Err("同名工程在确认期间发生了变化，未覆盖。请重新保存。".into());
+        }
         if old != bytes {
-            let _ = create_project_backup(dir, name, &old)
+            create_project_backup(dir, name, &old, revision.is_some())
                 .map_err(|e| format!("写入前备份旧工程失败，已中止保存：{e}"))?;
         }
     }
@@ -675,6 +684,14 @@ pub(crate) fn write_emproject_atomic(
         return Err(e.to_string());
     }
     Ok(path.to_string_lossy().to_string())
+}
+
+/// 新副本和重命名都不能覆盖先一步创建的同名文件。
+pub(super) fn publish_new(dir: &Path, dest: &Path, bytes: &[u8]) -> Result<(), String> {
+    let tmp = stage_file(dir, bytes)?;
+    let publish = fs::hard_link(&tmp, dest);
+    let _ = fs::remove_file(&tmp);
+    publish.map_err(|e| format!("无法安全建立新工程，已保留原工程：{e}"))
 }
 
 fn stage_file(dir: &Path, bytes: &[u8]) -> Result<PathBuf, String> {
@@ -713,11 +730,8 @@ pub(super) fn rename_project_atomic(
         return Err("同名工程已存在".into());
     }
     // 原名的历史仍可恢复；新名的“磁盘备份”也必须能直接找到本次改名前的内容。
-    backup_before_write(dir, to, &original, true)?;
-    let tmp = stage_file(dir, bytes)?;
-    let publish = fs::hard_link(&tmp, &dest);
-    let _ = fs::remove_file(&tmp);
-    publish.map_err(|e| format!("无法安全建立新工程，已保留原工程：{e}"))?;
+    create_project_backup(dir, to, &original, true)?;
+    publish_new(dir, &dest, bytes)?;
     let retire = fs::read(&old).and_then(|now| {
         if now != original {
             return Err(std::io::Error::other("原工程已被其他程序修改"));
