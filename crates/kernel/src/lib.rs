@@ -7,6 +7,7 @@ pub mod domain;
 pub mod echo_log;
 pub mod error;
 pub mod export;
+pub mod film_color;
 pub mod formulas;
 pub mod importer;
 pub mod interactive;
@@ -177,7 +178,7 @@ pub fn catalog() -> Value {
         "shortcuts": [
             ["Space", "播放 / 暂停"], ["← →", "前后一帧"], ["Shift+← →", "前后一秒"],
             ["Ctrl+Z / Ctrl+Shift+Z", "撤销 / 重做"], ["Ctrl+S", "保存工程"], ["Ctrl+E", "导出"],
-            ["Ctrl+K", "命令面板"], ["1 / 2 / 3 / 4", "普通 / 专业 / AVG / 演出台"], ["F", "专注舞台"]
+            ["Ctrl+Shift+P", "命令面板"], ["Ctrl+K", "时间轴切开"], ["1 / 2 / 3 / 4", "普通 / 专业 / AVG / 演出台"], ["F", "专注舞台"]
         ]
     })
 }

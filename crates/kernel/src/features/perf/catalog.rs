@@ -101,20 +101,25 @@ pub fn groups() -> Vec<GroupDef> {
     .collect()
 }
 
-/// 给前端的整份目录（每个效果带上「按默认参数占多少帧、等不等」）
+/// 给前端的整份目录（每个效果带上「按默认参数占多少帧、等不等」；首次计算后常驻缓存）
 pub fn catalog_json() -> Value {
-    let effects: Vec<Value> = catalog()
-        .iter()
-        .map(|e| {
-            let mut v = serde_json::to_value(e).unwrap_or(Value::Null);
-            if let Some((frames, advance)) = default_timing(&e.id) {
-                v["frames"] = json!(frames);
-                v["advance"] = json!(advance);
-            }
-            v
+    static CACHED: OnceLock<Value> = OnceLock::new();
+    CACHED
+        .get_or_init(|| {
+            let effects: Vec<Value> = catalog()
+                .iter()
+                .map(|e| {
+                    let mut v = serde_json::to_value(e).unwrap_or(Value::Null);
+                    if let Some((frames, advance)) = default_timing(&e.id) {
+                        v["frames"] = json!(frames);
+                        v["advance"] = json!(advance);
+                    }
+                    v
+                })
+                .collect();
+            json!({ "groups": groups(), "effects": effects })
         })
-        .collect();
-    json!({ "groups": groups(), "effects": effects })
+        .clone()
 }
 
 pub fn find(id: &str) -> Option<&'static EffectDef> {

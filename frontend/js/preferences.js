@@ -79,8 +79,10 @@
     return {result,skip};
   }
   const display=(f,v)=>f.integer?String(v):f.opts?f.opts[v]:f.range?Number((v*100).toFixed(4))+'%':v||'不跳过';
-  function gpuNote(){
+  function gpuNote(allowProbe=false){
     if(!MW.GPU)return 'GPU 加速模式默认全程开启：界面、画布、滚动与拖动统一由显卡合成。';
+    const info=MW.GPU.peek?MW.GPU.peek():null;
+    if(!allowProbe&&info&&!info.probed)return 'GPU 加速模式默认全程开启：打开本页时自动检测显卡渲染器。';
     MW.GPU.probe();
     if(MW.GPU.software)return 'GPU 加速模式（默认全程开启）：当前环境未检测到可用显卡，会自动回退到软件渲染；不影响工程与导出。';
     return 'GPU 加速模式（默认全程开启）：当前渲染器 '+esc(MW.GPU.renderer||'硬件加速')+'，界面、画布、滚动与拖动全程由显卡合成。';
@@ -186,6 +188,15 @@
     $('#prefReset').onclick=()=>{++loadId;preview(inspect({format:'mw-preferences/1',settings:decode({})}),snapshot());};
     undo.onclick=()=>commit(before,after,true);
     $('#prefExport').onclick=()=>download('摸工坊-偏好.json',JSON.stringify({format:'mw-preferences/1',settings:decode(snapshot())},null,2),'application/json');
+    const refreshGpuNote=()=>{
+      const note=box.querySelector('[data-gpu-note]');
+      if(!note||!MW.GPU||MW.GPU.peek?.()?.probed)return;
+      setTimeout(()=>{
+        if(!note.isConnected)return;
+        note.textContent=gpuNote(true);
+      },40);
+    };
+    box.querySelector('.settings-nav button[data-pane="replay"]')?.addEventListener('click',refreshGpuNote,{once:true});
     sync();
   }
   function ttsKeys(){

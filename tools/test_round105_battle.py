@@ -16,7 +16,8 @@ def exercise(page, url):
         assert ev('''()=>[...document.querySelectorAll('#btWorkspace,#btDrawer,#btForm,.bt-lineup,.bt-role,#btToolbar')]
           .every(el=>el.scrollWidth<=el.clientWidth+2)'''),w
         assert q('[data-bt=start]').evaluate('''el=>{const b=el.getBoundingClientRect();return el.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2))}'''),w
-    def page_is(name): assert q('#battleEditor').get_attribute('data-page')==name
+    def page_is(name):
+        wait('(n)=>document.querySelector("#battleEditor")?.getAttribute("data-page")===n',arg=name,timeout=3000)
     def selected(i): assert q(f'[data-bt="place:{i}"]').get_attribute('aria-pressed')=='true'
     def new():
         q('#btNew').click();q('dialog.cm-review-dialog[open] [data-review-ok]').click();page_is('home')

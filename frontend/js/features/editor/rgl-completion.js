@@ -45,7 +45,7 @@
         ['对话模式', 'dialog_mode', 13], ['互动模式', 'interactive_mode', 18],
         ['左侧镜像', 'mirror_left', 13], ['右侧镜像', 'mirror_right', 14], ['主角侧', 'major_side', 12],
         ['主角角色', 'host_char', 11], ['互动主角', 'interactive_host', 18],
-        ['弱化方式', 'weaken_type', 13], ['互动弱化', 'interactive_weaken', 20], ['弱化速度', 'weaken_rate', 13],
+        ['弱化方式', 'weaken_type', 13], ['互动弱化', 'interactive_weaken', 20], ['弱化幅度', 'weaken_rate', 13],
         ['入场时长', 'portrait_in', 13], ['退场时长', 'portrait_out', 14], ['入场距离', 'portrait_dist', 15],
         ['默认互动退场', 'interactive_exit_method_default', 33],
         ['同场席位制', 'seat_system', 13],
@@ -146,7 +146,7 @@
       if (mode === 'clear' || mode === 'exit') return [['目标角色', 'target'], ['方位', 'side']];
       if (mode === 'off' || mode === 'normal') return [];
       return (mode === 'host' ? [['主角角色', 'host']] : []).concat([
-        [mode === 'host' ? '主角侧' : '首位站位', 'major'], ['弱化', 'weaken'], ['弱化速度', 'rate'], ['切换时长', 'dur'],
+        [mode === 'host' ? '主角侧' : '首位站位', 'major'], ['站位阵型', 'layout'], ['弱化', 'weaken'], ['弱化幅度', 'rate'], ['切换时长', 'dur'],
         ['后退距离', 'back'], ['下沉距离', 'down'], ['入场时长', 'in_dur'], ['退场时长', 'out_dur'], ['滑入距离', 'dist'],
         ['退场效果', 'exit'],
         ['模式', 'mode'], ['左侧镜像', 'mirror_left'], ['右侧镜像', 'mirror_right'],

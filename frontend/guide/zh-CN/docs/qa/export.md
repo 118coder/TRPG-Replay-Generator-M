@@ -3,9 +3,8 @@
 这页专门答三个最常被问到的导出问题：导出来的视频去哪找、PR 工程 XML 怎么用，以及能不能导透明背景视频。常用导出步骤看[导出成片](../basic/export-video.md)，透明蒙版专题看[导出透明背景视频](../advanced/transparent-export.md)，PR 交接清单看[专业模式：交给 Premiere Pro 精剪](../advanced/pro-pr.md)，其他故障看[常见问题与排错](../reference/troubleshooting.md)。
 
 ![专业模式剧本与时间轴同屏](../../assets/pro/overview-1280.png "UI 案例：专业模式 · 剧本与时间轴同屏（1280×720）")
-*UI 案例：专业模式 · 剧本与时间轴同屏。右上角「导出」打开面板，视频、PR 工程 XML 和蒙版选项都在里面。*
 
-## 问题 1：导出来的视频去哪儿找？ {#export_qa_where}
+## 问题 1：导出视频的默认保存位置 {#export_qa_where}
 
 ### 先查这几步 {#export_qa_where_check}
 

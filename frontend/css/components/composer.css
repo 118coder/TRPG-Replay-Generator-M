@@ -383,6 +383,11 @@ body.cm-scrubbing,body.cm-scrubbing #cmTracks,body.cm-scrubbing #cmTracks *{curs
 #cmFxConsole .cm-fxc-input{background:transparent;border:0;outline:none;color:var(--fg-1);font-size:var(--fs-3);font-weight:var(--fw-medium)}
 #cmFxConsole .cm-fxc-input::placeholder{color:var(--fg-3);font-weight:400;font-size:var(--fs-2)}
 #cmFxConsole .cm-fxc-kbd{font-family:var(--font-mono);font-size:10px;color:var(--fg-2);background:var(--bg-sunken);border:1px solid var(--line-2);border-radius:var(--r-1)}
+#cmFxConsole .cm-fxc-cats{background:var(--bg-surface);border-bottom:1px solid var(--line-1)}
+#cmFxConsole .cm-fxc-cat{background:var(--bg-sunken);border:1px solid var(--line-2);border-radius:var(--r-1);color:var(--fg-2);font-size:10px;cursor:pointer;line-height:1}
+#cmFxConsole .cm-fxc-cat i{font-style:normal;opacity:.7;font-size:9px;font-family:var(--font-mono)}
+#cmFxConsole .cm-fxc-cat:hover{color:var(--fg-1);border-color:var(--accent-line)}
+#cmFxConsole .cm-fxc-cat.is-on{background:var(--accent-soft);border-color:var(--accent-line);color:var(--accent-ink);font-weight:var(--fw-semibold)}
 #cmFxConsole .cm-fxc-meta{background:var(--bg-raised);border-bottom:1px solid var(--line-1);font-size:10px;color:var(--fg-3)}
 #cmFxConsole .cm-fxc-item{background:transparent;border:0;border-radius:var(--r-1);color:var(--fg-1);cursor:pointer;font:inherit}
 #cmFxConsole .cm-fxc-item.on,#cmFxConsole .cm-fxc-item:hover{background:var(--accent-soft);box-shadow:inset 3px 0 0 var(--accent)}
@@ -765,4 +770,42 @@ body.cm-scrubbing,body.cm-scrubbing #cmTracks,body.cm-scrubbing #cmTracks *{curs
 .cm-review-dialog::backdrop{background:color-mix(in srgb,var(--bg-raised) 55%,transparent)}
 .cm-review-dialog p{white-space:pre-line;overflow-wrap:anywhere;line-height:1.7;max-height:50vh;overflow:auto}
 .cm-review-dialog form>div{display:flex;justify-content:flex-end;gap:10px}
+#composer .cm-lut-gallery-head b{font-size:var(--fs-1);color:var(--fg-1)}
+#composer .cm-lut-gallery-head small{font-size:var(--fs-1);color:var(--fg-3)}
+#composer button.cm-lut-export{background:var(--bg-raised);border:1px solid var(--line-2);border-radius:var(--r-1);color:var(--fg-2);font-size:var(--fs-1);cursor:pointer}
+#composer button.cm-lut-export:hover{color:var(--fg-1);border-color:var(--accent)}
+#composer .cm-lut-scope{background:var(--bg-raised);border:1px solid var(--line-2);border-radius:var(--r-1);padding:4px 6px}
+#composer .cm-lut-scope-meta{font-size:var(--fs-1);color:var(--fg-3);font-variant-numeric:tabular-nums}
+#composer button.cm-lut-auto{background:var(--accent-soft);border:1px solid var(--accent);border-radius:var(--r-1);color:var(--accent-ink);font-size:var(--fs-1);cursor:pointer}
+#composer button.cm-lut-auto:hover{background:var(--accent);color:var(--bg-raised)}
+#composer .cm-color-lab{background:var(--bg-raised);border:1px solid var(--line-2);border-radius:var(--r-1)}
+#composer .cm-cl-sum{font-size:var(--fs-1);color:var(--fg-1);cursor:pointer;list-style:none}
+#composer .cm-cl-sum small{color:var(--fg-3)}
+#composer .cm-cl-wheel{cursor:crosshair;border-radius:50%}
+#composer .cm-cl-wheel-box span,#composer .cm-cl-sliders label,#composer .cm-cl-split-row,#composer .cm-cl-vs-info small{font-size:var(--fs-1);color:var(--fg-2)}
+#composer .cm-cl-vs-info b{font-size:var(--fs-1);color:var(--fg-1)}
+#composer .cm-cl-vs{border-radius:50%;border:1px solid var(--line-2)}
+#composer button.cm-cl-btn{background:var(--bg-raised);border:1px solid var(--line-2);border-radius:var(--r-1);color:var(--fg-2);font-size:var(--fs-1);cursor:pointer}
+#composer button.cm-cl-btn:hover{border-color:var(--accent);color:var(--fg-1)}
+#composer button.cm-cl-btn.is-active{background:var(--accent-soft);border-color:var(--accent);color:var(--accent-ink)}
+#composer .cm-cl-preset-name{background:var(--bg-raised);border:1px solid var(--line-2);border-radius:var(--r-1);color:var(--fg-1);font-size:var(--fs-1)}
+#composer .cm-cl-preset-chip{border:1px solid var(--line-2);border-radius:var(--r-1);background:var(--bg-raised)}
+#composer .cm-cl-preset-chip button{background:transparent;border:0;color:var(--fg-2);font-size:var(--fs-1);cursor:pointer}
+#composer .cm-cl-preset-chip button:hover{color:var(--accent-ink)}
+#composer button.cm-lut-compare{background:var(--bg-raised);border:1px solid var(--line-2);border-radius:var(--r-1);color:var(--fg-2);font-size:var(--fs-1);cursor:pointer}
+#composer button.cm-lut-compare:hover{color:var(--fg-1);border-color:var(--accent)}
+#composer button.cm-lut-compare.is-active{background:var(--accent-soft);border-color:var(--accent);color:var(--accent-ink)}
+#composer .cm-lut-gallery.is-drop-over{outline:2px dashed var(--accent);outline-offset:3px;border-radius:var(--r-1)}
+#composer .cm-lut-search{background:var(--bg-raised);border:1px solid var(--line-2);border-radius:var(--r-1);color:var(--fg-1);font-size:var(--fs-1)}
+#composer button.cm-lut-cat{background:var(--bg-raised);border:1px solid var(--line-2);border-radius:var(--r-1);color:var(--fg-2);font-size:var(--fs-1);cursor:pointer}
+#composer button.cm-lut-cat:hover{border-color:var(--accent-line);color:var(--fg-1)}
+#composer button.cm-lut-cat.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent-ink)}
+#composer .cm-lut-item{background:var(--bg-raised);border:1px solid var(--line-2);border-radius:var(--r-1);color:var(--fg-2);cursor:pointer}
+#composer .cm-lut-item:hover{border-color:var(--accent-line);color:var(--fg-1)}
+#composer .cm-lut-item.on{border-color:var(--accent);color:var(--accent-ink);background:var(--accent-soft)}
+#composer .cm-lut-item span{font-size:var(--fs-1)}
+#composer button.cm-lut-fav{background:var(--bg-raised);border:1px solid var(--line-2);border-radius:var(--r-1);color:var(--fg-2);font-size:var(--fs-1);line-height:1;cursor:pointer;opacity:.85}
+#composer button.cm-lut-fav:hover{opacity:1;border-color:var(--accent);color:var(--accent-ink)}
+#composer button.cm-lut-fav.is-fav{opacity:1;background:var(--accent-soft);border-color:var(--accent);color:var(--accent-ink)}
+#composer .cm-lut-empty{font-size:var(--fs-1);color:var(--fg-3)}
 }

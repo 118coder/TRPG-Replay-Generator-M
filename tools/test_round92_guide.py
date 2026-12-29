@@ -34,7 +34,7 @@ def guide(page, url):
         wait('()=>!document.querySelector("#guideSearchResults").hidden')
     # Open the docs-center home from the real home card.
     page.goto(url, wait_until='domcontentloaded'); find('#homeDemo').wait_for()
-    assert find('#homeDemo strong').inner_text() == '引导模式'
+    assert find('#homeDemo strong').inner_text() == '引导与文档'
     original = ev('async()=>JSON.stringify(await MW.api.projects())')
     click('#homeDemo'); home()
     assert ev('()=>MW.Home.active&&!MW.Atelier.practicing&&!MW.S.doc')
@@ -46,7 +46,7 @@ def guide(page, url):
     assert info['title']=='目录' and '摸工坊使用手册' in info['eyebrow'] and info['sideHidden'] and info['sideWidth']==0, info
     assert [x[0] for x in info['cols']]==['教程','其他'], info
     assert info['cols'][0][1]==['第一次上手','基础教程','进阶教程','实战训练','细节'], info
-    assert info['cols'][1][1]==['常见问题Q&A','简介'], info
+    assert info['cols'][1][1]==['常见问题Q&A','词条百科','简介'], info
     assert info['groups']==['第一次上手','基础教程','进阶教程','实战训练','细节','常见问题Q&A','简介'], info
     print('PASS 官方两栏目录首页：教程/其他、首页不并列完整目录树', flush=True)
     # 官方卷导读页：从基础到进阶，再查细节；右侧标题目录列出本卷条目。
@@ -67,11 +67,11 @@ def guide(page, url):
     assert '逻辑上无先后顺序' in ev('()=>document.querySelector(".mg-volume-order")?.textContent')
     click('#guideCatalog .mg-brand'); home()
     click('#guideCatalog [data-guide-volume="detail"]'); volume('detail')
-    assert ev('()=>document.querySelectorAll(".mg-volume-list .mg-volume-row").length')==18
+    assert ev('()=>document.querySelectorAll(".mg-volume-list .mg-volume-row").length')==19
     click('#guideCatalog .mg-brand'); home()
     click('#guideCatalog [data-guide-volume="courses"]'); volume('courses')
     lv = ev('()=>[...document.querySelectorAll(".mg-level")].map(x=>[x.dataset.guideLevel,x.querySelectorAll(".mg-course-card").length])')
-    assert lv == [['quick',4],['function',4],['advanced',4]] and ev('()=>document.querySelectorAll(".mg-course-card").length')==12, lv
+    assert lv == [['quick',7],['function',6],['advanced',6]] and ev('()=>document.querySelectorAll(".mg-course-card").length')==19, lv
     click('#guideCatalog .mg-brand'); home()
     print('PASS 官方卷导读页：基础/进阶/细节分层、顺序条目与右侧标题目录', flush=True)
     # Full text search: doc result, command hit with row anchor, no-result/clear.
@@ -138,6 +138,63 @@ def guide(page, url):
     assert ev('()=>!!document.querySelector("#guideHeadings .mg-heading-link.active")')
     click('#guideCatalog .mg-brand'); home()
     print('PASS 右侧标题目录：层级编号、点击跳转与高亮', flush=True)
+    # 左右栏折叠：沉浸式阅读时两栏可收起，正文/卷页自适应放大；需要时从顶栏按钮再打开，状态记在本机。
+    click('#guideCatalog [data-guide-volume="advanced"]'); volume('advanced')
+    click('#guideTree [data-guide-doc="advanced/pro-sections"]'); doc('advanced/pro-sections')
+    art = "document.querySelector('#guideScroll .mg-article').getBoundingClientRect().width"
+    base = ev('()=>' + art)
+    click('#guideSideHide'); idle(page, 120)
+    fold = ev("()=>({side:document.querySelector('.mg-side').hidden,sideW:document.querySelector('.mg-side').getBoundingClientRect().width,"
+              "open:!document.querySelector('#guideSideOpen').hidden,closed:document.querySelector('#guideCatalog').dataset.side,artW:" + art + "})")
+    assert fold['side'] and fold['sideW'] == 0 and fold['open'] and fold['closed'] == 'closed', fold
+    assert fold['artW'] > base + 180, (base, fold)
+    click('#guideTocHide'); idle(page, 120)
+    fold = ev("()=>({toc:document.querySelector('#guideAside').hidden,open:!document.querySelector('#guideTocOpen').hidden,"
+              "closed:document.querySelector('#guideCatalog').dataset.toc,artW:" + art + "})")
+    assert fold['toc'] and fold['open'] and fold['closed'] == 'closed', fold
+    assert fold['artW'] > 1000 and fold['artW'] > base + 380, (base, fold)
+    click('#guideSideOpen'); click('#guideTocOpen'); idle(page, 120)
+    fold = ev("()=>({side:document.querySelector('.mg-side').hidden,toc:document.querySelector('#guideAside').hidden,"
+              "still:!document.querySelector('#guideSideOpen').hidden||!document.querySelector('#guideTocOpen').hidden,artW:" + art + "})")
+    assert not fold['side'] and not fold['toc'] and not fold['still'] and abs(fold['artW'] - base) < 3, (base, fold)
+    # 折叠状态记在本机：回到首页再进卷页仍保持收起，顶栏按钮可再打开。
+    click('#guideSideHide'); idle(page, 80); click('#guideCatalog .mg-brand'); home()
+    click('#guideCatalog [data-guide-volume="advanced"]'); volume('advanced')
+    assert ev("()=>document.querySelector('.mg-side').hidden && !document.querySelector('#guideSideOpen').hidden")
+    click('#guideSideOpen'); idle(page, 80)
+    assert ev("()=>!document.querySelector('.mg-side').hidden && document.querySelector('#guideSideOpen').hidden")
+    click('#guideCatalog .mg-brand'); home()
+    print('PASS 左右栏折叠：目录与标题目录可收起/再打开，正文自适应放大，沉浸式阅读', flush=True)
+    # 窄窗自适应：标题目录自动收起，顶栏按钮以抽屉方式打开且不挤压正文；更窄时左侧目录也收为抽屉。
+    page.set_viewport_size(dict(width=1024,height=720)); idle(page,200)
+    click('#guideCatalog [data-guide-volume="advanced"]'); volume('advanced')
+    click('#guideTree [data-guide-doc="advanced/pro-sections"]'); doc('advanced/pro-sections')
+    nar = ev("()=>({tocHid:document.querySelector('#guideAside').hidden,tocBtn:!document.querySelector('#guideTocOpen').hidden,"
+             "sideHid:document.querySelector('.mg-side').hidden,w:document.querySelector('#guideScroll .mg-article').getBoundingClientRect().width,"
+             "over:document.querySelector('#guideCatalog').scrollWidth-document.querySelector('#guideCatalog').clientWidth})")
+    assert nar['tocHid'] and nar['tocBtn'] and not nar['sideHid'] and nar['w']>700 and nar['over']<=0, nar
+    w0 = nar['w']
+    click('#guideTocOpen'); idle(page,150)
+    nar = ev("()=>({disp:getComputedStyle(document.querySelector('#guideAside')).display,pos:getComputedStyle(document.querySelector('#guideAside')).position,"
+             "w:document.querySelector('#guideScroll .mg-article').getBoundingClientRect().width})")
+    assert nar['disp']=='flex' and nar['pos']=='absolute' and abs(nar['w']-w0)<2, (w0, nar)
+    find('#guideScroll').dispatch_event('pointerdown'); idle(page,150)
+    assert ev("()=>document.querySelector('#guideAside').hidden&&!document.querySelector('#guideTocOpen').hidden")
+    page.set_viewport_size(dict(width=820,height=720)); idle(page,200)
+    nar = ev("()=>({sideHid:document.querySelector('.mg-side').hidden,sideBtn:!document.querySelector('#guideSideOpen').hidden,"
+             "tocBtn:!document.querySelector('#guideTocOpen').hidden,w:document.querySelector('#guideScroll .mg-article').getBoundingClientRect().width,"
+             "over:document.querySelector('#guideCatalog').scrollWidth-document.querySelector('#guideCatalog').clientWidth})")
+    assert nar['sideHid'] and nar['sideBtn'] and nar['tocBtn'] and nar['w']>740 and nar['over']<=0, nar
+    w0 = nar['w']
+    click('#guideSideOpen'); idle(page,150)
+    nar = ev("()=>({disp:getComputedStyle(document.querySelector('.mg-side')).display,pos:getComputedStyle(document.querySelector('.mg-side')).position,"
+             "w:document.querySelector('#guideScroll .mg-article').getBoundingClientRect().width})")
+    assert nar['disp']=='flex' and nar['pos']=='absolute' and abs(nar['w']-w0)<2, (w0, nar)
+    click('#guideTree [data-guide-doc="advanced/regex"]'); doc('advanced/regex')
+    assert ev("()=>document.querySelector('.mg-side').hidden&&!document.querySelector('#guideSideOpen').hidden")
+    page.set_viewport_size(dict(width=1280,height=720)); idle(page,200)
+    click('#guideCatalog .mg-brand'); home()
+    print('PASS 窄窗自适应：侧栏自动收起为不挤压正文的抽屉，顶栏按钮可开可关', flush=True)
     # Each hands-on lesson uses only real DOM controls. Keep the original four deep checks.
     begin('move'); snapshot(page, 'guidecenter-move'); click('#cmRack [data-cm="hubQuick:duet"]'); step(2)
     click('#cmControls [data-cm=goProps]'); step(3)
@@ -226,9 +283,12 @@ def guide(page, url):
     assert ev('async()=>JSON.stringify(await MW.api.projects())') == original
     print('PASS 自由练习副本退出，不新增工程', flush=True)
     # Standalone onboarding invoked with an unsaved project keeps its identity and independent workspace.
-    page.goto(url+'?mode=pro', wait_until='domcontentloaded'); wait('()=>MW.S.tl?.segments?.length>0'); idle(page)
+    ev("()=>localStorage.setItem('mw.autosave','off')")
+    page.goto(url+'?mode=pro', wait_until='domcontentloaded'); wait('()=>MW.S.tl?.segments?.length>0&&!MW.S.ui.saving&&!MW.S.ui.compileBusy'); idle(page)
     ev("""async()=>{
       MW.Dialogs.close();MW.selectLine(8,{seek:true});await MW.setMode('stage');await MW.Composer.run('hubQuick:duet');
+      if(MW.Perf.pending)await MW.Perf.pending;
+      if(MW.Composer.pending)await MW.Composer.pending;
       MW.S.ui.dirty=true;window.beforeGuide={doc:MW.S.doc,raw:MW.S.doc.rgl,history:MW.S.undo,draft:MW.SceneEngine.encode(MW.Composer.doc),ws:MW.EditWorkspace.ensure()};
       await MW.Atelier.practiceStart();
     }""")

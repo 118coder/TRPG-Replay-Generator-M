@@ -205,7 +205,7 @@
   function helpOff(){if(!shown)return;shown=false;$('#swKeys')?.remove();if(focusBefore?.isConnected)focusBefore.focus({preventScroll:true});}
   function helpOn(){
     focusBefore=document.activeElement;shown=true;
-    const map={'#undoBtn':'Ctrl Z','#redoBtn':'Ctrl Y','#exportBtn':'Ctrl E','#playBtn':'空格','#cmPlay':'空格','[data-cm="up"]':'Alt ↑','[data-cm="down"]':'Alt ↓','[data-cm="prev"]':'←','[data-cm="next"]':'→','[data-cm="marquee"]':'Shift 拖','[data-cm="save"]':'Ctrl S','[data-cm="rackAdd:角色"]':'A','#libTabs [data-tab=video]':'Alt V','[data-cm="copy"]':'Ctrl D'};
+    const map={'#undoBtn':'Ctrl Z','#redoBtn':'Ctrl Y','#exportBtn':'Ctrl E','#playBtn':'空格','#cmPlay':'空格','[data-cm="up"]':'Alt ↑','[data-cm="down"]':'Alt ↓','[data-cm="prev"]':'←','[data-cm="next"]':'→','[data-cm="marquee"]':'Shift 拖','[data-cm="save"]':'Ctrl S','[data-cm="rackAdd:角色"]':'A','#libTabs [data-tab=video]':'Alt Shift V','[data-cm="copy"]':'Ctrl D'};
     document.querySelectorAll('#modeSwitch button').forEach((_,i)=>{map[`#modeSwitch button:nth-child(${i+1})`]=String(i+1);});
     const hints=document.createElement('div');hints.id='swKeys';document.body.append(hints);
     for(const [q,k] of Object.entries(map)){
@@ -221,7 +221,7 @@
     if(e.key==='Escape'){dismiss();if(shown){helpOff();e.preventDefault();e.stopImmediatePropagation();return;}}
     if(e.target?.matches?.('textarea,select,input,[contenteditable=true]')||$('#modalRoot.open')||$('#wbMenu'))return;
     if(e.key==='?'){e.preventDefault();e.stopImmediatePropagation();if(!shown)helpOn();}
-    if(S.mode==='pro'&&e.altKey&&e.code==='KeyV'){e.preventDefault();MW.Timeline.openAddVideo();}
+    if(S.mode==='pro'&&e.altKey&&e.shiftKey&&!e.ctrlKey&&!e.metaKey&&e.code==='KeyV'){e.preventDefault();MW.Timeline.openAddVideo();}
   },true);
   document.addEventListener('keyup',e=>{if(e.key==='?'||e.code==='Slash')helpOff();},true);window.addEventListener('blur',helpOff);
   document.addEventListener('focusin',e=>{if(e.target?.matches?.('button:focus-visible,input:focus-visible,select:focus-visible,[tabindex="0"]:focus-visible'))e.target.scrollIntoView({block:'nearest',inline:'nearest'});});

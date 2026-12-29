@@ -54,11 +54,13 @@
           <div class="field"><label>画布高</label><input class="input" id="npH" type="number" value="1080"></div>
           <div class="field"><label>帧率</label><input class="input" id="npFps" type="number" value="30"></div>
           <div class="field"><label>图层顺序</label><input class="input mono" id="npZ" value="${zorder.join(',')}"></div>
+          <div class="field" style="grid-column:1/-1" id="npZPreview"></div>
         </div>
         <div class="form-note">画布宽高必须是正偶数，帧率 1–120；图层支持 Am1–Am10（同屏角色）、AmS1–AmS8（常驻立绘）、BbS1–BbS8（常驻气泡）；不会覆盖已有的同名工程。</div>`,
         footer: `<button class="btn small ghost" data-close="1">取消</button>
           <div class="right"><button class="btn primary" id="npOk">创建并打开</button></div>`,
         mount(box) {
+          MW.EchoOrder?.mountZorderPreview?.(box.querySelector('#npZ'), box.querySelector('#npZPreview'));
           box.querySelector('#npOk').onclick = async () => {
             const name = box.querySelector('#npName').value.trim() || '未命名工程';
             const w = Math.round(Number(box.querySelector('#npW').value));

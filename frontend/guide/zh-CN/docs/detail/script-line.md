@@ -16,7 +16,6 @@
 - **`{音效[;延迟/;*星标]}`**：句尾[音效](term:sfx)，`{*}` 是[语音合成星标](term:voice-star)，`{NA}` 表示这句确定不出音效。
 
 ![普通模式剧本编辑区](../../assets/normal/overview-1280.png "UI 案例：普通模式 · 主工作台（1280×720）")
-*UI 案例：普通模式 · 主工作台。左栏「剧本文件」切剧集，中间编辑区一行行写对白和指令。*
 
 ## 常用指令行速查 {#line-commands}
 
@@ -30,7 +29,7 @@
 | `<wait>` / `<hitpoint>` / `<dice>` | `<wait>:30`、`<hitpoint>:(小白,10,10,7)`、`<dice>:(侦查,100,50,75)` | 停顿帧数、血量动画、骰子检定 |
 | 扩展行 | `<interactive:…>`、`<fx:…>`、`<at>:`、`<perf>:`、`<compose>:` | 互动、统一特效、定时、演出段、演出模板 |
 
-完整参数和例子看[指令语法表](../reference/commands.md#core-lines)。互动指令现在统一写成 `<interactive:turn>:on` 和 `<interactive:turn:settings>:…`，老的 `<interactive>:mode=…` 已经取消。正文里还能写富文本标签 `[b]`、`[i]`、`[u]`、`[x]`、`[fg:#hex]`、`[bg:#hex]`、`[fs:N]` 以及对应的结束标签 `[/b]` 等，用 `#` 强制换行。角色头括号里的透明度如果填超了范围，软件会自动退回默认处理，不会卡死整集。
+完整参数和例子看[指令语法表](../reference/commands.md#core-lines)。互动指令现在统一写成 `<interactive:turn>:on` 和 `<interactive:turn:settings>:…`，旧版 `<interactive>:mode=…` 写法已移除。正文里还能写富文本标签 `[b]`、`[i]`、`[u]`、`[x]`、`[fg:#hex]`、`[bg:#hex]`、`[fs:N]` 以及对应的结束标签 `[/b]` 等，用 `#` 强制换行。角色头括号里的透明度如果填超了范围，软件会自动退回默认处理，不会导致整集编译中断。
 
 ## 注释行与内置占位词 {#line-comments-keys}
 
@@ -48,4 +47,4 @@
 | `E_WAIT` / `E_HITPOINT` / `E_DICE` | 帧数或括号里的参数不对 | 照着 `<wait>:30`、`<hitpoint>:(角色,上限,起点,终点)` 改 |
 | `E_AT` / `E_COMPOSE` / `E_SHOW` | 定时、演出模板或特效写法不对 | 改成带参数名的新写法，见[旧语法与迁移](../reference/troubleshooting.md#old-syntax) |
 
-长得像指令但写残了会直接报错；实在认不出的普通文本会被当成注释放过，并给个 `W_UNKNOWN` 提醒。写完瞄一眼顶栏编译状态看哪行报错，用 `Ctrl+F` 查找替换、`Ctrl+G` 跳到指定行。
+长得像指令但写残了会直接报错；实在认不出的普通文本会被当成注释放过，并给个 `W_UNKNOWN` 提醒。写完查看顶栏编译状态看哪行报错，用 `Ctrl+F` 查找替换、`Ctrl+G` 跳到指定行。

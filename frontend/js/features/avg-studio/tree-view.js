@@ -22,7 +22,7 @@
       const fragments = ctx.getFragments();
       const explicitChapters = ctx.isExplicitChapters();
       const searchText = ctx.getSearchText();
-      const q = searchText.toLowerCase(), lastY=treeEl.querySelector('.avg-tree')?.scrollTop||0;
+      const q = searchText.toLowerCase();
       const hits=new Set(),counts=new Map();
       for (const b of blocks){
         counts.set(b.fragmentId,(counts.get(b.fragmentId)||0)+1);
@@ -80,7 +80,7 @@
       </div>` + (expanded ? frs.map(f => fragRow(f, ch, false)).join('') : '');
         }).join('');
       }
-      treeEl.innerHTML = `<div class="avg-head">
+      const nextTree = `<div class="avg-head">
         <b>剧本</b><span class="sp"></span>
         <button data-avg-act="new-chapter" title="在剧本末尾加一个新的 #s 剧本">+ 剧本</button>
         <button data-avg-act="tree-fold" title="${treeCollapsed ? '展开全部' : '收起全部'}" aria-label="${treeCollapsed ? '展开全部' : '收起全部'}">${treeCollapsed ? '▸' : '▾'}</button>
@@ -89,23 +89,32 @@
       <div class="avg-tree" role="tree" aria-multiselectable="true" aria-label="剧本与片段">${rows || (MW.UIState ? MW.UIState.emptyHTML({ className: 'avg-empty', icon: 'list-tree', title: q ? EMPTY.search : EMPTY.chapter, hint: q ? '清空搜索或换个关键词。' : '新建一个片段开始编排。' }) : `<div class="avg-empty">${q ? esc(EMPTY.search) : esc(EMPTY.chapter)}</div>`)}</div>
       <button class="avg-new-fr btn" data-avg-act="new-fr">＋ 新建片段</button>
       <div class="avg-foot"><span class="avg-badge">${episodeList.length > 1 ? episodeList.length : chapters.length} 部剧本 · ${fragments.length} 段</span></div>`;
-      const list=treeEl.querySelector('.avg-tree');
-      list.scrollTop=lastY;
+      const inputAlive = $('#avgSearch', treeEl);
+      if (treeEl._lastTreeHtml !== nextTree || !inputAlive) {
+        const lastY = treeEl.querySelector('.avg-tree')?.scrollTop || 0;
+        treeEl.innerHTML = nextTree;
+        treeEl._lastTreeHtml = nextTree;
+        const list = treeEl.querySelector('.avg-tree');
+        if (list) list.scrollTop = lastY;
+        const input = $('#avgSearch', treeEl);
+        if (input) input.addEventListener('input', (e) => {
+          if (e.isComposing) return;
+          const {value,selectionStart,selectionEnd,selectionDirection,scrollLeft}=e.target;
+          ctx.setSearchText(value);
+          ctx.renderTabs(); renderTree();
+          const again = $('#avgSearch', ctx.getTreeEl());
+          if (again) { again.focus({preventScroll:true}); again.setSelectionRange(selectionStart,selectionEnd,selectionDirection); again.scrollLeft=scrollLeft; }
+        });
+      }
       if (reveal) {
-        const target = [...list.querySelectorAll('[data-script]')].find(el => el.dataset.script === reveal)
-          || [...list.querySelectorAll('[data-ch]')].find(el => el.title === reveal || (el.querySelector('b') || {}).textContent === reveal);
-        if (target) { ctx.revealIn(list,target); target.classList.add('selected'); }
+        const list = treeEl.querySelector('.avg-tree');
+        if (list) {
+          const target = [...list.querySelectorAll('[data-script]')].find(el => el.dataset.script === reveal)
+            || [...list.querySelectorAll('[data-ch]')].find(el => el.title === reveal || (el.querySelector('b') || {}).textContent === reveal);
+          if (target) { ctx.revealIn(list,target); target.classList.add('selected'); }
+        }
         if (S.ui) S.ui.pendingScriptReveal = '';
       }
-      const input = $('#avgSearch', treeEl);
-      if (input) input.addEventListener('input', (e) => {
-        if (e.isComposing) return;
-        const {value,selectionStart,selectionEnd,selectionDirection,scrollLeft}=e.target;
-        ctx.setSearchText(value);
-        ctx.renderTabs(); renderTree();
-        const again = $('#avgSearch', ctx.getTreeEl());
-        if (again) { again.focus({preventScroll:true}); again.setSelectionRange(selectionStart,selectionEnd,selectionDirection); again.scrollLeft=scrollLeft; }
-      });
     }
 
     return { renderTree };

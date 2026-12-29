@@ -59,12 +59,31 @@ fn catalog_is_consistent() {
             assert!(uniq.insert(*k), "{} 的参数名重复：{}", e.id, k);
         }
     }
-    // 转场正好 22 种：基础 7 / 揭示 8 / 风格化 7
+    // 转场正好 36 种：基础 7 / 揭示 15 / 风格化 14
     let trans: Vec<&EffectDef> = all.iter().filter(|e| e.group == "transition").collect();
-    assert_eq!(trans.len(), 22);
+    assert_eq!(trans.len(), 36);
     assert_eq!(trans.iter().filter(|e| e.cat == "基础").count(), 7);
-    assert_eq!(trans.iter().filter(|e| e.cat == "揭示").count(), 8);
-    assert_eq!(trans.iter().filter(|e| e.cat == "风格化").count(), 7);
+    assert_eq!(trans.iter().filter(|e| e.cat == "揭示").count(), 15);
+    assert_eq!(trans.iter().filter(|e| e.cat == "风格化").count(), 14);
+    // 新增粒子、氛围、瞬时特效均已登记
+    for id in [
+        "particle.feather", "particle.blood", "particle.snow_crystal",
+        "particle.matrix", "particle.dandelion", "particle.note",
+        "fx.sanloss", "fx.crimson", "fx.celestial", "fx.abyss",
+        "fx.scanflash", "fx.shatter",
+        "trans.diamond", "trans.star", "trans.inkwipe",
+        "trans.tear", "trans.prism", "trans.burn",
+        "trans.curtain_lr", "trans.hexgrid", "trans.slashwipe", "trans.swirlwipe",
+        "trans.pageflip", "trans.spotlight", "trans.shatterwipe", "trans.glitchbars",
+        "particle.bat", "particle.butterfly", "particle.spores", "particle.confetti",
+        "particle.lantern", "particle.rune", "particle.thunder_spark", "particle.meteor",
+        "fx.irisflash", "fx.inkburst",
+        "fx.sunset", "fx.moonlit", "fx.toxic", "fx.nostalgia",
+        "curtain.iris_close", "curtain.diamond_close", "curtain.shutter_snap", "curtain.velvet_drop",
+        "act.breathe", "act.shiver", "act.float", "act.spin",
+    ] {
+        assert!(ids.contains(id), "缺少新增演出效果 {id}");
+    }
     // 幕布五种方式齐全
     for m in ["full", "bars", "side", "frame", "eye"] {
         assert!(MODES.iter().any(|(v, _)| *v == m), "缺少幕布方式 {}", m);

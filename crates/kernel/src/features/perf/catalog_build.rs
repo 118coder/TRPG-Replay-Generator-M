@@ -321,6 +321,14 @@ pub(super) const MODES: &[(&str, &str)] = &[
     ("side", "左右合拢"),
     ("frame", "四周收拢"),
     ("eye", "眼帘"),
+    ("iris", "圆孔收束"),
+    ("diamond", "菱形幕布"),
+    ("shutter", "快门遮幕"),
+    ("velvet", "红绒帷幕"),
+    ("diag", "斜裂闭幕"),
+    ("blinds", "百叶闭合"),
+    ("barndoor", "双扉推合"),
+    ("heart", "心形闭幕"),
 ];
 
 pub(super) fn build() -> Vec<EffectDef> {

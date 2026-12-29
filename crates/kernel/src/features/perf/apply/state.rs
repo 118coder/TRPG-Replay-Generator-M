@@ -75,6 +75,90 @@ pub(crate) fn apply_mood(scene: &mut Scene, kind: &str, k: f64) {
             l.bloom = 0.5 * k;
             "cold"
         }
+        "sanloss" => {
+            l.ca = 0.9 * k;
+            l.scan = 0.55 * k;
+            l.film = 0.45 * k;
+            scene.vignette = 0.9 * k;
+            scene.dim = 0.24 * k;
+            "horror"
+        }
+        "crimson" => {
+            l.speed = 0.55 * k;
+            scene.vignette = 0.75 * k;
+            scene.dim = 0.14 * k;
+            l.bloom = 0.35 * k;
+            "sunset"
+        }
+        "celestial" => {
+            l.bloom = 0.95 * k;
+            l.godray = 0.75 * k;
+            l.blur = 0.08 * k;
+            "pastel"
+        }
+        "abyss" => {
+            l.blur = 0.18 * k;
+            scene.vignette = 0.85 * k;
+            scene.dim = 0.28 * k;
+            l.mono = 0.25 * k;
+            "night"
+        }
+        "sunset" => {
+            l.bloom = 0.6 * k;
+            l.godray = 0.55 * k;
+            l.film = 0.25 * k;
+            scene.vignette = 0.35 * k;
+            scene.dim = 0.08 * k;
+            "sunset"
+        }
+        "moonlit" => {
+            l.bloom = 0.5 * k;
+            l.godray = 0.45 * k;
+            l.blur = 0.08 * k;
+            scene.vignette = 0.45 * k;
+            "night"
+        }
+        "toxic" => {
+            l.blur = 0.14 * k;
+            l.film = 0.6 * k;
+            l.ca = 0.35 * k;
+            scene.vignette = 0.85 * k;
+            scene.dim = 0.22 * k;
+            "horror"
+        }
+        "nostalgia" => {
+            l.film = 0.75 * k;
+            l.bloom = 0.55 * k;
+            l.bars = 64.0 * k;
+            scene.vignette = 0.55 * k;
+            "sepia"
+        }
+        "cyberpunk" => {
+            l.ca = 0.85 * k;
+            l.scan = 0.65 * k;
+            l.bloom = 0.72 * k;
+            scene.vignette = 0.45 * k;
+            "vivid"
+        }
+        "winter" => {
+            l.bloom = 0.48 * k;
+            l.mono = 0.22 * k;
+            scene.vignette = 0.32 * k;
+            "cold"
+        }
+        "golden" => {
+            l.bloom = 0.78 * k;
+            l.godray = 0.72 * k;
+            scene.vignette = 0.28 * k;
+            "sunset"
+        }
+        "horror_bw" => {
+            l.mono = 1.0 * k;
+            l.film = 0.92 * k;
+            scene.vignette = 0.95 * k;
+            scene.dim = 0.28 * k;
+            "horror"
+        }
         _ => return,
     };
     scene.grade = g.into();

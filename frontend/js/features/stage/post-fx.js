@@ -331,11 +331,231 @@
           break;
         }
         case 'noise': drawNoise(g, s * fade * .85, t + lt * 13); break;
+        case 'scanflash': {
+          const dir = P.dir || 'down', col = P.color || '#7de8ff';
+          const band = 180 + s * 110;
+          const pos = dir === 'up' ? H - p * (H + band) + band * .5 : dir === 'right' ? p * (W + band) - band * .5 : p * (H + band) - band * .5;
+          g.save(); g.globalCompositeOperation = 'screen'; g.globalAlpha = clamp(Math.sin(p * Math.PI) * s, 0, 1);
+          const grad = dir === 'right'
+            ? g.createLinearGradient(pos - band, 0, pos + band, 0)
+            : g.createLinearGradient(0, pos - band, 0, pos + band);
+          grad.addColorStop(0, 'rgba(0,0,0,0)'); grad.addColorStop(.45, col); grad.addColorStop(.5, '#ffffff');
+          grad.addColorStop(.55, col); grad.addColorStop(1, 'rgba(0,0,0,0)');
+          g.fillStyle = grad; g.fillRect(0, 0, W, H); g.restore();
+          break;
+        }
+        case 'shatter': {
+          const shards = Math.max(6, Math.round(num(P.shards, 14))), col = P.color || '#e6f4ff';
+          const open = ease('out', Math.min(1, p * 3.4)), alpha = clamp((1 - p) * 1.15 * s, 0, 1);
+          g.save();
+          if (p < .15) { g.globalAlpha = (1 - p / .15) * .6 * s; g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); }
+          g.globalAlpha = alpha; g.strokeStyle = col; g.lineCap = 'round'; g.lineJoin = 'round';
+          const maxR = Math.hypot(W, H) * .72 * open;
+          for (let i = 0; i < shards; i++) {
+            const ang = (i + (seeded(i, 401) - .5) * .4) * (Math.PI * 2 / shards);
+            g.lineWidth = 2 + seeded(i, 402) * 4.5;
+            g.beginPath(); g.moveTo(cx, cy);
+            let px = cx, py = cy;
+            for (let k = 1; k <= 4; k++) {
+              const dist = maxR * (k / 4);
+              const jit = (seeded(i * 11 + k, 403) - .5) * .16;
+              px = cx + Math.cos(ang + jit) * dist; py = cy + Math.sin(ang + jit) * dist;
+              g.lineTo(px, py);
+            }
+            g.stroke();
+          }
+          g.lineWidth = 1.6;
+          for (let r = 1; r <= 2; r++) {
+            g.beginPath();
+            for (let i = 0; i <= shards; i++) {
+              const idx = i % shards;
+              const ang = (idx + (seeded(idx, 401) - .5) * .4) * (Math.PI * 2 / shards);
+              const dist = maxR * (r * .22 + seeded(idx, 405 + r) * .12);
+              const x = cx + Math.cos(ang) * dist, y = cy + Math.sin(ang) * dist;
+              if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
+            }
+            g.stroke();
+          }
+          g.restore();
+          break;
+        }
+        case 'irisflash': {
+          const rings = Math.max(1, Math.round(num(P.rings, 3))), col = P.color || '#ffd97d';
+          g.save(); g.globalCompositeOperation = 'screen'; g.lineCap = 'round';
+          // 柔和径向光晕与光圈刻线增强电影感，零 shadowBlur
+          const aura = g.createRadialGradient(cx, cy, 40, cx, cy, 860 * s);
+          aura.addColorStop(0, 'rgba(255,232,168,0)');
+          aura.addColorStop(0.55, `rgba(255,217,125,${(Math.sin(p * Math.PI) * .12 * s).toFixed(3)})`);
+          aura.addColorStop(1, 'rgba(255,217,125,0)');
+          g.fillStyle = aura; g.fillRect(0, 0, W, H);
+          g.strokeStyle = col;
+          for (let i = 0; i < rings; i++) {
+            const q = clamp(p * (1 + (rings - 1) * .2) - i * .2, 0, 1);
+            if (q <= 0 || q >= 1) continue;
+            const e = 1 - ease('in', q);
+            const rr = Math.max(18, e * 960 * s);
+            const a = clamp(Math.sin(q * Math.PI) * s, 0, 1);
+            // 宽柔光圈外晕 + 锐利亮环
+            g.globalAlpha = a * .32; g.lineWidth = 18 + (1 - e) * 34;
+            g.beginPath(); g.arc(cx, cy, rr, 0, 7); g.stroke();
+            g.globalAlpha = a; g.lineWidth = 3.5 + (1 - e) * 14;
+            g.beginPath(); g.arc(cx, cy, rr, 0, 7); g.stroke();
+            if (i === 0) {
+              g.globalAlpha = a * .6; g.lineWidth = 2.5;
+              for (let k = 0; k < 12; k++) {
+                const ang = (k / 12) * Math.PI * 2 + q * .5;
+                g.beginPath();
+                g.moveTo(cx + Math.cos(ang) * (rr - 24), cy + Math.sin(ang) * (rr - 24));
+                g.lineTo(cx + Math.cos(ang) * (rr + 24), cy + Math.sin(ang) * (rr + 24));
+                g.stroke();
+              }
+            }
+          }
+          if (p > .72) {
+            const fp = (p - .72) / .28;
+            const fg = g.createRadialGradient(cx, cy, 0, cx, cy, fp * 440 * s);
+            fg.addColorStop(0, `rgba(255,250,225,${(fp * .75 * s).toFixed(3)})`);
+            fg.addColorStop(1, 'rgba(255,217,125,0)');
+            g.globalAlpha = 1; g.fillStyle = fg; g.beginPath(); g.arc(cx, cy, fp * 440 * s, 0, 7); g.fill();
+          }
+          g.restore();
+          break;
+        }
+        case 'inkburst': {
+          const drops = Math.max(12, Math.round(num(P.drops, 26))), col = P.color || '#141016';
+          const open = ease('out', Math.min(1, p * 2.5));
+          const alpha = clamp((1 - Math.max(0, p - .35) / .65) * s, 0, 1);
+          g.save(); g.fillStyle = col;
+          for (let i = 0; i < drops; i++) {
+            const ang = (i / drops) * Math.PI * 2 + seeded(i, 501) * .45;
+            const baseR = (180 + seeded(i, 502) * 740) * open;
+            const dx = Math.cos(ang), dy = Math.sin(ang);
+            const x = cx + dx * baseR * 1.15;
+            const y = cy + dy * baseR * .74;
+            const r = (14 + seeded(i, 503) * 48) * s * (.52 + .48 * open);
+            // 圆润水墨主斑（二次贝塞尔曲线消除折角多边形感）
+            const lobes = 8, pts = [];
+            for (let k = 0; k < lobes; k++) {
+              const la = (k / lobes) * Math.PI * 2;
+              const stretch = Math.cos(la - ang) > .45 ? .42 : Math.cos(la - ang) < -.6 ? .18 : 0;
+              const lr = r * (.68 + .42 * seeded(i * 17 + k, 519) + stretch);
+              pts.push([x + Math.cos(la) * lr, y + Math.sin(la) * lr * .92]);
+            }
+            const drawBlob = (ox, oy, sc) => {
+              g.beginPath();
+              for (let k = 0; k < lobes; k++) {
+                const p0 = pts[k], p1 = pts[(k + 1) % lobes];
+                const mx = (p0[0] + p1[0]) * .5, my = (p0[1] + p1[1]) * .5;
+                if (k === 0) g.moveTo(x + (mx - x) * sc + ox, y + (my - y) * sc + oy);
+                else g.quadraticCurveTo(x + (p0[0] - x) * sc + ox, y + (p0[1] - y) * sc + oy, x + (mx - x) * sc + ox, y + (my - y) * sc + oy);
+              }
+              const p0 = pts[0], p1 = pts[1];
+              g.quadraticCurveTo(x + (p0[0] - x) * sc + ox, y + (p0[1] - y) * sc + oy, x + ((p0[0] + p1[0]) * .5 - x) * sc + ox, y + ((p0[1] + p1[1]) * .5 - y) * sc + oy);
+              g.closePath(); g.fill();
+            };
+            g.globalAlpha = alpha * .16;
+            drawBlob(dx * r * .12, dy * r * .12, 1.24);
+            g.globalAlpha = alpha;
+            drawBlob(0, 0, 1);
+            // 放射甩墨泪滴（连接主斑的短尖尾 + 外抛细滴）
+            g.beginPath();
+            g.ellipse(x + dx * r * 1.48, y + dy * r * 1.32, r * (.34 + seeded(i, 523) * .36), r * (.13 + seeded(i, 529) * .09), ang, 0, 7);
+            g.fill();
+            g.beginPath();
+            g.arc(x + dx * r * (2.2 + seeded(i, 533) * .9), y + dy * r * (1.95 + seeded(i, 533) * .75), r * (.1 + seeded(i, 531) * .14), 0, 7);
+            g.fill();
+            if (i % 3 === 0) {
+              g.globalAlpha = alpha * .75;
+              g.beginPath();
+              g.ellipse(x - dx * r * 1.15, y - dy * r * .98, r * (.55 + seeded(i, 541) * .45), r * .09, ang, 0, 7);
+              g.fill();
+            }
+          }
+          g.restore();
+          break;
+        }
+        case 'critical_cross': {
+          const col = P.color || '#fff0a8';
+          const burst = Math.sin(Math.min(1, p * 1.6) * Math.PI);
+          const len = (520 + 680 * ease('out', Math.min(1, p * 2.4))) * s;
+          const thick = (18 + 34 * (1 - p)) * s;
+          g.save(); g.globalCompositeOperation = 'screen'; g.globalAlpha = clamp(burst * s, 0, 1);
+          const glow = g.createRadialGradient(cx, cy, 4, cx, cy, len * 0.42);
+          glow.addColorStop(0, '#ffffff'); glow.addColorStop(0.32, col); glow.addColorStop(1, 'rgba(255,220,120,0)');
+          g.fillStyle = glow; g.beginPath(); g.arc(cx, cy, len * 0.42, 0, 7); g.fill();
+          for (const ang of [0, Math.PI / 2, Math.PI / 4, -Math.PI / 4]) {
+            const rl = ang % (Math.PI / 2) === 0 ? len : len * 0.58;
+            const rt = ang % (Math.PI / 2) === 0 ? thick : thick * 0.45;
+            g.save(); g.translate(cx, cy); g.rotate(ang);
+            g.fillStyle = col;
+            g.beginPath(); g.moveTo(-rl, 0); g.lineTo(0, -rt); g.lineTo(rl, 0); g.lineTo(0, rt); g.closePath(); g.fill();
+            g.fillStyle = '#ffffff';
+            g.beginPath(); g.moveTo(-rl * 0.72, 0); g.lineTo(0, -rt * 0.42); g.lineTo(rl * 0.72, 0); g.lineTo(0, rt * 0.42); g.closePath(); g.fill();
+            g.restore();
+          }
+          g.restore();
+          break;
+        }
+        case 'heartbeat_red': {
+          const col = P.color || '#b81424';
+          const beat1 = Math.exp(-Math.pow((p - 0.18) / 0.11, 2));
+          const beat2 = 0.78 * Math.exp(-Math.pow((p - 0.44) / 0.13, 2));
+          const pulse = clamp((beat1 + beat2) * 0.85 * s, 0, 1);
+          if (pulse <= 0.01) break;
+          g.save(); g.globalAlpha = pulse;
+          const rg = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.22, W / 2, H / 2, Math.hypot(W, H) * 0.54);
+          rg.addColorStop(0, 'rgba(0,0,0,0)'); rg.addColorStop(0.58, col); rg.addColorStop(1, '#32040a');
+          g.fillStyle = rg; g.fillRect(0, 0, W, H);
+          g.restore();
+          break;
+        }
+        case 'rune_circle': {
+          const col = P.color || '#7de8ff';
+          const open = ease('out', Math.min(1, p * 2.2));
+          const alpha = clamp(Math.sin(p * Math.PI) * 1.15 * s, 0, 1);
+          const rad = (190 + 230 * open) * s;
+          g.save(); g.globalCompositeOperation = 'screen'; g.globalAlpha = alpha;
+          g.translate(cx, cy); g.rotate(p * 1.4);
+          g.strokeStyle = col; g.lineWidth = 6;
+          g.beginPath(); g.arc(0, 0, rad, 0, 7); g.stroke();
+          g.lineWidth = 3; g.beginPath(); g.arc(0, 0, rad * 0.82, 0, 7); g.stroke();
+          for (const offset of [0, Math.PI / 3]) {
+            g.beginPath();
+            for (let k = 0; k < 3; k++) {
+              const a = offset + k * (Math.PI * 2 / 3);
+              const px = Math.cos(a) * rad * 0.82, py = Math.sin(a) * rad * 0.82;
+              if (k === 0) g.moveTo(px, py); else g.lineTo(px, py);
+            }
+            g.closePath(); g.stroke();
+          }
+          for (let k = 0; k < 12; k++) {
+            const a = (k / 12) * Math.PI * 2;
+            g.beginPath(); g.arc(Math.cos(a) * rad * 0.91, Math.sin(a) * rad * 0.91, 8, 0, 7); g.stroke();
+          }
+          g.restore();
+          break;
+        }
+        case 'static_burst': {
+          const col = P.color || '#d6f2ff';
+          const alpha = clamp((1 - p) * 1.1 * s, 0, 1);
+          const fr = Math.floor(t + lt);
+          g.save();
+          for (let i = 0; i < 28; i++) {
+            if (seeded(fr * 13 + i, 701) < 0.35) continue;
+            const by = seeded(fr * 17 + i, 702) * H;
+            const bh = 4 + seeded(fr * 19 + i, 703) * 34;
+            g.globalAlpha = alpha * (0.25 + seeded(fr * 23 + i, 704) * 0.65);
+            g.fillStyle = i % 3 === 0 ? '#ffffff' : col;
+            g.fillRect(0, by, W, bh);
+          }
+          g.restore();
+          break;
+        }
         default: break;
       }
     }
 
-    /* ---------------- 22 种转场：abuf 是出发画面，buf 是到达画面 ---------------- */
+    /* ---------------- 32 种转场：abuf 是出发画面，buf 是到达画面 ---------------- */
     function compositeTransition(g, A, B, tr, p, t) {
       const d = tr.dir || 'right';
       const col = tr.color || '#000';
@@ -346,11 +566,12 @@
       // 遮罩类：先把形状画在专门的遮罩画布上，再一次性「挖」出到达画面，盖在出发画面上。
       // （不能一边画形状一边挖：那样每画一个形状都会把其它的地方清掉。）
       const reveal = (mask) => {
-        mctx.setTransform(rs, 0, 0, rs, 0, 0); mctx.globalAlpha = 1; mctx.globalCompositeOperation = 'source-over';
+        const mw = mbuf.width, mh = mbuf.height, tw = tbuf.width, th = tbuf.height;
+        mctx.setTransform(mw / W, 0, 0, mh / H, 0, 0); mctx.globalAlpha = 1; mctx.globalCompositeOperation = 'source-over';
         mctx.clearRect(0, 0, W, H); mctx.fillStyle = '#fff'; mask(mctx);
-        tctx.setTransform(rs, 0, 0, rs, 0, 0); tctx.globalAlpha = 1; tctx.globalCompositeOperation = 'source-over';
-        tctx.clearRect(0, 0, W, H); tctx.drawImage(B, 0, 0, W, H);
-        tctx.globalCompositeOperation = 'destination-in'; tctx.drawImage(mbuf, 0, 0, W, H);
+        tctx.setTransform(1, 0, 0, 1, 0, 0); tctx.globalAlpha = 1; tctx.globalCompositeOperation = 'source-over';
+        tctx.clearRect(0, 0, tw, th); tctx.drawImage(B, 0, 0, tw, th);
+        tctx.globalCompositeOperation = 'destination-in'; tctx.drawImage(mbuf, 0, 0, tw, th);
         tctx.globalCompositeOperation = 'source-over';
         full(A); g.drawImage(tbuf, 0, 0, W, H);
       };
@@ -502,9 +723,320 @@
           break;
         }
         case 'ca': {                                       // 色差：红蓝错开着换过去
-          tctx.setTransform(rs, 0, 0, rs, 0, 0); tctx.globalAlpha = 1; tctx.globalCompositeOperation = 'source-over';
+          const tw = tbuf.width, th = tbuf.height;
+          tctx.setTransform(tw / W, 0, 0, th / H, 0, 0); tctx.globalAlpha = 1; tctx.globalCompositeOperation = 'source-over';
           tctx.drawImage(A, 0, 0, W, H); tctx.globalAlpha = e; tctx.drawImage(B, 0, 0, W, H); tctx.globalAlpha = 1;
           drawChannels(g, tbuf, (1 - Math.abs(p - .5) * 2) * 46);
+          break;
+        }
+        case 'diamond': {                                  // 菱形网格揭幕
+          const cols = 12, rows = 7, cw = W / cols, ch = H / rows;
+          reveal((m) => {
+            for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+              const wave = (x / cols + y / rows) * .32;
+              const local = smooth(e, wave, wave + .55);
+              if (local <= 0) continue;
+              const rx = cw * .72 * local, ry = ch * .72 * local;
+              const cx = (x + .5) * cw, cy = (y + .5) * ch;
+              m.beginPath(); m.moveTo(cx, cy - ry); m.lineTo(cx + rx, cy); m.lineTo(cx, cy + ry); m.lineTo(cx - rx, cy); m.closePath(); m.fill();
+            }
+          });
+          break;
+        }
+        case 'star': {                                     // 旋转五角星光圈揭幕
+          const maxR = Math.hypot(W, H) * .78 * Math.pow(e, 1.35) + 1;
+          const rot = -Math.PI / 2 + e * .9;
+          reveal((m) => {
+            m.beginPath();
+            for (let i = 0; i < 10; i++) {
+              const r = i % 2 === 0 ? maxR : maxR * .44;
+              const ang = rot + i * Math.PI / 5;
+              const x = W / 2 + Math.cos(ang) * r, y = H / 2 + Math.sin(ang) * r;
+              if (i === 0) m.moveTo(x, y); else m.lineTo(x, y);
+            }
+            m.closePath(); m.fill();
+          });
+          break;
+        }
+        case 'inkwipe': {                                  // 墨晕有机扩散揭幕
+          const maxR = Math.hypot(W, H) * .56;
+          reveal((m) => {
+            for (let i = 0; i < 28; i++) {
+              const bx = W * (.08 + seeded(i, 701) * .84);
+              const by = H * (.08 + seeded(i, 702) * .84);
+              const delay = seeded(i, 703) * .48;
+              const local = smooth(e, delay, delay + .52);
+              if (local <= 0) continue;
+              const r = local * maxR * (.14 + seeded(i, 704) * .22);
+              m.beginPath(); m.arc(bx, by, r, 0, 7); m.fill();
+            }
+          });
+          break;
+        }
+        case 'tear': {                                     // 斜向锯齿撕裂滑走
+          full(B);
+          const pts = [];
+          for (let i = 0; i <= 14; i++) {
+            const y = (H * i) / 14;
+            pts.push([W * .5 + (seeded(i, 721) - .5) * 110 + (y - H * .5) * .12, y]);
+          }
+          const shift = Math.pow(e, 1.15) * (W * .75);
+          for (const side of [-1, 1]) {
+            g.save();
+            g.translate(side * shift, -side * shift * .06);
+            g.beginPath();
+            if (side < 0) { g.moveTo(-400, -200); g.lineTo(pts[0][0], -200); for (const [x, y] of pts) g.lineTo(x, y); g.lineTo(pts[pts.length - 1][0], H + 200); g.lineTo(-400, H + 200); }
+            else { g.moveTo(W + 400, -200); g.lineTo(pts[0][0], -200); for (const [x, y] of pts) g.lineTo(x, y); g.lineTo(pts[pts.length - 1][0], H + 200); g.lineTo(W + 400, H + 200); }
+            g.closePath(); g.clip();
+            g.drawImage(A, 0, 0, W, H);
+            g.restore();
+          }
+          if (p < .94) {
+            g.save(); g.strokeStyle = `rgba(255,255,255,${((1 - p) * .85).toFixed(3)})`; g.lineWidth = 6; g.lineJoin = 'round';
+            for (const side of [-1, 1]) {
+              g.beginPath();
+              pts.forEach(([x, y], i) => { const px = x + side * shift, py = y - side * shift * .06; if (i === 0) g.moveTo(px, py); else g.lineTo(px, py); });
+              g.stroke();
+            }
+            g.restore();
+          }
+          break;
+        }
+        case 'prism': {                                    // 高光棱镜斜带扫过伴随色差
+          const bandW = 420;
+          const xCut = -bandW * .6 + (W + bandW * 1.2) * e;
+          reveal((m) => {
+            m.beginPath(); m.moveTo(0, 0); m.lineTo(xCut + 150, 0); m.lineTo(xCut - 150, H); m.lineTo(0, H); m.closePath(); m.fill();
+          });
+          const edge = 1 - Math.abs(p - .5) * 2;
+          g.save(); g.globalCompositeOperation = 'screen'; g.globalAlpha = clamp(edge * .92, 0, 1);
+          const grad = g.createLinearGradient(xCut - bandW * .5, 0, xCut + bandW * .5, 0);
+          grad.addColorStop(0, 'rgba(0,0,0,0)'); grad.addColorStop(.28, 'rgba(255,82,120,.85)');
+          grad.addColorStop(.5, col); grad.addColorStop(.72, 'rgba(82,226,255,.85)'); grad.addColorStop(1, 'rgba(0,0,0,0)');
+          g.fillStyle = grad; g.fillRect(0, 0, W, H); g.restore();
+          break;
+        }
+        case 'burn': {                                     // 胶片灼烧焦边熔穿（有机多圆）
+          const spots = [];
+          for (let i = 0; i < 16; i++) {
+            const ang = (i / 16) * Math.PI * 2 + seeded(i, 741) * .35;
+            const d = i < 4 ? seeded(i, 742) * .18 : .22 + seeded(i, 743) * .34;
+            spots.push([W * (.5 + Math.cos(ang) * d), H * (.5 + Math.sin(ang) * d), seeded(i, 744) * .32, .22 + seeded(i, 745) * .22]);
+          }
+          const maxR = Math.hypot(W, H) * .58;
+          reveal((m) => {
+            for (const [bx, by, delay, scaleR] of spots) {
+              const local = smooth(e, delay, delay + .62);
+              if (local <= 0) continue;
+              m.beginPath(); m.arc(bx, by, local * maxR * scaleR, 0, 7); m.fill();
+            }
+          });
+          const edgeA = 1 - Math.abs(p - .5) * 2;
+          if (edgeA > .02) {
+            g.save(); g.globalCompositeOperation = 'screen'; g.globalAlpha = clamp(edgeA * .88, 0, 1);
+            for (const [bx, by, delay, scaleR] of spots) {
+              const local = smooth(e, delay, delay + .62);
+              if (local <= .05 || local >= .98) continue;
+              const r = local * maxR * scaleR;
+              const rg = g.createRadialGradient(bx, by, Math.max(1, r * .72), bx, by, r * 1.18);
+              rg.addColorStop(0, 'rgba(0,0,0,0)'); rg.addColorStop(.55, col); rg.addColorStop(.78, '#ffbe55'); rg.addColorStop(1, 'rgba(0,0,0,0)');
+              g.fillStyle = rg; g.fillRect(bx - r * 1.25, by - r * 1.25, r * 2.5, r * 2.5);
+            }
+            g.restore();
+          }
+          break;
+        }
+        case 'curtain_lr': {                               // 双扉对开：中央向两侧滑开揭幕
+          full(B);
+          const half = W * .5 * (1 - ease('inout', e));
+          if (half > 1) {
+            g.save();
+            g.drawImage(A, 0, 0, A.width * .5, A.height, half - W * .5, 0, W * .5, H);
+            g.drawImage(A, A.width * .5, 0, A.width * .5, A.height, W - half, 0, W * .5, H);
+            g.globalAlpha = clamp((1 - Math.abs(p - .5) * 2) * .9, 0, 1);
+            g.fillStyle = col;
+            g.fillRect(half - 4, 0, 8, H);
+            g.fillRect(W - half - 4, 0, 8, H);
+            g.restore();
+          }
+          break;
+        }
+        case 'hexgrid': {                                  // 蜂巢矩阵：六边形由中心向外绽放
+          const r = 92, dx = r * 1.5, dy = r * Math.sqrt(3);
+          const cols = Math.ceil(W / dx) + 2, rows = Math.ceil(H / dy) + 2;
+          const maxD = Math.hypot(W * .5, H * .5);
+          reveal((m) => {
+            for (let row = -1; row < rows; row++) for (let cxI = -1; cxI < cols; cxI++) {
+              const hx = cxI * dx, hy = row * dy + (cxI & 1 ? dy * .5 : 0);
+              const delay = (Math.hypot(hx - W * .5, hy - H * .5) / maxD) * .58;
+              const local = smooth(e, delay, delay + .42);
+              if (local <= 0) continue;
+              const hr = r * 1.18 * local;
+              m.beginPath();
+              for (let k = 0; k < 6; k++) {
+                const ang = k * Math.PI / 3;
+                const px = hx + Math.cos(ang) * hr, py = hy + Math.sin(ang) * hr;
+                if (k === 0) m.moveTo(px, py); else m.lineTo(px, py);
+              }
+              m.closePath(); m.fill();
+            }
+          });
+          break;
+        }
+        case 'slashwipe': {                                // 剑气斩切：斜向剑光劈开旧画面飞离
+          full(B);
+          const cutE = ease('inout', clamp((p - .12) / .88, 0, 1));
+          const sx = cutE * W * .78, sy = cutE * H * .32;
+          const topX = W * .68, botX = W * .32;
+          for (const side of [-1, 1]) {
+            g.save();
+            g.translate(side * sx, side * sy);
+            g.beginPath();
+            if (side < 0) { g.moveTo(-400, -300); g.lineTo(topX, -300); g.lineTo(botX, H + 300); g.lineTo(-400, H + 300); }
+            else { g.moveTo(W + 400, -300); g.lineTo(topX, -300); g.lineTo(botX, H + 300); g.lineTo(W + 400, H + 300); }
+            g.closePath(); g.clip();
+            g.drawImage(A, 0, 0, W, H);
+            g.restore();
+          }
+          const flash = clamp(1 - Math.abs(p - .18) * 5, 0, 1);
+          if (flash > .02) {
+            g.save(); g.globalCompositeOperation = 'screen'; g.globalAlpha = flash;
+            g.strokeStyle = col; g.lineWidth = 10 + flash * 38; g.lineCap = 'round';
+            g.beginPath(); g.moveTo(topX + 90, -80); g.lineTo(botX - 90, H + 80); g.stroke();
+            g.strokeStyle = '#ffffff'; g.lineWidth = 3 + flash * 10;
+            g.stroke();
+            g.restore();
+          }
+          break;
+        }
+        case 'swirlwipe': {                                // 漩涡卷切：旋转缩放旧景切入新景
+          full(B);
+          const k = 1 - ease('inout', e);
+          if (k > .01) {
+            g.save();
+            g.globalAlpha = clamp(k * 1.15, 0, 1);
+            g.translate(W / 2, H / 2);
+            g.rotate((1 - k) * Math.PI * .72);
+            const sc = .28 + .72 * k;
+            g.scale(sc, sc);
+            g.drawImage(A, -W / 2, -H / 2, W, H);
+            g.restore();
+          }
+          const glow = clamp((1 - Math.abs(p - .5) * 2) * .45, 0, 1);
+          if (glow > .02) {
+            g.save(); g.globalCompositeOperation = 'screen'; g.globalAlpha = glow;
+            g.strokeStyle = col; g.lineWidth = 8;
+            g.beginPath(); g.arc(W / 2, H / 2, 120 + e * 680, 0, Math.PI * 1.5); g.stroke();
+            g.restore();
+          }
+          break;
+        }
+        case 'pageflip': {                                 // 书页翻卷：带纸张折影与高光的翻页揭幕
+          const u = ease('inout', e);
+          const xEdge = W * (1 - u);
+          const rev = Math.sin(u * Math.PI);
+          full(B);
+          // 右侧投影到新景上
+          if (rev > .01) {
+            const sh = g.createLinearGradient(xEdge, 0, xEdge + 180 * rev + 24, 0);
+            sh.addColorStop(0, `rgba(0,0,0,${(.42 * rev).toFixed(3)})`);
+            sh.addColorStop(1, 'rgba(0,0,0,0)');
+            g.fillStyle = sh; g.fillRect(xEdge, 0, 210 * rev + 24, H);
+          }
+          // 左侧尚未翻过去的旧景
+          g.save();
+          g.beginPath(); g.rect(0, 0, Math.max(0, xEdge), H); g.clip();
+          g.drawImage(A, 0, 0, W, H);
+          g.restore();
+          // 翻卷纸背与折光高光
+          const curlW = 140 * rev;
+          if (curlW > 2) {
+            const cg = g.createLinearGradient(xEdge - curlW, 0, xEdge, 0);
+            cg.addColorStop(0, 'rgba(20,16,12,0.12)');
+            cg.addColorStop(0.55, col || '#f3e6cc');
+            cg.addColorStop(0.88, 'rgba(255,252,240,0.92)');
+            cg.addColorStop(1, 'rgba(120,96,68,0.55)');
+            g.save();
+            g.globalAlpha = 0.85 * Math.min(1, rev * 1.4);
+            g.fillStyle = cg;
+            g.fillRect(xEdge - curlW, 0, curlW, H);
+            g.restore();
+          }
+          break;
+        }
+        case 'spotlight': {                                // 聚光转场：圆形光斑扫移收拢再铺满新景
+          const u = e;
+          if (u < 0.5) {
+            const k = 1 - u * 2;
+            g.fillStyle = '#08090e'; g.fillRect(0, 0, W, H);
+            const r = Math.max(48, 1100 * k * k + 150 * (1 - k * k));
+            const cx = W * (0.5 - 0.14 * (1 - k)), cy = H * 0.5;
+            g.save(); g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.clip();
+            g.drawImage(A, 0, 0, W, H);
+            g.restore();
+            g.save(); g.strokeStyle = col; g.globalAlpha = (1 - k) * 0.65; g.lineWidth = 10;
+            g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.stroke(); g.restore();
+          } else {
+            const k = (u - 0.5) * 2;
+            g.fillStyle = '#08090e'; g.fillRect(0, 0, W, H);
+            const r = 150 + 1100 * k * k;
+            const cx = W * (0.36 + 0.14 * k), cy = H * 0.5;
+            g.save(); g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.clip();
+            g.drawImage(B, 0, 0, W, H);
+            g.restore();
+            g.save(); g.strokeStyle = col; g.globalAlpha = (1 - k) * 0.65; g.lineWidth = 10;
+            g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.stroke(); g.restore();
+          }
+          break;
+        }
+        case 'shatterwipe': {                              // 镜面碎裂：几何镜片飞散揭开新景
+          full(B);
+          const u = ease('in', e);
+          const cols = 4, rows = 3, cw = W / cols, ch = H / rows;
+          for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+            const idx = r * cols + c;
+            const delay = ((idx * 7) % 12) * 0.025;
+            const k = clamp((u - delay) / Math.max(0.25, 1 - delay), 0, 1);
+            if (k >= 1) continue;
+            const x0 = c * cw, y0 = r * ch;
+            const cx = x0 + cw / 2, cy = y0 + ch / 2;
+            const ang = (Math.sin(idx * 12.7) * 0.85) * k;
+            const dx = (cx - W / 2) * k * 1.15;
+            const dy = (cy - H / 2) * k * 0.9 + k * k * 420;
+            g.save();
+            g.globalAlpha = 1 - k * k;
+            g.translate(cx + dx, cy + dy); g.rotate(ang); g.scale(1 - k * 0.25, 1 - k * 0.25);
+            g.beginPath();
+            g.moveTo(-cw / 2, -ch / 2); g.lineTo(cw / 2, -ch / 2);
+            g.lineTo(cw / 2, ch / 2); g.lineTo(-cw / 2, ch / 2); g.closePath();
+            g.clip();
+            g.drawImage(A, -cx, -cy, W, H);
+            g.strokeStyle = col; g.globalAlpha = (1 - k) * 0.65; g.lineWidth = 4; g.stroke();
+            g.restore();
+          }
+          break;
+        }
+        case 'glitchbars': {                               // 信号横切：多段色差条带错位换景
+          full(A);
+          const bands = 14, bh = H / bands;
+          for (let i = 0; i < bands; i++) {
+            const seed = Math.sin(i * 19.7 + 3.1) * 0.5 + 0.5;
+            const start = seed * 0.45;
+            const k = clamp((e - start) / 0.5, 0, 1);
+            const y = i * bh;
+            if (k <= 0) continue;
+            const jx = (1 - k) * ((i % 2 ? 1 : -1) * 140 * (0.4 + seed));
+            g.save();
+            g.beginPath(); g.rect(0, y, W, bh + 1); g.clip();
+            g.drawImage(B, jx, 0, W, H);
+            if (k < 0.85) {
+              g.globalCompositeOperation = 'screen';
+              g.globalAlpha = (1 - k) * 0.45;
+              g.fillStyle = i % 2 ? col : '#ff3d6e';
+              g.fillRect(0, y, W, Math.max(4, bh * 0.25));
+            }
+            g.restore();
+          }
           break;
         }
         default: full(A); g.globalAlpha = e; full(B); g.globalAlpha = 1; break;

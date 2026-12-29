@@ -222,8 +222,13 @@
     requestAnimationFrame(() => { fillQueued = false; fillAll(); });
   }
   // input：用户正在改；click / keyup / pointerup：业务代码常在按钮、快捷键的处理器里改滑块的值
+  // 滚轮滚动脚本/时间轴时不要全站扫 input[type=range]，只在指针确实在滑块上时更新 --fill
   ['input', 'click', 'keyup', 'pointerup', 'wheel'].forEach(t => document.addEventListener(t, (e) => {
-    if (e.type === 'input' && e.target && e.target.type === 'range') fillRange(e.target); else fillSoon();
+    const tgt = e.target;
+    if (t === 'input') { if (tgt && tgt.type === 'range') fillRange(tgt); return; }
+    if (t === 'wheel') { if (tgt && tgt.type === 'range') fillSoon(); return; }
+    if (t === 'keyup' && tgt && (tgt.tagName === 'TEXTAREA' || (tgt.tagName === 'INPUT' && tgt.type !== 'range'))) return;
+    fillSoon();
   }, true));
   window.addEventListener('resize', fillSoon);
 

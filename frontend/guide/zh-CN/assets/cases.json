@@ -176,6 +176,230 @@
       "file": "assets/stage/battle-stage-1024.png",
       "title": "演出台 · 战棋场景层时间轴（1024×680）",
       "resolution": "1024×680"
+    },
+    {
+      "id": "home-overview-crop",
+      "mode": "normal",
+      "file": "assets/normal/home-overview.png",
+      "title": "首页 · 四个入口与最近项目（裁剪视图）",
+      "resolution": "裁剪特写"
+    },
+    {
+      "id": "home-four-entries-crop",
+      "mode": "normal",
+      "file": "assets/normal/home-four-entries.png",
+      "title": "首页 · 四个入口按钮特写",
+      "resolution": "裁剪特写"
+    },
+    {
+      "id": "home-create-flow-webp",
+      "mode": "normal",
+      "file": "assets/normal/home-create-flow.webp",
+      "title": "动态演示 · 新建空白工程完整步骤（WebP 动图）",
+      "resolution": "WebP 动图"
+    },
+    {
+      "id": "create-blank-dialog-crop",
+      "mode": "normal",
+      "file": "assets/normal/create-blank-dialog.png",
+      "title": "新建空白工程 · 参数弹窗（裁剪视图）",
+      "resolution": "裁剪特写"
+    },
+    {
+      "id": "create-video-layer-zoom",
+      "mode": "normal",
+      "file": "assets/normal/create-video-layer-zoom.png",
+      "title": "新建空白工程 · 画布、帧率与图层顺序特写",
+      "resolution": "裁剪特写"
+    },
+    {
+      "id": "home-smart-flow-webp",
+      "mode": "normal",
+      "file": "assets/normal/home-smart-flow.webp",
+      "title": "动态演示 · 从对话稿新建与分集预览（WebP 动图）",
+      "resolution": "WebP 动图"
+    },
+    {
+      "id": "create-smart-dialog-crop",
+      "mode": "normal",
+      "file": "assets/normal/create-smart-dialog.png",
+      "title": "从稿件新建工程 · 参数与分集预览区（裁剪视图）",
+      "resolution": "裁剪特写"
+    },
+    {
+      "id": "open-project-dialog-crop",
+      "mode": "normal",
+      "file": "assets/normal/open-project-dialog.png",
+      "title": "打开项目 · 本机工程列表与外部导入（裁剪视图）",
+      "resolution": "裁剪特写"
+    },
+    {
+      "id": "recovery-dialog-crop",
+      "mode": "normal",
+      "file": "assets/normal/recovery-dialog.png",
+      "title": "首页 · 恢复点与磁盘备份窗口（裁剪视图）",
+      "resolution": "裁剪特写"
+    },
+    {
+      "id": "settings-dialog-crop",
+      "mode": "normal",
+      "file": "assets/normal/settings-dialog.png",
+      "title": "设置窗口 · 通用、外观、播放与内核选项（裁剪视图）",
+      "resolution": "裁剪特写"
+    },
+    {
+      "id": "export-dialog-crop",
+      "mode": "normal",
+      "file": "assets/normal/export-dialog.png",
+      "title": "导出窗口 · MP4 参数、Alpha 蒙版与字幕选项（裁剪视图）",
+      "resolution": "裁剪特写"
+    },
+    {
+      "id": "export-flow-demo-webp",
+      "mode": "normal",
+      "file": "assets/normal/export-flow-demo.webp",
+      "title": "动态演示 · 导出预设与便携工程 ZIP（WebP 动图）",
+      "resolution": "WebP 动图"
+    },
+    {
+      "id": "normal-workflow-demo-webp",
+      "mode": "normal",
+      "file": "assets/normal/normal-workflow-demo.webp",
+      "title": "动态演示 · 普通模式工作流导览（WebP 动图）",
+      "resolution": "WebP 动图"
+    },
+    {
+      "id": "guide-features-demo-webp",
+      "mode": "start",
+      "file": "assets/start/guide-features-demo.webp",
+      "title": "动态演示 · 引导与文档搜索、跳转与沉浸阅读（WebP 动图）",
+      "resolution": "WebP 动图"
+    },
+    {
+      "id": "modes-switch-demo-webp",
+      "mode": "start",
+      "file": "assets/start/modes-switch-demo.webp",
+      "title": "动态演示 · 五种模式一键切换（WebP 动图）",
+      "resolution": "WebP 动图"
+    },
+    {
+      "id": "topbar-modes-crop",
+      "mode": "start",
+      "file": "assets/start/topbar-modes.png",
+      "title": "顶栏 · 五种编辑模式与常用操作特写",
+      "resolution": "裁剪特写"
+    },
+    {
+      "id": "pro-mode-demo-webp",
+      "mode": "pro",
+      "file": "assets/pro/pro-mode-demo.webp",
+      "title": "动态演示 · 专业模式时间轴与指令显示（WebP 动图）",
+      "resolution": "WebP 动图"
+    },
+    {
+      "id": "stage-mode-demo-webp",
+      "mode": "stage",
+      "file": "assets/stage/stage-mode-demo.webp",
+      "title": "动态演示 · 演出台界面与模板操作（WebP 动图）",
+      "resolution": "WebP 动图"
+    },
+    {
+      "id": "stage-fx-library-crop",
+      "mode": "stage",
+      "file": "assets/stage/fx-library-crop.png",
+      "title": "演出台 · 特效箱子与素材库页签（裁剪特写）",
+      "resolution": "裁剪特写"
+    },
+    {
+      "id": "stage-ae-timeline-crop",
+      "mode": "stage",
+      "file": "assets/stage/ae-timeline-crop.png",
+      "title": "演出台 · 容器时间轴与关键帧（裁剪特写）",
+      "resolution": "裁剪特写"
+    },
+    {
+      "id": "normal-changelog-preview",
+      "mode": "normal",
+      "file": "assets/normal/changelog-preview.png",
+      "title": "首页 · 左侧展开更新记录与最近更新简述条",
+      "resolution": "1080×664"
+    },
+    {
+      "id": "normal-zorder-preview-warn",
+      "mode": "normal",
+      "file": "assets/normal/zorder-preview-warn.png",
+      "title": "项目设置 · 图层叠放预览与遮挡提醒",
+      "resolution": "裁剪特写"
+    },
+    {
+      "id": "normal-zorder-preview-demo-webp",
+      "mode": "normal",
+      "file": "assets/normal/zorder-preview-demo.webp",
+      "title": "动态演示 · 图层叠放预览调序与告警（WebP 动图）",
+      "resolution": "WebP 动图"
+    },
+    {
+      "id": "normal-spine-import-dialog",
+      "mode": "normal",
+      "file": "assets/normal/spine-import-dialog.png",
+      "title": "普通模式 · 导入 Spine 立绘弹窗",
+      "resolution": "裁剪特写"
+    },
+    {
+      "id": "normal-live2d-import-dialog",
+      "mode": "normal",
+      "file": "assets/normal/live2d-import-dialog.png",
+      "title": "普通模式 · 导入 Live2D 立绘弹窗",
+      "resolution": "裁剪特写"
+    },
+    {
+      "id": "pro-multi-interactive-dialog",
+      "mode": "pro",
+      "file": "assets/pro/multi-interactive-dialog.png",
+      "title": "专业模式 · 多人互动编排与弧形阵型预览",
+      "resolution": "裁剪特写"
+    },
+    {
+      "id": "stage-graph-editor-crop",
+      "mode": "stage",
+      "file": "assets/stage/graph-editor-crop.png",
+      "title": "演出台 · 双模图形编辑器（速度图 / 值图）",
+      "resolution": "裁剪特写"
+    },
+    {
+      "id": "stage-fx-console-demo-webp",
+      "mode": "stage",
+      "file": "assets/stage/fx-console-demo.webp",
+      "title": "动态演示 · FX 控制台拼音首字母快搜（WebP 动图）",
+      "resolution": "WebP 动图"
+    },
+    {
+      "id": "normal-live2d-hiyori-demo-webp",
+      "mode": "normal",
+      "file": "assets/normal/live2d-hiyori-demo.webp",
+      "title": "动态演示 · Live2D 物理摆动与自动眨眼（Hiyori，WebP 动图）",
+      "resolution": "WebP 动图"
+    },
+    {
+      "id": "normal-spine-warrior-controls",
+      "mode": "normal",
+      "file": "assets/normal/spine-warrior-controls.png",
+      "title": "普通模式 · Spine 多皮肤叠加与插槽搜索覆盖（4.1.19）",
+      "resolution": "裁剪特写"
+    },
+    {
+      "id": "normal-spine-warrior-skins-webp",
+      "mode": "normal",
+      "file": "assets/normal/spine-warrior-skins.webp",
+      "title": "动态演示 · Spine 多皮肤切换（p1 / p2 / p3，WebP 动图）",
+      "resolution": "WebP 动图"
+    },
+    {
+      "id": "normal-spine-warrior-attack-webp",
+      "mode": "normal",
+      "file": "assets/normal/spine-warrior-attack.webp",
+      "title": "动态演示 · Spine 4.1 Attack 攻击挥剑动作（WebP 动图）",
+      "resolution": "WebP 动图"
     }
   ]
 }

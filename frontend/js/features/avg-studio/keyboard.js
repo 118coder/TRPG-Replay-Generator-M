@@ -59,8 +59,8 @@
         } else ctx.setDebug(!A.debug); // F5 进入/退出调试
         return true;
       }
-      // Ctrl+F / Ctrl+P：聚焦剧本树搜索（官方"顶部搜索"在 Story 编辑器内查找卡片/资源）
-      if (mod && (k === 'f' || k === 'p')) {
+      // Ctrl+F：全站统一聚焦当前界面搜索（AVG 为剧本树搜索，避免占用打印键 Ctrl+P）
+      if (mod && !e.shiftKey && k === 'f') {
         e.preventDefault();
         const inp = $('#avgSearch'); if (inp) inp.focus();
         return true;
@@ -77,7 +77,7 @@
       if (mod && k === 'c') { ctx.copyBlocks(false); return true; }
       if (mod && k === 'x') { ctx.copyBlocks(true); return true; }
       if (mod && k === 'v') { ctx.pasteBlocks(); return true; }
-      if (e.altKey && k === 'v') { e.preventDefault(); ctx.cycleView(1); return true; }
+      if (e.altKey && !mod && !e.shiftKey && k === 'm') { e.preventDefault(); ctx.cycleView(1); return true; }
       if (e.altKey && k === 'l') { e.preventDefault(); ctx.setLayout(A.layout === 'advanced' ? 'basic' : 'advanced'); return true; }
       if (e.altKey && e.key === 'ArrowUp') { e.preventDefault(); ctx.moveBlock(-1); return true; }
       if (e.altKey && e.key === 'ArrowDown') { e.preventDefault(); ctx.moveBlock(1); return true; }

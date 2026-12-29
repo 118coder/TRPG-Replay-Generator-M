@@ -30,6 +30,7 @@ mod video_store;
 mod workshop;
 mod xlsx;
 mod asset_serve;
+mod static_bundle;
 mod assistant_ops;
 mod http_transport;
 mod perf_support;
@@ -166,6 +167,25 @@ pub fn run_on(listener: TcpListener, frontend: PathBuf, projects: PathBuf, open:
     println!("  界面  http://127.0.0.1:{}", port);
     println!("  前端  {}", app.frontend.display());
     println!("  工程  {}", app.projects.display());
+    // 后台预热虚拟打包缓存、关键大静态文件 RAM 缓存与演出目录预序列化 JSON（含 ETag）
+    {
+        let app_warm = app.clone();
+        std::thread::spawn(move || {
+            static_bundle::warm(&app_warm.frontend);
+            for rel in [
+                "assets/moworkshop-rules.wasm",
+                "skins/echo/fonts/SourceHanSansCN-Regular.otf",
+                "js/vendor/spine-webgl.js",
+                "assets/moworkshop-echo-m.png",
+            ] {
+                let p = app_warm.frontend.join(rel);
+                if p.is_file() {
+                    let _ = serve_static_cached(&p, false, None);
+                }
+            }
+            let _ = perf_catalog_reply(&app_warm, None);
+        });
+    }
     for stream in listener.incoming() {
         match stream {
             Ok(s) => {

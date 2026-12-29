@@ -318,6 +318,7 @@
     return 0;
   }
 
+  const _mouthSortCache = new WeakMap();
   /** 纯口型选择：db 为语音包络数组（由调用方通过 voiceEnvelope 取得）。 */
   function spriteMouthTick(mouthLen, meta, fps, relF, db) {
     if (mouthLen <= 1) return 0;
@@ -327,7 +328,12 @@
     if (!db || !db.length) return 0;
     const idx = Math.floor(relF) - Math.floor(meta.voiceDelay || 0);
     if (idx < 0 || idx >= db.length) return 0;
-    const sorted = [...db].sort((a, b) => a - b);
+    let cached = _mouthSortCache.get(db);
+    if (!cached || cached.len !== db.length) {
+      cached = { len: db.length, sorted: [...db].sort((a, b) => a - b) };
+      _mouthSortCache.set(db, cached);
+    }
+    const sorted = cached.sorted;
     const q = (p) => sorted[clamp(Math.floor(p * (sorted.length - 1)), 0, sorted.length - 1)];
     const curDb = db[idx];
     for (let step = 0; step < mouthLen; step++) {

@@ -145,8 +145,33 @@
       const mainLen = Math.max(1, wcMain?.frames?.length || 1);
       const tF = sm ? (localStep % mainLen) : (mainLen > 1 ? localStep % mainLen : 0);
       const actor = sp.name || sp.slot;
+      // 主发言人使用 Live2D 时，从当前播放帧的配音包络计算 0..1 口型开合度（复用 voiceEnvelope，无配音时传 undefined）。
+      let rigExtra;
+      if (key && sp.primary && MW.Live2D?.is?.(key) && voiceEnvelope) {
+        let va = sm?.voiceAsset || '', vStart = segStart + Math.floor(sm?.voiceDelay || 0), vTick = Math.max(1, sm?.tick || 1);
+        if (!va) {
+          const hit = MW.S.tl?.audio?.find((a) => a.voice && a.asset && t >= a.start && t < a.end);
+          if (hit) { va = hit.asset; vStart = hit.start; vTick = 1; }
+        }
+        if (va) {
+          const envRec = voiceEnvelope(va, fps, vTick);
+          const db = envRec?.env;
+          if (Array.isArray(db) && db.length) {
+            if (!envRec._q) {
+              const sorted = [...db].sort((a, b) => a - b);
+              const q = (p) => sorted[Math.min(sorted.length - 1, Math.max(0, Math.floor((sorted.length - 1) * p)))];
+              envRec._q = [q(0.1), q(0.95)];
+            }
+            const [lo, hi] = envRec._q;
+            const idx = Math.floor((t - vStart) / vTick);
+            rigExtra = (idx >= 0 && idx < db.length)
+              ? { lipSync: hi > lo ? clamp((db[idx] - lo) / (hi - lo), 0, 1) : 0 }
+              : { lipSync: 0 };
+          }
+        }
+      }
       // GIF 立绘按 actor 全局时钟取帧（与 Spine 一致），取不到时回退原图/首帧。
-      const img = key ? spineFrame(key,t,actor) || gifFrame(key, t, actor) || resolveAnimAsset(key, tF) : null;
+      const img = key ? spineFrame(key,t,actor,undefined,rigExtra) || gifFrame(key, t, actor) || resolveAnimAsset(key, tF) : null;
       // 互动模式 natural 座位立绘：按主图透明边界算一次归一化几何，眼睛/嘴部图层复用同一变换避免错位。
       const geom = natural && PN && PN.isNaturalInteractive(sp) ? PN.geometry(sp, img) : null;
 

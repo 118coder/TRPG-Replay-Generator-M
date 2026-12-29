@@ -459,6 +459,46 @@
     }
 
     #[test]
+    fn dynamic_bubble_wrapping_matches_echo_manual_and_kinsoku_rules() {
+        let mut b = BubbleState {
+            text_x: 20.0,
+            text_y: 20.0,
+            mt_end: Some((220.0, 120.0)),
+            font_size: 40.0,
+            line_distance: 1.5,
+            line_limit: 4,
+            fit_axis: "vertical".into(),
+            ..Default::default()
+        };
+        // `^` forces manual wrap even without `#`: stays 1 line (h = 20 + 50 + (h-120)).
+        b.text = "^一二三四五六七八".into();
+        let (_, h_manual) = dynamic_bubble_target_dims(&b, 400.0, 200.0);
+        assert_eq!(h_manual, 150.0, "leading ^ should prevent auto wrap");
+
+        // Trailing punctuation attaches to the previous line (avoid-start).
+        b.text = "一二三四，".into();
+        b.is_rich_text = false;
+        let (_, h_kinsoku) = dynamic_bubble_target_dims(&b, 400.0, 200.0);
+        assert_eq!(h_kinsoku, 150.0, "plain text should keep trailing comma on line 1");
+
+        // Rich text wraps strictly by character count (no kinsoku).
+        b.is_rich_text = true;
+        let (_, h_rich) = dynamic_bubble_target_dims(&b, 400.0, 200.0);
+        assert_eq!(h_rich, 210.0, "rich text should wrap comma onto line 2");
+
+        // Opening bracket at line end moves to next line (avoid-end) -> still 2 lines.
+        b.is_rich_text = false;
+        b.text = "一二三《四".into();
+        let (_, h_end) = dynamic_bubble_target_dims(&b, 400.0, 200.0);
+        assert_eq!(h_end, 210.0);
+
+        // Trailing `#` preserves empty trailing line in manual mode.
+        b.text = "一二#".into();
+        let (_, h_trailing) = dynamic_bubble_target_dims(&b, 400.0, 200.0);
+        assert_eq!(h_trailing, 210.0, "trailing # should keep empty line height");
+    }
+
+    #[test]
     fn premiere_xml_bubble_text_assets_emit_png_placeholders_and_sequence_name() {
         let mut p = project_of("[K]:你好\n[K]:你好\n");
         p.meta.name = "札幌".into();

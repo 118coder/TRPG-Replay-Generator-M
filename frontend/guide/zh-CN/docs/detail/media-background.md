@@ -3,7 +3,6 @@
 背景（Background）垫在画面最底层，就是故事发生的地方。它得能完整铺满整个画面：图太小或者带透明漏洞，可能会露出黑边、残留上一句的画面，或者导透明视频时漏底。
 
 ![普通模式主工作台与背景预览](../../assets/normal/overview-1280.png "UI 案例：普通模式 · 主工作台（1280×720）")
-*UI 案例：普通模式 · 主工作台。右边预览显示当前背景，右键画布可以适配或填充画布大小。*
 
 ## 常用参数速查 {#background-fields}
 
@@ -18,7 +17,7 @@
 
 ## 切换背景的七种效果 {#background-switch}
 
-剧本里写 `<background>[<方法=帧>]:背景名` 就能换背景，偷懒也可以写 `@bg 背景名`。背景名填你建的背景媒体名，或者直接写 `black`、`white`。支持这 7 种切换方法：
+剧本里写 `<background>[<方法=帧>]:背景名` 就能换背景，也可使用简写 `@bg 背景名`。背景名填你建的背景媒体名，或者直接写 `black`、`white`。支持这 7 种切换方法：
 
 | 方法 | 英文写法 | 画面效果 |
 | --- | --- | --- |
@@ -30,7 +29,7 @@
 | 推入 | `push` | 新背景把旧背景推出去 |
 | 覆盖 | `cover` | 新背景滑过来盖住旧背景 |
 
-不写帧数时默认按 `bg_dur_default`（10 帧）走；也可以先写一句 `<set:bg_method_default>:<cross=30>`，把后面的默认切法全改掉。更多切换效果和文字效果见[效果](doc:detail/script-effects)。工程一开场默认是纯黑 `black`，想明确写成黑场或闪白就写 `<background>:black` 或 `white`。记住换背景只会换最底层，不会打断背景音乐，也不会清掉常驻立绘和常驻气泡——想清掉常驻的东西得专门写 `NA`。
+不写帧数时默认按 `bg_dur_default`（10 帧）走；也可以先写一句 `<set:bg_method_default>:<cross=30>`，把后面的默认切法全改掉。更多切换效果和文字效果见[效果](doc:detail/script-effects)。工程一开场默认是纯黑 `black`，想明确写成黑场或闪白就写 `<background>:black` 或 `white`。记住换背景只会换最底层，不会打断背景音乐，也不会清掉常驻立绘和常驻气泡——如需清除常驻对象，请显式写入 `NA`。
 
 ## 透明背景与蒙版 {#background-transparent}
 
@@ -41,6 +40,6 @@
 ## 操作步骤与排错 {#background-troubleshooting}
 
 1. 去「媒体库 → 背景」新建并选图；比例不合适就在画布右键做适配或填充，别留透明缝隙。
-2. 剧本里写 `<background><cross=24>:雪夜` 试一下；整段都想换风格，直接写 `<set:bg_method_default>` 更省事。
+2. 剧本里写 `<background><cross=24>:雪夜` 试一下；整段都想换风格，直接写 `<set:bg_method_default>` 更为高效。
 3. **切换时闪了一下旧画面**：看看是不是写成了 `replace`，或者帧数太短；`black` 和 `cross` 多给几帧更顺滑。
 4. **导出后背景发虚或偏了**：确认导出面板里没误勾背景轨，再翻翻[常见问题与排错](../reference/troubleshooting.md#missing-assets)。

@@ -21,8 +21,29 @@
   function init(bytes,options={}){
     if(wasm)return Promise.resolve();if(pending)return pending;
     pending=(async()=>{
-      const source=bytes||await fetch('assets/moworkshop-rules.wasm',{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error('无法加载 Rust 规则内核');return r.arrayBuffer();});
-      const result=await WebAssembly.instantiate(source,{});wasm=result.instance.exports;
+      let result;
+      const earlyRules = (!bytes && !options.revision && !options.headers) ? window.__mwEarlyRules : null;
+      if (earlyRules) window.__mwEarlyRules = null;
+      const nativePromise = (!bytes && !options.revision)
+        ? (earlyRules ? earlyRules.then((r) => r && r.ok ? r : fetch('/api/rules',{method:'POST',headers:{'Content-Type':'application/json',...options.headers},body:JSON.stringify({op:'catalog'})}))
+          : fetch('/api/rules',{method:'POST',headers:{'Content-Type':'application/json',...options.headers},body:JSON.stringify({op:'catalog'})}))
+        : null;
+      if(bytes){
+        result=await WebAssembly.instantiate(bytes,{});
+      }else{
+        const earlyWasm = window.__mwEarlyWasm;
+        if (earlyWasm) window.__mwEarlyWasm = null;
+        const resp = (earlyWasm && await earlyWasm) || await fetch('assets/moworkshop-rules.wasm',{cache:'no-cache'});
+        if(!resp.ok)throw Error('无法加载 Rust 规则内核');
+        const ct=resp.headers.get('content-type')||'';
+        if(typeof WebAssembly.instantiateStreaming==='function'&&ct.includes('application/wasm')){
+          try{result=await WebAssembly.instantiateStreaming(resp.clone(),{});}
+          catch(_){result=await WebAssembly.instantiate(await resp.arrayBuffer(),{});}
+        }else{
+          result=await WebAssembly.instantiate(await resp.arrayBuffer(),{});
+        }
+      }
+      wasm=result.instance.exports;
       const catalog=call('catalog');if(catalog.abi!==1||!Array.isArray(catalog.easings)||!['rules_ease','rules_echo_ease','rules_echo_sample','rules_echo_alpha'].every(k=>typeof wasm[k]==='function')){wasm=null;throw Error('Rust 规则内核版本不匹配');}
       loadedRevision=String(catalog.revision||'');
       mismatch=null;
@@ -30,8 +51,8 @@
         if(!options.allowMismatch)throw Error('离线出片规则包与本地服务不一致');
         mismatch={expected:String(options.revision),actual:loadedRevision,message:`离线出片规则包 (${loadedRevision}) 与本地服务 (${options.revision}) 不一致`};
       }
-      if(!bytes&&!options.revision){
-        const response=await fetch('/api/rules',{method:'POST',headers:{'Content-Type':'application/json',...options.headers},body:JSON.stringify({op:'catalog'})});
+      if(nativePromise){
+        const response=await nativePromise;
         const native=await response.json();
         if(!response.ok||native.value?.revision!==catalog.revision){
           const expected=String(native.value?.revision||'unknown');

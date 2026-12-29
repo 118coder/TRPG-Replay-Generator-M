@@ -777,7 +777,7 @@
   /* 固定预览：对齐回声 MDFPreviewCanvas.fixed_media / set_fix
      （GUI_PreviewCanvas.py:286-353,634-644；GUI_SectionElement.py:73-76）。
      固定媒体先绘在画布底层（相当于 empty_canvas），当前选中的媒体再叠在其上层；
-     Ctrl+E 固定当前选中，Ctrl+Q / 右键「解除固定预览」清空固定层。 */
+     固定预览：Ctrl+Alt+E 固定当前选中，Ctrl+Alt+Q / 右键「解除固定预览」清空固定层（Ctrl+E 全局统一为导出）。 */
   function fixedMedia() {
     return (Array.isArray(S.fixed) ? S.fixed : [])
       .map((name) => S.media.find((m) => m.name === name))
@@ -791,7 +791,7 @@
     if (S.fixed.includes(m.name)) return MW.toast('「' + m.name + '」已固定预览', 'ok', 1400);
     S.fixed.push(m.name);
     render();
-    return MW.toast('已固定预览「' + m.name + '」· Ctrl+Q 解除', 'ok', 1600);
+    return MW.toast('已固定预览「' + m.name + '」· Ctrl+Alt+Q 解除', 'ok', 1600);
   }
   function unfixPreview() {
     if (!fixedMedia().length) return MW.toast('当前没有固定预览', 'warn', 1400);
@@ -1126,13 +1126,13 @@
             </div>
           </div>
         </div>
-        <div class="cv-hint">${fixedLayers.length ? `已固定预览 · Ctrl+Q 解除 · ` : ''}双击左侧音频卡片也可快速试听 · 再双击停止所有播放</div>
+        <div class="cv-hint">${fixedLayers.length ? `已固定预览 · Ctrl+Alt+Q 解除 · ` : ''}双击左侧音频卡片也可快速试听 · 再双击停止所有播放</div>
         <div class="cv-zoom">${obj.type === 'BGM' ? 'BGM' : 'SFX'}</div>
       </div>`;
     }
     const emptyMsg = isCharPage ? '该差分暂未绑定立绘或气泡' : '选一个材料后在此预览';
     const hint = (obj || fixedLayers.length)
-      ? `${S.pickPos && obj ? '在画布上点一下设置位置（Esc 取消）' : fixedLayers.length ? '已固定预览 · Ctrl+Q 解除' : '拖彩色点调位置 · Ctrl+E 固定预览'} · Tab 全屏${S.canvasFull ? '（再按退出）' : ''}`
+      ? `${S.pickPos && obj ? '在画布上点一下设置位置（Esc 取消）' : fixedLayers.length ? '已固定预览 · Ctrl+Alt+Q 解除' : '拖彩色点调位置 · Ctrl+Alt+E 固定预览'} · Tab 全屏${S.canvasFull ? '（再按退出）' : ''}`
       : '1920×1080 舞台';
     return `<div class="en-canvas ${S.pickPos ? 'picking' : ''} ${S.canvasFull ? 'full' : ''}" id="enCanvas">
       <div class="cv-viewport" id="cvViewport">
@@ -1938,8 +1938,8 @@
     items.push(menuItem('按类型排序', 'sortByType', { icon: 'filter' }));
     items.push(menuItem('按标签色排序', 'sortByLabel', { icon: 'filter' }));
     items.push({ sep: true });
-    if (m) items.push(menuItem('固定预览', 'fixPreview', { icon: 'eye', kbd: 'Ctrl+E' }));
-    items.push(menuItem('解除固定预览', 'unfixPreview', { icon: 'eye-off', kbd: 'Ctrl+Q' }));
+    if (m) items.push(menuItem('固定预览', 'fixPreview', { icon: 'eye', kbd: 'Ctrl+Alt+E' }));
+    items.push(menuItem('解除固定预览', 'unfixPreview', { icon: 'eye-off', kbd: 'Ctrl+Alt+Q' }));
     items.push(menuItem('画布全屏', 'canvasFull', { icon: 'fullscreen', kbd: 'Tab' }));
     if (m) items.push(menuItem('复制一份', 'dupMedia', { icon: 'copy' }));
     if (m) items.push(menuItem('删除', 'deleteMedia', { icon: 'trash', kbd: 'Delete', danger: true }));
@@ -1956,8 +1956,8 @@
       if (S.fitRestore[obj.name]) items.push(menuItem('恢复适配前位置', 'fitRestore', { icon: 'refresh' }));
     }
     if (items.length) items.push({ sep: true });
-    if (obj) items.push(menuItem('固定预览', 'fixPreview', { icon: 'eye', kbd: 'Ctrl+E' }));
-    items.push(menuItem('解除固定预览', 'unfixPreview', { icon: 'eye-off', kbd: 'Ctrl+Q' }));
+    if (obj) items.push(menuItem('固定预览', 'fixPreview', { icon: 'eye', kbd: 'Ctrl+Alt+E' }));
+    items.push(menuItem('解除固定预览', 'unfixPreview', { icon: 'eye-off', kbd: 'Ctrl+Alt+Q' }));
     items.push(menuItem('画布全屏', 'canvasFull', { icon: 'fullscreen', kbd: 'Tab' }));
     MW.showContext(e.clientX, e.clientY, items);
   }
@@ -2470,7 +2470,10 @@
   function typeHelp(ty) {
     const H = {
       Background: '整屏背景图，pos 为左上角坐标，scale 缩放；剧本里用 <background>:名字。',
-      Animation: '立绘，按 tick 拍率播放；剧本里用 <animation>:名字，位置决定站在哪。',
+      Animation: '立绘（支持静图、APNG、GIF、PNG 序列，也兼容 Spine 与 Live2D 封装）；剧本里用 <animation>:名字。',
+      Sprite: '简易精灵立绘：身体底图 + 眼睛/嘴部透明图层，支持随机眨眼与主发言人口型同步。详见「引导与文档 → 精灵立绘与动图详解」。',
+      GroupedAnimation: '组合立绘：将多张子立绘按各自坐标叠为一个整体，通过 subanimation_list / subanimation_current_pos 控制。',
+      BuiltInAnimation: '内置动画：引用工程或内建的动画资源/预设，可调缩放、位置、拍率与循环播放。',
       Bubble: '对话框素材，绑定字体与文本位置，剧本里用 <bubble>:名字。',
       Text: '纯字体材料，用于主文本，字号与单行字数在样式里调。',
       RichText: '富文本材料，支持行内标记与图标化关键字。',
@@ -2614,16 +2617,17 @@
       if (ipwRefine(dv)) { e.preventDefault(); return; }
     }
     if (e.metaKey || e.ctrlKey || e.altKey) {
-      if (e.ctrlKey && e.key === 's') { e.preventDefault(); MW.saveProject(); }
-      if (e.ctrlKey && e.key === 'z') { e.preventDefault(); MW.undo && MW.undo(); }
-      if (e.ctrlKey && e.key === 'y') { e.preventDefault(); MW.redo && MW.redo(); }
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 's') { e.preventDefault(); MW.saveProject(); return; }
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) MW.redo && MW.redo(); else MW.undo && MW.undo(); return; }
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'y') { e.preventDefault(); MW.redo && MW.redo(); return; }
       const mediaTab = t0 && t0.kind === 'media';
-      if (mediaTab && e.ctrlKey && String(e.key).toLowerCase() === 'e') {
+      // 固定预览统一使用 Ctrl+Alt+E / Ctrl+Alt+Q，不再占用全局导出键 Ctrl+E
+      if (mediaTab && (e.ctrlKey || e.metaKey) && e.altKey && String(e.key).toLowerCase() === 'e') {
         e.preventDefault();
         fixPreview(S.sel && S.sel.name);
         return;
       }
-      if (mediaTab && e.ctrlKey && String(e.key).toLowerCase() === 'q') {
+      if (mediaTab && (e.ctrlKey || e.metaKey) && e.altKey && String(e.key).toLowerCase() === 'q') {
         e.preventDefault();
         unfixPreview();
         return;

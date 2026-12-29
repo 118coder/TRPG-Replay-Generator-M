@@ -57,7 +57,7 @@
     const ae = document.activeElement;
     if (ae && ae.closest && ae.closest('#avgStudio') && ae.blur) ae.blur();
     paintedBlocks=[];cancelAnimationFrame(renderRAF);renderRAF=0;searchText='';continuous=null;
-    cardView=null;revealBlock=false;clipboard=[];clipboardProps=null;disabledChapters.clear();Object.assign(A,freshState());
+    cardView=null;revealBlock=false;clipboard=[];clipboardProps=null;disabledChapters.clear();lastModelKey='';Object.assign(A,freshState());
   });
 
   let root, treeEl, blocksEl, previewEl, inspectorEl;
@@ -70,7 +70,7 @@
   let lastSelectWasSelected = null;
   let continuous = null;
   let renderRAF = 0, paintedBlocks=[];
-  let built = false, cardView=null, revealBlock=false;
+  let built = false, cardView=null, revealBlock=false, lastModelKey='', lastModelRgl=null, lastModelTl=null;
   let followLineNo = 0, pendingFollow = 0, previewRange = null, avgProgressLine = 0;
   // 「定位剧本位置」在 AVG 源码视图里高亮的整句；剧本一改就作废
   let locateMark = null, locateDoc = null;
@@ -93,8 +93,13 @@
   } catch (e) {}
 
   /* ---------------- 模型：真实剧本 → 剧本 / 片段 / 卡片 ---------------- */
-  function buildModel() {
-    const rgl = ((S.doc && S.doc.rgl) || '').split('\n');
+  function buildModel(force=false) {
+    const curRgl = (S.doc && S.doc.rgl) || '';
+    const lang = MW.CommandZh?.language?.() || '';
+    const mKey = `${disabledChapters.size}|${[...disabledChapters].join(',')}|${lang}`;
+    if (!force && lastModelRgl === curRgl && lastModelTl === S.tl && lastModelKey === mKey && blocks.length) return;
+    lastModelRgl = curRgl; lastModelTl = S.tl; lastModelKey = mKey;
+    const rgl = curRgl.split('\n');
     const times = (S.tl && S.tl.stmts) || [];
     const segs = rgl.map((raw, i) => ({ ...times[i], raw, line:i+1, kind:MW.parseLine(raw).type })).filter(s=>!/^\s*[<〈]AVG分段[>〉](?:[:：].*)?\s*$/i.test(s.raw)&&!/^\s*#\s*(?:机位:|mw-(?:pos:|track:|dialog:|fragment\b))/i.test(s.raw));
     const ep = (MW.currentEpisode && MW.currentEpisode()) || (S.source && S.source.episode) || (S.localBundle && S.localBundle.episode) || (S.doc && S.doc.meta && S.doc.meta.name) || '当前工程';
@@ -336,27 +341,11 @@
   }
 
   function renderTabs() {
-    const old=$('.avg-block-list',blocksEl), strip=$('.avg-tabs',blocksEl);
     const key=JSON.stringify([A.activeTabId,searchText]), same=cardView===key;
-    const y=old?.scrollTop||0,x=old?.scrollLeft||0,left=strip?.scrollLeft||0;
-    // 用视口顶端的真实卡片作锚点，兼容变高的卡片、切视图与上方插入指令。
-    const rect=old?.getBoundingClientRect();
-    let anchor=null,offset=null,target;
-    if(same&&rect?.height&&y>0){
-      // 弹窗和卡片间距都可能挡住命中测试。用二分找首张可见卡片。
-      const rows=old.children;let lo=0,hi=rows.length;
-      while(lo<hi){const mid=(lo+hi)>>>1;if(rows[mid].getBoundingClientRect().bottom<=rect.top+4)lo=mid+1;else hi=mid;}
-      anchor=rows[lo];
-      if(anchor?.dataset.blk){
-        const index=paintedBlocks.findIndex(b=>b.id===anchor.dataset.blk);
-        target=blocks[MW.rowAnchor(paintedBlocks,blocks,index)]?.id;
-        offset=anchor.getBoundingClientRect().top-rect.top;
-      }
-    }
     const tabs = A.openTabs.length ? A.openTabs.map((t) => `<div class="avg-tab ${A.activeTabId === t.id ? 'active' : ''}" data-tab="${esc(t.id)}" role="tab" aria-selected="${A.activeTabId === t.id}" tabindex="0">
         <span data-open="${esc(t.id)}">${esc(t.title)}</span><button class="avg-tab-x" data-close="${esc(t.id)}" aria-label="关闭页签">×</button></div>`).join('')
       : (MW.UIState ? MW.UIState.emptyHTML({ className: 'avg-empty', icon: 'book-open-text', title: '点左侧剧本 / 片段打开页签' }) : `<div class="avg-empty" style="padding:6px">点左侧剧本 / 片段打开页签</div>`);
-    blocksEl.innerHTML = `<div class="avg-toolbar">
+    const nextTabs = `<div class="avg-toolbar">
         <div class="avg-viewseg" role="group" aria-label="卡片视图">${VIEWS.slice(0,2).map((v) => `<button data-view="${v.id}" class="${A.view === v.id ? 'active' : ''}" aria-pressed="${A.view === v.id}">${v.name}</button>`).join('')}</div>
         ${followBtnHTML()}
         <span class="sp"></span>
@@ -372,24 +361,54 @@
       </div>
       <div class="avg-tabs" role="tablist" aria-label="打开的剧本">${tabs}${['card','text'].includes(A.view)?MW.AvgTools.strip():''}</div>
       <div class="avg-block-list" role="listbox" aria-label="卡片列表" tabindex="0">${blocksHTML()}</div>`;
-    MW.AvgTools.cards();
-    const list=$('.avg-block-list',blocksEl), tabsBox=$('.avg-tabs',blocksEl);
-    tabsBox.scrollLeft=left;
-    if(!same)revealIn(tabsBox,$('.avg-tab.active',tabsBox),true);
-    if(same){
-      list.scrollLeft=x;list.scrollTop=y;
-      const row=target&&list.querySelector(`[data-blk="${target}"]`);
-      if(row)list.scrollTop+=row.getBoundingClientRect().top-list.getBoundingClientRect().top-offset;
-    }
-    if(revealBlock||(!same&&!searchText))revealIn(list,$('[data-blk].selected',list));
-    if(pendingFollow&&avgFollowReady()){
-      const fr=list.querySelector(`[data-blk="${pendingFollow}"]`);
-      if(fr)scrollFollowAvg(list,fr);
-    }
-    pendingFollow=0;
-    if(avgFollowReady()&&followLineNo){
-      const b=blockByLine(followLineNo), fr=b&&list.querySelector(`[data-blk="${b.id}"]`);
-      if(fr)scrollFollowAvg(list,fr);
+    const needDOM = A.view === 'text' || blocksEl._lastTabsHtml !== nextTabs;
+    if (needDOM) {
+      const old=$('.avg-block-list',blocksEl), strip=$('.avg-tabs',blocksEl);
+      const y=old?.scrollTop||0,x=old?.scrollLeft||0,left=strip?.scrollLeft||0;
+      // 用视口顶端的真实卡片作锚点，兼容变高的卡片、切视图与上方插入指令。
+      const rect=old?.getBoundingClientRect();
+      let anchor=null,offset=null,target;
+      if(same&&rect?.height&&y>0){
+        const rows=old.children;let lo=0,hi=rows.length;
+        while(lo<hi){const mid=(lo+hi)>>>1;if(rows[mid].getBoundingClientRect().bottom<=rect.top+4)lo=mid+1;else hi=mid;}
+        anchor=rows[lo];
+        if(anchor?.dataset.blk){
+          const index=paintedBlocks.findIndex(b=>b.id===anchor.dataset.blk);
+          target=blocks[MW.rowAnchor(paintedBlocks,blocks,index)]?.id;
+          offset=anchor.getBoundingClientRect().top-rect.top;
+        }
+      }
+      blocksEl.innerHTML = nextTabs;
+      blocksEl._lastTabsHtml = nextTabs;
+      MW.AvgTools.cards();
+      const list=$('.avg-block-list',blocksEl), tabsBox=$('.avg-tabs',blocksEl);
+      tabsBox.scrollLeft=left;
+      if(!same)revealIn(tabsBox,$('.avg-tab.active',tabsBox),true);
+      if(same){
+        list.scrollLeft=x;list.scrollTop=y;
+        const row=target&&list.querySelector(`[data-blk="${target}"]`);
+        if(row)list.scrollTop+=row.getBoundingClientRect().top-list.getBoundingClientRect().top-offset;
+      }
+      if(revealBlock||(!same&&!searchText))revealIn(list,$('[data-blk].selected',list));
+      if(pendingFollow&&avgFollowReady()){
+        const fr=list.querySelector(`[data-blk="${pendingFollow}"]`);
+        if(fr)scrollFollowAvg(list,fr);
+      }
+      pendingFollow=0;
+      if(avgFollowReady()&&followLineNo){
+        const b=blockByLine(followLineNo), fr=b&&list.querySelector(`[data-blk="${b.id}"]`);
+        if(fr)scrollFollowAvg(list,fr);
+      }
+    } else if (revealBlock || (pendingFollow && avgFollowReady())) {
+      const wantReveal = revealBlock, wantFollow = pendingFollow;
+      pendingFollow = 0;
+      requestAnimationFrame(() => {
+        if (S.mode !== 'avg') return;
+        const list=$('.avg-block-list',blocksEl);
+        if (!list) return;
+        if (wantReveal) revealIn(list,$('[data-blk].selected',list));
+        if (wantFollow&&avgFollowReady()){const fr=list.querySelector(`[data-blk="${wantFollow}"]`);if(fr)scrollFollowAvg(list,fr);}
+      });
     }
     paintedBlocks=blocks;cardView=key;revealBlock=false;
     syncAvgFollowBtn();
@@ -1080,7 +1099,7 @@
     enter: (preserve=false) => {
       if (!built) init();
       buildModel();
-      if(preserve){revealBlock=false;render();startMirror();return;}
+      if(preserve){revealBlock=false;render();return;}
       searchText='';
       const shared = blockByLine(S.selection.line);
       if (shared) {
@@ -1103,7 +1122,7 @@
           || list.find((b) => b.frames > 0);
         if (first) { A.selected = [first.id]; A.anchor = first.id; A.preview.blockId = first.id; MW.selectLine(first.line); }
       }
-      render(); startMirror();
+      render();
     },
     exit: () => { closeMenus(); A.perfFullscreen=false; A.debug=false;document.body.dataset.avgView='script';root.style.display='none'; },
     selectRange(start,end,chosen){
@@ -1114,7 +1133,7 @@
     setDebug, setPerf, setLayout, setView, cycleView, handleKey, handleEsc, locateSource,
     openInsertMenu: (x, y) => { if (S.mode === 'avg' && built) openInsertMenu(x, y); },
     setTlView,
-    layoutChanged: () => { if (S.mode === 'avg' && built) { renderSoon(); } },
+    layoutChanged: () => { if (S.mode === 'avg' && built) { previewView.paintMirror(); updatePreviewTime(); } },
     get restoredFragment() { return !!A.restoredFragment; },
     get state() { return A; },
   };

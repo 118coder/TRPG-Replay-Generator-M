@@ -245,3 +245,106 @@ py -3 -B tools/ui_skin/ui_audit.py --base http://127.0.0.1:8787 --live --skin ec
 - `frontend/js/char-stage.js`：`Station` 统一以媒体库 Animation 的 `pos/scale/height/anchor` 为基准（与内核 `plan.rs::apply_station_mark` 常量同步：左右 ±96/±192、远 ×0.86 且上移 40、近 ×1.18、高度底部锚点放大保护头顶 24px）；`posSectionHTML` 展示媒体基准卡与统一设置栏（远近层级/左右偏移/位置 X,Y/缩放大小/恢复基准），AVG 与专业检查器共用。
 - `frontend/js/composer.js`：`enter()` 普通进入固定首页 `page='rack'`；`editTimeline(line)` 仅由专业/AVG 右键「进入演出台编辑」调用，`<compose>` 行直连模板时间轴，普通行打开独立草稿时间轴；时间尺主/次刻度、等宽双段时钟、播放头/菱形/空心关键帧与秒表三角导航 CSS 见 `components/composer.css`。
 - `tools/test_round62_stage_station_ae_entry.py`（云 `editor` 组）：媒体基准/相对档位/显式微调/编译一致性、AE 视觉断言、首页与右键直达时间轴。
+
+## 第一百二十二轮（2026-12-29）· 模块化 WebGL2 着色器 / 演出效果扩展 / 翻转与 Live2D 优化
+
+- **WebGL2 着色器管线**：着色器定义与 Canvas2D 回退拆至 `frontend/js/features/stage/lens-shaders.js`（29 个模式：11 既有 + 6 GPU 化 AE 特效 + 12 新滤镜），新滤镜元数据与 6 组一键滤镜组合 `STACKS` 拆至 `frontend/js/features/stage/optics-shaders.js`；`index.html` 与 `movie.html` 均同步加载，预览、缩略图、演出台与离线出片共用。`lens-pixels.js` 改为按 `w×h` 缓存最多 4 个 WebGL2 上下文并主动回收显存。
+- **调色薄桥**：`frontend/js/film-color.js` 委托 Rust/WASM `film.*`（28 款色表、33³ 基础调色、`.cube` 解析与打包），并保留同步 `looks` 数组由 `test_kernel_rules.mjs` 校验与 Rust 一致。
+- **新增演出效果与性能优化**：`scene-effects.js` 新增 6 粒子并用柔圆光晕替换 `ember/magic` 循环内高开销 `shadowBlur`；`post-fx.js` 新增 6 转场（共 28 种）与 2 瞬时特效；`scene-engine.js` 同步 4 新氛围并修复 `transform.flipX/flipY` 镜像轴向（`flipX` 曾误翻双轴、`flipY` 曾无效果）。
+- **Live2D 渲染缓存**：`features/live2d/renderer.js` 将静态 UV/三角形索引缓冲按模型缓存为 `STATIC_DRAW`，复用 `orderIdx`/`mvpBuf` 并减少 WebGL 状态切换，`live2d-portrait.js::release()` 调 `disposeModel` 释放显存。
+- **组合滤镜**：`ae-effects-panel.js` 接入 6 组 `OpticsExtra.STACKS`，`composer.js` 新增 `shaderStack:<id>` 命令（单次撤销点）；`fx-console.js` 补全全部新增滤镜与演出效果拼音别名。
+- **回归**：`tools/test_shaders_and_fx.py`（已入 `cloud_branch.py` 与 `cloud_regression.py` `stage` 组）。
+
+## 第一百二十三轮（2026-12-29）· 28 款 3D LUT 图库 / 4 款程序化跑团背景 / `openTemplate` 修复
+
+- **LUT 可视化图库（`frontend/js/features/composer/lut-gallery.js`）**：演出台选中 `cine.lut` 时在「特效控件」与「图层属性」双页签均展示 28 款色表缩略图（160×90，每帧 4 张异步经 WebGL2/WASM 渲染）；全部渲染完成后标 `data-hydrated="1"`；点击切换色表并清理旧 `lutdata`、记单次撤销点；`layout/composer.css` 用 `grid-auto-rows:max-content` 修复 `fieldset` 内行高被压缩问题。
+- **4 款程序化跑团背景（`frontend/js/features/stage/background-painters-extra.js`）**：新增 `bg:library`（古籍书阁）、`bg:forest`（迷雾森林，分层松柏+中央明月）、`bg:shrine`（和风神社，翘檐鸟居+石灯笼）、`bg:tavern`（暮色酒馆，夜窗与吊灯错位）；`index.html`/`movie.html` 同序加载，并同步登记 `avg-tools.js` 与 `composer.js` 场景选择器。
+- **入口修复**：`composer.js::openTemplate` / `openPresetContainer` 现显式切至 `page='edit'` 并调用 `compTabs.openMain(...)`，修复从 `perf-stage.js` 打开模板/预设容器后停留在 `hub` 页的问题。
+
+## 第一百二十四–一百二十五轮（2026-12-29）· 透明图层着色器光晕/防黑边 + 35 模式/10 组合 + 音效魔术扩展
+
+- **着色器透明边缘质量**：`lens-shaders.js` 的 `halation`、`bloomgpu`、`godrays` 按源像素 alpha 加权采样并向外柔化扩展 `a.a`（不透明底保持 1.0 不变）；`kuwahara`、`prism`、`tiltshift`、`radialblur` 按 `s.a` 归一权重，消除抠图立绘与文字层的黑边。
+- **新增 6 个 WebGL2 着色器（29 → 35）与 4 组组合（6 → 10）**：`radialblur`（径向冲击模糊）、`vhs`（VHS 磁带）、`godrays`（体积神光）、`rainglass`（雨滴玻璃）、`crosshatch`（钢笔素描）、`oldfilm`（老电影划痕）；全部附 Canvas2D 软件回退与 FX Console 拼音别名；新增一键组合 `critImpact`/`analogTape`/`sacredDawn`/`sketchDiary`。
+- **音效魔术扩展（`sound-magic.js` + `sound-syntax.js`）**：新增 6 款跑团变声预设与 4 款节奏音并同步简中/繁中/日/韩/英五语往返；`echoDelay()` 统一驱动 `process()` 与 `render()` 前置 `pad`，保障「教堂圣咏」等长回声跨分块零跳变。
+
+## 第一百二十七轮（2026-12-29）· 12 款程序化场景与 32 种转场
+
+- **扩展背景（`background-painters-extra.js`）**：新增 `bg:hospital`（废旧医院）、`bg:train`（夜行列车）、`bg:classroom`（夕阳教室）、`bg:court`（庄严法庭），与既有 4 景及扩展前 4 景合计 **12 款**程序化场景。
+- **新增 4 种转场（28 → 32）**：内核 `transitions.rs` 与前端 `post-fx.js` 同步新增 `curtain_lr`（双扉对开）、`hexgrid`（蜂巢矩阵）、`slashwipe`（剑气斩切）、`swirlwipe`（漩涡卷切）；不涉及 `rules::revision()`。
+
+## 第一百二十八轮（2026-12-29）· LUT 图库分类筛选 / 搜索 / 拖入导入
+
+- `frontend/js/features/composer/lut-gallery.js` 新增 6 个分类页签（全部/电影/悬疑/自然/复古/风格）、搜索框（`Esc` 清空）及 `.cube`/`.png` 拖入直导；`composer.js` 抽出 `applyLutFile(l, file)` 供按钮导入与拖拽导入共用。
+
+## 第一百二十九轮（2026-12-29）· 新增 4 粒子与 2 瞬时特效
+
+- `particles.rs` + `scene-effects.js` 新增 `bat`（蝙蝠群）、`butterfly`（幽蝶）、`spores`（幽林孢子）、`confetti`（庆典纸屑），均零 `shadowBlur` 高性能绘制。
+- `flashes.rs` + `post-fx.js` 新增 `irisflash`（聚焦闪环）与 `inkburst`（墨迹迸溅）；不涉及 `rules::revision()`。
+
+## 第一百三十轮（2026-12-29）· Rust `.cube` 导出往返 + 40 着色器 / 12 组合 + 第 129 轮粒子精绘
+
+- **Rust/WASM `.cube` 导出（`crates/kernel/src/film_color.rs`）**：新增 `format_cube` 与 `film.exportCube`（使用 Rust 1.100 `.as_chunks::<3>()`），支持导出 28 款内置色表、基础调色或自定义 `.cube`/`.png`；前端 `film-color.js::exportCube`、`lut-gallery.js`「导出 .cube」按钮与 `composer.js::exportLutCube` 直连下载；已重建 WASM 与服务端/CLI。
+- **5 款新增 WebGL2 GLSL ES 3.00 着色器（35→40）与 2 组滤镜组合（10→12）**：`duotone`（双色映射）、`anaglyph`（红青立体，透明层防黑边）、`waterripple`（水波涟漪）、`hexmosaic`（六边形马赛克）、`lightleak`（电影漏光）；新增 `posterDuo`、`dreamRipple` 组合并同步 FX Console 拼音别名。
+- **第 129 轮视觉精绘**：增强 `bat` 月光轮廓与红瞳、`butterfly` 与 `spores` 径向柔光渐变、`confetti` 翻转高光、`irisflash` 径向光晕与光圈刻线，并将 `inkburst` 升级为圆润二次贝塞尔水墨迸溅。
+
+## 第一百三十一轮（2026-12-29）· 4 款新氛围预设（共 14）+ LUT 标题栏防折行
+
+- `moods.rs`、`apply/state.rs`、`scene-engine.js`、`fx-console.js` 新增 `sunset`（落日余晖）、`moonlit`（月色清辉）、`toxic`（瘴气毒雾）、`nostalgia`（琥珀旧梦），不改动 `rules::revision()`。
+- `lut-gallery.js` 与 `layout/composer.css` 收紧标题为单行「色表预览 / N 款 / 导出 .cube」，拖入提示并入搜索占位符。
+
+## 第一百三十二轮（2026-12-29）· 4 款模块化跑团背景（共 16 景）
+
+- 新增独立模块 `frontend/js/features/stage/background-painters-more.js`（`createMoreBackgrounds`）：`cathedral`（彩窗教堂）、`harbor`（雾港码头）、`office`（深夜侦探社）、`attic`（阴森阁楼）；同序加载于 `index.html`/`movie.html`，并露出到 `avg-tools.js` 与 `composer.js`。
+- `tools/cloud_regression.py` 将 `test_system_containers.py` 纳入云端 `editor` 矩阵。
+
+## 第一百三十三轮（2026-12-29）· 4 款新粒子（共 33）+ 16 背景互异断言
+
+- `particles.rs`、`scene-effects.js`、`fx-console.js` 新增 `lantern`（天灯）、`rune`（奥术符文）、`thunder_spark`（雷电电弧）、`meteor`（流星雨），并升级既有 `ash`/`bubble` 渲染（删除旧冗余 `bubble` 分支），全部零 `shadowBlur` 并以背景实景图验收。
+- `tools/test_shaders_and_fx.py` 增加 `anaglyph` 透明层断言与 16 款背景平均 RGB 互异断言。
+
+## 第一百三十四轮（2026-12-29）· 4 款剧场幕布（共 8）
+
+- `catalog_build.rs`、`curtains.rs`、`apply.rs` 与 `stage.js::drawCurtain` 新增 `iris_close`（圆孔闭幕）、`diamond_close`（菱形闭幕）、`shutter_snap`（八瓣快门往返）、`velvet_drop`（红绒褶皱金边帷幕），不改动 `rules::revision()`。
+
+## 第一百三十五轮（2026-12-29）· LUT 按住对比原图 + 自定义纹理粒子修复
+
+- `lut-gallery.js` 与 `composer.js` 新增「对比原图」按住预览（`bypassLayerId` 仅影响实时 `draw()`，零工程改动与零撤销记录，支持指针与键盘）。
+- `scene-effects.js` 补齐自定义纹理粒子 `rising` 列表（`dandelion`/`lantern`/`rune`/`spores`/`magic`），并同步更新 `README.md`。
+
+## 第一百三十六轮（2026-12-29）· 4 款新立绘动作（共 16）
+
+- `acts.rs`、`scene-effects.js::actFor`、`fx-console.js` 新增 `act.breathe`（呼吸起伏）、`act.shiver`（衰减惊颤）、`act.float`（悬浮漂移）、`act.spin`（旋身一圈），不改动 `rules::revision()`。
+
+## 第一百三十七轮（2026-12-29）· PR XML 动态气泡换行对齐回声
+
+- `crates/kernel/src/features/export/pr_geom.rs`：`bubble_text_lines` 严格对齐 `echo-text.js`：前导 `^` 强制手动换行、非富文本标点避头尾、富文本纯字符计数换行、末尾 `#` 保留空行；补齐 `export::tests::dynamic_bubble_wrapping_matches_echo_manual_and_kinsoku_rules`。
+
+## 第一百三十八轮（2026-12-29）· 6 款新 WebGL2 着色器（共 46）+ 3 组滤镜组合（共 15）
+
+- `lens-shaders.js`、`optics-shaders.js`、`fx-console.js` 新增 `inkwash`（水墨宣纸）/ `caustics`（水下焦散）/ `orton`（梦幻柔焦）/ `frosted`（毛玻璃雾化）/ `chromawave`（幻觉波纹，透明层防黑边）/ `sketchbook`（彩铅绘本），附 Canvas2D 软件回退与 3 组一键组合（`scrollInk`/`abyssCaustic`/`dreamOrton`）。目视精修 `inkwash` 暗场提亮、`caustics` 焦散细化与 `sketchbook` 断续笔触。
+
+## 第一百三十九轮（2026-12-29）· LUT 图库收藏星标与方向键导航
+
+- `lut-gallery.js`、`layout/composer.css`、`components/composer.css` 新增 `localStorage['mw.lutFavorites.v1']` 收藏星标与「收藏」页签、7 页签单行排版（20px 高），以及网格方向键导航（`stopPropagation` 防穿透时间轴）。
+
+## 第一百四十轮（2026-12-29）· 4 款新跑团背景（共 20）
+
+- 新增独立模块 `frontend/js/features/stage/background-painters-atlas.js`（`createAtlasBackgrounds`）：`dungeon`（地下石牢）、`rooftop`（黄昏天台）、`cemetery`（月夜墓园）、`museum`（深夜博物馆）；同序加载于 `index.html`/`movie.html`，露出到 `avg-tools.js` 与 `composer.js`。
+
+## 第一百四十一轮（2026-12-29）· Rust/WASM `film.histogram` 直方图与自动色阶 Scope
+
+- `crates/kernel/src/film_color.rs` 新增整数归一 64 阶 R/G/B/亮度直方图与 0.5%/99.5% 自动色阶建议（`film.histogram`，`.as_chunks::<4>()` 兼容 Rust 1.100，原生与 WASM 输出逐字节一致），同步重建 WASM 与 `server`/`cli`。
+- `frontend/js/film-color.js` 暴露 `histogram()`；`lut-gallery.js` 在图库顶部渲染实时 RGB/亮度直方图（优化浅色皮肤曲线对比度）、均亮、溢出率与建议黑白色阶。
+
+## 第一百四十二轮（2026-12-29）· 4 款新转场（共 36）+ 音效魔术 22 变声 / 18 节奏音
+
+- `transitions.rs`、`post-fx.js`、`fx-console.js` 新增 `pageflip`（书页翻卷）、`spotlight`（聚光转场）、`shatterwipe`（镜面碎裂）、`glitchbars`（信号横切），转场总数 32→36。
+- `domain/sound-magic.js`、`domain/sound-syntax.js` 新增 4 款变声（`深渊号角`/`冰晶回响`/`磁带失真`/`呢喃低语`）与 4 款节奏音（`雨滴敲窗`/`钟摆滴答`/`刀锋出鞘`/`老打字机`），五语往返与 DSP 非静音通过 `test_frontend_domain.mjs`。
+
+## 第一百四十三轮（2026-12-29）· `cine.levels` 自动色阶与共享 Scope
+
+- `lut-gallery.js` 抽出 `scopeHtml(showAutoBtn)` 与 `hydrateScope(root, sourceCanvas, opts)` 供 `cine.lut` 与 `cine.levels` 复用；`composer.js::applyAutoLevels` 先临时 `bypassLayerId` 采集未应用色阶的原画直方图，再单次撤销写入 `black`/`white`/`gamma`。
+
+## 第一百四十四轮（2026-12-29）· 50 款 WebGL2 着色器里程碑 + 17 组滤镜组合
+
+- `lens-shaders.js`、`optics-shaders.js`、`fx-console.js` 新增 `emboss`（浮雕压印）/ `solarize`（暗房反转）/ `retropal`（复古四色板）/ `focuspulse`（呼吸聚焦），着色器达到 50 款、一键组合扩至 17 组（`relicStone`/`feverDream`）。

@@ -33,6 +33,7 @@
       if(!doc||!entry)return;
       if(entry.kind==='adjustLayer')return run('adjustLayer');
       if(entry.kind==='memoryStack')return run('memoryStack');
+      if(entry.kind==='shaderStack')return run('shaderStack:'+String(entry.id||'').replace(/^stack\./,''));
       if(entry.kind==='motion')return run('motionPreset:'+entry.id.replace(/^motion\./,''));
       if(entry.kind==='mine')return run('mine:'+entry.idx);
       if(entry.kind==='userPreset')return run('userPreset:'+entry.presetId);
@@ -185,16 +186,27 @@
     }catch(_){}
     g.restore();
   }
+  let tplPaintToken=0;
   function paintTemplateCards(host){
     if(!host)return;
-    host.querySelectorAll('canvas[data-tpl-idx]').forEach(cv=>paintSingleTplCanvas(cv,0.45));
+    const token=++tplPaintToken;
+    const cvs=Array.from(host.querySelectorAll('canvas[data-tpl-idx]'));
+    let idx=0;
+    const step=()=>{
+      if(token!==tplPaintToken||!host.isConnected||!active||page!=='templates')return;
+      const end=Math.min(cvs.length,idx+2);
+      for(;idx<end;idx++){
+        const cv=cvs[idx];
+        if(tplHoverCard&&tplHoverCard.contains(cv))continue;
+        paintSingleTplCanvas(cv,0.45);
+      }
+      if(idx<cvs.length)requestAnimationFrame(step);
+    };
+    step();
     clearTimeout(tplRepaintTimer);
     tplRepaintTimer=setTimeout(()=>{
-      if(active&&page==='templates'&&host.isConnected){
-        host.querySelectorAll('canvas[data-tpl-idx]').forEach(cv=>{
-          if(tplHoverCard&&tplHoverCard.contains(cv))return;
-          paintSingleTplCanvas(cv,0.45);
-        });
+      if(token===tplPaintToken&&active&&page==='templates'&&host.isConnected){
+        idx=0;requestAnimationFrame(step);
       }
     },420);
   }
@@ -395,7 +407,7 @@
       for(const key of m.mediaByType?.Audio||[])add(key,key);
     }else if(type==='场景'){
       for(const key of m.mediaByType?.Background||[])add(key,key);
-      for(const p of [['bg:street','雪夜街道'],['bg:hall','宅邸大厅'],['bg:study','书房'],['bg:window','窗前'],['black','纯黑'],['white','纯白']])add(...p);
+      for(const p of [['bg:street','雪夜街道'],['bg:hall','宅邸大厅'],['bg:study','书房'],['bg:window','窗前'],['bg:library','古籍书阁'],['bg:forest','迷雾森林'],['bg:shrine','和风神社'],['bg:tavern','暮色酒馆'],['bg:hospital','废旧医院'],['bg:train','夜行列车'],['bg:classroom','夕阳教室'],['bg:court','庄严法庭'],['bg:cathedral','彩窗教堂'],['bg:harbor','雾港码头'],['bg:office','深夜侦探社'],['bg:attic','阴森阁楼'],['bg:dungeon','地下石牢'],['bg:rooftop','黄昏天台'],['bg:cemetery','月夜墓园'],['bg:museum','深夜博物馆'],['bg:observatory','星空天文台'],['bg:bamboo','月下竹林'],['bg:castle','古堡悬崖'],['bg:bridge','雾夜石拱桥'],['bg:subway','末班地铁站'],['bg:lab','秘密地下实验室'],['bg:bazaar','灯笼夜市'],['bg:ocean','深海舷窗'],['black','纯黑'],['white','纯白']])add(...p);
     }else if(type==='视频'){
       add(builtInVideo,'冲击光环 · 内置');for(const v of videos)add(v.path,v.name);
     }else{
@@ -713,11 +725,14 @@
     const d=pts.map((p,i)=>(i?'L':'M')+p[0]+' '+p[1]).join(' ');
     svg.innerHTML=`<path d="${d}"/><circle cx="${pts[0][0]}" cy="${pts[0][1]}" r="5"/><circle cx="${pts[pts.length-1][0]}" cy="${pts[pts.length-1][1]}" r="5"/>`;
   }
+  let bypassLayerId=0, splitCompare=null, splitBuf=null;
   function draw(){
     if(!active||page==='rack'||page==='templates'||!doc||!$('#cmCanvas'))return;
     applyView();
     const cv=$('#cmCanvas'),ctx=cv.getContext('2d');
-    const [stageDoc,stageHead]=desk.display(doc,head);let result;
+    const [rawStageDoc,stageHead]=desk.display(doc,head);
+    const stageDoc=bypassLayerId?{...rawStageDoc,layers:rawStageDoc.layers.map(x=>x.id===bypassLayerId?{...x,hidden:true}:x)}:rawStageDoc;
+    let result;
     if(previewRes<1){
       if(!previewBuf){previewBuf=document.createElement('canvas');previewBuf.width=1920;previewBuf.height=1080;previewBufCtx=previewBuf.getContext('2d');}
       const tw=Math.max(320,Math.round(1920*previewRes)),th=Math.max(180,Math.round(1080*previewRes));
@@ -729,6 +744,23 @@
       if(cv.width!==1920||cv.height!==1080){cv.width=1920;cv.height=1080;}
       result=E.render(ctx,stageDoc,stageHead,playing);
       motion.annotation(ctx,result,playing);
+    }
+    if(splitCompare&&!bypassLayerId){
+      const spLayerId=splitCompare.layerId;
+      if(rawStageDoc.layers.some(x=>x.id===spLayerId)){
+        if(!splitBuf){splitBuf=document.createElement('canvas');splitBuf.width=1920;splitBuf.height=1080;}
+        const sg=splitBuf.getContext('2d');
+        const ungraded={...rawStageDoc,layers:rawStageDoc.layers.map(x=>x.id===spLayerId?{...x,hidden:true}:x)};
+        sg.clearRect(0,0,1920,1080);E.render(sg,ungraded,stageHead,playing);
+        const sx=Math.round(cv.width*Math.max(0.05,Math.min(0.95,splitCompare.pos)));
+        ctx.save();ctx.beginPath();ctx.rect(0,0,sx,cv.height);ctx.clip();
+        ctx.drawImage(splitBuf,0,0,cv.width,cv.height);ctx.restore();
+        ctx.save();ctx.fillStyle='rgba(255,255,255,0.92)';ctx.fillRect(sx-1,0,2,cv.height);
+        ctx.fillStyle='rgba(12,16,24,0.68)';ctx.font='600 18px sans-serif';
+        if(sx>72)ctx.fillText('原图',Math.max(12,sx-54),30);
+        if(cv.width-sx>72)ctx.fillText('调色',sx+12,30);
+        ctx.restore();
+      }
     }
     A.releaseVideos();const owner=current()?.target?doc.layers.find(l=>l.id===current().target):current();
     boxes=result.boxes.filter(b=>(doc.layers.find(l=>l.id===b.id)?.parent||0)===(owner?.parent||0));
@@ -1072,8 +1104,14 @@
       <button type="button" role="tab" aria-selected="${inspTab==='props'}" data-cm="inspTab:props" class="${inspTab==='props'?'on':''}">图层属性</button>
     </div>`;
     if(inspTab==='fx'){
-      box.innerHTML=tabs+`<div class="cm-insp-body is-fx">${l.lock?`<div class="cm-line cm-fx-lock">图层已锁定 ${btn('lock:'+l.id,'解锁','unlock')}</div>`:''}${l.extra?.battleLog?btn('openBattle','编辑战斗日志','film','cm-wide'):''}${fxMissingNotice(l)}${adjustmentStack(l)}${fxStack.length?'':`<div class="cm-line cm-fx-start">${btn('goProps',l.type==='音效'?'音量与倍速':'位置与透明度')}${btn('goPresets','浏览效果预设')}</div>`}</div>`;
-      const nb=box.querySelector('.cm-insp-body');if(nb)nb.scrollTop=top;return;
+      const lutHtml=l.fx==='cine.lut'&&MW.Features?.Composer?.LutGallery?MW.Features.Composer.LutGallery.html(l.p?.look||'',esc):'';
+      const labHtml=l.fx==='cine.lut'&&MW.Features?.Composer?.ColorLab?MW.Features.Composer.ColorLab.html(esc):'';
+      const levelsScopeHtml=l.fx==='cine.levels'&&MW.Features?.Composer?.LutGallery?MW.Features.Composer.LutGallery.scopeHtml(true):'';
+      box.innerHTML=tabs+`<div class="cm-insp-body is-fx">${l.lock?`<div class="cm-line cm-fx-lock">图层已锁定 ${btn('lock:'+l.id,'解锁','unlock')}</div>`:''}${l.extra?.battleLog?btn('openBattle','编辑战斗日志','film','cm-wide'):''}${fxMissingNotice(l)}${adjustmentStack(l)}${levelsScopeHtml}${lutHtml}${labHtml}${fxStack.length?'':`<div class="cm-line cm-fx-start">${btn('goProps',l.type==='音效'?'音量与倍速':'位置与透明度')}${btn('goPresets','浏览效果预设')}</div>`}</div>`;
+      const nb=box.querySelector('.cm-insp-body');if(nb)nb.scrollTop=top;
+      if(levelsScopeHtml)MW.Features.Composer.LutGallery.hydrateScope(box,$('#cmCanvas'),{onAutoLevels:()=>applyAutoLevels(l)});
+      if(lutHtml)MW.Features.Composer.LutGallery.hydrate(box,$('#cmCanvas'),{onDropFile:file=>applyLutFile(l,file),onExportCube:()=>exportLutCube(l),onCompare:on=>{bypassLayerId=on?l.id:0;draw();}});
+      if(labHtml)hydrateColorLab(box,l);return;
     }
     const def=defs.get(l.fx),fx=l.type==='效果',video=l.type==='视频',isAdjust=l.fx==='adjust.layer',isSolid=isSolidLayer(l),isNull=!!(l.type==='组合'&&l.extra?.nullObject),isTransform=String(l.fx||'').startsWith('transform.');
     const owner=isAdjust?l:(fx?(doc.layers.find(x=>x.id===l.target)||l):l);
@@ -1090,7 +1128,13 @@
         const acts=l.fx.startsWith('act.');const targets=onStage().filter(x=>(l.fx!=='cine.eyelid'||x.type==='场景')&&!['效果','音效'].includes(x.type)&&(!acts||['角色','常驻立绘'].includes(x.type))).map(x=>[x.id,x.name]);
         if(!acts&&l.fx!=='cine.eyelid')targets.unshift([0,'下方所有图层（独立特效）']);
         source=`<label>作用对象<select data-l="target">${opts(targets,l.target)}</select></label>`;
-        if(l.fx==='cine.lut')source+=btn('lutImport','导入色表 · CUBE / PNG','upload');
+        if(l.fx==='cine.lut'){
+          source+=btn('lutImport','导入色表 · CUBE / PNG','upload');
+          if(MW.Features?.Composer?.LutGallery)source+=MW.Features.Composer.LutGallery.html(l.p?.look||'',esc);
+          if(MW.Features?.Composer?.ColorLab)source+=MW.Features.Composer.ColorLab.html(esc);
+        }else if(l.fx==='cine.levels'&&MW.Features?.Composer?.LutGallery){
+          source+=MW.Features.Composer.LutGallery.scopeHtml(true);
+        }
       }
     }else if(l.type==='组合'){
       source=isNull?'<p class="cm-adjust-note">空对象（Null Object）：只作为父级变换控制点，不直接绘制画面；把其他图层的「父级」设为它即可联动位置/旋转/缩放。</p>'
@@ -1125,6 +1169,75 @@
       ${fields.length?`<h3>${esc(def?.name||'视频')} · 参数</h3>${fields.map(p=>`<label>${esc(p.name)}${p.options?`<select data-param="${p.key}">${opts(p.options.map(o=>[o.value,o.label]),l.p[p.key])}</select>`:p.type==='color'||p.type==='text'?`<input data-param="${p.key}" type="${p.type}" value="${esc(l.p[p.key])}">`:`<input data-param="${p.key}" type="text" inputmode="decimal" data-scrub data-step="${p.step||1}" min="${p.min??''}" max="${p.max??''}" value="${esc(l.p[p.key])}">`}</label>`).join('')}`:''}
       </fieldset>${templatePanels(l)}</div>`;
     const nb=box.querySelector('.cm-insp-body');if(nb)nb.scrollTop=top;
+    if(l.fx==='cine.levels'&&MW.Features?.Composer?.LutGallery)MW.Features.Composer.LutGallery.hydrateScope(box,$('#cmCanvas'),{onAutoLevels:()=>applyAutoLevels(l)});
+    if(l.fx==='cine.lut'&&MW.Features?.Composer?.LutGallery)MW.Features.Composer.LutGallery.hydrate(box,$('#cmCanvas'),{onDropFile:file=>applyLutFile(l,file),onExportCube:()=>exportLutCube(l),onCompare:on=>{bypassLayerId=on?l.id:0;draw();}});
+    if(l.fx==='cine.lut'&&MW.Features?.Composer?.ColorLab)hydrateColorLab(box,l);
+  }
+  function hydrateColorLab(box,l){
+    if(!MW.Features?.Composer?.ColorLab)return;
+    let cdlOrigP=null;
+    MW.Features.Composer.ColorLab.hydrate(box,$('#cmCanvas'),{
+      getRawCanvas:()=>{
+        const prev=bypassLayerId;bypassLayerId=l.id;draw();
+        const cv=$('#cmCanvas');const snap=document.createElement('canvas');
+        snap.width=cv?.width||160;snap.height=cv?.height||90;
+        if(cv&&cv.width)snap.getContext('2d').drawImage(cv,0,0);
+        bypassLayerId=prev;draw();return snap;
+      },
+      onApplyRaw:(raw,commit)=>{
+        if(!doc||!doc.layers.includes(l)||l.lock)return;
+        if(commit){
+          const restore=cdlOrigP;cdlOrigP=null;
+          const next=structuredClone(doc);const params=next.layers.find(x=>x.id===l.id).p;
+          params.lutdata=raw;params.look='自定义';
+          try{checkedLine(next);}catch(err){if(restore)l.p=restore;return MW.toast(err?.message||'色表写入失败','warn',2000);}
+          stop();if(restore)l.p=restore;remember();l.p=params;draw();
+        }else{
+          if(!cdlOrigP)cdlOrigP=structuredClone(l.p);
+          l.p={...l.p,lutdata:raw,look:'自定义'};draw();
+        }
+      },
+      onSplitChange:(on,pos)=>{splitCompare=on?{layerId:l.id,pos}:null;draw();},
+    });
+  }
+  function applyAutoLevels(l){
+    if(!doc||!doc.layers.includes(l)||l.lock||!MW.FilmColor?.histogram||!MW.Rules?.ready)return;
+    const cv=$('#cmCanvas');if(!cv||!cv.width||!cv.height)return;
+    let hist=null;
+    const prev=bypassLayerId;
+    try{
+      bypassLayerId=l.id;draw();
+      const mini=document.createElement('canvas');mini.width=160;mini.height=90;
+      const mg=mini.getContext('2d');mg.drawImage(cv,0,0,160,90);
+      hist=MW.FilmColor.histogram(mg.getImageData(0,0,160,90).data);
+    }catch(err){MW.toast(err?.message||'无法读取画面像素','warn',2200);}
+    finally{bypassLayerId=prev;draw();}
+    if(!hist||!hist.pixels){MW.toast('当前帧为空白透明，无法自动色阶','warn',2000);return;}
+    const next=structuredClone(doc);
+    const params=next.layers.find(x=>x.id===l.id).p;
+    params.black=String(hist.autoBlack);params.white=String(hist.autoWhite);params.gamma=String(hist.autoGamma);
+    try{checkedLine(next);}catch(err){MW.toast(err?.message||'参数写入失败','warn',2200);return;}
+    stop();remember();l.p=params;render();
+    MW.toast(`已应用自动色阶（黑 ${hist.autoBlack.toFixed(2)} / 白 ${hist.autoWhite.toFixed(2)} / γ${hist.autoGamma.toFixed(2)}）`,'ok',2200);
+  }
+  function exportLutCube(l){
+    try{
+      const p=l?.p||{};
+      const title=p.look&&p.look!=='自定义'?p.look:(l?.name||'MoWorkshop LUT');
+      const res=MW.FilmColor.exportCube(p,title);
+      const blob=new Blob([res.text],{type:'text/plain;charset=utf-8'});
+      const url=URL.createObjectURL(blob);
+      const a=document.createElement('a');a.href=url;a.download=res.filename||'moworkshop-lut.cube';
+      document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
+      MW.toast(`已导出色表「${res.filename}」（${res.n} 阶）`,'ok',2000);
+    }catch(err){MW.toast(err?.message||'色表导出失败','warn',2400);}
+  }
+  async function applyLutFile(l,file){
+    try{
+      const data=await MW.FilmColor.read(file);if(!doc||!doc.layers.includes(l)||l.lock)return;
+      const next=structuredClone(doc);const params=next.layers.find(x=>x.id===l.id).p;params.lutdata=data;params.look='自定义';checkedLine(next);
+      stop();remember();l.p=params;render();MW.toast('色表已随本层保存','ok',1800);
+    }catch(err){MW.toast(err?.message||'色表导入失败','warn',2400);}
   }
   function fxMissingNotice(l){
     const fx=l.type==='效果',isAdjust=l.fx==='adjust.layer',isTransform=String(l.fx||'').startsWith('transform.'),def=defs.get(l.fx);
@@ -2605,11 +2718,12 @@
       const dur=l.b-l.a,t=clamp(now(),0,doc.n-dur);
       if(t!==l.a){stop();remember();moveLayer(l,t-l.a);}render();return;
     }
-    if(cmd==='lutImport'&&l.fx==='cine.lut')return choose('.cube,.png',async file=>{
-      const data=await MW.FilmColor.read(file);if(!doc.layers.includes(l)||l.lock)return;
-      const next=structuredClone(doc);const params=next.layers.find(x=>x.id===l.id).p;params.lutdata=data;params.look='自定义';checkedLine(next);
-      stop();remember();l.p=params;render();MW.toast('色表已随本层保存');
-    });
+    if(cmd==='lutPick'&&l.fx==='cine.lut'){
+      if(l.lock||!arg)return;
+      stop();remember();l.p=l.p||{};l.p.look=arg;delete l.p.lutdata;render();
+      MW.toast(`已应用色表「${arg}」`,'ok',1600);return;
+    }
+    if(cmd==='lutImport'&&l.fx==='cine.lut')return choose('.cube,.png',file=>applyLutFile(l,file));
     if(cmd==='wrap'){
       const next=structuredClone(doc),child=next.layers.find(x=>x.id===l.id),g=make(next,'组合');
       if(!await desk.relation([l],g.name,msg=>desk.compare('建立组合',msg,'建立')))return;
@@ -2635,6 +2749,25 @@
       adj.p={hue:'0',saturation:'55',exposure:'0.3',contrast:'100',blur:'0',glow:'12'};
       adj.keys=[E.numKey(0)];selected=adj.id;inspTab='fx';render();
       MW.toast('已创建单个「调整图层 · 回忆色调」，不再拆成多个色相/饱和度图层','ok',2200);return;
+    }
+    if(cmd==='shaderStack'){
+      const stack=(MW.Features?.Stage?.OpticsExtra?.STACKS||[]).find(s=>s.id===arg);
+      if(!stack)throw Error('未找到指定的滤镜组合');
+      if(doc.layers.length+stack.layers.length>256)throw Error('单个模板最多 256 层');
+      stop();remember();
+      let last=null;
+      for(const spec of stack.layers){
+        const f=make(doc,'效果','',0,doc.n,spec.fx,spec.name);
+        f.fx=spec.fx;f.target=0;
+        const def=defs.get(spec.fx);
+        const base=def?Object.fromEntries([...(def.macroParams||[]),...(def.params||[])].map(x=>[x.key,String(x.default??'')])):{};
+        f.p={...base,...(spec.p||{})};
+        f.keys=[E.numKey(0)];
+        last=f;
+      }
+      if(last){selected=last.id;selectedIds=new Set([last.id]);inspTab='fx';}
+      render();
+      MW.toast(`已应用「${stack.name}」（共 ${stack.layers.length} 层，可一次撤销）`,'ok',2200);return;
     }
     if(cmd==='adjust'){
       const owner=(l.type==='效果'&&l.fx!=='adjust.layer')?doc.layers.find(x=>x.id===l.target):l;
@@ -3082,6 +3215,7 @@
     if(why){e.preventDefault();MW.toast(why,'warn');return;}
     if(raw.startsWith('mw-adjust:')){e.preventDefault();return run('adjustLayer');}
     if(raw.startsWith('mw-memory:')){e.preventDefault();return run('memoryStack');}
+    if(raw.startsWith('mw-shader-stack:')){e.preventDefault();return run('shaderStack:'+raw.slice('mw-shader-stack:'.length));}
     if(raw.startsWith('mw-motion:')){e.preventDefault();if(hoverLayer&&!hoverLayer.lock){selected=hoverLayer.id;selectedIds=new Set([hoverLayer.id]);}return run('motionPreset:'+raw.slice(10));}
     if(raw.startsWith('mw-mine:')){e.preventDefault();if(hoverLayer&&!hoverLayer.lock){selected=hoverLayer.id;selectedIds=new Set([hoverLayer.id]);}return run('mine:'+raw.slice(8));}
     if(raw.startsWith('mw-user-preset:')){e.preventDefault();return applyUserPreset(raw.slice(15),hoverLayer);}
@@ -3311,6 +3445,10 @@
       // 效果目录里「一直生效」的项会自动成为容器设置里的系统容器面板。
       MW.SystemPanels?.setCatalog(cat);
       templates=cat.items.filter(i=>i.kind==='template');videos=v.videos||[];
+      if(fxConsole?.warm){
+        const w=()=>{if(active)try{fxConsole.warm();}catch(_){}};
+        if(typeof requestIdleCallback==='function')requestIdleCallback(w,{timeout:1500});else setTimeout(w,400);
+      }
       const at=S.selection.line, here=MW.getLine(at);
       if(instance)follow();
       if(!doc&&/^\s*<compose>:/.test(here)){
@@ -3519,7 +3657,10 @@
     if (!item) return;
     if (!active) await enter();
     if (!active) return;
-    return replace(fromTemplate(item), !item.builtIn ? (item.id || '') : '');
+    page = 'edit';
+    replace(fromTemplate(item), !item.builtIn ? (item.id || '') : '');
+    compTabs?.openMain(doc?.name || item.name || '主演出');
+    render();
   }
   async function openPresetContainer(info) {
     const build = MW.Features && MW.Features.Perf && MW.Features.Perf.buildPresetContainer;
@@ -3527,7 +3668,10 @@
     const raw = build(Object.assign({ fps: (MW.S.tl && MW.S.tl.fps) || 30 }, info));
     if (!active) await enter();
     if (!active) return;
-    return replace(raw, '');
+    page = 'edit';
+    replace(raw, '');
+    compTabs?.openMain(doc?.name || info.name || '主演出');
+    render();
   }
   MW.Composer={stop,currentBattle,battleSource,persistDraft:()=>keepDraft(true),stackRecipe(recipe,after=false,preview){
     if(!doc||!recipe)throw Error('请先打开演出台和模板');

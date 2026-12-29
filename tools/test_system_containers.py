@@ -59,6 +59,9 @@ def sprites_at(page, line):
 def open_rack(page):
     page.evaluate("async()=>{await MW.setMode('stage');}")
     page.evaluate("async()=>{await MW.Composer.enter();}")
+    # 第 60 轮起 enter() 默认落演出台首页 hub，需显式切到容器设置页。
+    if page.locator('#cmRack .cr-side').count() == 0:
+        page.evaluate("()=>{if(document.body.dataset.cmPage!=='rack')MW.Composer.run('page:rack');}")
     page.wait_for_selector('#cmRack .cr-side')
     page.wait_for_function("()=>!!MW.SystemPanels && !!MW.SystemPanels.get('catalog:fx.film')")
 
@@ -139,6 +142,8 @@ def test(page, url):
     page.evaluate("async()=>{await MW.setMode('normal');}")
     page.evaluate("async()=>{await MWEcho.openScript();}")
     page.wait_for_selector('#rglInput:not([readonly])')
+    # 关掉启动引导弹窗，避免遮挡剧本输入区。
+    page.evaluate("()=>{document.querySelector('#modalRoot [data-close], #modalRoot .modal-scrim')?.click();MW.Dialogs?.close?.();}")
     page.locator('#rglInput').click()
     page.keyboard.press('Control+End')
 

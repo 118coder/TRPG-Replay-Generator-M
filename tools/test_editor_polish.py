@@ -325,7 +325,7 @@ def test(page, url, mock_ai):
     assert last == '<互动:主角模式:设置>:', last
     # 设置里一路 Tab：键 → 值 → 下一个键 → 值 …… 只按 Tab 和回车写出完整的一句互动指令
     params = tab_menu()
-    assert params[:3] == ['主角角色=', '主角侧=', '弱化='], params
+    assert params[:4] == ['主角角色=', '主角侧=', '站位阵型=', '弱化='], params
     pick('主角角色=')
     values = tab_menu()
     assert values and '旁白' not in values, values
@@ -336,11 +336,11 @@ def test(page, url, mock_ai):
     assert tab_menu() == ['左', '右']
     pick('右')
     nxt = tab_menu()
-    pick('，弱化速度=')
+    pick('，弱化幅度=')
     assert tab_menu()[0] == '65（默认）'
     pick('65（默认）')
     last = page.evaluate(last_line)
-    assert last == f'<互动:主角模式:设置>:主角={values[0]},主角侧=右,弱化速度=65', last
+    assert last == f'<互动:主角模式:设置>:主角={values[0]},主角侧=右,弱化幅度=65', last
     # 回译成内核写法后能被内核接受
     raw = page.evaluate("()=>MW.CommandZh.read(document.querySelector('#rglInput').value.split(String.fromCharCode(10)).at(-1))")
     assert raw == f'<interactive:host:settings>:host={values[0]},major=right,rate=65', raw

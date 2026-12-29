@@ -204,27 +204,44 @@
     else if (tab === 'video') html = MW.VideoLibrary.html;
     else if (tab === 'style') html += styleHTML();
     else if (tab === 'layers') html += layersHTML();
-    if(body._lastLibrary!==html){body.innerHTML=html;body._lastLibrary=html;if(tab==='video')MW.VideoLibrary.mount(body);}
-    MW.hydrateWildcardImgs?.(body);
-    body.scrollTop=y;
-    // 场景缩略图
+    const changed = body._lastLibrary !== html;
+    if (changed) { body.innerHTML = html; body._lastLibrary = html; if (tab === 'video') MW.VideoLibrary.mount(body); MW.hydrateWildcardImgs?.(body); }
+    body.scrollTop = y;
+    // 场景缩略图（已画过的画布跳过重置，避免清空重分配后备缓冲）
     redrawLibCanvases(body);
     const foot = $('#libFoot');
     if (foot) {
       const src = MW.S.source;
-      foot.innerHTML = `<span class="tiny ellipsis" style="flex:1">${src ? '回声工坊工程 · ' + esc(src.episode) : '内置示例工程'}</span>
+      const footHtml = `<span class="tiny ellipsis" style="flex:1">${src ? '回声工坊工程 · ' + esc(src.episode) : '内置示例工程'}</span>
         <button class="btn small ghost" data-act="open-rgpj">${src ? '换一集' : '打开工程'}</button>`;
+      if (foot._lastFootHtml !== footHtml) { foot.innerHTML = footHtml; foot._lastFootHtml = footHtml; }
     }
   }
+  let libThumbToken = 0;
   function redrawLibCanvases(body) {
     const root = body || $('#libBody');
     if (!root) return;
-    $$('[data-bg-thumb]', root).forEach((cv) => {
-      const key = cv.dataset.bgThumb;
-      const thumb = MW.Stage.backgroundThumb(key, 160, 90);
-      cv.width = 160; cv.height = 90;
-      cv.getContext('2d').drawImage(thumb, 0, 0);
-    });
+    const pending = $$('[data-bg-thumb]', root).filter((cv) => cv._drawnKey !== cv.dataset.bgThumb || cv.width !== 160 || cv.height !== 90);
+    if (!pending.length) return;
+    const token = ++libThumbToken;
+    let idx = 0;
+    // 分帧绘制 28 款场景缩略图（首帧立绘先画 4 张），避免点击「场景」页签阻塞主线程
+    const step = () => {
+      if (token !== libThumbToken || !root.isConnected || MW.S.mode !== 'pro') return;
+      const end = Math.min(pending.length, idx + 4);
+      for (; idx < end; idx++) {
+        const cv = pending[idx];
+        const key = cv.dataset.bgThumb;
+        if (cv._drawnKey === key && cv.width === 160 && cv.height === 90) continue;
+        const thumb = MW.Stage.backgroundThumb(key, 160, 90);
+        if (cv.width !== 160) cv.width = 160;
+        if (cv.height !== 90) cv.height = 90;
+        cv.getContext('2d').drawImage(thumb, 0, 0);
+        cv._drawnKey = key;
+      }
+      if (idx < pending.length) requestAnimationFrame(step);
+    };
+    step();
   }
 
   /** 素材箱选中态：点击/选中只做选择，不直接替换图片或时间轴内容。 */

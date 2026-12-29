@@ -98,28 +98,43 @@
     MW.on('view', resize);
     MW.on('selection', invalidate);
     MW.on('project', resetPreview);
-    MW.on('asset-loaded',url=>{if(typeof url==='string'&&url.includes('mwspine_'))invalidate();});
+    MW.on('asset-loaded',url=>{if(typeof url==='string'&&(url.includes('mwspine_')||url.includes('mwl2d_')))invalidate();});
     document.fonts?.addEventListener?.('loadingdone', resetType);
     document.fonts?.ready.then(resetType);
     // 首次预载立绘
     setTimeout(preload, 300);
   }
 
+  let lastFitW = -1, lastFitH = -1, lastZoomText = '', lastFitText = '';
   function resize() {
     if (!frameEl || !shell) return;
+    const fw = frameEl.clientWidth, fh = frameEl.clientHeight;
+    if (fw <= 0 || fh <= 0) return;
     const pad = MW.S.view.full ? 0 : 4;
-    const fitted=MW.Coordinates.fit(Math.max(0,frameEl.clientWidth-pad*2),Math.max(0,frameEl.clientHeight-pad*2),W,H,MW.S.ui.cleanPreview?1:(MW.S.view.zoom??1));
-    shell.style.width = fitted.width + 'px';
-    shell.style.height = fitted.height + 'px';
-    applyShellTransform();
-    const z = MW.$('#stageZoom'); if (z) z.textContent = Math.round((MW.S.view.zoom || 1) * 100) + '%';
-    const fit = MW.$('#fitChip');
-    if(fit){
-      const zoom=MW.S.view.zoom||1;
-      fit.textContent=zoom===1?'适应':`${Math.round(zoom*100)}% · 适应`;
-      fit.title=zoom>1?'局部放大中，点击显示完整画面':'适应窗口，显示完整画面';
+    const zoom = MW.S.view.zoom || 1;
+    const fitted=MW.Coordinates.fit(Math.max(0,fw-pad*2),Math.max(0,fh-pad*2),W,H,MW.S.ui.cleanPreview?1:(MW.S.view.zoom??1));
+    const sizeChanged = fitted.width !== lastFitW || fitted.height !== lastFitH;
+    if (sizeChanged) {
+      lastFitW = fitted.width; lastFitH = fitted.height;
+      shell.style.width = fitted.width + 'px';
+      shell.style.height = fitted.height + 'px';
     }
-    invalidate();
+    applyShellTransform();
+    const zText = Math.round(zoom * 100) + '%';
+    if (zText !== lastZoomText) {
+      lastZoomText = zText;
+      const z = MW.$('#stageZoom'); if (z) z.textContent = zText;
+    }
+    const fitText = zoom === 1 ? '适应' : `${zText} · 适应`;
+    if (fitText !== lastFitText) {
+      lastFitText = fitText;
+      const fit = MW.$('#fitChip');
+      if (fit) {
+        fit.textContent = fitText;
+        fit.title = zoom > 1 ? '局部放大中，点击显示完整画面' : '适应窗口，显示完整画面';
+      }
+    }
+    if (sizeChanged) invalidate();
   }
 
   function resetPreview() {
@@ -939,6 +954,137 @@
         // 快合上时补一层柔和暗幕，让两片眼睑融合成完整的黑场
         const veil = clamp((e - .84) / .16, 0, 1);
         if (veil > 0) { g.globalAlpha = veil; g.fillStyle = color; g.fillRect(0, 0, W, H); g.globalAlpha = 1; }
+        g.restore();
+        break;
+      }
+      case 'iris': {                                      // 圆孔收束：经典无声电影圆形光圈闭幕
+        const e = ease('inout', c), color = cur.color || '#000';
+        const r = Math.max(0, (1 - e) * 1120);
+        g.fillStyle = color;
+        if (r <= 1) { g.fillRect(0, 0, W, H); break; }
+        g.beginPath(); g.rect(0, 0, W, H);
+        g.arc(W / 2, H / 2, r, 0, Math.PI * 2, true);
+        g.fill('evenodd');
+        const rim = g.createRadialGradient(W / 2, H / 2, Math.max(0, r - 64), W / 2, H / 2, r + 4);
+        rim.addColorStop(0, 'rgba(0,0,0,0)'); rim.addColorStop(1, color);
+        g.fillStyle = rim; g.beginPath(); g.arc(W / 2, H / 2, r + 2, 0, Math.PI * 2); g.fill();
+        break;
+      }
+      case 'diamond': {                                   // 菱形幕布：锐利菱窗向中心收拢
+        const e = ease('inout', c), color = cur.color || '#08090f';
+        const rx = (1 - e) * W * 1.04, ry = (1 - e) * H * 1.04;
+        g.fillStyle = color;
+        if (rx <= 1 || ry <= 1) { g.fillRect(0, 0, W, H); break; }
+        g.beginPath(); g.rect(0, 0, W, H);
+        g.moveTo(W / 2, H / 2 - ry); g.lineTo(W / 2 + rx, H / 2); g.lineTo(W / 2, H / 2 + ry); g.lineTo(W / 2 - rx, H / 2);
+        g.closePath(); g.fill('evenodd');
+        g.strokeStyle = 'rgba(255,222,164,.35)'; g.lineWidth = 4; g.stroke();
+        break;
+      }
+      case 'shutter': {                                   // 快门遮幕：八瓣旋转机械光圈快门
+        const e = ease('in', c), color = cur.color || '#0b0d14';
+        const hole = Math.max(0, (1 - e) * 1160);
+        if (hole <= 4) { g.fillStyle = color; g.fillRect(0, 0, W, H); break; }
+        g.save();
+        g.translate(W / 2, H / 2);
+        g.rotate(e * 0.58);
+        const blades = 8;
+        g.fillStyle = color;
+        g.beginPath(); g.rect(-1400, -1400, 2800, 2800);
+        for (let i = blades - 1; i >= 0; i--) {
+          const a = (i / blades) * Math.PI * 2;
+          const px = Math.cos(a) * hole, py = Math.sin(a) * hole;
+          if (i === blades - 1) g.moveTo(px, py); else g.lineTo(px, py);
+        }
+        g.closePath(); g.fill('evenodd');
+        g.strokeStyle = 'rgba(210,224,245,.3)'; g.lineWidth = 3;
+        for (let i = 0; i < blades; i++) {
+          const a = (i / blades) * Math.PI * 2;
+          const x0 = Math.cos(a) * hole, y0 = Math.sin(a) * hole;
+          const x1 = x0 + Math.cos(a + 0.92) * 1400, y1 = y0 + Math.sin(a + 0.92) * 1400;
+          g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
+        }
+        g.restore();
+        break;
+      }
+      case 'velvet': {                                    // 红绒帷幕：褶皱舞台帷幕 + 金色滚边与束带
+        const e = ease('inout', c), color = cur.color || '#5e1224';
+        const w = (W / 2 + 28) * e;
+        if (w <= 1) break;
+        const drawPanel = (isRight) => {
+          g.save();
+          const x0 = isRight ? W - w : 0;
+          g.fillStyle = color; g.fillRect(x0, 0, w, H);
+          const folds = 9;
+          for (let i = 0; i < folds; i++) {
+            const fx = x0 + (i / folds) * w;
+            const fw = w / folds + 1;
+            const fg = g.createLinearGradient(fx, 0, fx + fw, 0);
+            fg.addColorStop(0, 'rgba(0,0,0,.42)');
+            fg.addColorStop(0.45, 'rgba(255,140,150,.14)');
+            fg.addColorStop(0.8, 'rgba(0,0,0,.18)');
+            fg.addColorStop(1, 'rgba(0,0,0,.44)');
+            g.fillStyle = fg; g.fillRect(fx, 0, fw, H);
+          }
+          // 金色滚边与底部穗饰线
+          const edgeX = isRight ? x0 : x0 + w - 10;
+          g.fillStyle = '#d9b15e'; g.fillRect(edgeX, 0, 10, H);
+          g.fillStyle = '#f2d98a'; g.fillRect(edgeX + (isRight ? 2 : 5), 0, 3, H);
+          g.fillStyle = '#c89b46'; g.fillRect(x0, H - 18, w, 10);
+          g.restore();
+        };
+        drawPanel(false);
+        drawPanel(true);
+        break;
+      }
+      case 'diag': {                                      // 斜裂闭幕：对角双瓣精确合拢至主对角线
+        const e = ease('inout', c);
+        if (e <= 0.005) break;
+        g.save(); g.fillStyle = cur.color || '#0a0c12';
+        g.beginPath(); g.moveTo(0, 0); g.lineTo(W * e * 1.002, 0); g.lineTo(0, H * e * 1.002); g.closePath(); g.fill();
+        g.beginPath(); g.moveTo(W, H); g.lineTo(W * (1 - e * 1.002), H); g.lineTo(W, H * (1 - e * 1.002)); g.closePath(); g.fill();
+        g.restore();
+        break;
+      }
+      case 'blinds': {                                    // 百叶闭合：10 片横向百叶同步翻转闭合
+        const e = ease('inout', c), n = 10, bh = H / n;
+        g.save(); g.fillStyle = cur.color || '#0d1016';
+        for (let i = 0; i < n; i++) {
+          const sh = (bh + 1.5) * e;
+          g.fillRect(0, i * bh + (bh - sh) * 0.5, W, sh);
+        }
+        g.restore();
+        break;
+      }
+      case 'barndoor': {                                  // 双扉推合：带柔边暗缝的电影双门
+        const e = ease('inout', c), w = (W / 2 + 24) * e;
+        if (w <= 1) break;
+        g.save(); g.fillStyle = cur.color || '#08090e';
+        g.fillRect(0, 0, w, H); g.fillRect(W - w, 0, w, H);
+        const lg = g.createLinearGradient(w - 36, 0, w + 36, 0);
+        lg.addColorStop(0, cur.color || '#08090e'); lg.addColorStop(1, 'rgba(0,0,0,0)');
+        g.fillStyle = lg; g.fillRect(w - 36, 0, 72, H);
+        const rg = g.createLinearGradient(W - w - 36, 0, W - w + 36, 0);
+        rg.addColorStop(0, 'rgba(0,0,0,0)'); rg.addColorStop(1, cur.color || '#08090e');
+        g.fillStyle = rg; g.fillRect(W - w - 36, 0, 72, H);
+        g.restore();
+        break;
+      }
+      case 'heart': {                                     // 心形闭幕：经典动画心形光孔
+        const e = ease('inout', c);
+        const sc = Math.max(0, 1 - e) * 102;
+        g.save(); g.fillStyle = cur.color || '#180a14';
+        g.beginPath(); g.rect(0, 0, W, H);
+        if (sc > 0.5) {
+          for (let i = 0; i <= 60; i++) {
+            const t = (i / 60) * Math.PI * 2;
+            const hx = W / 2 + 16 * Math.pow(Math.sin(t), 3) * sc * 0.65;
+            const hy = H / 2 - (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) * sc * 0.65;
+            if (i === 0) g.moveTo(hx, hy); else g.lineTo(hx, hy);
+          }
+          g.closePath();
+        }
+        g.fill('evenodd');
         g.restore();
         break;
       }
@@ -2550,14 +2696,21 @@
     compositeTools:{ease,look,drawBubble,getImage,spineFrame,gifFrame,gifWhen: (key) => Gif?.when?.(key) || null,paintBg,getVideo,syncVideo,markVideoUsed,trackVideo,keepFrame,keyedVideo,sampleKeyColor,sampleKeyBorder,releaseVideos,actFor,drawEmo,drawTitleFx,
       drawParticles,drawCurtain,drawLens,drawChannels,drawFxShot,lensFilterString,aux,compositeTransition},
     propThumb(cv,key){drawProp(cv.getContext('2d'),{name:'',key,x:cv.width/2,y:cv.height/2+8,scale:cv.height/260,alpha:100},look());},
-    backgroundThumb: (key, w = 160, h = 90) => {
-      const c = makeCanvas(w, h);
-      const g = c.getContext('2d');
-      g.save(); g.scale(w / W, h / H);
-      paintBg(g, key, 0, look(), null);
-      g.restore();
-      return c;
-    },
+    backgroundThumb: (() => {
+      const thumbCache = new Map();
+      return (key, w = 160, h = 90) => {
+        const ck = `${key}|${w}|${h}`;
+        const hit = thumbCache.get(ck);
+        if (hit) return hit;
+        const c = makeCanvas(w, h);
+        const g = c.getContext('2d');
+        g.save(); g.scale(w / W, h / H);
+        paintBg(g, key, 0, look(), null);
+        g.restore();
+        if (thumbCache.size < 64) thumbCache.set(ck, c);
+        return c;
+      };
+    })(),
     invalidate,
     get previewStats() { return { ...previewStats }; },
     get dirty() { return dirty; },

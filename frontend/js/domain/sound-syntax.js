@@ -45,7 +45,17 @@
     双生: { en: 'twin', 'zh-TW': '雙生', ja: 'ツイン', ko: '쌍둥이' },
     星际通讯: { en: 'interstellar', 'zh-TW': '星際通訊', ja: '星間通信', ko: '성간통신' },
     山谷: { en: 'valley', 'zh-TW': '山谷', ja: '渓谷', ko: '계곡' },
-    颤音: { en: 'vibrato', 'zh-TW': '顫音', ja: 'ビブラート', ko: '비브라토' }
+    颤音: { en: 'vibrato', 'zh-TW': '顫音', ja: 'ビブラート', ko: '비브라토' },
+    古神低语: { en: 'eldritch', 'zh-TW': '古神低語', ja: '古神の囁き', ko: '고대신속삭임' },
+    幽魂飘渺: { en: 'ghost', 'zh-TW': '幽魂飄渺', ja: '幽霊', ko: '유령' },
+    扩音器: { en: 'megaphone', 'zh-TW': '擴音器', ja: '拡声器', ko: '확성기' },
+    留声机: { en: 'phonograph', 'zh-TW': '留聲機', ja: '蓄音機', ko: '축음기' },
+    教堂圣咏: { en: 'cathedral', 'zh-TW': '教堂聖詠', ja: '聖堂残響', ko: '성당울림' },
+    电话: { en: 'telephone', 'zh-TW': '電話', ja: '電話', ko: '전화' },
+    深渊号角: { en: 'abysshorn', 'zh-TW': '深淵號角', ja: '深淵の角笛', ko: '심연뿔피리' },
+    冰晶回响: { en: 'crystal', 'zh-TW': '冰晶回響', ja: '氷晶の響き', ko: '빙정메아리' },
+    磁带失真: { en: 'tape', 'zh-TW': '磁帶失真', ja: 'テープ歪み', ko: '테이프왜곡' },
+    呢喃低语: { en: 'whisper', 'zh-TW': '呢喃低語', ja: '囁き声', ko: '속삭임' }
   };
   const BUILTIN_BEATS = {
     森林语: { en: 'forest', 'zh-TW': '森林語', ja: '森の言葉', ko: '숲의말' },
@@ -57,7 +67,15 @@
     像素跳音: { en: 'pixel', 'zh-TW': '像素跳音', ja: 'ピクセル音', ko: '픽셀점프' },
     风铃: { en: 'chime', 'zh-TW': '風鈴', ja: '風鈴', ko: '풍경' },
     电报码: { en: 'morse', 'zh-TW': '電報碼', ja: 'モールス', ko: '모스부호' },
-    水滴: { en: 'drop', 'zh-TW': '水滴', ja: '水滴', ko: '물방울' }
+    水滴: { en: 'drop', 'zh-TW': '水滴', ja: '水滴', ko: '물방울' },
+    古钟: { en: 'templebell', 'zh-TW': '古鐘', ja: '古鐘', ko: '고종' },
+    心跳: { en: 'heartbeat', 'zh-TW': '心跳', ja: '心拍', ko: '심장박동' },
+    羽毛笔: { en: 'quill', 'zh-TW': '羽毛筆', ja: '羽ペン', ko: '깃펜' },
+    骰子: { en: 'dice', 'zh-TW': '骰子', ja: 'ダイス', ko: '주사위' },
+    雨滴敲窗: { en: 'raindrop', 'zh-TW': '雨滴敲窗', ja: '雨だれ', ko: '빗방울창' },
+    钟摆滴答: { en: 'pendulum', 'zh-TW': '鐘擺滴答', ja: '振り子時計', ko: '진자똑딱' },
+    刀锋出鞘: { en: 'blade', 'zh-TW': '刀鋒出鞘', ja: '抜刀音', ko: '발도음' },
+    老打字机: { en: 'typewriter', 'zh-TW': '老打字機', ja: 'タイプライター', ko: '옛타자기' }
   };
   const BUILTIN_COMBOS = {
     林间精灵: { en: 'forest-spirit', 'zh-TW': '林間精靈', ja: '森の精霊', ko: '숲의정령' },

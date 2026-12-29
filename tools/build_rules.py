@@ -15,8 +15,8 @@ def main():
     cargo=shutil.which('cargo') or str(Path.home()/'.cargo/bin/cargo.exe')
     target=options.target_dir.resolve()
     env={**os.environ,'CARGO_TARGET_DIR':str(target)}
-    subprocess.run([cargo,'build',*([] if options.online else ['--offline']),'--locked','--release','--target','wasm32-unknown-unknown','-p','moworkshop-rules-wasm'],cwd=ROOT,env=env,check=True)
-    source=target/'wasm32-unknown-unknown/release/moworkshop_rules_wasm.wasm'
+    subprocess.run([cargo,'build',*([] if options.online else ['--offline']),'--locked','--profile','wasm-release','--target','wasm32-unknown-unknown','-p','moworkshop-rules-wasm'],cwd=ROOT,env=env,check=True)
+    source=target/'wasm32-unknown-unknown/wasm-release/moworkshop_rules_wasm.wasm'
     shutil.copy2(source,ROOT/'frontend/assets/moworkshop-rules.wasm')
     print('Built browser rules',ROOT/'frontend/assets/moworkshop-rules.wasm')
 if __name__=='__main__':main()

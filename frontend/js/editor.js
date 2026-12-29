@@ -10,6 +10,7 @@
   let followLineNo = 0;
   let codeFollowLine = 0;
   let progressLine = 0, progressBar = null;
+  let editorRev = 0;
   // 本句声音条目（名称 + 时长）与「定位剧本位置」的高亮范围都在这里维护
   const SoundChips = MW.Features.Editor.createSoundChips(MW);
   MW.SoundChips = SoundChips;
@@ -197,19 +198,21 @@
     });
     for(const ev of ['compiled','doc','line-conflicts'])MW.on(ev,change=>{
       if(change?.willCompile||change?.kind==='appearance')return;
+      editorRev++;
       if(change?.kind==='text'&&MW.S.mode==='pro'&&!editing){
         if(MW.S.ui.dock==='code'&&document.activeElement===$('#codeInput'))return;
         if(MW.S.ui.dock==='script'&&updateDialogueCard(change))return;
       }
       render({soft:false});
     });
-    MW.on('project',()=>{page=null;SoundChips.forget();locateMark=null;codeBaseline=null;codeTouched=false;editing=false;});
+    MW.on('project',()=>{editorRev++;page=null;SoundChips.forget();locateMark=null;codeBaseline=null;codeTouched=false;editing=false;});
     MW.on('selection',event=>{
       if(editing||MW.S.mode!=='pro'||MW.S.ui.dock!=='script')return;
       if(event?.reveal && MW.S.selection.line)revealLine(MW.S.selection.line);
       markSelected();
     });
     MW.on('command-language', () => {
+      editorRev++;
       commitCodeBaseline();
       if (MW.S.ui.dock==='code' && MW.S.doc) MW.CommandZh.switchInput($('#codeInput'), MW.S.doc.rgl);
       render({soft:false});
@@ -217,7 +220,15 @@
     MW.on('mode', () => {
       if (MW.S.mode==='pro' && MW.S.ui.dock==='script' && MW.S.selection.line) {
         pendingReveal = MW.S.selection.line;
-        setTimeout(() => { if (pendingReveal) { pendingReveal = 0; if (MW.S.mode==='pro' && MW.S.ui.dock==='script' && page) { page.lo=page.hi=-1; drawPage(MW.S.selection.line); } } }, 500);
+        setTimeout(() => {
+          if (!pendingReveal) return;
+          const targetLine = pendingReveal;
+          pendingReveal = 0;
+          if (MW.S.mode!=='pro' || MW.S.ui.dock!=='script' || !page) return;
+          const idx = page.rows.findIndex(r => r.line === targetLine);
+          if (idx >= page.lo && idx < page.hi && page.html != null) return;
+          page.lo=page.hi=-1; drawPage(MW.S.selection.line);
+        }, 500);
       }
       render({soft:false,jump:page?.selected!==MW.S.selection.line?MW.S.selection.line:0});
       syncFollowBtn();
@@ -403,20 +414,29 @@
     }
     const center=rows.slice(lo,hi).map(cardHTML).join('');
     const shell=listShell(list);
-    if (center!==page.html) {
+    const htmlChanged = center !== page.html;
+    if (htmlChanged) {
       shell.host.innerHTML=center;
       page.html=center;
       SoundChips.hydrate(shell.host);
     }
-    const cards=Array.from(shell.host.children);
-    cards.forEach((el,i)=>{
-      const cs=getComputedStyle(el);
-      const h=el.getBoundingClientRect().height+(parseFloat(cs.marginBottom)||0);
-      if(h>0)rows[lo+i].height=h;
-    });
-    page.sums=offsets(rows);
-    shell.top.style.height=page.sums[lo]+'px';
-    shell.bottom.style.height=(page.sums[n]-page.sums[hi])+'px';
+    const hostW = shell.host.clientWidth;
+    if (htmlChanged || hostW !== page.lastW) {
+      page.lastW = hostW;
+      const cards = Array.from(shell.host.children);
+      const mbCache = new Map();
+      // 批量读高度并按 className 缓存 margin-bottom，避免逐张卡片重复触发 getComputedStyle
+      const rects = cards.map((el) => {
+        const key = el.className;
+        let mb = mbCache.get(key);
+        if (mb === undefined) { mb = parseFloat(getComputedStyle(el).marginBottom) || 0; mbCache.set(key, mb); }
+        return el.getBoundingClientRect().height + mb;
+      });
+      for (let i = 0; i < rects.length; i++) if (rects[i] > 0) rows[lo + i].height = rects[i];
+      page.sums = offsets(rows);
+      shell.top.style.height = page.sums[lo] + 'px';
+      shell.bottom.style.height = (page.sums[n] - page.sums[hi]) + 'px';
+    }
     let target=top;
     if (jump>=0) {
       if (page.sums[jump]<top||page.sums[jump+1]>bottom) target=Math.max(0,page.sums[jump]-height*.35);
@@ -467,6 +487,13 @@
     const rawLines = MW.S.doc.rgl.split('\n');
     const q = (MW.S.ui.search || '').trim().toLowerCase();
     const onlyIssues = MW.S.ui.filterIssues;
+    // 文档、编译结果、筛选与语言均未变时直接复用现有卡片 DOM（切回专业模式零重排）
+    if (page && page.list === list && page.doc === MW.S.doc && page.rev === editorRev && page.q === q && page.onlyIssues === onlyIssues && page.html != null && !opts.restoreScroll) {
+      page.selected = MW.S.selection.line;
+      if (opts.jump) drawPage(opts.jump);
+      markSelected();
+      return;
+    }
     const rows = [];
     rawLines.forEach((raw, i) => {
       const line = i + 1;
@@ -493,7 +520,7 @@
       rows.forEach((row,k)=>{const prev=old[k+(j<0?0:i-j)];if(prev?.raw===row.raw)row.height=prev.height;});
       if(j>=0)anchorTop=top-page.sums[i]+offsets(rows)[j];
     }
-    page={list,rows,q,onlyIssues,selected:MW.S.selection.line,doc:MW.S.doc,sums:offsets(rows),lo:-1,hi:-1,html:same?page.html:null};
+    page={list,rows,q,onlyIssues,selected:MW.S.selection.line,doc:MW.S.doc,rev:editorRev,sums:offsets(rows),lo:-1,hi:-1,html:same?page.html:null,lastW:same?page.lastW:-1};
     if(!same)list.scrollTop=0;
     drawPage(opts.jump||(!same&&!q&&!onlyIssues?MW.S.selection.line:0),anchorTop);
     if (opts.restoreScroll != null && list && opts.restoreScroll > 0) {

@@ -262,9 +262,9 @@
       { id: 'app.shortcuts', title: '查看快捷键总表', desc: '列出全部全局与工作区快捷键', category: '帮助', scope: 'global', keys: ['F1'], run: () => MW.Dialogs?.openShortcuts?.() },
       { id: 'app.cmdk', title: '命令 / 全局搜索', desc: '搜索台词、资源，或执行注册表里的命令', category: '导航', scope: 'global', keys: ['Ctrl+Shift+P'], run: () => MW.GlobalSearch?.open?.() },
       { id: 'app.save', title: '保存工程', desc: '保存当前剧本和工程设置', category: '工程', scope: 'global', keys: ['Ctrl+S'], run: () => MW.saveProject?.() },
-      { id: 'app.export', title: '导出工程 / 视频', desc: '打开导出弹窗（含快捷场景预设）', category: '工程', scope: 'global', keys: ['Ctrl+E'], when: () => !(MW.S.mode === 'normal' && window.MWEcho?.state?.active?.startsWith('media-')), run: () => MW.Dialogs?.openExport?.() },
+      { id: 'app.export', title: '导出工程 / 视频', desc: '打开导出弹窗（含快捷场景预设）', category: '工程', scope: 'global', keys: ['Ctrl+E'], run: () => MW.Dialogs?.openExport?.() },
       { id: 'app.undo', title: '撤销', desc: '撤销上一步工程修改', category: '编辑', scope: 'global', keys: ['Ctrl+Z'], when: notTypingKey, run: () => historyTarget().undo() },
-      { id: 'app.redo', title: '重做', desc: '重做上一步已撤销修改', category: '编辑', scope: 'global', keys: ['Ctrl+Y'], when: notTypingKey, run: () => historyTarget().redo() },
+      { id: 'app.redo', title: '重做', desc: '重做上一步已撤销修改', category: '编辑', scope: 'global', keys: ['Ctrl+Y', 'Ctrl+Shift+Z'], when: notTypingKey, run: () => historyTarget().redo() },
       { id: 'mode.normal', title: '切到普通模式（回声兼容）', desc: '打开 .rgpj 与管理媒体/角色/剧本', category: '模式', scope: 'global', keys: ['1'], when: notTypingKey, run: () => MW.setMode?.('normal') },
       { id: 'mode.pro', title: '切到专业模式（剪辑与出片）', desc: '多轨时间轴、精细参数与导出', category: '模式', scope: 'global', keys: ['2'], when: notTypingKey, run: () => MW.setMode?.('pro') },
       { id: 'mode.avg', title: '切到 AVG 模式（写视频剧本）', desc: '线性卡片/源码编写对话', category: '模式', scope: 'global', keys: ['3'], when: notTypingKey, run: () => MW.setMode?.('avg') },
@@ -304,10 +304,14 @@
   }
 
   async function boot() {
+    // 尽早并行发起内核 bootstrap 与演出目录请求，消除串行瀑布
+    const earlyBoot = MW.api.bootstrap().then((data) => ({ data }), (err) => ({ err }));
+    const earlyDict = MW.api.perfCatalog().catch(() => null);
     try { await MW.Rules.init(undefined, { allowMismatch: true }); }
     catch(e){showBootFailure(e);return;}
     if (MW.Rules.mismatch) showWasmMismatchBanner(MW.Rules.mismatch);
     registerCoreCommands();
+    // WebGL2 渲染器探测延迟到设置「回声偏好」页打开时执行，避免冷启动/空闲期主线程卡顿 400ms+
 
     const isDesktop = new URLSearchParams(location.search).get('desktop') === '1';
     setupShell();
@@ -329,7 +333,9 @@
     startPreviewLoop();
     try {
       MW.CommandZh.bind($('#commandLanguage'));
-      const [initial, dictionary] = await Promise.all([MW.api.bootstrap(), MW.api.perfCatalog().catch(()=>null)]);
+      const [bootWrap, dictionary] = await Promise.all([earlyBoot, earlyDict]);
+      if (bootWrap.err) throw bootWrap.err;
+      const initial = bootWrap.data;
       const r=MW.DevResume ? await MW.DevResume(initial).catch(e=>{
         delete MW.DevResume;delete MW.DevPosition;MW.toast('恢复工程失败：'+e.message,'warn');return initial;
       }) : initial;
@@ -842,21 +848,14 @@
     if (typing && mod && ['z', 'y', 'f'].includes(k)) return;
     // AVG 的 Ctrl+Enter 调试允许从输入框直接进入（其余组合在下面统一拦）
     if (mod && k === 'enter' && MW.S.mode === 'avg' && MW.AVG && MW.AVG.handleKey(e)) return;
-    // 对标 Premiere：专业模式 Ctrl+K 是时间轴「添加编辑点」（由 timeline.js 捕获处理）；
-    // 全局搜索/命令面板改到 Ctrl+Shift+P，非专业模式仍保留 Ctrl+K 兼容。
+    // Ctrl+Shift+P 为全站统一命令面板 / 全局搜索；Ctrl+K 专用于时间轴在播放头切开片段
     if (mod && e.shiftKey && !e.altKey && k === 'p') { e.preventDefault(); if (MW.GlobalSearch) MW.GlobalSearch.open(); else MW.Dialogs.openCmdk(); return; }
     if (MW.Commands?.dispatch?.(e, 'global')) return;
-    if (mod && k === 'k' && MW.S.mode !== 'pro') { e.preventDefault(); if (MW.GlobalSearch) MW.GlobalSearch.open(); else MW.Dialogs.openCmdk(); return; }
     if (mod && k === 's') { e.preventDefault(); MW.saveProject(); return; }
-    if (mod && k === 'e') {
-      // 普通模式媒体页的 Ctrl+E 是官方的“固定预览”，交给 echo-normal 处理
-      const mediaPage = MW.S.mode === 'normal' && window.MWEcho && MWEcho.state.active && MWEcho.state.active.indexOf('media-') === 0;
-      if (mediaPage) return;
-      e.preventDefault(); MW.Dialogs.openExport(); return;
-    }
-    // AVG 模式的 Ctrl+F / Ctrl+P 是它的顶部搜索（官方规范），交给 AVG，不落普通剧本搜索
-    if (mod && (k === 'f' || k === 'p') && MW.S.mode === 'avg' && MW.AVG && MW.AVG.handleKey(e)) return;
-    if (mod && k==='f' && MW.S.mode!=='pro') { e.preventDefault();MW.GlobalSearch.open();return; }
+    if (mod && !e.altKey && k === 'e') { e.preventDefault(); MW.Dialogs.openExport(); return; }
+    // Ctrl+F 全站统一为当前界面查找（AVG 搜索 / 专业剧本查找 / 普通编辑器自身处理）
+    if (mod && k === 'f' && MW.S.mode === 'avg' && MW.AVG && MW.AVG.handleKey(e)) return;
+    if (mod && k === 'f' && MW.S.mode !== 'pro') { e.preventDefault(); MW.GlobalSearch.open(); return; }
     if (mod && k === 'f') { e.preventDefault(); $('#scriptSearchWrap').hidden = false; $('#scriptSearch').focus(); return; }
     if (mod && k === 'z') { e.preventDefault(); if (e.shiftKey) historyTarget().redo(); else historyTarget().undo(); return; }
     if (mod && k === 'y') { e.preventDefault(); historyTarget().redo(); return; }
@@ -1141,7 +1140,7 @@
       stHint.textContent = S.mode === 'pro'
         ? 'Space 播放 · Ctrl+Shift+P 搜索 · Ctrl+K 裁切 · V/C 工具 · ? 快捷键'
         : S.mode === 'normal'
-          ? 'Ctrl+K 命令 · Ctrl+S 保存 · ? 快捷键'
+          ? 'Ctrl+Shift+P 命令 · Ctrl+S 保存 · ? 快捷键'
           : S.mode === 'avg'
             ? 'Space 播放 · Ctrl+F 搜索 · Ctrl+Enter 调试 · ? 快捷键'
             : S.mode === 'battle' ? (MW.BattleWorkspace.started ? '切换模式保留排演 · 写入剧本后再保存工程' : '工程数据库 · Ctrl+S 随工程保存 · 新建时复制卡片')
@@ -1213,13 +1212,18 @@
   }
 
   /** 地址栏只带 mode 参数时把当前模式写回，刷新/分享还能停在同一档 */
+  let syncUrlTimer = 0;
   function syncModeURL(mode) {
-    try {
-      const q = new URLSearchParams(location.search);
-      const rest = [...q.keys()].filter((k) => k !== 'mode');
-      if (rest.length || !history.replaceState) return;
-      history.replaceState(null, '', '?mode=' + mode);
-    } catch (e) {}
+    if (syncUrlTimer) clearTimeout(syncUrlTimer);
+    syncUrlTimer = setTimeout(() => {
+      syncUrlTimer = 0;
+      try {
+        const q = new URLSearchParams(location.search);
+        const rest = [...q.keys()].filter((k) => k !== 'mode');
+        if (rest.length || !history.replaceState) return;
+        history.replaceState(null, '', '?mode=' + mode);
+      } catch (e) {}
+    }, 0);
   }
 
   // 窗格换父节点或隐藏时浏览器可能清零滚动量。只在返回同一选中行时恢复一次。

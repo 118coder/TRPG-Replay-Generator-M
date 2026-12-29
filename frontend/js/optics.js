@@ -53,6 +53,7 @@
   add(3,'fog','流动薄雾',4.6,'随风缓慢漂移的雾团，速度为零即静止。',amount(.5,'浓度'),speed(.55),scale(100,20,320,'雾团大小 %'),color('#d2e1f6'));
   add(3,'ink','泼墨',1.4,'程序绘制墨迹，支持集中墨点、全屏爆裂和横向扫溅。',menu('style','款式',['集中墨点','全屏爆裂','横向扫溅']),amount(.9),...center(),scale(100,10,300,'墨迹大小 %'),angle(0),color('#24102a'));
   add(3,'vapor','烟雾叠层',4.6,'分侧铺设烟团，调节明暗和漂移。',menu('side','分布',['左侧','右侧','全屏']),menu('style','质感',['暖白烟','薄白烟','深色烟']),amount(.77),num('light','明暗',0,-1,1),scale(100,10,300,'烟团大小 %'),speed(.6));
+  if(MW.Features?.Stage?.OpticsExtra?.register){MW.Features.Stage.OpticsExtra.register(add,{num,menu,color,center,amount,angle,scale});}
   const rand=n=>{const v=Math.sin(n*45.381+4.235)*11731.89;return v-Math.floor(v);};
   const unit=v=>clamp(v,0,1),wrap=v=>v-Math.floor(v);
   function glow(g,x,y,r,c,a){const q=g.createRadialGradient(x,y,0,x,y,r);q.addColorStop(0,c);q.addColorStop(.47,c+'77');q.addColorStop(1,c+'00');g.fillStyle=q;g.globalAlpha=unit(a);g.fillRect(x-r,y-r,2*r,2*r);}

@@ -82,7 +82,7 @@
 | `video-frames.js` | 离线出片视频帧缓存、时点定位、源绘制与使用记录 | `createVideoFrames` | 离线视频取帧/出片；`test_movie.py` |
 | `video-keying.js` | 视频超级键 v2（HSV/RGB LUT、溢色抑制、边缘收缩/羽化）与取色 | `createVideoKeying` | 抠像/取色；`test_editor_fixes.py`、`test_movie.py`、`contract_review.py` |
 | `video-playback.js` | 视频元素生命周期、内置 impact/tone、预热/释放、settle/末帧 | `createVideoPlayback` | 预览视频播放/循环；`test_editor_fixes.py`、`test_movie.py` |
-| `post-fx.js` | 离屏缓冲、像素/色彩后期、镜头叠加、瞬时特效、22 种转场合成 | `createPostFx` | 后期/转场/像素效果；`test_scene_ui.py`、`test_stage_coordinates.py`、`test_movie.py` |
+| `post-fx.js` | 离屏缓冲、像素/色彩后期、镜头叠加、瞬时特效、36 种转场合成 | `createPostFx` | 后期/转场/像素效果；`test_scene_ui.py`、`test_stage_coordinates.py`、`test_movie.py`、`test_shaders_and_fx.py` |
 | `scene-effects.js` | Cue 驱动立绘动作、情绪符号、前后景粒子 | `createSceneEffects` | 动作/情绪/粒子；`test_scene_ui.py`、`test_movie.py` |
 | `sprite-renderer.js` | 立绘位图/辉光/镜像/眨眼口型/联动图层/占位剪影 | `createSpriteRenderer` | 立绘绘制；`test_echo_layer_order.py`、`test_stage_coordinates.py`、`test_movie.py` |
 | `scene-overlays.js` | 骰子/HP 框、标题、道具、文字特效、字幕、网格/安全区 | `createSceneOverlays` | 叠加层/字幕/校样；`test_scene_ui.py`、`test_stage_editing.py`、`test_movie.py` |
@@ -96,6 +96,12 @@
 | `stage-sound-tts.js` | SpeechSynthesis 对白朗读、音色/语速语调、分集跳过、暂停/恢复/取消 | `createSoundTts` | 浏览器朗读/TTS；`test_movie.py`、`ui_test.py` |
 
 **既有模块（保留）**：`background-painters.js`（程序化背景/天气）、`bubble-geometry.js`（圆角气泡路径）、`gif-frames.js`（GIF 按全局帧连续播放）、`interactive-preview.js`（互动面板示意预览）。修改入口仍在各自文件；不要另建同名实现。
+
+**第 122–144 轮新增扩展模块（stage / composer）**：
+- `features/stage/lens-shaders.js`：50 款 GLSL ES 3.00 片段着色器定义 + `packUniforms` + Canvas2D `software()` 回退（`lens-pixels.js` 消费）；
+- `features/stage/optics-shaders.js`：33 款扩展滤镜元数据与 17 组一键滤镜组合 `STACKS`（`optics.js` / `cine.js` / `fx-console.js` 消费）；
+- `features/stage/background-painters-{extra,more,atlas}.js`：16 款扩展程序化跑团背景（叠加原有 4 款共 **20 景**，`index.html`/`movie.html` 按 `extra → more → atlas` 顺序加载，`stage-background.js` 注入分发）；
+- `features/composer/lut-gallery.js`：28 款 Rust/WASM 3D LUT 可视化分类图库、收藏星标、方向键导航、`.cube`/`.png` 拖入与导出、按住对比原图、共享 64 阶 RGB/亮度直方图 Scope 与 `cine.levels` 一键自动色阶（`composer.js` 消费）。
 
 ### 3.2 `echo-normal.js` → `frontend/js/features/echo-normal/`（新增 6，既有 3）
 
@@ -384,3 +390,10 @@
 - 升级 `dialogs.js`（真实级联 `children` / `swatch` / `checked`）、`scene-engine.js`（可选 `layer.extra.anchor`）、`containers.js`（模板描述去代码化）、`composer.js`（`run()` 修复、菜单栏、双层时间尺+工作区、属性关键帧拖拽、拖层排序、悬停应用效果、Shy/过滤/缩放滑条、倍速/分辨率/PNG 截图、AE 快捷键）、`layer-groups.js`、`media-bin.js`、`timeline-props.js`、`ae-graph-editor.js`、`ae-panels.js`、`fx-console.js`、`comp-tabs.js`。
 - 样式严格分层（`core/layout/{composer,dialogs}.css`、`components/{composer,containers,feedback,atelier}.css`），`skin_lint --strict --warn-as-error` 0 错误 / 0 警告。
 - 测试：新增 `tools/test_round60_stage_ae_complete.py`（云端 `editor` 组 + `cloud_branch.py` `FILES`）。
+
+## 第 146–153 轮补充（2026-12-29）· 色彩台/背景/性能引擎模块增量
+
+- `frontend/js/features/composer/color-lab.js`：独立 DaVinci 式三向色轮工作台（`composer.js` 前加载）；`fx-console.js` 增补 8 类筛选标签条。
+- `frontend/js/features/stage/background-painters-{night,urban}.js`：独立模块新增 8 款程序化跑团背景（共 28 景），`index.html`/`movie.html` 同序加载。
+- `crates/server/src/static_bundle.rs`：服务端运行期虚拟打包器（零磁盘修改，`MW_NO_BUNDLE=1` 可随时关闭），搭配 `asset_serve.rs` 64 MiB 有界 RAM 静态缓存与 `ETag`/`304`。
+- `frontend/js/{gpu-mode,preferences,avg-studio,workbench,stage,panels,editor}.js`、`features/avg-studio/{tree-view,preview-view}.js`：惰性 GPU 探测、AVG 去双渲染与画布复用、隐藏舞台早退及防重排优化；当前 `frontend/js/**/*.js` 共 **234 个**脚本。
