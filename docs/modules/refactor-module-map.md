@@ -397,3 +397,7 @@
 - `frontend/js/features/stage/background-painters-{night,urban}.js`：独立模块新增 8 款程序化跑团背景（共 28 景），`index.html`/`movie.html` 同序加载。
 - `crates/server/src/static_bundle.rs`：服务端运行期虚拟打包器（零磁盘修改，`MW_NO_BUNDLE=1` 可随时关闭），搭配 `asset_serve.rs` 64 MiB 有界 RAM 静态缓存与 `ETag`/`304`。
 - `frontend/js/{gpu-mode,preferences,avg-studio,workbench,stage,panels,editor}.js`、`features/avg-studio/{tree-view,preview-view}.js`：惰性 GPU 探测、AVG 去双渲染与画布复用、隐藏舞台早退及防重排优化；当前 `frontend/js/**/*.js` 共 **234 个**脚本。
+
+## 第 156 轮 · 工程入口边界
+
+`frontend/js/core.js` 负责请求和界面状态；`project_session.rs` 负责合并与事务；`project_store.rs` 负责校验和容器；`project_open.rs` 负责来源登记；`package.rs` 负责整本归集与离线彩排；内核 `features/rgpj` 负责回声转换。新增入口必须复用这些边界，不能自行用当前稿拼一份总工程。

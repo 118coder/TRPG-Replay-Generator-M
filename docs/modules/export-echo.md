@@ -124,3 +124,7 @@ py -3 -B tools/parity/run_keyframes.py                # 关键帧像素差分（
 - 薄门面：`export.rs` 3790→58、`rgpj.rs` 1677→181、`echo_log.rs` 1477→47、`boardcast.rs` 1630→230、`syntax.rs` 883→50、`importer.rs` 546→25；子模块都在 `crates/kernel/src/features/<domain>/`，公共路径通过 `pub use` 保持，原 `tests` 路径不变。
 - 加载/门面规则：子模块本身不是独立 crate，不需要 Cargo 配置；在门面文件用 `#[path = "features/..."] mod xxx;` 显式挂载（Rust 默认不会查找同名子目录外的文件）。新增文件必须被门面挂载，否则不会编译；删除/移动文件时同步门面列表与 `tools/contract_review.py::_BUNDLES`。
 - 回归基线：`cargo test --locked --workspace --lib --bins`（内核 214 项、server 40 项）、`cargo test --locked -p moworkshop-kernel --test snippets_context`（7 项）、`contract_review.py` 148 项、`test_headless.py`/`test_rgpj_copy.py`/`test_movie.py` 等通过；云端 run 51427436341（提交 `de27aae14cd29f1dc9c7dc9c97ef181424755614`）12/12 通过。逐文件职责见 [refactor-module-map.md](refactor-module-map.md)。
+
+## 第 156 轮 · 导出整本与写回原件分离
+
+默认导出及 ZIP 从 `project_session::snapshot` 取全本。`import_rgpj_bundle` / `export_rgpj_bundle` 一次处理共享表，按 `_moworkshop.episodeOrder` 遍历 `logfile`，保留 `activeEpisode`、各集行设置、标记和冲突。原件显式写回仍用 `export_rgpj(doc, Some(base), ep)` 保留其他集与未知顶层字段。`package.rs` 按全本引用列出归属，按规范路径去重，不按文件名合并；逐集重映射、解压校验和编译。素材不全的包需明确报告失败。

@@ -9,7 +9,7 @@
 <meta name="description" content="摸工坊：把跑团日志变成有画面的视频。五种模式（普通 / 专业 / AVG / 演出台 / 战斗剧本）、实时预览、时间轴、AI 与 MCP。">
 <!-- GPU 加速模式默认全程开启：首帧绘制前就挂上，避免启动时先按软件合成画一遍 -->
 <script>try{document.documentElement.dataset.gpu=localStorage.getItem('mw.gpuMode')==='0'?'0':'1';}catch(e){document.documentElement.dataset.gpu='1';}</script>
-<script>try{if(location.protocol.startsWith('http')){window.__mwEarlyWasm=fetch('assets/moworkshop-rules.wasm',{cache:'no-cache'}).catch(()=>null);window.__mwEarlyCatalog=fetch('/api/perf/catalog',{cache:'no-cache'}).catch(()=>null);window.__mwEarlyRules=fetch('/api/rules',{method:'POST',headers:{'Content-Type':'application/json'},body:'{"op":"catalog"}'}).catch(()=>null);}}catch(e){}</script>
+<script>try{if(location.protocol.startsWith('http')){window.__mwEarlyBoot=fetch('/api/bootstrap',{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null);window.__mwEarlyWasm=fetch('assets/moworkshop-rules.wasm',{cache:'no-cache'}).catch(()=>null);window.__mwEarlyCatalog=fetch('/api/perf/catalog',{cache:'no-cache'}).catch(()=>null);window.__mwEarlyRules=fetch('/api/rules',{method:'POST',headers:{'Content-Type':'application/json'},body:'{"op":"catalog"}'}).catch(()=>null);}}catch(e){}</script>
 <!-- 层顺序声明 + 元素默认值 -->
 <link rel="stylesheet" href="css/core/reset.css">
 <!-- token 层：契约默认值（素灰+蓝），下面被皮肤覆盖 -->
@@ -581,12 +581,12 @@
 </g></symbol><symbol id="i-echo-warning" viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M12 2.6 23 20.9H1L12 2.6Zm-1.25 6.1v6.1h2.5V8.7h-2.5Zm0 7.9v2.5h2.5v-2.5h-2.5Z"/></symbol><symbol id="i-echo-ai" viewBox="0 0 24 24"><path fill="currentColor" d="M10.6 2c.75 4.9 2.8 6.95 7.7 7.7-4.9.75-6.95 2.8-7.7 7.7-.75-4.9-2.8-6.95-7.7-7.7 4.9-.75 6.95-2.8 7.7-7.7Z"/><path fill="currentColor" d="M18.6 13.2c.36 2.3 1.34 3.28 3.64 3.64-2.3.36-3.28 1.34-3.64 3.64-.36-2.3-1.34-3.28-3.64-3.64 2.3-.36 3.28-1.34 3.64-3.64Z"/></symbol><symbol id="i-echo-download" viewBox="0 0 24 24"><path fill="currentColor" d="M10.7 3h2.6v7.2h3.4L12 15.2 7.3 10.2h3.4V3ZM4 16.5h2.2V19h11.6v-2.5H20V21H4v-4.5Z"/></symbol><symbol id="i-echo-folder-search" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" d="M3 6.5h6l2 2h10V19H3V6.5Z"/><circle cx="10.7" cy="13" r="2.7" fill="none" stroke="currentColor" stroke-width="2.2"/><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="m12.7 15 3.2 3.2"/></symbol></defs>
 </svg>
 
-<main id="projectHome" aria-label="项目首页"><aside id="homeChangelogRail" class="cl-home-rail" aria-label="更新记录预览"></aside><div class="home-main-col"><button type="button" id="homeUpdateStrip" class="cl-home-strip" hidden aria-label="查看最近更新记录"></button>
+<main id="projectHome" aria-label="项目首页"><aside id="homeChangelogRail" class="cl-home-rail" aria-label="更新记录预览"></aside><div class="home-main-col">
   <section>
     <div class="home-head">
       <img class="home-logo" src="assets/moworkshop-echo-m.png" alt="摸工坊" draggable="false">
       <div>
-        <h1>摸工坊 <span class="home-ver" id="homeVersion"></span></h1>
+        <h1>摸工坊</h1>
         <p class="home-sub">纯视频制作工作台 · 兼容回声工坊 .rgpj（默认只读，不破坏原工程）</p>
       </div>
     </div>
@@ -599,7 +599,12 @@
     <header><h2>最近项目</h2><div class="home-recent-actions"><button id="homeRecovery" class="btn small ghost" type="button" title="找回旧版本或作为副本打开">恢复点</button><button id="clearRecent" class="btn small ghost" type="button">清除历史</button></div></header>
     <div id="recentList" aria-live="polite">正在读取项目…</div>
   </section>
-</div></main>
+</div>
+  <footer class="home-status" aria-label="版本和语音合成状态">
+    <button type="button" id="homeUpdateStrip" class="cl-home-strip" title="查看更新记录"><span>摸工坊</span><span id="homeVersion"></span><span class="cl-strip-more">更新记录 →</span></button>
+    <button type="button" id="homeVoiceStatus" data-state="checking" title="重新检测本机语音合成"><span aria-live="polite">正在检测本机语音合成…</span></button>
+  </footer>
+</main>
 <div id="app">
   <!-- 回声工坊风格：左侧深灰图标栏（点击委托到已有功能，不改原 JS） -->
   <nav class="echo-rail" id="echoRail" aria-label="主导航">

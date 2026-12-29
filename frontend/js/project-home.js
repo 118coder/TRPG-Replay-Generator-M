@@ -7,6 +7,24 @@
   const home=$('#projectHome');
   const syncHomeVersion=()=>{const v=$('#homeVersion');if(v&&MW.PRODUCT_VERSION)v.textContent='v'+MW.PRODUCT_VERSION;};
   syncHomeVersion();
+  const voice=$('#homeVoiceStatus');
+  let voiceRequest=0;
+  async function refreshVoice(){
+    if(!voice || !homeActive())return;
+    const id=++voiceRequest;
+    const showStatus=(state,text,tip)=>{
+      voice.dataset.state=state;
+      voice.querySelector('span').textContent=text;
+      voice.title=tip+' · 点击重新检测';
+    };
+    showStatus('checking','正在检测本机语音合成…','检测系统音源，不调用云端服务');
+    const result=await MW.api.voiceStatus().catch(()=>null);
+    if(id!==voiceRequest || !homeActive())return;
+    if(result?.state==='online')showStatus('online','本机语音合成已上线',`检测到 ${result.count} 个系统音源`);
+    else if(result?.state==='offline')showStatus('offline','本机语音合成未上线',result.reason);
+    else showStatus('unavailable','本机语音合成检测失败',result?.reason||'暂时无法读取系统音源');
+  }
+  voice?.addEventListener('click',refreshVoice);
   let recent=null;
   try{
     const saved=JSON.parse(localStorage.getItem(key));
@@ -14,7 +32,7 @@
   }catch{}
   const normPath=p=>String(p||'').replace(/\\/g,'/').toLowerCase();
   const baseName=p=>String(p||'').replace(/\\/g,'/').split('/').pop()||String(p||'');
-  // 与 core.js localSlot 同一算法：标题·集名·哈希（FNV-1a，对「规范化路径 + 换行 + 集名」）。
+  // 仅兼容旧版最近记录：标题·集名·哈希（FNV-1a，对「规范化路径 + 换行 + 集名」）。
   function slotName(title,path,episode){
     if(!episode)return title;
     const id=normPath(path)+'\n'+episode;
@@ -63,9 +81,9 @@
     recent=list.slice(0,15);
     try{localStorage.setItem(key,JSON.stringify(recent));}catch{MW.toast('最近项目仅在本次启动有效','warn');}
   }
-  function remember(item){
+  function remember(item,renamedFrom){
     if(!item||!(item.name||item.path))return;
-    const list=recent||[], it={...item,at:Date.now()};
+    const list=(recent||[]).filter(r=>!renamedFrom||r.kind==='rgpj'||r.name!==renamedFrom), it={...item,at:Date.now()};
     const isRgpjRec=r=>!!r.path && r.kind!=='local';
     if(it.path && it.kind!=='local'){
       // .rgpj 工程：同一路径只留一条，剧集记作「上次打开的集」。
@@ -92,14 +110,16 @@
       return `<button data-recent="${i}" title="${esc(where)}"><strong>${esc(r.title)}</strong><span>${esc(where)}</span></button>`;
     }).join('') || '<p>暂无最近项目。打开或新建项目后，会显示在这里。</p>';
   }
-  async function show(){
+  async function show(initial){
     document.body.dataset.home='1';document.title='摸工坊 · 最近项目';
     syncHomeVersion();
     MW.Features?.Changelog?.refreshHome?.();
     S.mode='normal';document.body.dataset.mode='normal';S.ready=true;
     home.inert=false;
+    if(voice){voice.dataset.state='checking';voice.querySelector('span').textContent='正在检测本机语音合成…';}
     try{
-      const {projects=[],rgpj=[]}=await MW.api.projects();
+      // 只消费一次同批 bootstrap；回到首页、打开工程弹窗、写入后都重新读取。
+      const {projects=[],rgpj=[]}=initial?.rgpj?initial:await MW.api.projects();
       if(!homeActive())return;
       const dir=String(MW.S.server?.projectsDir||'').replace(/[\\/]+$/,'');
       const pathOf=p=>p.path||(dir?dir+'\\'+(p.file||p.name+'.emprojects'):'');
@@ -116,9 +136,14 @@
         :recent.filter(r=>r.kind==='local'?validNames.has(r.name):!!r.path));
     }catch(e){recent??=[];MW.toast('读取项目列表失败：'+e.message,'warn');}
     draw();
+    // 等首页可操作后再枚举系统音源，检测不能阻塞冷启动或打开工程。
+    const before=voiceRequest;
+    const probe=()=>{if(before===voiceRequest)void refreshVoice();};
+    if(window.requestIdleCallback)window.requestIdleCallback(probe,{timeout:800});else setTimeout(probe,0);
   }
   const homeActive=()=>document.body.dataset.home==='1';
   function enter(){
+    voiceRequest++;
     home.inert=true;
     delete document.body.dataset.home;
     document.title=(S.doc.meta.name||'未命名工程')+' · 摸工坊';
@@ -161,5 +186,5 @@
     if(homeActive()&&!$('#modalRoot.open')&&!$('#guideView:not([hidden])')&&!$('#changelogView')&&!e.target.closest('#nativeDialogRoot'))e.stopPropagation();
   },true);
   MW.Home={remember,show,enter,close,rows,slotName,slotParts,get active(){return homeActive();},
-    shouldStart:r=>!r.source && ![...new URLSearchParams(location.search).keys()].some(k=>!['desktop','tauri','skin','theme','noReloc'].includes(k))};
+    shouldStart:r=>!r.source && !r.localBundle?.startup && ![...new URLSearchParams(location.search).keys()].some(k=>!['desktop','tauri','skin','theme','noReloc'].includes(k))};
 })(window.MW);

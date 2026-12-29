@@ -56,7 +56,7 @@
           <div class="field"><label>图层顺序</label><input class="input mono" id="npZ" value="${zorder.join(',')}"></div>
           <div class="field" style="grid-column:1/-1" id="npZPreview"></div>
         </div>
-        <div class="form-note">画布宽高必须是正偶数，帧率 1–120；图层支持 Am1–Am10（同屏角色）、AmS1–AmS8（常驻立绘）、BbS1–BbS8（常驻气泡）；不会覆盖已有的同名工程。</div>`,
+        <div class="form-note">画布宽高必须是正偶数，帧率 1–120；图层支持 Am1–Am10（同屏角色）、AmS1–AmS8（常驻立绘）、BbS1–BbS8（常驻气泡）；重名时可保留副本或确认覆盖。</div>`,
         footer: `<button class="btn small ghost" data-close="1">取消</button>
           <div class="right"><button class="btn primary" id="npOk">创建并打开</button></div>`,
         mount(box) {
@@ -78,17 +78,19 @@
               rgl: '# ' + name,
               overrides: { lines: {} },
             };
-            try {
-              const known=await MW.api.projects(), key=name.replace(/[^\p{L}\p{N}_·.\-]/gu,'-').replace(/^-+|-+$/g,'').slice(0,64).toLowerCase();
-              if(!key||/^\.+$/.test(key))return MW.toast('请换一个工程名','warn');
-              if(known.projects.some(p=>p.name.toLowerCase()===key))return MW.toast('已有同名工程，请换个名字，避免覆盖原稿','warn');
-            }catch(e){return MW.toast('核对本地工程失败：'+e.message,'err');}
             if(purpose==='avg'){doc.rgl='#s 开场\n[KP]:第一句话';doc.chars+='\nKP\tdefault\tNA\tNA\tNA\t220\t0';}
-            if(!await MW.replaceProject(()=>({doc}),{dirty:true,focus:purpose}))return;
-            close();
-            try { await MW.saveProject(true); } catch (e) {MW.toast('已打开，但尚未存盘：'+e.message,'warn');}
-            await MW.Atelier.focusPurpose(purpose);
-            MW.toast('已创建「' + name + '」');
+            const create=box.querySelector('#npOk');
+            create.disabled=true;
+            try {
+              const r=await MW.saveWithChoice(name,doc,null,{action:'save'});
+              if(!r || !await MW.replaceProject(()=>MW.api.load(r.name,r.episode),{focus:purpose}))return;
+              MW.S.ui.lastSaved=Date.now();MW.emit('save-state');
+              close();
+              MW.Home?.remember({name:r.name,title:r.title,kind:'local',path:r.path});
+              await MW.Atelier.focusPurpose(purpose);
+              MW.toast('已创建「' + r.name + '」');
+            }catch(e){MW.toast('新建工程失败：'+e.message,'err');}
+            finally{create.disabled=false;}
           };
         },
       });

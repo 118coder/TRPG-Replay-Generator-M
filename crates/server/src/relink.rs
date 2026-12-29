@@ -445,14 +445,20 @@ pub(super) fn linked_copy_at(
         {
             continue;
         }
-        let Ok(path) = asset_target_with(app, root, raw) else {
-            continue;
+        let target = if has_wildcard(raw) {
+            // 序列本身不是文件。只解析已授权的真实目录，并原样保留最后一级模式。
+            let norm = raw.replace('\\', "/");
+            let (parent,pattern)=norm.rsplit_once('/').unwrap_or((".",&norm));
+            let dir=if parent=="@" {"@/"} else {parent};
+            let Ok(folder)=asset_target_with(app,root,dir) else {continue};
+            if !folder.is_dir() {continue;}
+            clean(&folder.join(pattern))
+        } else {
+            let Ok(path) = asset_target_with(app, root, raw) else {continue};
+            if !path.is_file() {continue;}
+            clean(&path)
         };
-        if !path.is_file() {
-            continue;
-        }
-        let target = clean(&path);
-        if !usable(&target) || !entry.accepts(&target) {
+        if !usable(&target.replace(['*','?'],"0")) || !entry.accepts(&target) {
             return Err(format!("副本无法安全表示路径：{target}，请先整理素材目录"));
         }
         if entry.field == "filepath" {

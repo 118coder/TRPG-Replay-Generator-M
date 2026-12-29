@@ -37,10 +37,21 @@ pub(super) fn list(app: &App, limit: usize) -> Vec<Value> {
     let Ok(files) = fs::read_dir(dir(app, false)) else {
         return vec![];
     };
+    let meta = read_meta(app).unwrap_or_default();
     files.flatten().filter_map(|f| {
         let name = f.file_name().into_string().ok()?;
+        let key = format!("@video/{name}");
+        let settings = meta.get(&key);
+        // 先排除已解除的库引用，再应用上限；播放和打包仍可按路径读取原文件。
+        if settings.is_some_and(|v| v["detached"] == true) { return None; }
         let path = resolve(app, &name)?;
-        Some(json!({"path":format!("@video/{name}"), "name":name, "mb": (path.metadata().ok()?.len() as f64 / 104857.6).round()/10.0}))
+        let mut item = json!({"path":key, "name":name, "mb": (path.metadata().ok()?.len() as f64 / 104857.6).round()/10.0});
+        if let Some(sk) = settings {
+            item["superkey"] = sk.clone();
+            item["mute"] = json!(sk["mute"].as_bool().unwrap_or(false));
+            item["loop"] = json!(sk["loop"].as_str().unwrap_or("none"));
+        }
+        Some(item)
     }).take(limit).collect()
 }
 
@@ -213,13 +224,13 @@ fn meta_file(app: &App) -> PathBuf {
     app.projects.join(".moworkshop").join("video_meta.json")
 }
 
-pub(super) fn read_meta(app: &App) -> BTreeMap<String, Value> {
-    fs::read_to_string(meta_file(app))
-        .ok()
-        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
-        .and_then(|v| v.as_object().cloned())
-        .map(|m| m.into_iter().collect())
-        .unwrap_or_default()
+// 列表可以降级读取；任何写入都必须成功读出旧记录，不能用空表覆盖损坏的设置。
+fn read_meta(app: &App) -> Result<BTreeMap<String, Value>, String> {
+    match fs::read(meta_file(app)) {
+        Ok(bytes) => serde_json::from_slice(&bytes).map_err(|e| format!("视频库设置损坏：{e}")),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(BTreeMap::new()),
+        Err(e) => Err(format!("读取视频库设置失败：{e}")),
+    }
 }
 
 fn write_meta(app: &App, meta: &BTreeMap<String, Value>) -> io::Result<()> {
@@ -230,25 +241,6 @@ fn write_meta(app: &App, meta: &BTreeMap<String, Value>) -> io::Result<()> {
     let tmp = root.join("video_meta.json.part");
     fs::write(&tmp, serde_json::to_vec_pretty(&Value::Object(obj))?)?;
     fs::rename(&tmp, meta_file(app))
-}
-
-/// 给 /api/perf/videos 的列表补上每个视频保存的超级键参数。
-pub(super) fn merge_meta(app: &App, list: &mut [Value]) {
-    let meta = read_meta(app);
-    if meta.is_empty() {
-        return;
-    }
-    for item in list.iter_mut() {
-        let Some(path) = item.get("path").and_then(Value::as_str) else {
-            continue;
-        };
-        let Some(sk) = meta.get(path) else {
-            continue;
-        };
-        item["superkey"] = sk.clone();
-        item["mute"] = serde_json::json!(sk.get("mute").and_then(Value::as_bool).unwrap_or(false));
-        item["loop"] = serde_json::json!(sk.get("loop").and_then(Value::as_str).unwrap_or("none"));
-    }
 }
 
 fn root_video(app: &App, path: &str) -> Result<(PathBuf, PathBuf), String> {
@@ -349,6 +341,7 @@ pub(super) fn rename(app: &App, old_path: &str, new_name: &str) -> Result<Value,
     if new_file.exists() {
         return Err(format!("已经有同名视频：{final_name}"));
     }
+    let mut meta = read_meta(app)?;
     fs::rename(&old_file, &new_file).map_err(|e| format!("重命名视频失败：{e}"))?;
     let new_path = if let Some(root) = root {
         let rel = new_file
@@ -358,7 +351,6 @@ pub(super) fn rename(app: &App, old_path: &str, new_name: &str) -> Result<Value,
     } else {
         format!("@video/{final_name}")
     };
-    let mut meta = read_meta(app);
     if let Some(v) = meta.remove(old_path) {
         meta.insert(new_path.clone(), v);
         let _ = write_meta(app, &meta);
@@ -368,22 +360,19 @@ pub(super) fn rename(app: &App, old_path: &str, new_name: &str) -> Result<Value,
     }))
 }
 
-/// 删除素材库里的视频（@video/ 导入库，或工程目录内 @/ 视频），并清掉它的超级键记录。
-pub(super) fn delete(app: &App, raw_path: &str) -> Result<Value, String> {
-    let path = raw_path.trim();
-    let file = if let Some(name) = path.strip_prefix("@video/") {
-        resolve(app, name).ok_or_else(|| "找不到要删除的视频".to_string())?
-    } else if path.starts_with("@/") {
-        root_video(app, path)?.1
-    } else {
-        return Err("只支持删除工程内视频（@video/ 或 @/ 开头）".into());
-    };
-    fs::remove_file(&file).map_err(|e| format!("删除视频失败：{e}"))?;
-    let mut meta = read_meta(app);
-    if meta.remove(path).is_some() {
-        let _ = write_meta(app, &meta);
+/// 绝不删除或移动媒体。@video 为共享列表项；@/ 只移除当前稿的引用。
+pub(super) fn detach(app: &App, req: &Value) -> Result<Value, String> {
+    let path = req.get("path").and_then(Value::as_str).ok_or("缺少视频路径")?;
+    let rgl = req.get("rgl").and_then(Value::as_str).ok_or("缺少当前剧本")?;
+    video_file(app, path).ok_or("找不到这个视频")?;
+    let edit = super::media_links::detach_video(rgl, path)?;
+    if path.starts_with("@video/") {
+        let mut meta = read_meta(app)?;
+        let settings = meta.entry(path.to_owned()).or_insert_with(|| json!({}));
+        settings.as_object_mut().ok_or("视频设置格式有误")?.insert("detached".into(), json!(true));
+        write_meta(app, &meta).map_err(|e| format!("保存视频库列表失败：{e}"))?;
     }
-    Ok(json!({ "ok": true, "path": path }))
+    Ok(json!({"ok":true, "path":path, "lines":edit.lines, "relocate":edit.old_to_new, "removed":edit.removed}))
 }
 
 fn normalize_hex(raw: &str) -> String {
@@ -405,7 +394,10 @@ pub(super) fn set_key(app: &App, req: &Value) -> Result<Value, String> {
         return Err("找不到这个视频".into());
     }
     let sk = req.get("superkey").unwrap_or(req);
-    let mut meta = read_meta(app);
+    let mut meta = read_meta(app)?;
+    if meta.get(path).is_some_and(|v| v["detached"] == true) {
+        return Err("这项视频已从列表移除，请重新导入".into());
+    }
     let existing = meta.get(path).cloned().unwrap_or(Value::Null);
     let existing = existing.as_object();
     let field = |name: &str| sk.get(name).or_else(|| req.get(name)).or_else(|| existing.and_then(|m| m.get(name)));

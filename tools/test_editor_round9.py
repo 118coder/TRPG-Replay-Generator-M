@@ -287,7 +287,7 @@ def test_presets_in_columns(page):
 
 
 def test_library_drop_and_file_ops(page, projects):
-    """专业素材库：窗口外拖文件按文件夹规矩收，类型不对提示「…是音频文件夹，不接收图片」；右键重命名 / 删除会动工程里的文件。"""
+    """专业素材库：窗口外拖文件按文件夹规矩收，类型不对提示「…是音频文件夹，不接收图片」；右键重命名可同步文件名，移除只改定义。"""
     ev = page.evaluate
     fresh(page)
     ev("async()=>{await MW.setMode('pro');MW.S.ui.libTab='audio';MW.Panels.renderLibrary();}")
@@ -322,18 +322,19 @@ def test_library_drop_and_file_ops(page, projects):
         ev("()=>{MW.native.prompt=window.__prompt;}")
     new_path = ev("()=>MW.MediaCodec.parseMediaText(MW.S.doc.media).find(m=>m.name==='翻页声').args.filepath")
     assert Path(new_path).is_file() and Path(new_path).name == '翻页声.wav' and not Path(path).exists(), (path, new_path)
-    # 删除：素材定义和文件一起删
+    # 专业库移除引用只去掉素材定义，文件留在原路径。
+    before_audio = Path(new_path).read_bytes()
     ev("()=>{window.__confirm=MW.native.confirm;MW.native.confirm=async()=>true;}")
     try:
         page.locator('#libBody .audio-item[data-act="sfx"]', has_text='翻页声').first.click(button='right')
         page.wait_for_selector('#ctxRoot .ctx-menu')
-        page.locator('#ctxRoot .ctx-item', has_text='删除').first.click()
+        page.locator('#ctxRoot .ctx-item', has_text='移除引用').first.click()
         page.wait_for_function("()=>!/(^|\\n)翻页声 = /.test(MW.S.doc.media)", timeout=12000)
         idle(page)
     finally:
         ev("()=>{MW.native.confirm=window.__confirm;}")
-    assert not Path(new_path).exists(), '工程里的素材文件应一起删除'
-    print('PASS 专业素材库：拖入按文件夹规矩收 / 拖错类型提示 / 右键重命名与删除动到文件', flush=True)
+    assert Path(new_path).read_bytes() == before_audio, '原音频字节不能变化'
+    print('PASS 专业素材库：拖入按文件夹规矩收 / 拖错类型提示 / 右键改名 / 移除定义保留原音频', flush=True)
 
 
 def test_speed_chip(page):

@@ -6,7 +6,9 @@ use std::sync::OnceLock;
 #[derive(Default)]
 pub(super) struct Snapshot {
     pub(super) doc: Option<ProjectDoc>,
+    pub(super) local: Option<project_session::LocalSource>,
     editor: Option<Editor>,
+    cli_source: Option<(PathBuf, Option<String>)>,
 }
 struct Editor {
     key: String,
@@ -17,7 +19,7 @@ struct Editor {
 }
 impl Snapshot {
     pub(super) fn new(doc: Option<ProjectDoc>) -> Self {
-        Self { doc, editor: None }
+        Self { doc, ..Self::default() }
     }
     fn expire(&mut self) {
         if self.editor.as_ref().is_some_and(|e| e.seen.elapsed().as_secs() > 120) {
@@ -40,6 +42,7 @@ impl Snapshot {
         } else if source["claim"] != true {
             return;
         }
+        if source["claim"]==true && source["local"]==false {self.local=None;}
         self.doc = Some(doc);
         self.editor = Some(Editor {
             key: key.into(), seq, pending: None, fields: Default::default(), seen: Instant::now(),
@@ -121,6 +124,13 @@ impl Headless {
             if let Some(doc) = self.0.last.lock().unwrap().doc.as_ref() {
                 relink::register(&self.0, doc);
             }
+        }
+        self
+    }
+    /// 只登记启动方已读取的整本工程，保存副本时才解析全部分集。
+    pub fn with_bundle_source(self, path: Option<&Path>, episode:Option<&str>) -> Self {
+        if let Some(path)=path.filter(|p|p.extension().is_some_and(|x|x.eq_ignore_ascii_case("emprojects")||x.eq_ignore_ascii_case("rgpj"))){
+            self.0.last.lock().unwrap().cli_source=Some((canonical(path).unwrap_or_else(||path.to_owned()),episode.map(str::to_owned)));
         }
         self
     }
@@ -671,7 +681,11 @@ fn run(app: &App, name: &str, args: &Value, write: bool) -> Result<Value, String
             } else {
                 doc.clone()
             };
-            json!({"path":create_project(&app.projects, name, &copy)?})
+            let source=guard.cli_source.clone();
+            drop(guard); // 不可在持有编辑器锁时等待工程 I/O。
+            let bundle=project_session::tool_copy(app,copy,source)?;
+            let path=create_bundle_copy(&app.projects,name,&bundle)?;
+            return Ok(json!({"ok":true,"path":path,"episodes":bundle.episodes,"revision":rev}));
         }
         _ if write => {
             if text.contains(['\r', '\n']) {

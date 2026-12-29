@@ -22,6 +22,26 @@ pub fn import_rgpj(
     source_path: &str,
     want_episode: Option<&str>,
 ) -> Result<RgpjProject, String> {
+    read_project(text, source_path, want_episode, false).map(|(selected, _)| selected)
+}
+
+type FullProject = (RgpjProject, BTreeMap<String, ProjectDoc>);
+
+/// 单次 JSON 解析和媒体/角色转换，整本转换不再对每一集重读整个文件。
+pub fn import_rgpj_bundle(
+    text: &str,
+    source_path: &str,
+    want_episode: Option<&str>,
+) -> Result<FullProject, String> {
+    read_project(text, source_path, want_episode, true)
+}
+
+fn read_project(
+    text: &str,
+    source_path: &str,
+    want_episode: Option<&str>,
+    all: bool,
+) -> Result<FullProject, String> {
     // 去掉 BOM
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let root: Value =
@@ -40,7 +60,6 @@ pub fn import_rgpj(
     let log_map = root
         .get("logfile")
         .and_then(|v| v.as_object())
-        .cloned()
         .ok_or_else(|| "这个 .rgpj 里没有 logfile（剧本）".to_string())?;
 
     let source = PathBuf::from(source_path);
@@ -178,11 +197,27 @@ pub fn import_rgpj(
     let chartab_tsv = tsv;
 
     // ---- 剧集 ----
-    let episodes = ordered_episodes(&root, &log_map);
+    let episodes = ordered_episodes(&root, log_map);
     if episodes.is_empty() {
         return Err("工程里没有可用的剧本".into());
     }
-    let episode = want_episode
+    if all {
+        if let Some(order) = root.pointer("/_moworkshop/episodeOrder") {
+            let declared: Vec<String> =
+                serde_json::from_value(order.clone()).map_err(|_| "回声剧本目录无效")?;
+            if !episodes.starts_with(&declared) {
+                return Err("回声剧本目录含重复项或缺少对应正文".into());
+            }
+        }
+    }
+    if all && want_episode.is_some_and(|e| !log_map.contains_key(e)) {
+        return Err("指定的剧本不存在".into());
+    }
+    let selected = want_episode
+        .or_else(|| {
+            root.pointer("/_moworkshop/activeEpisode")
+                .and_then(Value::as_str)
+        })
         .filter(|e| episodes.iter().any(|x| x == *e))
         .map(|e| e.to_string())
         .or_else(|| {
@@ -195,123 +230,149 @@ pub fn import_rgpj(
         .or_else(|| episodes.first().cloned())
         .unwrap();
 
-    let script_obj = log_map
-        .get(&episode)
-        .and_then(|v| v.as_object())
-        .cloned()
-        .ok_or_else(|| format!("找不到剧集「{}」", episode))?;
-    let mut ordered: Vec<(usize, &Value)> = script_obj
-        .iter()
-        .filter_map(|(k, v)| k.parse::<usize>().ok().map(|n| (n, v)))
-        .collect();
-    ordered.sort_by_key(|(n, _)| *n);
-
-    let mut rgl = String::new();
-    let mut warnings: Vec<String> = vec![];
-    let mut line_overrides = BTreeMap::new();
-    // 分集暂存，避免把上一集的未决绑定带到当前集。损坏的扩展拒绝覆盖。
-    let line_conflicts = root
-        .get("_moworkshop")
-        .and_then(|v| v.get("conflictsByEpisode"))
-        .and_then(|v| v.get(&episode))
-        .cloned()
-        .map(serde_json::from_value::<Vec<LineIdentityConflict>>)
-        .transpose()
-        .map_err(|e| format!("剧集「{episode}」的待恢复对白数据损坏，请保留原工程：{e}"))?
-        .unwrap_or_default();
-    let mut output_line = 1;
-    for (_, line) in ordered {
-        let Some(o) = line.as_object() else {
-            continue;
-        };
-        let out = line_output(line, o, &mut warnings);
-        if let Some(extension) = o.get("_moworkshop") {
-            if !extension.is_object() {
-                return Err(format!("第 {output_line} 行扩展损坏，未覆盖原稿"));
-            }
-            let item: LineOverride = serde_json::from_value(extension.clone())
-                .map_err(|e| format!("第 {output_line} 行覆盖数据损坏，请保留原工程：{e}"))?;
-            if item != LineOverride::default() {
-                line_overrides.insert(output_line.to_string(), item);
-            }
+    let media = media_lines.join("\n");
+    let read_episode = |episode: &str| -> Result<ProjectDoc, String> {
+        let mut portraits = portraits.clone();
+        let script_obj = log_map
+            .get(episode)
+            .and_then(|v| v.as_object())
+            .ok_or_else(|| format!("找不到剧集「{}」", episode))?;
+        let mut ordered: Vec<(usize, &Value)> = script_obj
+            .iter()
+            .filter_map(|(k, v)| k.parse::<usize>().ok().map(|n| (n, v)))
+            .collect();
+        ordered.sort_by_key(|(n, _)| *n);
+        if all
+            && (ordered.len() != script_obj.len()
+                || ordered.windows(2).any(|v| v[0].0 == v[1].0)
+                || ordered.iter().any(|(_, line)| !line.is_object()))
+        {
+            return Err(format!("剧集「{episode}」有无效行号或正文，已停止导入"));
         }
-        output_line += 1 + out.matches('\n').count();
-        rgl.push_str(&out);
-        rgl.push('\n');
-    }
 
-    // 带「[摸工坊扩展]」标记的注释还原成演出指令
-    let (rgl, restored) = crate::export::restore_rgl(&rgl);
-    if restored > 0 {
-        warnings.push(format!("已还原 {} 行摸工坊扩展指令", restored));
-    }
+        let mut rgl = String::new();
+        let mut warnings: Vec<String> = vec![];
+        let mut line_overrides = BTreeMap::new();
+        // 分集暂存，避免把上一集的未决绑定带到当前集。损坏的扩展拒绝覆盖。
+        let line_conflicts = root
+            .get("_moworkshop")
+            .and_then(|v| v.get("conflictsByEpisode"))
+            .and_then(|v| v.get(episode))
+            .cloned()
+            .map(serde_json::from_value::<Vec<LineIdentityConflict>>)
+            .transpose()
+            .map_err(|e| format!("剧集「{episode}」的待恢复对白数据损坏，请保留原工程：{e}"))?
+            .unwrap_or_default();
+        let mut output_line = 1;
+        for (_, line) in ordered {
+            let Some(o) = line.as_object() else {
+                continue;
+            };
+            let out = line_output(line, o, &mut warnings);
+            if let Some(extension) = o.get("_moworkshop") {
+                if !extension.is_object() {
+                    return Err(format!("第 {output_line} 行扩展损坏，未覆盖原稿"));
+                }
+                let item: LineOverride = serde_json::from_value(extension.clone())
+                    .map_err(|e| format!("第 {output_line} 行覆盖数据损坏，请保留原工程：{e}"))?;
+                if item != LineOverride::default() {
+                    line_overrides.insert(output_line.to_string(), item);
+                }
+            }
+            output_line += 1 + out.matches('\n').count();
+            rgl.push_str(&out);
+            rgl.push('\n');
+        }
 
-    let name = config
-        .get("Name")
-        .map(s)
-        .unwrap_or_else(|| "未命名工程".into());
-    let mut meta = ProjectMeta {
-        name: name.clone(),
-        describe: format!(
-            "从回声工坊工程导入 · {} 行 · {} 集",
-            rgl.lines().count(),
-            episodes.len()
-        ),
-        author: "回声工坊工程".into(),
-        cover: config.get("Cover").map(s).unwrap_or_default(),
-        licence: "沿用原工程".into(),
-        look: "ink".into(),
+        // 带「[摸工坊扩展]」标记的注释还原成演出指令
+        let (rgl, restored) = crate::export::restore_rgl(&rgl);
+        if restored > 0 {
+            warnings.push(format!("已还原 {} 行摸工坊扩展指令", restored));
+        }
+
+        let name = config
+            .get("Name")
+            .map(s)
+            .unwrap_or_else(|| "未命名工程".into());
+        let mut meta = ProjectMeta {
+            name: name.clone(),
+            describe: format!(
+                "从回声工坊工程导入 · {} 行 · {} 集",
+                rgl.lines().count(),
+                episodes.len()
+            ),
+            author: "回声工坊工程".into(),
+            cover: config.get("Cover").map(s).unwrap_or_default(),
+            licence: "沿用原工程".into(),
+            look: "ink".into(),
+        };
+        let cfg = Config {
+            width: config.get("Width").and_then(|v| v.as_u64()).unwrap_or(1920) as u32,
+            height: config
+                .get("Height")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(1080) as u32,
+            frame_rate: config
+                .get("frame_rate")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(30) as u32,
+            zorder: {
+                let raw: Vec<String> = config
+                    .get("Zorder")
+                    .and_then(|v| v.as_array())
+                    .map(|a| a.iter().map(s).collect())
+                    .unwrap_or_default();
+                normalize_zorder(&raw)
+            },
+        };
+        let mut global = GlobalOverride::default();
+        let mut markers: Vec<TimelineMarker> = Vec::new();
+        apply_episode_settings(
+            &root,
+            episode,
+            &mut meta,
+            &mut global,
+            &mut markers,
+            &mut portraits,
+        )?;
+        let doc = ProjectDoc {
+            meta,
+            config: cfg,
+            rgl,
+            media: media.clone(),
+            chars: chartab_tsv.clone(),
+            overrides: Overrides {
+                lines: line_overrides,
+                line_conflicts,
+                global,
+                markers,
+            },
+            portraits,
+        };
+        Ok(doc)
     };
-    let cfg = Config {
-        width: config.get("Width").and_then(|v| v.as_u64()).unwrap_or(1920) as u32,
-        height: config
-            .get("Height")
-            .and_then(|v| v.as_u64())
-            .unwrap_or(1080) as u32,
-        frame_rate: config
-            .get("frame_rate")
-            .and_then(|v| v.as_u64())
-            .unwrap_or(30) as u32,
-        zorder: {
-            let raw: Vec<String> = config
-                .get("Zorder")
-                .and_then(|v| v.as_array())
-                .map(|a| a.iter().map(s).collect())
-                .unwrap_or_default();
-            normalize_zorder(&raw)
+    let doc = read_episode(&selected)?;
+    let mut docs = BTreeMap::new();
+    if all {
+        for ep in &episodes {
+            let value = if ep == &selected {
+                doc.clone()
+            } else {
+                read_episode(ep).map_err(|e| format!("剧本「{ep}」：{e}"))?
+            };
+            docs.insert(ep.clone(), value);
+        }
+    }
+    Ok((
+        RgpjProject {
+            doc,
+            episodes,
+            episode: selected,
+            source_path: source_path.to_string(),
+            root: proj_dir.to_string_lossy().to_string(),
         },
-    };
-    let mut global = GlobalOverride::default();
-    let mut markers: Vec<TimelineMarker> = Vec::new();
-    apply_episode_settings(
-        &root,
-        &episode,
-        &mut meta,
-        &mut global,
-        &mut markers,
-        &mut portraits,
-    )?;
-    let doc = ProjectDoc {
-        meta,
-        config: cfg,
-        rgl,
-        media: media_lines.join("\n"),
-        chars: chartab_tsv,
-        overrides: Overrides {
-            lines: line_overrides,
-            line_conflicts,
-            global,
-            markers,
-        },
-        portraits,
-    };
-    Ok(RgpjProject {
-        doc,
-        episodes,
-        episode,
-        source_path: source_path.to_string(),
-        root: proj_dir.to_string_lossy().to_string(),
-    })
+        docs,
+    ))
 }
 
 fn is_image(p: &str) -> bool {

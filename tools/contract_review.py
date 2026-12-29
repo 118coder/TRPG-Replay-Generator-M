@@ -568,13 +568,12 @@ ok("本机工程单文件 .emprojects：v3 魔数+CRC32+gzip 容器、便携清�
                                     "fn auto_resolve_bundle(", "MAX_UNCOMPRESSED_BYTES"))
    and 'flate2 = { version = "1", default-features = false, features = ["rust_backend"] }' in read(ROOT / "crates" / "server" / "Cargo.toml")
    and "flate2" in read(ROOT / "Cargo.lock")
-   and all(x in routes_perf_js for x in ("let from_origin = origin_root.as_ref() == Some(&root);",
-                                          "let in_projects = projects_root.as_ref() == Some(&root);",
-                                          "if before_root.as_ref() != Some(&root) && !from_origin && !in_projects {"))
-   and 'emproject_path(&app.projects, name)' in routes_perf_js
-   and "format!(\"删除旧版工程目录失败" in routes_perf_js
+   and all(x in server_lib for x in ("fn checked_local(","file.strip_prefix(&base)","fn source_bundle(","c.portable_path", "c.origin_path", "canonical(&app.projects)"))
+   and "project_source_path(&app.projects, name)" in routes_perf_js
+   and "fs::remove_file(&file)" in routes_perf_js and "remove_dir_all" not in routes_perf_js
+   and 'path.join("project.json").is_file()' in server_lib
    and "project_source_path(&app.projects, &name)" in get_rs
-   and 'json!({"path":create_project(&app.projects, name, &copy)?})' in mcp_rs
+   and all(x in mcp_rs for x in ("project_session::tool_copy(", "create_bundle_copy(", "with_bundle_source("))
    and "旧版文件夹工程" in read(ROOT / "tools" / "test_editor_fixes.py")
    and "test_emprojects_save" in read(ROOT / "tools" / "test_editor_fixes.py")
    and "def read_emproject(path):" in read(ROOT / "tools" / "test_editor_fixes.py")
@@ -670,11 +669,11 @@ ok("完整多集 .emprojects v3：全剧共享 project 区 + 每集 rgl/override
                                  "fn emproject_bundle_bytes", "fn save_project_bundle",
                                  "fn load_project_bundle", "fn update_project_bundle_episodes",
                                  "fn write_emproject_atomic", "fn v2_episode_doc",
-                                 '"project": emproject_shared(&normalized)', '"docs": Value::Object(ep_docs)',
+                                 '"project": emproject_shared(&normalized)', 'payload["docs"] = Value::Object(ep_docs)',
                                  'json!({ "rgl": d.rgl, "overrides": d.overrides })', '"episodes": order',
                                  '"encoding": "gzip"', '"assetManifest": manifest', '"portable": true'))
    and all(x in server_lib for x in ('"hasScript": has_script', '"episodeCount": order.len()'))
-   and all(x in routes_perf_rs for x in ("bundle_mode", '"originPath"', "save_project_bundle_with_manifest(",
+   and all(x in routes_perf_rs for x in ("project_session::save(", "save_project_bundle_with_manifest(",
                                          "/api/project/episodes", "update_project_bundle_episodes("))
    and all(x in get_rs for x in ("load_project_bundle(&app.projects, &name, wanted_episode.as_deref())",
                                  '"episodes": bundle.episodes', '"bundle": !bundle.docs.is_empty()'))
@@ -686,6 +685,14 @@ ok("完整多集 .emprojects v3：全剧共享 project 区 + 每集 rgl/override
    and "test_complete_emprojects_bundle" in test_fixes
    and "test_emprojects_shared_assets_and_compression" in test_fixes
    and "完整工程 .emprojects" in test_fixes)
+
+ok("总工程快照：改名、另存、回声、ZIP 均保留分集；不存在的剧本不能降级或借用首集",
+   all(x in server_lib for x in ("fn rename_project_atomic(", "fs::hard_link(", "fn validate_order(", "fn overlay(", "import_rgpj_bundle(", "Intent::AddEpisode"))
+   and server_lib.count("project_session::snapshot(") >= 2
+   and all(x in rgpj for x in ("pub fn export_rgpj_bundle(", "pub fn import_rgpj_bundle(", "episodeOrder", "activeEpisode"))
+   and all(x in core for x in ("function projectContext()", "extra.projectName", "extra.portablePath", "MW.addEpisode"))
+   and "function localSlot(" not in core and "doc.meta.name=ep" not in echo_normal_js
+   and "round156_project_bundle" in read(ROOT / "tools" / "cloud_regression.py"))
 
 # ---- 契约 24：左侧剧本文件右键上移/下移/删除（写回 .rgpj 或本地完整工程） ----
 routes_ws_rs = read(ROOT / "crates" / "server" / "src" / "infra" / "http" / "routes_workshop.rs")
@@ -904,12 +911,8 @@ ok("音频格式扩展覆盖 mp3/wav/flac/ogg/m4a/m4b/aac/opus/wma/aiff/aif（�
 
 # ---- 契约 30：.rgpj 保存后切集保存修复（origin/projects 放行 + linked_copy_at + asset_target_with + media_roots） ----
 ok("打开 .rgpj 保存到 projects 后切集保存：origin/projects 来源放行并按原稿目录 linked_copy_at 重链，素材找回用 media_roots",
-   all(x in routes_perf_rs for x in ("// 原 .rgpj 所在目录：相对素材仍以它为基准重链，不依赖当前 current_root。",
-                                      "let from_origin = origin_root.as_ref() == Some(&root);",
-                                      "let in_projects = projects_root.as_ref() == Some(&root);",
-                                      "if before_root.as_ref() != Some(&root) && !from_origin && !in_projects {",
-                                      "relink::linked_copy_at(app, &doc, Some(&base))",
-                                      "relink::linked_copy_at(app, &imp.doc, Some(base))"))
+   all(x in server_lib for x in ("app.rgpj.lock()", "canonical(Path::new(&s.source_path))", "c.project_name", "c.origin_path", "canonical(&root) != canonical(&app.projects)",
+                                  "relink::linked_copy_at(app, &doc, Some(&root))", "relink::linked_copy_at(app, part, Some(&root))"))
    and all(x in relink_rs for x in ("pub(super) fn linked_copy_at(",
                                      "linked_copy_at(app, doc, root.as_deref())",
                                      "let Ok(path) = asset_target_with(app, root, raw) else {"))
@@ -1160,18 +1163,26 @@ ok("演出台「结尾还原」：复位行按演出前的画面状态生成（�
 ok("演出台各效果栏目带上内置 / 自存预设（按所属效果归类，内置排前面）",
    "function presetsOf(group)" in perf_stage_js and ".concat(presetsOf(P.group));" in perf_stage_js
    and "CAT.effects.filter((e) => e.group === g).length + presetsOf(g).length" in perf_stage_js and "test_presets_in_columns" in test_round9)
-ok("专业素材库：窗口外拖文件按文件夹规矩收（类型不对提示「…是音频文件夹，不接收图片」）+ 右键重命名 / 删除（外部原件不动）",
+ok("专业素材库：窗口外拖文件按文件夹规矩收（类型不对提示「…是音频文件夹，不接收图片」）+ 右键重命名 / 移除引用（所有原件不删）",
    all(x in read(JS / "features" / "library" / "library-files.js") for x in ("function folderRule(tab, sub)", "function checkFiles(rule, files)", "function previewCheck(rule, kinds)",
        "是${rule.noun}文件夹，不接收${kinds}", "function isManagedPath(path, ctx)", "function renameCheck(oldName, newName, takenNames)"))
    and all(x in panels_js for x in ("function onLibFileDrag(e)", "function onLibFileDrop(e)", "async function importDroppedMedia(rule, files, folder)",
-       "async function renameAsset(oldName)", "async function deleteAsset(name)", "{ label: '重命名', icon: 'pencil-line'", "{ label: '删除', icon: 'trash', danger: true",
-       "只从素材库移除，不删除磁盘上的文件"))
+       "async function renameAsset(oldName)", "async function deleteAsset(name)", "{ label: '重命名', icon: 'pencil-line'", "{ label: '移除引用', icon: 'trash', danger: true",
+       "只移除工程里的素材定义，不会删除原文件"))
    and all(x in read(server_rs / "asset_files.rs") for x in ("pub(super) fn managed(app: &App, raw: &str)", "pub(super) fn rename(app: &App, raw: &str, new_name: &str)",
-       "pub(super) fn delete(app: &App, raw: &str)", "fn outside_files_and_odd_paths_are_refused()", "fn rename_keeps_extension_and_reports_paths_the_way_they_came()"))
-   and all(x in read(server_rs / "lib.rs") for x in ('"/api/media/file-rename" | "/api/media/file-delete"'))
-   and all(x in read(server_rs / "infra" / "http" / "routes_perf.rs") for x in ('"/api/media/file-rename" =>', '"/api/media/file-delete" =>'))
-   and all(x in read(JS / "core.js") for x in ("assetFileRename: (path, newName)", "assetFileDelete: (path)", "media\\/file-rename|media\\/file-delete"))
+       "fn old_delete_api_refuses_all_media_and_keeps_bytes()", "fn outside_files_and_odd_paths_are_refused()", "fn rename_keeps_extension_and_reports_paths_the_way_they_came()"))
+   and '"/api/media/file-rename" =>' in routes_perf_js and 'assetFileRename: (path, newName)' in read(JS / "core.js")
    and "test_library_drop_and_file_ops" in test_round9)
+ok("媒体保护：新接口只移除引用，旧文件删除接口一律拒绝；视频列表、剧本行与撤销同步",
+   all(x in routes_perf_js for x in ('"/api/perf/delete-video" | "/api/media/file-delete" =>', 'json_err(403, "E_MEDIA_PROTECTED"', '"/api/perf/detach-video" =>'))
+   and all(x in read(server_rs / "http_transport.rs") for x in ('"/api/perf/detach-video"', '"/api/perf/delete-video"', '"/api/media/file-delete"'))
+   and not any(x in read(JS / "core.js")+panels_js for x in ("assetFileDelete", "videoDelete", "/api/media/file-delete", "/api/perf/delete-video"))
+   and "remove_file" not in read(server_rs / "asset_files.rs").split("#[cfg(test)]")[0]
+   and 'fs::remove_file(&file)' not in read(server_rs / "video_store.rs")
+   and 'remove_dir_all' not in read(server_rs / "workshop.rs").split("#[cfg(test)]")[0]
+   and "perf\\/detach-video" in read(JS / "core.js") and 'MW.api.videoDetach' in read(JS / "video-library.js")
+   and 'video_detach_keeps_originals_settings_and_unrelated_lines' in server_lib
+   and '原视频字节不能变化' in test_fixes and '原音频字节不能变化' in test_round9)
 ok("预览倍速支持到 3×（0.5 / 1 / 1.5 / 2 / 2.5 / 3）",
    "const speeds = [0.5, 1, 1.5, 2, 2.5, 3];" in main_js and "test_speed_chip" in test_round9)
 
@@ -1244,7 +1255,7 @@ ok("改名同步剧本引用 + 校验：音效框与节奏音指令精确替换�
 ok("切换剧本期数：先写回当前集再切，编辑内容保留，只对真实未保存改动提示",
    all(x in read(JS / "core.js") for x in ("function docSignature(doc)", "MW.hasUnsavedDocChanges =", "MW.confirmReplace", "savedSig = docSignature(owner)"))
    and "MW.markSaved?.(MW.S.doc)" in main_js
-   and all(x in read(JS / "echo-normal.js") for x in ("MW.hasUnsavedDocChanges?.()", "await MW.saveProject(true);", "切集前保存当前剧本失败"))
+   and all(x in read(JS / "echo-normal.js") for x in ("MW.hasUnsavedDocChanges?.()", "if(!await MW.saveProject(true,'',{interactive:true}))return;", "切集前保存当前剧本失败"))
    and all(x in test_round11 for x in ("test_episode_switch_preserves_edits_no_false_prompt", "第二期的新编辑内容", "MW.S.ui.dirty=true")))
 
 # ---- 契约 46（2026-12-21 第十二轮）：同一视频可重复插入 + PR 式时间轴快捷键 ----
@@ -1517,7 +1528,9 @@ ok("恢复包跨机迁移：导出校验包 + 首页导入 + 只开副本 + 防�
 ok("工程管理守护：删除/覆盖本地工程前自动逐集留恢复点，失败提醒可取消",
    all(x in read(JS / "domain" / "recovery.js") for x in ("'before-overwrite': '覆盖前留存'", "'before-delete': '删除前留存'"))
    and all(x in read(JS / "recovery.js") for x in ("async function backupStoredProject(", "MW.api.load(target, '', true)", "guarded:' + D.fingerprint", "backupStoredProject, clearAll"))
-   and all(x in read(JS / "dialogs.js") for x in ("backupStoredProject?.(existing.name,'before-overwrite')", "backupStoredProject?.(target,'before-delete')", "覆盖前提醒", "删除前提醒", "旧版本已留作恢复点", "旧工程已留作恢复点"))
+   and all(x in read(JS / "dialogs.js") for x in ("backupStoredProject?.(existing.name,'before-overwrite')", "backupStoredProject?.(target,'before-delete')", "覆盖前提醒", "删除前提醒", "resolveSaveConflict", "旧工程已留作恢复点"))
+   and all(x in core for x in ("旧版本已留作恢复点", "MW.saveWithChoice", "nameOccupied", 'data-r="copy"', 'data-r="overwrite"'))
+   and all(x in server_lib for x in ("free_copy_name", "publish_new", "overwrite_revision", "write_checked", "NameConflict"))
    and all(x in read(ROOT / "docs" / "本机恢复点与错误恢复.md") for x in ("删除前留存", "覆盖前留存", "backupStoredProject"))
    and "test_round112_project_guard.py" in cloud_branch_js and "round112_project_guard" in cloud_regression_js
    and (ROOT / "tools" / "test_round112_project_guard.py").is_file()
@@ -1526,7 +1539,7 @@ ok("工程管理守护：删除/覆盖本地工程前自动逐集留恢复点，
 ok("服务端磁盘备份：覆盖前滚动留存 + 首页磁盘备份页 + 只读恢复为副本 + 旧内核降级",
    all(x in read(ROOT / "crates" / "server" / "src" / "project_store.rs") for x in ('const BACKUP_DIR: &str = ".moworkshop-backups"', "fn create_project_backup(", "fn prune_project_backups(", "pub(crate) fn list_project_backups(", "pub(crate) fn restore_project_backup(", "rolling_project_backup_restores_as_copy_without_overwriting", "写入前备份旧工程失败，已中止保存"))
    and all(x in read(ROOT / "crates" / "server" / "src" / "infra" / "http" / "routes_perf.rs") for x in ('"/api/project/backups"', "list_project_backups(&app.projects, name)", "restore_project_backup(&app.projects, name, id, as_name)"))
-   and all(x in read(JS / "core.js") for x in ("projectBackups: (name)", "projectRestoreBackup: (name, id, asName", r"project\/(save|pack|delete|backups)"))
+   and all(x in read(JS / "core.js") for x in ("projectBackups: (name)", "projectRestoreBackup: (name, id, asName", r"project\/(save|pack|delete|backups|episodes)"))
    and all(x in read(JS / "recovery.js") for x in ("async function renderDiskBackups(", 'data-rec-source="disk"', 'data-disk-action="restore"', "当前运行的内核还没有磁盘备份接口", "renderDiskBackups, currentKey"))
    and all(x in read(ROOT / "docs" / "本机恢复点与错误恢复.md") for x in (".moworkshop-backups", "磁盘备份", "打开为副本", "第 113 轮"))
    and "test_round113_disk_backups.py" in cloud_branch_js and "round113_disk_backups" in cloud_regression_js
@@ -1539,7 +1552,7 @@ project_open_rs = read(ROOT / "crates" / "server" / "src" / "project_open.rs")
 routes_perf_rs = read(ROOT / "crates" / "server" / "src" / "infra" / "http" / "routes_perf.rs")
 recovery_js = read(JS / "recovery.js")
 ok("便携工程 ZIP：导出标准 .emprojects + 同目录 media，解压后直接打开 .emprojects 自动找素材",
-   all(x in package_rs for x in ("pub(super) fn pack(", "便携工程.zip", "emproject_bytes_with_manifest",
+   all(x in package_rs for x in ("pub(super) fn pack(", "便携工程.zip", "bundle.encode(", "for ep in &bundle.episodes", "bundle.docs.values_mut()",
                                    "素材索引.json", "README.txt", 'format!("@/{portable}")', "@/{seq_dir}",
                                    "fn rehearse(", "fn portable_key(", "fn internal_portable_key(", "auto_resolve_bundle",
                                    "media/textures", "media/videos", "keep_ref"))

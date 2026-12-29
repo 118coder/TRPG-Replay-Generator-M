@@ -172,6 +172,10 @@
   }
 
   function projectKey(values) {
+    // 只有本机默认集沿用旧版空集名的恢复点键，首存前后及旧版草稿在同一列表。
+    if (!values?.source && values?.episode && values.episode === MW.S?.server?.defaultEpisode) {
+      return D.projectKey({title:values.title});
+    }
     return D.projectKey(values || {});
   }
 
@@ -402,7 +406,7 @@
         }
         if (!D.validDoc(doc)) throw new Error('工程内容为空或无法读取');
         const title = String(doc.meta?.name || opts.title || target);
-        const logical = D.projectKey({ title, source: null, episode });
+        const logical = projectKey({ title, source: null, episode });
         const key = 'guarded:' + D.fingerprint([target, kind, logical].join('|'));
         const r = await checkpoint({
           doc, title, nameOverride: title, source: null, episode,

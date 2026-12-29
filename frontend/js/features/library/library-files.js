@@ -1,6 +1,6 @@
 /* Layer: feature (library)
  * Responsibility: 专业素材库的文件规则（纯逻辑）：每个文件夹收哪类文件、按扩展名判断类型并给出中文提示、
- *                 拖入后生成媒体定义、判断素材文件是不是工程自己管得到的（决定改名 / 删除要不要动磁盘）。
+ *                 拖入后生成媒体定义、判断素材文件是不是工程自己管得到的（仅决定改名是否同步文件名）。
  * Depends on: window.MW.MediaCodec（官方媒体默认值与序列化）；不碰 DOM 和工程状态。
  * Exposes: MW.Features.Library = { EXT, KIND_NAME, extOf, kindOfName, folderRule, checkFiles, previewCheck, dragKinds,
  *           fileStem, uniqueName, makeMediaLine, isManagedPath, renameCheck }
@@ -130,7 +130,7 @@
   const under = (p, dir) => { const d = norm(dir); return !!d && (p === d || p.startsWith(d + '/')); };
   /**
    * 这个素材文件是不是「工程自己管得到的」：工程目录里的（`@/…` 或绝对路径落在工程目录内）
-   * 或上传进应用素材库（projectsDir/.moworkshop/media）的。只有这些在改名 / 删除时才动磁盘。
+   * 或上传进应用素材库（projectsDir/.moworkshop/media）的。仅显式改名时使用；移除素材不动磁盘文件。
    */
   function isManagedPath(path, ctx) {
     const p = norm(path);

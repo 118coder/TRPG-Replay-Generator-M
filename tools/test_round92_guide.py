@@ -45,10 +45,14 @@ def guide(page, url):
       sideHidden:document.querySelector('.mg-side').hidden,sideWidth:document.querySelector('.mg-side').getBoundingClientRect().width})""")
     assert info['title']=='目录' and '摸工坊使用手册' in info['eyebrow'] and info['sideHidden'] and info['sideWidth']==0, info
     assert [x[0] for x in info['cols']]==['教程','其他'], info
-    assert info['cols'][0][1]==['第一次上手','基础教程','进阶教程','实战训练','细节'], info
-    assert info['cols'][1][1]==['常见问题Q&A','词条百科','简介'], info
-    assert info['groups']==['第一次上手','基础教程','进阶教程','实战训练','细节','常见问题Q&A','简介'], info
-    print('PASS 官方两栏目录首页：教程/其他、首页不并列完整目录树', flush=True)
+    assert info['cols'][0][1]==['简介','第一次上手','基础教程','进阶教程','实战训练','细节'], info
+    assert info['cols'][1][1]==['常见问题Q&A','词条百科'], info
+    assert info['groups']==['简介','第一次上手','基础教程','进阶教程','实战训练','细节','常见问题Q&A'], info
+    click('#guideCatalog .mg-toc-col:first-child [data-guide-volume="intro"]'); volume('intro')
+    click('#guideScroll .mg-volume-list [data-guide-doc="intro/overview"]'); doc('intro/overview')
+    assert '简介' in find('#guideScroll .mg-article-head h1').inner_text()
+    click('#guideCatalog .mg-brand'); home()
+    print('PASS 目录和侧栏「简介」置顶，可进入正文并返回；教程/其他、首页不并列完整目录树', flush=True)
     # 官方卷导读页：从基础到进阶，再查细节；右侧标题目录列出本卷条目。
     click('#guideCatalog [data-guide-volume="basic"]'); volume('basic')
     vol = ev("""()=>({title:document.querySelector('.mg-volume>h1')?.textContent,

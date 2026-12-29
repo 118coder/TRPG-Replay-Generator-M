@@ -19,6 +19,9 @@ pub(crate) fn route_get(raw_path: &str, app: &App) -> (u16, &'static str, Vec<u8
             _ => {}
         }
     }
+    if path == "/api/voice/status" {
+        return json_ok(dubbing::local_status());
+    }
     if path == "/api/health" {
         let secs = app.started.elapsed().as_secs();
         return json_ok(
@@ -109,12 +112,8 @@ pub(crate) fn route_get(raw_path: &str, app: &App) -> (u16, &'static str, Vec<u8
         return serve_file(&f);
     }
     if path == "/api/bootstrap" {
-        let doc = app
-            .last
-            .lock()
-            .ok()
-            .and_then(|g| g.doc.clone())
-            .unwrap_or_else(kproject::sample_doc);
+        let (doc,local)=app.last.lock().map(|g|(g.doc.clone(),g.local.clone())).unwrap_or_default();
+        let doc=doc.unwrap_or_else(||project_session::sample(app));
         let b = kernel_build(&doc);
         let projects = list_projects(&app.projects);
         let state = app.rgpj.lock().ok().and_then(|g| g.clone());
@@ -124,8 +123,9 @@ pub(crate) fn route_get(raw_path: &str, app: &App) -> (u16, &'static str, Vec<u8
             "catalog": kernel_catalog(),
             "diagnostics": b.diagnostics,
             "summary": kernel_summary(&b),
-            "server": { "app": APP_NAME, "version": APP_VERSION, "api": 3, "soundHeaders": true, "editorSync": true, "projectsDir": app.projects.to_string_lossy() },
-            "projects": projects,
+            "server": { "app": APP_NAME, "version": APP_VERSION, "api": 3, "defaultEpisode":DEFAULT_EPISODE, "soundHeaders": true, "editorSync": true, "projectsDir": app.projects.to_string_lossy() },
+            "projects": projects, "localBundle":local,
+            "rgpj":smart::files(&app.projects).ok(),
             "source": state.as_ref().map(|s| json!({
                 "kind": "rgpj", "path": s.source_path, "episode": s.episode, "episodes": s.episodes
             })),
@@ -166,14 +166,20 @@ pub(crate) fn route_get(raw_path: &str, app: &App) -> (u16, &'static str, Vec<u8
             .map(url_decode)
             .filter(|s| !s.is_empty());
         let read_only = query.split('&').any(|p| p == "readOnly=1" || p == "readOnly=true");
+        let _read=project_session::lock();
         return match load_project_bundle(&app.projects, &name, wanted_episode.as_deref()) {
             Ok(bundle) => {
                 let doc = bundle.doc.clone();
                 let (root, source) = project_source_path(&app.projects, &name);
                 if let Some(root) = canonical(&root) {
-                    relink::register(app, &doc);
                     for d in bundle.docs.values() {
                         relink::register(app, d);
+                        for link in media_links::collect(d).into_iter().filter(|l|has_wildcard(&l.value)) {
+                            let p=Path::new(&link.value);
+                            if let Some(parent)=p.parent().filter(|p|p.is_absolute() && p.parent().is_some()) {
+                                add_asset_root(app,parent);
+                            }
+                        }
                     }
                     if !read_only {
                         if let Ok(mut cur) = app.current_root.lock() {
@@ -185,6 +191,11 @@ pub(crate) fn route_get(raw_path: &str, app: &App) -> (u16, &'static str, Vec<u8
                             roots.push(root);
                         }
                     }
+                }
+                if !read_only {
+                    if let Ok(mut last)=app.last.lock(){*last=mcp::Snapshot::new(Some(doc.clone()));}
+                    if let Ok(mut state)=app.rgpj.lock(){ *state=None; }
+                    project_session::remember(app,&name,&source,&bundle,false);
                 }
                 json_ok(json!({
                     "ok": true, "doc": doc, "name": name, "mediaSource": source,
@@ -211,7 +222,7 @@ pub(crate) fn route_get(raw_path: &str, app: &App) -> (u16, &'static str, Vec<u8
         );
     }
     if path == "/api/sample" {
-        return json_ok(json!({ "ok": true, "doc": kproject::sample_doc() }));
+        return json_ok(json!({ "ok": true, "doc": project_session::sample(app) }));
     }
     if path == "/api/mcp/tools" {
         return json_ok(json!({ "ok": true, "tools": mcp_tools() }));

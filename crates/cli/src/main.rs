@@ -130,6 +130,7 @@ fn execute() -> Result<(), String> {
         path.map(|s| load(Path::new(s), episode)).transpose()?,
     )
     .with_paths(flag("--frontend").map(PathBuf::from), path.map(Path::new))
+    .with_bundle_source(path.map(Path::new), episode)
     .with_media_roots(roots)?;
     match cmd.as_str() {
         "mcp" => {

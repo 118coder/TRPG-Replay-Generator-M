@@ -589,15 +589,11 @@
         const loadDoc=async(ep)=>{
           const current=String((MW.currentEpisode&&MW.currentEpisode())||'');
           const isSingle=!MW.S.episodes?.length;
-          if(isSingle||ep===current||ep==='当前剧本')return {doc:MW.S.doc,label:ep};
+          if(isSingle||ep===current)return {doc:MW.S.doc,label:ep};
           const lb=MW.S.localBundle;
           if(lb?.name&&(!lb.episodes?.length||lb.episodes.includes(ep))){
-            try{
-              const r=await MW.api.load(lb.name,ep,true);
-              return {doc:r.doc,label:r.episode||ep};
-            }catch(bundleErr){
-              if(!MW.S.source?.path)throw bundleErr;
-            }
+            const r=await MW.api.loadEpisode(lb,ep,true);
+            return {doc:r.doc,label:r.episode};
           }
           if(MW.S.source?.path){
             const r=await MW.api.rgpjOpen(MW.S.source.path,ep,false,true);
@@ -693,8 +689,9 @@
     const formats = [
       { id: 'video', name: '视频', desc: '整集、选段、当前画面或 10 秒预览', ext: 'mp4 / png / webm', icon: 'film' },
       { id: 'xml', name: 'PR 工程 XML', desc: 'Premiere Pro / FCP7 多轨工程，可勾选只导出背景、立绘、气泡、音频等轨道', ext: '.xml', icon: 'film' },
-      { id: 'rgpj', name: '回声工坊工程', desc: '写回原 .rgpj（先备份）；无原文件时导出新工程', ext: '.rgpj', icon: 'save' },
-      { id: 'json', name: '摸工坊工程', desc: '完整工程 + 时间轴，便于归档', ext: '.mow.json', icon: 'save' },
+      { id: 'rgpj', name: '回声工坊工程', desc: '导出全部剧本和共享素材表，不修改原文件', ext: '.rgpj', icon: 'save' },
+      ...(MW.S.source?.path?[{id:'rgpj-write',name:'写回原回声工程',desc:'只更新当前集和共享表，先备份原件',ext:'.rgpj',icon:'save'}]:[]),
+      { id: 'json', name: '摸工坊工程', desc: '当前剧本和时间轴快照；整本搬家请选便携工程', ext: '.mow.json', icon: 'save' },
       { id: 'pack', name: '便携工程 ZIP', desc: '标准 .emprojects + 全部素材；解压后直接打开工程', ext: '.zip', icon: 'folder' },
     ];
     open({
@@ -827,8 +824,8 @@
               else await movie.run(set,log,cancelBtn);
               return;
             }
-            if (fmt === 'rgpj') {
-              if(MW.S.source?.path&&!await MW.native.confirm(`写回原工程的「${MW.S.source.episode}」和共用素材表？\n${MW.S.source.path}\n写入前会备份。只想分享工程文件请改选「摸工坊工程」。`)){prog.hidden=true;return;}
+            if (fmt === 'rgpj-write') {
+              if(MW.S.source?.path&&!await MW.native.confirm(`写回原工程的「${MW.S.source.episode}」和共用素材表？\n${MW.S.source.path}\n写入前会备份。分享整本请改选「回声工坊工程」。`)){prog.hidden=true;return;}
               set(30, '整理工程结构');
               try {
                 const r = await MW.api.rgpjSave(MW.S.doc, (MW.S.source && MW.S.source.episode) || '');
@@ -842,23 +839,7 @@
                 const parts = String(r.backup).split(/[\\/]/);
                 MW.toast('已写回 .rgpj（备份：' + parts[parts.length - 1] + '）', 'ok', 3200);
               } catch (e) {
-                const code = e && e.payload && e.payload.error && e.payload.error.code;
-                if (code === 'E_NO_RGPJ') {
-                  const r = await MW.api.exportDoc(MW.S.doc, 'rgpj');
-                  const saved = await saveExportFiles([r], { title: '保存回声工坊工程' });
-                  if (saved.cancelled) { set(0, '已取消保存'); return; }
-                  set(100, '已导出新工程', saved.paths.join('\n'));
-                  if (!saved.browser && saved.paths.length) {
-                    const cp = box.querySelector('#copyMovie'); cp.hidden = false;
-                    cp.onclick = () => copyText(saved.paths.join('\n')).then(() => MW.toast('路径已复制'));
-                  }
-                  exportDone();
-                  MW.toast('当前工程没有原 .rgpj，已导出为 ' + (saved.paths[0] || r.filename), 'ok', 3000);
-                } else {
-                  set(100, '失败');
-                  log.textContent = e.message;
-                  MW.toast(e.message, 'err', 4200);
-                }
+                set(100,'写回失败',e.message);MW.toast(e.message,'err',4200);
               }
               return;
             }
@@ -1199,6 +1180,24 @@
 
 
 
+  /** @param {{name:string,copyName:string,revision:string|null}} existing */
+  async function resolveSaveConflict(existing) {
+    const warning=existing.revision
+      ? '覆盖前会把旧版本先留成一个恢复点，随后替换同名工程的全部剧本。'
+      : '旧版文件夹或无法读取的工程不支持覆盖，请保存为副本。';
+    const choice=await MW.native.projectConflict(
+      `「${existing.name}」已存在。\n保存为「${existing.copyName}」可保留原工程。\n${warning}`, !!existing.revision);
+    if(choice==='copy')return {request:{fork:true}};
+    if(choice!=='overwrite'||!existing.revision)return null;
+    let backup;
+    try{backup=await MW.Recovery?.backupStoredProject?.(existing.name,'before-overwrite');}catch(e){backup={ok:false,error:e?.message||String(e)};}
+    if(!backup?.ok){
+      const why=backup?.error||backup?.failed?.map(x=>x.error).filter(Boolean)[0]||'本机恢复点暂不可用';
+      if(!await MW.native.confirm('覆盖前的恢复点没有完全保存成功：'+why+'\n\n旧版本可能无法从恢复点找回。仍要继续覆盖吗？','覆盖前提醒'))return null;
+    }
+    return {request:{overwrite:true,overwriteRevision:existing.revision},guarded:!!backup?.ok};
+  }
+
   async function openProject() {
     if(MW.Atelier.practicing)return MW.Atelier.finish();
     let projects = [],books=[];
@@ -1222,34 +1221,12 @@
         box.querySelectorAll('[data-book]').forEach(b=>b.onclick=()=>openRgpj(b.dataset.book));
         const saveAs=async(value,copy=false)=>{
           const name=value?.trim();if(!name)return;
-          const key=name.replace(/[^\p{L}\p{N}_·.\-]/gu,'-').replace(/^-+|-+$/g,'').slice(0,64);
           const old=MW.S.doc.meta.name;
-          if(!key||/^\.+$/.test(key))return MW.toast('请换一个工程名','warn');
-          let guarded=false;
-          const existing=(copy||name!==old)?projects.find(p=>p.name.toLowerCase()===key.toLowerCase()):null;
-          if(existing){
-            if(!await MW.native.confirm('本机已有同名工程「'+key+'」。确定要覆盖该副本吗？覆盖前会把旧版本先留成一个恢复点。','覆盖已有工程'))return;
-            let backup=null;
-            try{backup=await MW.Recovery?.backupStoredProject?.(existing.name,'before-overwrite');}catch(e){backup={ok:false,error:e?.message||String(e)};}
-            if(!backup?.ok){
-              const why=backup?.error||backup?.failed?.map(x=>x.error).filter(Boolean)[0]||'本机恢复点暂不可用';
-              if(!await MW.native.confirm('覆盖前的恢复点没有完全保存成功：'+why+'\n\n旧版本可能无法从恢复点找回。仍要继续覆盖吗？','覆盖前提醒'))return;
-            }else guarded=true;
-          }
           try{
-            MW.S.doc.meta.name=name;
-            const result=await MW.saveProject(false,(copy||old!==name)?name:'');if(!result){MW.S.doc.meta.name=old;return;}
-            if(copy||old!==name){
-              if(MW.S.source)MW.S.source=null;
-              if(result){
-                const eps=result.episodes||MW.S.episodes||[];
-                MW.S.episodes=eps;
-                if(result.bundle||result.episodes)MW.S.localBundle={name:result.name||name,path:result.path||'',episode:result.episode||'',episodes:eps};
-              }
-              MW.emit('doc');
-            }close();
-            if(guarded)MW.toast('旧版本已留作恢复点；可在首页「恢复点」找回','ok',4200);
-          }catch{MW.S.doc.meta.name=old;}
+            const action=copy?'copy':name!==old?'rename':undefined;
+            if(!await MW.saveProject(false,action?name:'',{action}))return;
+            close();
+          }catch{ /* 保存错误由统一入口显示，失败前不改当前稿。 */ }
         };
         if(!MW.Home.active){
         box.querySelector('#projSave').onclick=()=>saveAs(box.querySelector('#projName').value);
@@ -1698,7 +1675,7 @@
   settings.applyReading();
 
   MW.Dialogs = {
-    init, open, close, openNewProject, openRgpj, openEpisodes, openImport, openExport, openProblems, openHistory,
+    init, open, close, resolveSaveConflict, openNewProject, openRgpj, openEpisodes, openImport, openExport, openProblems, openHistory,
     openSettings, openPortrait, openMedia, openChars, openFxPalette, openAI, openMCP, openProject,
     openConsole, openCmdk, openShortcuts, openTour, openAbout, openWorkshop, openSuperKey, download, copyText,
     /** 收起新手引导（别的模式要抢用屏幕时用；收过一次就不再自动弹） */

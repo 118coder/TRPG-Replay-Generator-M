@@ -22,15 +22,54 @@ pub fn export_rgpj(
     root.insert("config".into(), config_struct(doc));
     root.insert("mediadef".into(), media_struct(&doc.media)?);
     root.insert("chartab".into(), chars_struct(&doc.chars)?);
-    let mut log = match root.get("logfile") {
-        Some(Value::Object(m)) => m.clone(),
-        _ => Map::new(),
+    write_episode(&mut root, doc, episode)?;
+    serialize_rgpj_value(&Value::Object(root))
+}
+
+/// 整本导出只解析一次共享表。与显式写回原文件共用分集扩展，单集错误不发布残缺工程。
+pub fn export_rgpj_bundle(
+    active: &str,
+    order: &[String],
+    docs: &std::collections::BTreeMap<String, ProjectDoc>,
+) -> Result<String, String> {
+    let doc = docs.get(active).ok_or("缺少当前剧本")?;
+    let mut root = Map::new();
+    root.insert("config".into(), config_struct(doc));
+    root.insert("mediadef".into(), media_struct(&doc.media)?);
+    root.insert("chartab".into(), chars_struct(&doc.chars)?);
+    root.insert(
+        "_moworkshop".into(),
+        serde_json::json!({"episodeOrder":order,"activeEpisode":active}),
+    );
+    for ep in order {
+        let part = docs.get(ep).ok_or_else(|| format!("缺少剧本「{ep}」"))?;
+        write_episode(&mut root, part, ep).map_err(|e| format!("剧本「{ep}」：{e}"))?;
+    }
+    if root["logfile"]
+        .as_object()
+        .is_none_or(|log| log.len() != docs.len() || log.len() != order.len())
+    {
+        return Err("回声工程剧本目录不完整或重复".into());
+    }
+    serialize_rgpj_value(&Value::Object(root))
+}
+
+fn write_episode(
+    root: &mut Map<String, Value>,
+    doc: &ProjectDoc,
+    episode: &str,
+) -> Result<(), String> {
+    let log = match root
+        .entry("logfile")
+        .or_insert_with(|| serde_json::json!({}))
+    {
+        Value::Object(m) => m,
+        _ => return Err("回声工程剧本表损坏".into()),
     };
     log.insert(
         episode.to_string(),
         log_struct_with_overrides(&doc.rgl, Some(&doc.overrides))?,
     );
-    root.insert("logfile".into(), Value::Object(log));
     if !doc.overrides.line_conflicts.is_empty()
         || root
             .get("_moworkshop")
@@ -63,8 +102,5 @@ pub fn export_rgpj(
         }
     }
 
-    merge_episode_settings(&mut root, doc, episode)?;
-
-    // 原版 dump_json 用 indent=4；这里也按 4 空格输出，便于和原版文件对 diff
-    serialize_rgpj_value(&Value::Object(root))
+    merge_episode_settings(root, doc, episode)
 }

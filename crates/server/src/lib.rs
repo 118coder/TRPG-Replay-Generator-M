@@ -36,6 +36,7 @@ mod http_transport;
 mod perf_support;
 mod project_open;
 mod project_store;
+mod project_session;
 mod video_list;
 
 // 判定偏好只影响本次读取的结果，不进入工程正文和 revision。
@@ -153,14 +154,10 @@ pub fn run_on(listener: TcpListener, frontend: PathBuf, projects: PathBuf, open:
         ),
     );
     if let Some(p) = open {
-        match import_and_register(&app, &p, None) {
-            Ok(state) => println!(
-                "已载入回声工坊工程：{} · {}（{} 集）",
-                p.display(),
-                state.episode,
-                state.episodes.len()
-            ),
-            Err(e) => eprintln!("载入 .rgpj 失败，退回内置示例：{}", e),
+        if let Err(e) = open_project_path(&app, &p, None) {
+            eprintln!("载入工程失败：{e}");
+        } else if let Ok(mut last)=app.last.lock() {
+            if let Some(s)=&mut last.local {s.startup=true;}
         }
     }
     println!("摸工坊服务已启动");
@@ -227,6 +224,7 @@ fn route_get_logged(raw_path: &str, app: &App) -> (u16, &'static str, Vec<u8>) {
 fn route_post(raw_path: &str, req: Value, app: &App) -> (u16, &'static str, Vec<u8>) {
     let t0 = Instant::now();
     let path = raw_path.split('?').next().unwrap_or(raw_path);
+    let _writer = matches!(path,"/api/perf/detach-video"|"/api/perf/rename-video"|"/api/perf/video-key"|"/api/project/save"|"/api/project/delete"|"/api/project/episodes"|"/api/project/backups"|"/api/project/open-bytes"|"/api/rgpj/open"|"/api/rgpj/save"|"/api/rgpj/episodes").then(project_session::lock);
     let res = if infra::http::routes_core::owns(path) {
         infra::http::routes_core::handle(path, &req, app, t0)
     } else if infra::http::routes_workshop::owns(path) {
@@ -422,12 +420,7 @@ pub fn load_project_doc_bytes(bytes: &[u8], episode: Option<&str>) -> Result<Pro
     let text = decode_emproject_container(bytes)?;
     let mut bundle = parse_project_bundle(&text)?;
     if let Some(want) = episode.filter(|s| !s.trim().is_empty()) {
-        if let Some(doc) = bundle.docs.get(want).cloned() {
-            bundle.doc = doc;
-            bundle.episode = want.to_string();
-        } else if !bundle.docs.is_empty() {
-            return Err(format!("剧集不存在：{want}"));
-        }
+        bundle.select(want)?;
     }
     Ok(bundle.doc)
 }
@@ -671,7 +664,7 @@ mod path_tests {
         assert!(dup.contains("无法新建副本"), "{dup}");
         assert_eq!(load_project(&projects, "新建副本").unwrap().rgl, doc.rgl);
 
-        // 旧版文件夹工程仍可列出和打开；同名时优先单文件，删除会同时清掉旧目录。
+        // 旧版文件夹工程仍可列出和打开；同名时只删除选中的单文件，不能清掉旧目录。
         let legacy = projects.join("旧版目录");
         fs::create_dir_all(&legacy).unwrap();
         fs::write(
@@ -690,6 +683,11 @@ mod path_tests {
         let same = projects.join("单文件工程");
         fs::create_dir_all(&same).unwrap();
         fs::write(same.join("project.json"), b"{}").unwrap();
+        let raw = projects.join("仅有原件的目录");
+        fs::create_dir_all(&raw).unwrap();
+        for dir in [&same, &legacy, &raw] {
+            fs::write(dir.join("原件.mp4"), b"video").unwrap();
+        }
         assert_eq!(
             list_projects(&projects)
                 .iter()
@@ -717,7 +715,16 @@ mod path_tests {
         );
         assert_eq!(status, 200, "{}", String::from_utf8_lossy(&body));
         assert!(!file.exists());
-        assert!(!same.exists());
+        assert_eq!(fs::read(same.join("project.json")).unwrap(), b"{}");
+        for (name, code) in [("仅有原件的目录",404), ("单文件工程",400), ("旧版目录",200)] {
+            assert_eq!(route_post("/api/project/delete", json!({"name":name}), &app).0, code);
+        }
+        assert!(!legacy.join("project.json").exists());
+        assert!(legacy.join("script.rgl").is_file());
+        assert!(!list_projects(&projects).iter().any(|v| v["name"] == "旧版目录" || v["name"] == "仅有原件的目录"));
+        for dir in [&same, &legacy, &raw] {
+            assert_eq!(fs::read(dir.join("原件.mp4")).unwrap(), b"video");
+        }
         let _ = fs::remove_dir_all(&base);
     }
 
@@ -926,7 +933,7 @@ mod path_tests {
     }
 
     #[test]
-    fn video_list_hides_export_outputs_and_delete_removes_file_and_meta() {
+    fn video_detach_keeps_originals_settings_and_unrelated_lines() {
         let base = std::env::temp_dir().join(format!("mw-video-list-test-{}", std::process::id()));
         let _ = fs::remove_dir_all(&base);
         let projects = base.join("projects");
@@ -967,31 +974,34 @@ mod path_tests {
             serde_json::to_vec(&json!({"@video/用户导入.mp4": {"key": "green"}})).unwrap(),
         )
         .unwrap();
-        let (status, _, body) = route_post(
-            "/api/perf/delete-video",
-            json!({"path": "@video/用户导入.mp4"}),
-            &app,
-        );
+        let path = "@video/用户导入.mp4";
+        for name in [path, "@/用户放入.mp4"] {
+            let (status, _, _) = route_post("/api/perf/delete-video", json!({"path":name}), &app);
+            assert_eq!(status, 403);
+        }
+        let script = ["[KP]:@video/用户导入.mp4", "<at>:track=2", "<fx:video.bg>:time=(0,0),src='@video/用户导入.mp4'",
+            "<fx:video.play>:src=@video/用户导入.mp4.bak", "<fx:video.stop>:", "<fx:video.insert>:src=@video/用户导入.mp4",
+            "# <fx:video.play>:src=@video/用户导入.mp4", "<fx:video.play>:src=@/用户导入.mp4", ""];
+        let (status, _, body) = route_post("/api/perf/detach-video", json!({"path":path,"rgl":script.join("\n")}), &app);
         assert_eq!(status, 200, "{}", String::from_utf8_lossy(&body));
-        assert!(!projects.join(".moworkshop/videos/用户导入.mp4").exists());
-        let meta: Value = serde_json::from_str(
-            &fs::read_to_string(projects.join(".moworkshop/video_meta.json")).unwrap(),
-        )
-        .unwrap();
-        assert!(meta.get("@video/用户导入.mp4").is_none(), "{meta}");
-        let (status2, _, _) = route_post(
-            "/api/perf/delete-video",
-            json!({"path": "@/用户放入.mp4"}),
-            &app,
-        );
-        assert_eq!(status2, 200);
-        assert!(!projects.join("用户放入.mp4").exists());
-        let (status3, _, _) = route_post(
-            "/api/perf/delete-video",
-            json!({"path": "@/../escape.mp4"}),
-            &app,
-        );
-        assert_eq!(status3, 400);
+        let result: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(result["removed"], 2);
+        assert_eq!(result["relocate"], json!([1,0,0,2,3,0,4,5,6]));
+        assert_eq!(result["lines"], json!([script[0],script[3],script[4],script[6],script[7],""]));
+        assert!(list_videos(&app, 80).is_empty());
+        let meta: Value = serde_json::from_slice(&fs::read(projects.join(".moworkshop/video_meta.json")).unwrap()).unwrap();
+        assert_eq!(meta[path]["key"], "green");
+        assert_eq!(meta[path]["detached"], true);
+        fs::write(projects.join(".moworkshop/videos/另一个.mp4"), b"new").unwrap();
+        assert_eq!(list_videos(&app, 1)[0]["name"], "另一个.mp4");
+        let (status, _, body) = route_post("/api/perf/detach-video", json!({"path":"@/用户放入.mp4","rgl":"<fx:video.play>:src=@/用户放入.mp4"}), &app);
+        assert_eq!(status, 200);
+        assert_eq!(serde_json::from_slice::<Value>(&body).unwrap()["removed"], 1);
+        assert_eq!(route_post("/api/perf/detach-video", json!({"path":"@/../escape.mp4","rgl":""}), &app).0, 400);
+        assert_eq!(fs::read(projects.join(".moworkshop/videos/用户导入.mp4")).unwrap(), b"imported");
+        let orig = projects.join("用户放入.mp4");
+        assert_eq!(route_post("/api/export/save", json!({"path":orig,"content":"overwrite"}), &app).0,409);
+        assert_eq!(fs::read(orig).unwrap(), b"user");
         let _ = fs::remove_dir_all(&base);
     }
 

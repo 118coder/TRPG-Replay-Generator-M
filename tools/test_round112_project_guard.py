@@ -33,9 +33,10 @@ def wait_native(page, expect=None):
     return page.locator('#nativeDialogRoot .nd-msg').inner_text()
 
 
-def accept_native(page, expect=None):
+def accept_native(page, expect=None, *, overwrite=False):
     msg = wait_native(page, expect)
-    page.locator('#nativeDialogRoot .nd-box .btn.primary').click()
+    button = '[data-r=overwrite]' if overwrite else '.btn.primary'
+    page.locator('#nativeDialogRoot .nd-box ' + button).click()
     page.wait_for_timeout(100)
     return msg
 
@@ -83,7 +84,7 @@ def test_guard(page, url):
     page.wait_for_selector('#modalRoot.open #projName')
     page.locator('#projName').fill('守卫测试A')
     page.locator('#projSave').click()
-    msg = accept_native(page)
+    msg = accept_native(page, overwrite=True)
     assert '覆盖前会把旧版本先留成一个恢复点' in msg, msg
     page.wait_for_function("()=>!document.querySelector('#modalRoot.open') && !MW.S.ui.saving", timeout=20000)
     idle(page)
@@ -111,7 +112,7 @@ def test_guard(page, url):
     page.wait_for_selector('#modalRoot.open #projName')
     page.locator('#projName').fill('守卫测试B')
     page.locator('#projSave').click()
-    accept_native(page)
+    accept_native(page, overwrite=True)
     msg = cancel_native(page, '覆盖前的恢复点没有完全保存成功')
     assert '覆盖前的恢复点没有完全保存成功' in msg and '模拟恢复点失败' in msg and '仍要继续覆盖吗' in msg, msg
     page.wait_for_function("()=>!document.querySelector('#nativeDialogRoot .nd-box')")
@@ -151,7 +152,7 @@ def test_guard(page, url):
     bundle = page.evaluate("""async()=>{
       const sample=(await MW.api.sample()).doc;
       const mk=(name,marker)=>JSON.parse(JSON.stringify({...sample,meta:{...sample.meta,name},rgl:sample.rgl+'\\n# '+marker}));
-      await MW.api.save('守卫合集',mk('守卫合集','GUARD-EP1'),'',{episode:'第一集',episodes:['第一集','第二集']});
+      await MW.api.save('守卫合集',mk('守卫合集','GUARD-EP1'),'',{action:'addEpisode',newEpisode:'第二集',episode:'第一集',episodes:['第一集']});
       await MW.api.save('守卫合集',mk('守卫合集','GUARD-EP2'),'',{episode:'第二集',episodes:['第一集','第二集']});
       const r=await MW.Recovery.backupStoredProject('守卫合集','before-delete');
       await MW.api.deleteProject('守卫合集');

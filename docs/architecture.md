@@ -444,7 +444,7 @@ frontend/index.html
   - `rgl` / `rgl-echo`：剧本导出，回声不支持的扩展行以 `# [摸工坊扩展] ...` 注释保留，可 `restore_doc_script` 还原；
   - `srt` / `csv` / `json`（`.mow.json`）/ `manifest` / `xml`（Premiere XML，按 `config.zorder` 逐层发轨，可选 `tracks` 只导出背景/立绘/气泡/BGM/SE/配音等分组）；
   - `rgpj`：仅返回内容，不写盘（真正的写回走 `/api/rgpj/save`）。
-- 保存：`MW.saveProject()` → `/api/project/save`；单文档保存 `save_project`，打开 `.rgpj` 或已有多集本地工程时保存为**单个完整 `.emprojects`**（`{format:"emprojects",version:1,episode,episodes,docs,doc}`，`docs` 含全部剧集；服务端从只读 `originPath` 的 `.rgpj` 补齐其他集，不覆盖原 `.rgpj`），文件名取工程名（不再按集拆成多份）。保存带 `originPath` 时以原 `.rgpj` 目录为基准重链相对素材（`relink::linked_copy_at`），`mediaSource` 校验认可该来源，切集读取后仍可继续保存；`/api/media/relink` 的 `source` 校验允许已登记素材根（`asset_roots`）。旧版 `projects/<name>/project.json` 文件夹仍可列出/读取，同名时优先单文件，删除时一并清理。另存副本时若素材来源目录变化会走 `relink::linked_copy`。自动保存仅在有 `dirty`、非练习/示例预览时触发（`core.js` `MW.autosave`）。本地完整工程切换剧集走 `/api/project/load?name=&episode=`，排序/删除走 `/api/project/episodes`（写回同一 `.emprojects`）；`.rgpj` 的剧本顺序/删除走 `/api/rgpj/episodes`，写前备份。
+- 保存：`MW.saveProject()` → `/api/project/save` → Rust `project_session::save`；v3 总工程以本页第 156 轮为准。`/api/project/episodes` 管本机顺序/删除，`/api/rgpj/episodes` 明确维护回声原件。
 - `.rgpj` 打开：`/api/rgpj/open` → `import_and_register`（`rgpj::import_rgpj` + 登记 `asset_roots`/`source_files`/`current_root`/`rgpj` 状态）。
 - `.rgpj` 写回：`/api/rgpj/save` 先读原文件、检查 `createOnly`、用 `rgpj::export_rgpj` 合并当前集与全局字段、`backup_rgpj` 备份，再写 `.tmp` 并重命名覆盖；备份失败即中止。
 
@@ -577,3 +577,17 @@ dialogs.js 导出成片 / MCP render / CLI render
 - **数据与兼容**：`scene-engine.js` 的 `pose` 先按旧 `keys` 采样，再用 `PropTracks.apply` 覆盖有独立轨道的属性（`sampleLayers` 遇逐属性轨道逐层回退），旧模板行为不变；`layer.extra.animTracks` 属于 `extra` 未知字段，随 `<compose>` 编码/解码原样往返。新增 `fx='adjust.layer'` 调整图层（`type='效果'`、`target=0`）作用于绘制顺序位于其下方的全部合成结果，参数 `hue/saturation/exposure/contrast/blur/glow` 存 `layer.p`、可逐属性打点；`E.adjustFields` 导出给检查器与 `timeline-props.js` 共用。该能力仅在前端模板引擎，不改 Rust/共享规则 7 文件、无需重建 WASM。
 - **界面精简**：素材库页签顺序改为 当前图层使用预览 / 角色立绘 / 场景 / 音频素材 / 视频 / 特效箱子；删除「快速插入」、场景页「镜头与天气」、特效箱子里的对话框设计入口与音频重复二级标题；常驻演出特效列表可点击插入当前句；移除演出台 HUD/提示/角标/颗粒装饰。容器界面内置模板条（`rackTplOpen`）可直接加载内置模板。
 - **测试与登记**：`tools/test_round45_ui_ae.py` 覆盖素材库精简、演出特效插入、容器内置模板填充、AE 逐属性关键帧与 `compose` 往返、调整图层参数与渲染；已列入 `tools/cloud_branch.py` `FILES` 与 `tools/cloud_regression.py` `editor` 组。新增复杂功能仍须遵守 §2.4 硬规则（先解耦分模块并登记 `FILE_MAP`、`docs/modules/`、维修手册与云端清单）。
+
+## 第 156 轮 · 整本快照是工程操作的唯一入口
+
+- 一份正在编辑的 `ProjectDoc` 是视图，不代表整个工程。浏览器传来源身份、目录、当前集和当前工作稿；Rust 在同进程锁内重新取全本并核对顺序，按集叠加工作稿。显式 `copy` 不与目标拼接；`rename` 不能借覆盖迁移；只读预览不抢活动来源。共享区为 meta/config/media/chars/portraits，各集持有 rgl、overrides 和独立编排后缀。v3 默认单集仍可使用 `doc`，多集用 `docs`；两者有同一内存模型，不推测缺失正文。
+- 取舍：没有新增另一套 JS 工程缓存，也没有另建数据库、解包协议或文件格式。前者会让切集、自动保存和导出各有一份真相；后者会增加迁移与分发负担。沿用仓库已有 Rust 标准库、serde、zip、容器 CRC 和素材扫描；按需解析一次共享表，压缩不持工程锁。改名用同目录临时文件、同步落盘、排他发布和失败回滚；标准重命名在部分平台能覆盖目标，不能单独保证不覆盖。进程内锁不等于跨进程锁，不承诺断电时两个目录项一起变化。
+- 源文件改名的操作范围是本机库内 `.emprojects` 和界面最近记录，不批量修改外部文件。启动时 `--open` 单独标记；普通会话来源不等于下一窗口启动指令。首页提前请求 bootstrap，复用 Rust 列表和回声索引，失败走正常请求，避免常驻第二套索引。
+
+## 第 157 轮 · 冲突是一次待确认的保存
+
+`project_session::save` 区分目标冲突与来源冲突。界面只传用户选择，不拼副本名，不拼整本，不用提前读出的工程列表判定占用。首次请求遇重名即退回，等待选择期间不持锁；二次请求在工程锁内重新取来源与目标，副本复用改名独占发布，覆盖复用同目录暂存及强制备份。目标版本核对不等于跨进程文件锁。首页音源查询单独走 Rust，放在首屏交互就绪之后，不塞入 bootstrap。
+
+## 第 158 轮 · 媒体原件保护
+
+移除素材只改引用，不能删除、挪走或清空原件，包括上传库内的副本。视频由 Rust `media_links::detach_video` 复用打包/重定位索引定位当前稿独立片段及专属排程，生成保留行、新行号和计数。`video_store` 只把共享列表项标为 `detached`，按路径播放与打包仍可读，其他剧本不变。普通、专业模式共用确认、错误透传与撤销。服务拒绝旧删文件接口；删工程或模板不递归删目录。显式重命名与移除引用是两件事。

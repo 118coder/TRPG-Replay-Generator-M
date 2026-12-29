@@ -315,15 +315,7 @@
 
     const isDesktop = new URLSearchParams(location.search).get('desktop') === '1';
     setupShell();
-    // 浏览器/WebView2 禁止无手势自动播放音频：首次任意点击/按键时解锁 AudioContext。
-    // 这样默认开声后，用户第一次交互即可听到 BGM / 语音 / 音效。
-    const unlockAudio = () => {
-      if (MW.Sound) { MW.Sound.unlock(); MW.Sound.setVolume(MW.S.volume); }
-      window.removeEventListener('pointerdown', unlockAudio, true);
-      window.removeEventListener('keydown', unlockAudio, true);
-    };
-    window.addEventListener('pointerdown', unlockAudio, true);
-    window.addEventListener('keydown', unlockAudio, true);
+    // 音频由播放、试听或录制入口在用户手势内解锁，普通点击不启动设备。
     MW.Stage.init();
     MW.Editor.init();
     MW.Timeline.init();
@@ -345,7 +337,7 @@
       MW.S.catalog=r.catalog;
       MW.S.projects=r.projects||[];
       if(!MW.DevResume && MW.Home.shouldStart(r)){
-        await MW.Home.show();
+        await MW.Home.show(r);
         if(isDesktop)setTimeout(()=>MW.Updater?.check({manual:false}).catch(()=>{}),4000);
         return;
       }
@@ -355,8 +347,8 @@
       MW.S.summary = r.summary;
       MW.S.diags = r.diagnostics || { errors: [], warnings: [] };
       MW.S.source = r.source || null;
-      MW.S.mediaSource = r.mediaSource || r.source?.path || null;
-      MW.S.episodes = r.episodes || [];
+      MW.S.mediaSource = r.mediaSource || r.localBundle?.path || r.source?.path || null;
+      MW.S.episodes = r.localBundle?.episodes || r.episodes || [];
       MW.S.localBundle = r.localBundle || null;
       MW.S.ready = true;
       MW.Home.enter();

@@ -161,14 +161,12 @@ pub(crate) fn handle(
                 );
             }
             if format == "rgpj" {
-                // 导出完整 .rgpj（不写盘，只回内容）；episode 缺省用当前集名
-                let ep = req
-                    .get("episode")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("剧本");
-                let text = match rgpj::export_rgpj(&doc, None, ep) {
-                    Ok(t) => t,
-                    Err(e) => return json_err(422, "E_RGPJ_EXPORT", e),
+                let bundle=match project_session::snapshot(app,req,doc) {
+                    Ok(b)=>b, Err(e)=>return json_err(409,"E_PROJECT",e),
+                };
+                let doc=&bundle.doc;
+                let text=match rgpj::export_rgpj_bundle(&bundle.episode,&bundle.episodes,&bundle.docs) {
+                    Ok(t)=>t,Err(e)=>return json_err(422,"E_RGPJ_EXPORT",e),
                 };
                 return json_ok(json!({ "ok": true,
                     "filename": format!("{}.rgpj", safe_name(&doc.meta.name)),
@@ -376,6 +374,9 @@ pub(crate) fn handle(
             if let Err(e) = fs::create_dir_all(parent) {
                 return json_err(500, "E_IO", format!("创建导出目录失败：{e}"));
             }
+            if target.exists() && (is_video_file(&target) || video_store::is_import(&target) || asset_files::is_asset_file(&target)) {
+                return json_err(409, "E_MEDIA_PROTECTED", "不能覆盖现有媒体文件，请换一个导出名称");
+            }
             let tmp_name = format!(
                 ".{}.mwtmp-{}",
                 target
@@ -389,13 +390,8 @@ pub(crate) fn handle(
                 let _ = fs::remove_file(&tmp_path);
                 return json_err(500, "E_IO", format!("写入导出文件失败：{e}"));
             }
-            let rename_res = fs::rename(&tmp_path, &target).or_else(|_| {
-                if target.exists() {
-                    let _ = fs::remove_file(&target);
-                }
-                fs::rename(&tmp_path, &target)
-            });
-            if let Err(e) = rename_res {
+            // 替换不成功时只清理本次临时输出，不能先删用户文件再重试。
+            if let Err(e) = fs::rename(&tmp_path, &target) {
                 let _ = fs::remove_file(&tmp_path);
                 return json_err(500, "E_IO", format!("保存导出文件失败：{e}"));
             }
@@ -549,7 +545,10 @@ pub(crate) fn handle(
                     Ok(d) => d,
                     Err(e) => return json_err(400, "E_DOC", e.to_string()),
                 };
-            match package::pack(app, doc) {
+            let bundle=match project_session::snapshot(app,req,doc) {
+                Ok(b)=>b, Err(e)=>return json_err(409,"E_PROJECT",e),
+            };
+            match package::pack(app, bundle) {
                 Ok(v) => json_ok(v),
                 Err(e) => json_err(500, "E_PACK", format!("工程打包失败：{e}")),
             }
