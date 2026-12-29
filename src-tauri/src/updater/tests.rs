@@ -125,7 +125,7 @@ fn same_version_and_skipped_updates() {
     assert!(end.select(&end.state).unwrap().is_empty());
     let mut missing = old.clone();
     missing.files.clear();
-    assert_eq!(end.select(&missing).unwrap()[0].kind, "portable");
+    assert!(end.select(&missing).is_err());
     let mut larger = f.manifest("dist/update-manifest.json");
     larger.assets[1].size = larger.assets[0].size;
     assert_eq!(larger.select(&old).unwrap()[0].kind, "portable");
@@ -159,6 +159,7 @@ fn same_version_and_skipped_updates() {
 #[test]
 fn local_changes_and_invalid_paths_stop_before_replacement() {
     let f = Fixture::new();
+    assert!(installed(&f.0, "0.2.1").unwrap_err().contains("缺少"));
     let old = installed(&f.live(), "0.2.1").unwrap();
     let mut m = f.manifest("hot.json");
     fs::write(f.live().join("frontend/历史.css"), "custom").unwrap();
@@ -170,6 +171,7 @@ fn local_changes_and_invalid_paths_stop_before_replacement() {
         "frontend/CON.txt",
         "frontend/A\\B",
         "frontend/INDEX.html",
+        "frontend/.MW-VERSION.json",
     ] {
         m.state.files.insert(k.into(), "0".repeat(64));
         assert!(m.select(&old).is_err());
@@ -199,7 +201,7 @@ fn rollback_on_late_failure_and_multi_instance_lock() {
     let script = f.staged(2, &m, false).unwrap();
     // Force the last operation to fail after EXE replacement, file addition and deletion.
     fs::write(
-        script.parent().unwrap().join("next/.mw-version.json"),
+        script.parent().unwrap().join("next").join(patch::STATE),
         "invalid",
     )
     .unwrap();

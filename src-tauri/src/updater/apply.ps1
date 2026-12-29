@@ -19,7 +19,7 @@ function Get-UpdateHash([string]$path) {
 }
 function Get-ManagedPath([string]$name) {
     if ($name -match '[\\:*?"<>|]' -or $name -match '(^|/)\.{1,2}(/|$)' -or
-        ($name -ne $plan.exe -and $name -notin @('ffmpeg.exe','ffprobe.exe','FFMPEG-LICENSE.txt','.mw-version.json') -and !$name.StartsWith('frontend/'))) {
+        ($name -ne $plan.exe -and $name -notin @('ffmpeg.exe','ffprobe.exe','FFMPEG-LICENSE.txt') -and !$name.StartsWith('frontend/'))) {
         throw '更新清单包含无关路径'
     }
     $path = $root

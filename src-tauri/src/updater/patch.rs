@@ -6,7 +6,7 @@ use std::fs;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
-pub const STATE: &str = ".mw-version.json";
+pub const STATE: &str = "frontend/.mw-version.json";
 pub const EXE: &str = "MoWorkshop-portable.exe";
 const TOOLS: [&str; 3] = ["ffmpeg.exe", "ffprobe.exe", "FFMPEG-LICENSE.txt"];
 const LIMIT: u64 = 512 * 1024 * 1024;
@@ -97,6 +97,7 @@ fn managed(name: &str) -> bool {
         return true;
     }
     name.starts_with("frontend/")
+        && !name.eq_ignore_ascii_case(STATE)
         && name.split('/').all(|part| {
             let stem = part.split('.').next().unwrap_or("").to_ascii_uppercase();
             !part.is_empty()
@@ -113,11 +114,7 @@ fn managed(name: &str) -> bool {
 pub fn installed(dir: &Path, version: &str) -> Result<State> {
     let path = dir.join(STATE);
     if !path.try_exists().map_err(err)? {
-        return Ok(State {
-            version: version.into(),
-            revision: 0,
-            files: BTreeMap::new(),
-        });
+        return Err("缺少便携版更新记录，请将完整包解压到新目录，保留原文件。".into());
     }
     check_path(dir, STATE)?;
     let state: State = serde_json::from_slice(&fs::read(path).map_err(err)?).map_err(err)?;
@@ -134,6 +131,7 @@ impl Manifest {
             return Ok(vec![]);
         }
         self.state.validate()?;
+        current.validate()?;
         let full = self
             .assets
             .iter()
@@ -142,17 +140,15 @@ impl Manifest {
         let mut steps = Vec::new();
         let mut id = current.id();
         let mut size = 0u64;
-        if !current.files.is_empty() {
-            for a in self.assets.iter().filter(|a| a.kind == "patch").take(8) {
-                if a.base != id {
-                    continue;
-                }
-                steps.push(a);
-                id.clone_from(&a.target);
-                size = size.saturating_add(a.size);
-                if id == self.state.id() {
-                    break;
-                }
+        for a in self.assets.iter().filter(|a| a.kind == "patch").take(8) {
+            if a.base != id {
+                continue;
+            }
+            steps.push(a);
+            id.clone_from(&a.target);
+            size = size.saturating_add(a.size);
+            if id == self.state.id() {
+                break;
             }
         }
         if id != self.state.id() || size >= full.size {
@@ -278,9 +274,7 @@ pub fn stage(
         return Err("无法识别便携程序名".into());
     }
     target.validate()?;
-    if !old.files.is_empty() {
-        old.validate()?;
-    }
+    old.validate()?;
     let next = work.join("next");
     fs::create_dir(&next).map_err(err)?;
     let mut remaining = LIMIT;
@@ -314,7 +308,7 @@ pub fn stage(
         if before.as_ref() == after {
             continue;
         }
-        if !old.files.is_empty() && before.as_ref() != old.files.get(name) {
+        if before.as_ref() != old.files.get(name) {
             return Err(format!(
                 "{path} 有本地修改，已停止更新。请备份后解压完整包到新目录。"
             ));
@@ -335,6 +329,7 @@ pub fn stage(
         });
     }
     let state = next.join(STATE);
+    fs::create_dir_all(state.parent().unwrap()).map_err(err)?;
     fs::write(&state, serde_json::to_vec(target).map_err(err)?).map_err(err)?;
     let prior = root.join(STATE);
     ops.push(Op {

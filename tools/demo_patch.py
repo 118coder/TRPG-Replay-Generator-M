@@ -13,7 +13,8 @@ ROOT = Path(__file__).resolve().parents[1]
 EXE = 'MoWorkshop-portable.exe'
 TOOLS = ('ffmpeg.exe', 'ffprobe.exe', 'FFMPEG-LICENSE.txt')
 WASM = 'frontend/assets/moworkshop-rules.wasm'
-STATE = '.mw-version.json'
+# 旧便携版更新器只复制程序、工具和 frontend，版本记录要随 frontend 一起迁移。
+STATE = 'frontend/.mw-version.json'
 MANIFEST = 'update-manifest.json'
 KEEP = 8
 
@@ -41,16 +42,22 @@ def native_key():
 
 
 def inventory(art):
+    # Windows 的临时目录可能含 RUNNER~1 等短名。先统一根目录，再逐项检查链接。
+    art = art.resolve(strict=True)
     paths = [EXE, *TOOLS[:2]]
     for name in paths + ['frontend/index.html']:
         if not (art / name).is_file():
             raise RuntimeError(f'便携版缺少 {name}')
     if (art / TOOLS[2]).is_file():
         paths.append(TOOLS[2])
-    for p in sorted((art / 'frontend').rglob('*')):
-        if p.is_symlink() or p.resolve() != p.absolute():
+    for name in [*paths, 'frontend']:
+        p = art / name
+        if p.is_symlink() or p.resolve() != p:
             raise ValueError(f'不打包链接 {p}')
-        if p.is_file():
+    for p in sorted((art / 'frontend').rglob('*')):
+        if p.is_symlink() or p.resolve() != p:
+            raise ValueError(f'不打包链接 {p}')
+        if p.is_file() and p.relative_to(art).as_posix().lower() != STATE:
             paths.append(p.relative_to(art).as_posix())
     return {name: sha256(art / name) for name in paths}
 

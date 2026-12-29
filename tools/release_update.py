@@ -72,7 +72,7 @@ def ensure_release(tag: str, version: str, token: str, notes: str) -> dict:
     })
 
 
-def upload_asset(release_id: int, path: Path, token: str) -> dict:
+def upload_asset(release_id: int, path: Path, token: str, retired: list) -> dict:
     """先传临时文件并核验，再切换公开文件名。上传中断时保留原件。"""
     prefix = f'/repos/{REPO}/releases'
     page = 1
@@ -106,7 +106,8 @@ def upload_asset(release_id: int, path: Path, token: str) -> dict:
     except Exception:
         api(old_path, token, 'PATCH', {'name': path.name})
         raise
-    api(old_path, token, 'DELETE')
+    # 上一份清单按资产 ID 引用旧包，必须等新清单成功发布后才能回收。
+    retired.append(old_path)
     return new
 
 
@@ -171,14 +172,17 @@ def main():
     release = ensure_release('v' + version, version, token, notes)
     manifest = uploads[-1]
     data = json.loads(manifest.read_text('utf-8'))
+    retired = []
     for path in uploads[:-1]:
-        remote = upload_asset(release['id'], path, token)
+        remote = upload_asset(release['id'], path, token, retired)
         entry = next(a for a in data['assets'] if a['name'] == path.name)
         entry['api_id'] = remote['id']
     manifest.write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':')) + '\n', 'utf-8')
-    upload_asset(release['id'], manifest, token)
+    upload_asset(release['id'], manifest, token, retired)
     if release['draft']:
         api(f"/repos/{REPO}/releases/{release['id']}", token, 'PATCH', {'draft': False, 'make_latest': 'true'})
+    for old_path in retired:
+        api(old_path, token, 'DELETE')
     print('已发布', release['html_url'])
     return 0
 

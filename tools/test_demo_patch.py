@@ -39,6 +39,9 @@ def fixture(work):
         assert set(z.namelist()) == set(base['files']) | {dp.STATE}
         assert not any('private' in f or 'single-file' in f or 'settings' in f for f in z.namelist())
         z.extractall(live)
+    # 旧版更新器只会复制 frontend、主程序和配套工具。
+    assert dp.STATE.startswith('frontend/') and dp.inventory(live) == base['files']
+    assert json.loads((live / dp.STATE).read_text('utf-8'))['files'] == base['files']
     (live / dp.EXE).rename(live / '摸工坊.exe')
     (live / 'projects').mkdir()
     (live / 'projects/第一集.emprojects').write_bytes(b'my work')
@@ -78,7 +81,7 @@ def check_publish(root):
     with patch.object(release, 'api', side_effect=[[old], {}, RuntimeError('rename'), {}]) as api, \
             patch.object(release.urllib.request, 'urlopen', return_value=response()):
         try:
-            release.upload_asset(1, file, 'test')
+            release.upload_asset(1, file, 'test', [])
         except RuntimeError as e:
             assert str(e) == 'rename'
         else:
@@ -87,15 +90,19 @@ def check_publish(root):
         assert all('DELETE' not in c.args for c in api.call_args_list)
     with patch.object(release, 'api', side_effect=[[old], {}, {}, {}]) as api, \
             patch.object(release.urllib.request, 'urlopen', return_value=response()):
-        assert release.upload_asset(1, file, 'test')['id'] == 12
-        assert api.call_args.args[-1] == 'DELETE'
+        retired = []
+        assert release.upload_asset(1, file, 'test', retired)['id'] == 12
+        assert len(retired) == 1 and retired[0].endswith('/11')
+        assert all('DELETE' not in c.args for c in api.call_args_list)
     conf = root / 'test-conf.json'
     conf.write_text('{"version":"0.2.1"}', 'utf-8')
     argv = ['publish', '--conf', str(conf), '--artifacts-dir', str(root / 'art'),
             '--dist-dir', str(root / 'publish'), '--previous', str(root / 'hot.json')]
     sent = []
-    def send(rid, path, token):
+    def send(rid, path, token, retired):
         sent.append(path.name)
+        if path.name.endswith('-portable.zip'):
+            retired.append('/old-bundle')
         return dict(id=100 + len(sent))
     with patch.dict(os.environ, {'GITHUB_TOKEN': 'offline-test'}), patch.object(sys, 'argv', argv), \
             patch.object(release, 'ensure_release', return_value=dict(id=1, draft=True, html_url='offline')), \
@@ -105,7 +112,21 @@ def check_publish(root):
         assert len(sent) == 3 and sent[-1] == dp.MANIFEST and 'patch-' in sent[1]
         published = json.loads((root / 'publish' / dp.MANIFEST).read_text('utf-8'))
         assert published['assets'][0]['api_id'] == 101 and published['assets'][-1]['api_id'] == 102
-        assert api.call_args.args[-1]['draft'] is False
+        assert api.call_args_list[0].args[-1]['draft'] is False
+        assert api.call_args.args == ('/old-bundle', 'offline-test', 'DELETE')
+        api.reset_mock()
+        def fail_manifest(rid, path, token, retired):
+            if path.name == dp.MANIFEST:
+                raise RuntimeError('manifest failed')
+            return send(rid, path, token, retired)
+        with patch.object(release, 'upload_asset', side_effect=fail_manifest):
+            try:
+                release.main()
+            except RuntimeError as error:
+                assert str(error) == 'manifest failed'
+            else:
+                raise AssertionError('清单上传失败应中止发布')
+        api.assert_not_called()
     print('PASS 模拟发布、清单顺序、临时文件切换及失败还原')
 
 
