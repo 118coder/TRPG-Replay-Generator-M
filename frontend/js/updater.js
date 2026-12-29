@@ -32,22 +32,24 @@
 
   function fmtSize(n) {
     if (!n || n <= 0) return '';
-    return n > 1024 * 1024 ? (n / 1024 / 1024).toFixed(1) + ' MB' : Math.round(n / 1024) + ' KB';
+    return n >= 1024 * 1024 ? (n / 1024 / 1024).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
   }
 
   /** 弹非模态小浮窗：发现新版本，用户可下载或稍后。 */
   function show(info) {
     const el = host();
+    const patch = info.assetKind === 'patch';
+    const kind = patch ? '有可用更新' : '需要完整包';
     const size = info.assetSize ? ` · ${fmtSize(info.assetSize)}` : '';
     el.innerHTML = `<div class="update-card" role="status">
       <div class="uc-ico"><svg><use href="#i-sparkle"/></svg></div>
       <div class="uc-body">
-        <div class="uc-t">发现新版本 ${esc(info.latest)}</div>
-        <div class="uc-d">当前 ${esc(info.current)} → ${esc(info.latest)}${size}${info.notes ? ' · ' + esc(info.notes.slice(0, 40)) : ''}</div>
+        <div class="uc-t">${kind} · ${esc(info.latest)}</div>
+        <div class="uc-d">当前 ${esc(info.current)}${size} · 更新后重启${info.notes ? ' · ' + esc(info.notes.slice(0, 40)) : ''}</div>
       </div>
       <div class="uc-act">
         <button class="btn small ghost" data-act="later">稍后</button>
-        <button class="btn small primary" data-act="install" ${info.available ? '' : 'disabled'}>${info.available ? '下载并更新' : '暂无对应安装包'}</button>
+        <button class="btn small primary" data-act="install" ${info.available ? '' : 'disabled'}>${info.available ? (patch ? '下载补丁' : '下载完整包') : '暂无对应安装包'}</button>
       </div>
     </div>`;
     el.querySelector('[data-act="later"]').onclick = () => {
@@ -57,8 +59,16 @@
     el.querySelector('[data-act="install"]').onclick = () => doInstall(info);
   }
 
+  function needsSave() {
+    return MW.hasUnsavedDocChanges?.() || MW.Composer?.unsaved || MW.BattleWorkspace?.unsaved;
+  }
+
   async function doInstall(info) {
     if (busy) return;
+    if (needsSave()) {
+      MW.toast?.('请先保存工程和演出草稿，再点更新。', 'warn');
+      return;
+    }
     busy = true;
     const el = host();
     el.innerHTML = `<div class="update-card busy" role="status">
@@ -69,11 +79,14 @@
       </div>
     </div>`;
     try {
-      const msg = await invoke('update_install');
+      const msg = await invoke('update_install', { ticket: info.ticket });
+      const cancel = !!needsSave();
+      if (cancel) {
+        await invoke('update_quit', { cancel: true });
+        throw new Error('下载时有新的改动，已取消重启。请保存后重新检查更新。');
+      }
       el.querySelector('.uc-d').textContent = (msg || '准备完成') + '，即将重启…';
-      setTimeout(async () => {
-        try { await invoke('update_quit'); } catch (_) { /* 退出由宿主处理 */ }
-      }, 900);
+      await invoke('update_quit', { cancel: false });
     } catch (e) {
       busy = false;
       el.innerHTML = `<div class="update-card err" role="alert">
@@ -89,6 +102,7 @@
    * 检查更新。manual=true 时无论是否跳过都弹窗并反馈结果；静默检查会尊重"稍后"。
    */
   async function check(opts = {}) {
+    if (busy) return null;
     const manual = !!opts.manual;
     if (!isTauri()) {
       if (manual && MW.toast) MW.toast('检查更新只在桌面版可用', 'warn');
@@ -101,7 +115,8 @@
       if (manual && MW.toast) MW.toast('检查更新失败：' + (e && e.message ? e.message : e), 'err');
       return null;
     }
-    if (!info || !info.has_update) {
+    // Rust UpdateInfo 序列化为 camelCase，兼容旧的下划线字段。
+    if (!(info?.hasUpdate ?? info?.has_update)) {
       if (manual && MW.toast) {
         MW.toast(info && info.error ? '检查更新：' + info.error : '已是最新版本');
       }
@@ -112,9 +127,14 @@
       try { skipped = localStorage.getItem('mw.update.skipped') || ''; } catch (_) {}
       if (skipped === info.latest) return info; // 用户点过"稍后"，本次不再打扰
     }
-    show(info);
+    if (!busy) show(info);
     return info;
   }
 
-  MW.Updater = { check, close, isTauri };
+  async function state() {
+    if (!isTauri()) return null;
+    try { return await invoke('update_state'); } catch (_) { return null; }
+  }
+
+  MW.Updater = { check, close, isTauri, state };
 })();

@@ -1,5 +1,12 @@
 # 测试地图与本地验证指南
 
+## Demo 便携版更新
+
+- `py -3 -B tools/test_demo_patch.py` 覆盖首包、前端文件变化、退役、相同版本、原生变化、发行切换与回滚。该脚本不需要网络。
+- Windows 上让 Python 3 可通过 `python` 调用，再运行 `cargo test --locked --manifest-path src-tauri/Cargo.toml --bin moworkshop-app updater::tests`。Python 生成临时包，Rust 选包校验，Windows PowerShell 以 `-NoRestart` 实际替换临时文件。检查损坏包、跨版本、全量兜底、本机改动、最后一步失败回滚和多开锁。请勿传入真实工程目录。
+- 指定隔离服务后运行 `py -3 -B tools/test_demo020_smoke.py`，覆盖「稍后」、体积、未保存阻止下载、下载期间有新编辑时取消退出、完整包提示及离线静默。
+
+
 > 对应 2026-12-24（第四十四轮）工作区现状。当前基线：`check.py` JS 语法 **165** 个脚本、`contract_review.py` **148** 项、`test_frontend_domain.mjs` **19 passes**；`cargo test` kernel **214**、`snippets_context` **7**、server **40**。测试脚本较多，先看「先跑什么」再按改动面选聚焦测试；文末列出 Windows 本机与 CI 环境差异。
 
 ## 1. 先跑什么（决策树）

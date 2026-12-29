@@ -1,0 +1,138 @@
+"""离线验证 Demo 发布脚本。--fixture 同时为 Rust 更新器提供真实的跨语言输入。"""
+from pathlib import Path
+from unittest.mock import patch
+import argparse
+import json
+import io
+import os
+import sys
+import tempfile
+import zipfile
+
+import demo_patch as dp
+import release_update as release
+
+
+def fixture(work):
+    art, dist, live = work / 'art', work / 'dist', work / 'live'
+    (art / 'frontend/assets').mkdir(parents=True)
+    for name in (dp.EXE, *dp.TOOLS, dp.WASM, 'frontend/index.html', 'frontend/历史.css'):
+        (art / name).write_bytes(('base-' + name).encode())
+    (art / 'projects').mkdir()
+    (art / 'projects/private.emprojects').write_bytes(b'private')
+    (art / 'settings.json').write_bytes(b'private')
+    (art / 'MoWorkshop-single-file.exe').write_bytes(b'not for demo')
+
+    def make(v, prev):
+        files = dp.build_release(art, dist, v, '中文更新摘要', prev, 'native-1')
+        assert files[-1].name == dp.MANIFEST
+        manifest = json.loads(files[-1].read_text('utf-8'))
+        assert all(i['kind'] in ('portable', 'patch') for i in manifest['assets'])
+        for p in files[:-1]:
+            asset = next(i for i in manifest['assets'] if i['name'] == p.name)
+            assert dp.sha256(p) == asset['sha256'] and p.stat().st_size == asset['size']
+        return manifest, files
+
+    base, first = make('0.2.1', {'version': '0.2.0', 'assets': []})
+    assert len(first) == 2 and base['revision'] == 0
+    with zipfile.ZipFile(first[0]) as z:
+        assert set(z.namelist()) == set(base['files']) | {dp.STATE}
+        assert not any('private' in f or 'single-file' in f or 'settings' in f for f in z.namelist())
+        z.extractall(live)
+    (live / dp.EXE).rename(live / '摸工坊.exe')
+    (live / 'projects').mkdir()
+    (live / 'projects/第一集.emprojects').write_bytes(b'my work')
+    (live / 'settings.json').write_bytes(b'my settings')
+    (live / 'frontend/local.txt').write_bytes(b'my own file')
+    (art / 'frontend/index.html').write_bytes(b'updated')
+    (art / 'frontend/历史.css').unlink()
+    with patch.object(dp, 'ROOT', art), patch.object(dp.urllib.request, 'urlopen', return_value=first[0].open('rb')):
+        assert not dp.prepare(work / 'other', base, 'native-2')
+        assert dp.prepare(work / 'reuse', base, 'native-1')
+        assert (work / 'reuse/frontend/index.html').read_bytes() == b'updated'
+        assert (work / 'reuse' / dp.EXE).read_bytes() == (art / dp.EXE).read_bytes()
+    hot, second = make('0.2.1', base)
+    assert hot['revision'] == 1
+    with zipfile.ZipFile(second[1]) as z:
+        assert z.namelist() == ['frontend/index.html']
+    assert not dp.build_release(art, dist, '0.2.1', '', hot, 'native-1')
+    (work / 'hot.json').write_bytes(second[-1].read_bytes())
+    (art / dp.EXE).write_bytes(b'updated-exe')
+    (art / 'frontend/新增.js').write_bytes(b'new')
+    final, third = make('0.2.2', hot)
+    assert len(final['assets']) == 3 and final['revision'] == 0
+    with zipfile.ZipFile(third[1]) as z:
+        assert set(z.namelist()) == {dp.EXE, 'frontend/新增.js'}
+    assert sum(a['size'] for a in final['assets'][1:]) < final['assets'][0]['size']
+    assert not list(dist.glob('*single*'))
+    print('PASS 旧清单过渡、复用、热补丁、相同内容跳过、跨版本、工程排除')
+
+
+def check_publish(root):
+    """只模拟 GitHub，确认清单最后上线，失败时旧文件仍可用。"""
+    file = root / 'dist' / dp.MANIFEST
+    old = dict(name=file.name, id=11)
+    new = dict(size=file.stat().st_size, id=12, digest='sha256:' + dp.sha256(file))
+    def response():
+        return io.BytesIO(json.dumps(new).encode())
+    with patch.object(release, 'api', side_effect=[[old], {}, RuntimeError('rename'), {}]) as api, \
+            patch.object(release.urllib.request, 'urlopen', return_value=response()):
+        try:
+            release.upload_asset(1, file, 'test')
+        except RuntimeError as e:
+            assert str(e) == 'rename'
+        else:
+            raise AssertionError('应拒绝失败的切换')
+        assert api.call_args.args[-1] == {'name': file.name} and api.call_args.args[0].endswith('/11')
+        assert all('DELETE' not in c.args for c in api.call_args_list)
+    with patch.object(release, 'api', side_effect=[[old], {}, {}, {}]) as api, \
+            patch.object(release.urllib.request, 'urlopen', return_value=response()):
+        assert release.upload_asset(1, file, 'test')['id'] == 12
+        assert api.call_args.args[-1] == 'DELETE'
+    conf = root / 'test-conf.json'
+    conf.write_text('{"version":"0.2.1"}', 'utf-8')
+    argv = ['publish', '--conf', str(conf), '--artifacts-dir', str(root / 'art'),
+            '--dist-dir', str(root / 'publish'), '--previous', str(root / 'hot.json')]
+    sent = []
+    def send(rid, path, token):
+        sent.append(path.name)
+        return dict(id=100 + len(sent))
+    with patch.dict(os.environ, {'GITHUB_TOKEN': 'offline-test'}), patch.object(sys, 'argv', argv), \
+            patch.object(release, 'ensure_release', return_value=dict(id=1, draft=True, html_url='offline')), \
+            patch.object(release, 'upload_asset', side_effect=send), patch.object(release, 'api') as api, \
+            patch.object(release.urllib.request, 'urlopen', side_effect=AssertionError('no network')):
+        assert release.main() == 0
+        assert len(sent) == 3 and sent[-1] == dp.MANIFEST and 'patch-' in sent[1]
+        published = json.loads((root / 'publish' / dp.MANIFEST).read_text('utf-8'))
+        assert published['assets'][0]['api_id'] == 101 and published['assets'][-1]['api_id'] == 102
+        assert api.call_args.args[-1]['draft'] is False
+    print('PASS 模拟发布、清单顺序、临时文件切换及失败还原')
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--fixture', type=Path)
+    args = parser.parse_args()
+    if args.fixture:
+        fixture(args.fixture)
+        return
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        fixture(root)
+        guide = root / 'art/frontend/guide/zh-CN'
+        guide.mkdir(parents=True)
+        for tag, text in [('v0.2.0', '旧公告'), ('v0.2.1', ' '), ('v0.2.1', '新公告')]:
+            log = dict(latestVersion=tag, versions=[dict(version=tag, summary=text)])
+            (guide / 'changelog.json').write_text(json.dumps(log), 'utf-8')
+            try:
+                result = release.announcement_summary(root / 'art/frontend', '0.2.1')
+            except ValueError:
+                assert text != '新公告'
+            else:
+                assert result == '新公告'
+        check_publish(root)
+    print('PASS 更新摘要校验')
+
+
+if __name__ == '__main__':
+    main()

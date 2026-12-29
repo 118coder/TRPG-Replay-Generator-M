@@ -171,31 +171,36 @@ async fn pick_save_file(
 async fn update_check() -> updater::UpdateInfo {
     match tauri::async_runtime::spawn_blocking(updater::check).await {
         Ok(info) => info,
-        Err(e) => updater::UpdateInfo {
-            current: updater::current_version(),
-            latest: String::new(),
-            has_update: false,
-            notes: String::new(),
-            install_kind: updater::detect_install_kind(),
-            available: false,
-            asset_name: None,
-            asset_size: None,
-            error: Some(format!("检查更新任务异常: {e}")),
-        },
+        Err(e) => updater::failure(format!("检查更新任务异常 {e}")),
     }
 }
 
-/// 下载当前版本更新并准备自替换；返回后前端应提示即将重启，由宿主退出触发更新器。
+/// 仅准备更新。前端确认工作区仍已保存后才允许退出。
 #[tauri::command]
-async fn update_install() -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(updater::install)
+async fn update_install(ticket: String) -> Result<String, String> {
+    #[cfg(windows)]
+    if let Some(dir) = std::env::current_exe().ok().and_then(|e| e.parent().map(|p| p.join(".webview-slots"))) {
+        // 当前窗口本身持有一个槽。先提示用户，避免下载后才因其他窗口占用而退出。
+        let active = (1..=64).map(|n| dir.join(format!("slot-{n}.lock")))
+            .filter(|p| p.is_file() && try_lock_exclusive(p).is_none())
+            .take(2).count();
+        if active > 1 {
+            return Err("请先保存并关闭其他摸工坊窗口，再点更新。".into());
+        }
+    }
+    tauri::async_runtime::spawn_blocking(move || updater::install(ticket))
         .await
-        .map_err(|e| format!("更新任务异常: {e}"))?
+        .map_err(|e| format!("更新任务异常 {e}"))?
 }
 
-/// 退出应用（更新器脚本在进程退出后完成替换与重启）。
 #[tauri::command]
-async fn update_quit(app: tauri::AppHandle) { app.exit(0); }
+fn update_quit(app: tauri::AppHandle, cancel: bool) -> Result<(), String> {
+    updater::finish(cancel)?;
+    if !cancel {
+        app.exit(0);
+    }
+    Ok(())
+}
 
 /// 当前产品版本 / 运行形态。
 #[tauri::command]
@@ -205,6 +210,8 @@ fn update_state() -> serde_json::Value {
         "installKind": updater::detect_install_kind(),
     })
 }
+
+struct RuntimeGuard { _handle: Option<std::fs::File> }
 
 struct InstanceSlot {
     index: usize,
@@ -447,6 +454,8 @@ fn main() {
         .setup(move |app| {
             let exe = std::env::current_exe()?;
             let dir = exe.parent().ok_or("无法定位程序目录")?;
+            let runtime_guard = updater::runtime_guard(dir)?;
+            app.manage(RuntimeGuard { _handle: runtime_guard });
             let resource = app.path().resource_dir()?;
             // 单文件版把工程与内嵌前端缓存都放在本机应用数据目录，exe 旁边不产生任何附属文件夹。
             let mut data = {
@@ -482,7 +491,9 @@ fn main() {
                 .into_iter().find(|p| p.join("index.html").is_file()).ok_or("找不到 frontend/index.html")?;
             // 随包内置的 FFmpeg：单文件版在缓存目录，便携版在 exe 同级，安装包在 Tauri resources。
             // 在启动服务线程前写入环境变量，服务端与内核的所有 ffmpeg/ffprobe 调用都会优先用它。
-            let mut tool_dirs = vec![
+            let tool_dirs = [
+                #[cfg(feature = "embedded-frontend")]
+                tools,
                 dir.to_path_buf(),
                 dir.join("resources"),
                 resource.clone(),
@@ -490,8 +501,6 @@ fn main() {
                 resource.join("_up_/resources"),
                 resource.join("_up_"),
             ];
-            #[cfg(feature = "embedded-frontend")]
-            tool_dirs.insert(0, tools);
             for (env_name, file_name) in [("MW_FFMPEG", "ffmpeg.exe"), ("MW_FFPROBE", "ffprobe.exe")] {
                 if std::env::var_os(env_name).is_none() {
                     if let Some(p) = tool_dirs.iter().map(|d| d.join(file_name)).find(|p| p.is_file()) {

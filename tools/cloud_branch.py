@@ -30,6 +30,7 @@ if __package__:
     from .builtin_portraits import PORTRAITS, RETIRED, verify
 else:
     from builtin_portraits import PORTRAITS, RETIRED, verify
+FILES += ['tools/demo_patch.py', 'tools/test_demo_patch.py', 'src-tauri/src/updater/patch.rs', 'src-tauri/src/updater/tests.rs', 'src-tauri/src/updater/apply.ps1']
 FILES += list(PORTRAITS) + ['tools/builtin_portraits.py', 'tools/test_round92_layout.py','tools/test_round92_guide.py','tools/test_round92_battle.py','tools/test_round97_battle.py','tools/test_round98_battle.py','tools/test_round99_battle.py','tools/test_round101_battle.py','tools/test_round102_battle.py','tools/test_round104_battle.py','tools/test_round105_battle.py','tools/test_round106_battle.py','tools/test_round108_battle.py','tools/test_round109_recovery.py','tools/test_round111_recovery_pack.py','tools/test_round112_project_guard.py','tools/test_round113_disk_backups.py','tools/test_round116_portable_export.py','tools/test_round156_project_bundle.py','tools/test_round157_conflict_footer.py','tools/test_round92_gestures.py','tools/test_guide_content.py','tools/demo_hot_update.py']
 BUILTIN = ['src-tauri/icons/icon.ico']
 TEXT_SUFFIXES = {'.rs', '.toml', '.md', '.txt', '.js', '.mjs', '.css', '.html', '.json', '.svg', '.yml', '.yaml'}

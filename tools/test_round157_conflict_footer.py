@@ -22,6 +22,12 @@ def check(p, url, root):
     p.set_viewport_size({'width': 1280, 'height': 800})
     p.locator('#homeUpdateStrip').click()
     p.wait_for_selector('#changelogView')
+    version = p.locator('#homeVersion').text_content()
+    assert p.locator('#changelogView .cl-ver-chip').inner_text() == version
+    assert p.locator('#clList .cl-now').count() == 1
+    assert p.locator('#clList .cl-group-head:has(.cl-now) b').inner_text() == version
+    assert p.locator('#clArticle h1').inner_text().startswith(version + ' ')
+    assert p.locator('#clArticle .cl-sec li').count() > 0
     p.keyboard.press('Escape')
     p.wait_for_selector('#changelogView', state='detached')
     for state, label in [('offline','未上线'), ('unavailable','检测失败'), ('online','已上线')]:

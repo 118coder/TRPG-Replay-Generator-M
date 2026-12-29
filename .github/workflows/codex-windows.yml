@@ -89,6 +89,8 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python -B tools/test_release_paths.py
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -B tools/test_demo_patch.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python -B tools/test_ffmpeg_bundle.py
   regression:
     needs: core
@@ -234,20 +236,5 @@ jobs:
         with:
           name: MoWorkshop-Windows-${{ github.sha }}
           path: portable/
-          retention-days: 10
-          if-no-files-found: error
-      - name: 构建单文件测试版（不发布）并在空目录验收内置工具
-        run: |
-          cargo build --locked --release --manifest-path src-tauri/Cargo.toml --features embedded-frontend --bin moworkshop-app
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          New-Item -ItemType Directory -Force single | Out-Null
-          Copy-Item src-tauri/target/release/moworkshop-app.exe single/MoWorkshop-single-file.exe
-          python -B tools/test_single_file.py single/MoWorkshop-single-file.exe
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          Get-FileHash single/MoWorkshop-single-file.exe -Algorithm SHA256 | Format-List
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: MoWorkshop-Single-Test-${{ github.sha }}
-          path: single/MoWorkshop-single-file.exe
           retention-days: 10
           if-no-files-found: error

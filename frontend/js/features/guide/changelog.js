@@ -222,7 +222,7 @@
           <button type="button" class="cl-back" id="clCloseBtn">${ico('back', 14)}<span>返回首页</span></button>
           <span class="cl-sep"></span>
           <span class="cl-brand">${ico('doc', 16)}<b>更新公告</b></span>
-          <span class="cl-ver-chip">${esc(data.versions?.[0]?.version || 'v0.2.0')}</span>
+          <span class="cl-ver-chip">${esc(data.versions?.[0]?.version || 'v' + MW.PRODUCT_VERSION)}</span>
         </div>
         <div class="cl-searchbox">${ico('search', 14)}<input id="clSearch" type="search" placeholder="搜索本篇公告…" aria-label="搜索本篇公告"></div>
       </header>

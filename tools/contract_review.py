@@ -7,6 +7,7 @@
 
 用法：python tools/contract_review.py
 """
+import json
 import re
 import sys
 from pathlib import Path
@@ -1588,7 +1589,18 @@ ok("维护文档与技能写明「实现功能先走最短路径」：简单高�
    and "实现功能先走最短路径" in read(ROOT / "skills" / "moworkshop-maintenance" / "references" / "development-testing-release.md")
    and "不许把复杂度转嫁给用户" in read(ROOT / "docs" / "本机恢复点与错误恢复.md"))
 
-ok("Demo 0.2.0 统一契约：四处版本号一致 + 默认 echo 皮肤 + AVG 纯视频定位 + perf-stage 收口",
+app_version = json.loads(_raw(ROOT / "src-tauri" / "tauri.conf.json"))["version"]
+changelog = json.loads(_raw(ROOT / "frontend" / "guide" / "zh-CN" / "changelog.json"))
+versions = changelog["versions"]
+ok("更新公告：当前版本唯一且置顶，版本号与桌面包一致，摘要和正文非空",
+   bool(versions) and changelog.get("latestVersion") == versions[0].get("version") == "v" + app_version
+   and [i for i, v in enumerate(versions) if v.get("current")] == [0]
+   and len({v["version"] for v in versions}) == len(versions)
+   and bool(versions[0].get("summary", "").strip()) and bool(versions[0].get("entries"))
+   and all(e.get("sections") for e in versions[0]["entries"]),
+   "请同步 frontend/guide/zh-CN/changelog.json 和 src-tauri/tauri.conf.json")
+
+ok("Demo 统一契约：四处版本号一致 + 默认 echo 皮肤 + AVG 纯视频定位 + perf-stage 收口",
    (lambda: (
        (lambda core_v, cargo_v, tauri_cargo_v, tauri_conf_v: (
            re.fullmatch(r"\d+\.\d+\.\d+", core_v or "") is not None
@@ -1597,7 +1609,7 @@ ok("Demo 0.2.0 统一契约：四处版本号一致 + 默认 echo 皮肤 + AVG �
            (re.search(r"MW\.PRODUCT_VERSION\s*=\s*'([^']+)'", _raw(ROOT / "frontend" / "js" / "core.js")) or [None, ""])[1],
            (re.search(r'\[workspace\.package\]\s*\r?\nversion\s*=\s*"([^"]+)"', _raw(ROOT / "Cargo.toml")) or [None, ""])[1],
            (re.search(r'\[package\]\s*\r?\nname\s*=\s*"moworkshop-app"\s*\r?\nversion\s*=\s*"([^"]+)"', _raw(ROOT / "src-tauri" / "Cargo.toml")) or [None, ""])[1],
-           (re.search(r'"version"\s*:\s*"([^"]+)"', _raw(ROOT / "src-tauri" / "tauri.conf.json")) or [None, ""])[1],
+           app_version,
        )
        and 'default: "echo"' in _raw(ROOT / "frontend" / "skins" / "index.js")
        and not (ROOT / "frontend" / "js" / "dubbing.js").exists()
