@@ -2303,6 +2303,7 @@
         if(!S.sound)restart();
         return;
       }
+      unlock();
       // 从静止画面点播放也要播当前句，正常暂停则接回同一条录音，不要从头重复。
       const seg=MW.segAt(S.time);
       if(current&&Math.abs(lastFrame-S.time)>.1)restart();

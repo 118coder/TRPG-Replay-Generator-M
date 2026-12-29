@@ -116,6 +116,13 @@ def test_portable(browser, url1, projects1, url2, projects2, work):
     idle(page2)
     saved = page2.evaluate("async()=>{const disk=await MW.api.load('便携测试','',true);return {rgl:disk.doc.rgl,projects:(await MW.api.projects()).projects.map(p=>p.name)}}")
     assert 'PORTABLE-116-EDIT' in saved['rgl'] and '便携测试' in saved['projects'], saved
+    reopened = page2.evaluate(r"""async()=>{
+      await MW.replaceProject(()=>MW.api.load('便携测试'));
+      const pattern=MW.S.doc.media.match(/序列\s*=\s*Animation\(filepath='([^']+)'/)[1];
+      const frame=pattern.replace('[0-9]','2');
+      return [pattern, await (await fetch('/api/asset?path='+encodeURIComponent(frame))).text()];
+    }""")
+    assert 'media/序列/' in reopened[0] and not reopened[0].startswith('@/') and reopened[1]=='FRAME-TWO-116', reopened
     # 解压出来的原 .emprojects 仍在原目录；继续编辑保存的是 projects 里的本机副本。
     assert em.is_file() and (Path(projects2) / '便携测试.emprojects').is_file()
     assert not errors, errors

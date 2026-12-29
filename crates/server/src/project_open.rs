@@ -1,17 +1,20 @@
 //! 打开/导入/检视工程文件（`.emprojects` / `.rgpj`）、登记素材根与生成打开响应。
 use super::{
-    canonical, clean_user_path, emproject_bundle_bytes, emproject_bundle_bytes_with_manifest,
-    emproject_bytes_with_manifest, emproject_path, emproject_v3, kernel_build, kernel_summary,
-    load_project_bundle_with_meta, media_links, parse_project_bundle, project_source_path, relink,
-    rgpj, safe_name, write_emproject_atomic, App, ProjectBundle, ProjectDoc, RgpjState,
+    canonical, clean_user_path, emproject_bundle_bytes, emproject_path, emproject_v3, kernel_build,
+    kernel_summary, load_project_bundle_with_meta, media_links, parse_project_bundle,
+    project_session, project_source_path, relink, rgpj, safe_name, write_emproject_atomic, App,
+    ProjectBundle, ProjectDoc, RgpjState,
 };
 use serde_json::{json, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-
-pub(crate) fn import_and_register(app: &App, path: &Path, episode: Option<&str>) -> Result<RgpjState, String> {
-    let bytes = fs::read(path).map_err(|e| format!("读不到工程文件：{}", e))?;
+fn register_echo_bytes(
+    app: &App,
+    path: &Path,
+    episode: Option<&str>,
+    bytes: Vec<u8>,
+) -> Result<RgpjState, String> {
     let text = String::from_utf8(bytes).map_err(|_| {
         "工程文件不是有效的 UTF-8 文本（回声工坊 .rgpj 应为 JSON 文本）".to_string()
     })?;
@@ -19,38 +22,10 @@ pub(crate) fn import_and_register(app: &App, path: &Path, episode: Option<&str>)
     if episode.is_some_and(|v| v != imported.episode) {
         return Err("剧集不存在，请重新读取剧集".into());
     }
-    let mut roots = rgpj::asset_roots(Path::new(&imported.root));
-    // 媒体与剧本/角色立绘里引用的绝对路径，把它们的父目录也纳入只读白名单（只针对本次打开的工程）
-    let mut push_parent = |raw: &str| {
-        let clean_p = clean_user_path(raw);
-        let p = Path::new(&clean_p);
-        if p.is_absolute() {
-            if let Some(parent) = p.parent().filter(|d| d.parent().is_some()) {
-                let buf = parent.to_path_buf();
-                if !roots.contains(&buf) {
-                    roots.push(buf);
-                }
-            }
-        }
-    };
-    if let Ok(media) = moworkshop_kernel::media::parse_media_def(&imported.doc.media) {
-        for m in media {
-            if let Some(fp) = m.s("filepath").or_else(|| m.s("image")) {
-                push_parent(fp);
-            }
-        }
+    for root in rgpj::asset_roots(Path::new(&imported.root)) {
+        add_asset_root(app, &root);
     }
-    for link in media_links::collect(&imported.doc) {
-        push_parent(&link.value);
-    }
-    if let Ok(mut guard) = app.asset_roots.lock() {
-        for r in roots {
-            let c = fs::canonicalize(&r).unwrap_or(r);
-            if !guard.iter().any(|x| x == &c) {
-                guard.push(c);
-            }
-        }
-    }
+    add_doc_asset_roots(app, &imported.doc);
     relink::register(app, &imported.doc);
     // 之后换过别的工程，`@/` 仍要指向最近打开的这个
     if let Ok(mut guard) = app.current_root.lock() {
@@ -169,66 +144,60 @@ pub(crate) fn project_file_stem(filename: &str) -> String {
         .to_string()
 }
 
-pub(crate) fn pick_bundle_episode(bundle: &ProjectBundle, want: Option<&str>) -> Result<String, String> {
-    if let Some(w) = want.map(str::trim).filter(|s| !s.is_empty()) {
-        if bundle.docs.contains_key(w) || bundle.episodes.iter().any(|e| e == w) {
-            return Ok(w.to_string());
-        }
-        return Err(format!("剧集不存在：{w}"));
-    }
-    if !bundle.episode.trim().is_empty() {
-        return Ok(bundle.episode.clone());
-    }
-    Ok(bundle
-        .episodes
-        .first()
-        .cloned()
-        .unwrap_or_else(|| "当前剧本".to_string()))
-}
-
-pub(crate) fn bundle_episode_list(bundle: &ProjectBundle, chosen: &str) -> (String, Vec<String>) {
-    let ep = if chosen.trim().is_empty() {
-        if !bundle.episode.trim().is_empty() {
-            bundle.episode.clone()
-        } else if let Some(first) = bundle.episodes.first() {
-            first.clone()
-        } else {
-            "当前剧本".to_string()
-        }
-    } else {
-        chosen.to_string()
-    };
-    let mut eps = if bundle.episodes.is_empty() {
-        vec![ep.clone()]
-    } else {
-        bundle.episodes.clone()
-    };
-    if !eps.iter().any(|x| x == &ep) {
-        eps.push(ep.clone());
-    }
-    (ep, eps)
+fn pick_bundle_episode(bundle: &ProjectBundle, want: Option<&str>) -> Result<String, String> {
+    let ep = want
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or(&bundle.episode);
+    bundle
+        .docs
+        .contains_key(ep)
+        .then(|| ep.to_owned())
+        .ok_or_else(|| format!("剧集不存在：{ep}"))
 }
 
 /// 判断一份 `.emprojects` 是否是「从回声工坊工程导入」且尚未被用户在摸工坊里改写的副本。
 /// 只刷新这类副本，绝不覆盖用户在摸工坊里真实编辑过的本地工程。
 pub(crate) fn imported_echo_copy(bytes: &[u8]) -> bool {
-    let Ok((text, _)) = emproject_v3::decode_container(bytes) else { return false; };
-    let Ok(value) = serde_json::from_str::<Value>(&text) else { return false; };
+    if !emproject_v3::read_header_bytes(bytes).is_some_and(|h| h["echoImport"] == true) {
+        return false;
+    }
+    let Ok((text, _)) = emproject_v3::decode_container(bytes) else {
+        return false;
+    };
+    let Ok(value) = serde_json::from_str::<Value>(&text) else {
+        return false;
+    };
     let meta = value.get("project").unwrap_or(&value).get("meta");
-    let author = meta.and_then(|m| m.get("author")).and_then(Value::as_str).unwrap_or("");
-    let describe = meta.and_then(|m| m.get("describe")).and_then(Value::as_str).unwrap_or("");
+    let author = meta
+        .and_then(|m| m.get("author"))
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let describe = meta
+        .and_then(|m| m.get("describe"))
+        .and_then(Value::as_str)
+        .unwrap_or("");
     author == "回声工坊工程" && describe.starts_with("从回声工坊工程导入")
 }
 
 /// 重新打开同名回声工程时刷新未改动的导入副本，避免旧副本（旧 scale/pos）遮蔽新读取的工程。
 pub(crate) fn refresh_imported_local_copy(app: &App, hint: &str, bytes: &[u8]) -> bool {
-    if !imported_echo_copy(bytes) { return false; }
+    if !imported_echo_copy(bytes) {
+        return false;
+    }
     let cand = safe_name(hint);
-    if cand.is_empty() || cand == "未命名工程" { return false; }
+    if cand.is_empty() || cand == "未命名工程" {
+        return false;
+    }
     let path = emproject_path(&app.projects, &cand);
-    if !path.is_file() { return false; }
-    let Ok(existing) = fs::read(&path) else { return false; };
-    if existing == bytes || !imported_echo_copy(&existing) { return false; }
+    if !path.is_file() {
+        return false;
+    }
+    let Ok(existing) = fs::read(&path) else {
+        return false;
+    };
+    if existing == bytes || !imported_echo_copy(&existing) {
+        return false;
+    }
     write_emproject_atomic(&app.projects, &cand, bytes).is_ok()
 }
 
@@ -293,22 +262,7 @@ pub(crate) fn save_bundle_copy(
             add_doc_asset_roots(app, d);
         }
         add_doc_asset_roots(app, &bundle.doc);
-        if !bundle.docs.is_empty() {
-            let cur_ep = bundle.episode.clone();
-            if let Some(d) = bundle.docs.get(&cur_ep) {
-                bundle.doc = d.clone();
-            }
-            out = emproject_bundle_bytes_with_manifest(
-                &bundle.doc,
-                &bundle.episode,
-                &bundle.episodes,
-                &bundle.docs,
-                Some(base),
-                Some(&prev_manifest),
-            )?;
-        } else {
-            out = emproject_bytes_with_manifest(&bundle.doc, Some(base), Some(&prev_manifest))?;
-        }
+        out = bundle.encode(Some(base), Some(&prev_manifest))?;
         res.report.with_container(&meta)
     } else {
         let prev_manifest = bundle.manifest.clone();
@@ -355,9 +309,6 @@ pub(crate) fn open_local_bundle_response(
     override_report: Option<emproject_v3::PortabilityReport>,
 ) -> Result<Value, String> {
     let (mut bundle, meta) = load_project_bundle_with_meta(&app.projects, local_name, episode)?;
-    let (ep_out, eps_out) = bundle_episode_list(&bundle, &bundle.episode);
-    bundle.episode = ep_out;
-    bundle.episodes = eps_out;
     let (root, source) = project_source_path(&app.projects, local_name);
     let report = if let Some(r) = override_report {
         r
@@ -378,6 +329,7 @@ pub(crate) fn open_local_bundle_response(
     }
     add_doc_asset_roots(app, &bundle.doc);
     register_active_doc(app, &bundle.doc, &root);
+    project_session::remember(app, local_name, &source, &bundle, false);
     Ok(build_bundle_response(
         local_name,
         &source,
@@ -415,39 +367,45 @@ fn import_portable_library(app: &App, root: &Path) {
     }
 }
 
+#[cfg(test)]
 pub(crate) fn open_emproject_path(
     app: &App,
     path: &Path,
     episode: Option<&str>,
 ) -> Result<Value, String> {
     let bytes = fs::read(path).map_err(|e| format!("读不到工程文件：{e}"))?;
-    let (text, meta) = emproject_v3::decode_container(&bytes)?;
+    open_emproject_bytes(app, path, episode, &bytes)
+}
+
+fn open_emproject_bytes(
+    app: &App,
+    path: &Path,
+    episode: Option<&str>,
+    bytes: &[u8],
+) -> Result<Value, String> {
+    let (text, meta) = emproject_v3::decode_container(bytes)?;
     let mut bundle = parse_project_bundle(&text)?;
     let _ = pick_bundle_episode(&bundle, episode)?;
     let stem = project_file_stem(&path.to_string_lossy());
     let title = bundle.doc.meta.name.clone();
     let proj_dir = canonical(&app.projects).unwrap_or_else(|| app.projects.clone());
     let direct = path.parent().and_then(canonical).as_deref() == Some(proj_dir.as_path())
-        && canonical(&emproject_path(&app.projects, &stem)).as_deref() == canonical(path).as_deref();
+        && canonical(&emproject_path(&app.projects, &stem)).as_deref()
+            == canonical(path).as_deref();
     if direct {
         let local_name = safe_name(&stem);
         return open_local_bundle_response(app, &local_name, episode, "emprojects", None);
     }
-    let portable_dir = path.parent().filter(|p| !p.as_os_str().is_empty()).filter(|p| {
-        p.join("media").is_dir() || p.join("素材索引.json").is_file()
-    });
+    let portable_dir = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .filter(|p| p.join("media").is_dir() || p.join("素材索引.json").is_file());
     if let Some(root) = portable_dir {
         let root = canonical(root).unwrap_or_else(|| root.to_path_buf());
         import_portable_library(app, &root);
         if let Some(want) = episode.filter(|s| !s.trim().is_empty()) {
-            if let Some(doc) = bundle.docs.get(want).cloned() {
-                bundle.doc = doc;
-                bundle.episode = want.to_string();
-            }
+            bundle.select(want)?;
         }
-        let (ep_out, eps_out) = bundle_episode_list(&bundle, &bundle.episode);
-        bundle.episode = ep_out;
-        bundle.episodes = eps_out;
         let manifest = bundle.manifest.clone();
         let res = emproject_v3::auto_resolve_bundle(&mut bundle, &manifest, Some(&root), true);
         emproject_v3::register_resolved(app, &res);
@@ -460,10 +418,14 @@ pub(crate) fn open_emproject_path(
         relink::register(app, &bundle.doc);
         register_active_doc(app, &bundle.doc, &root);
         let local_name = safe_name(&stem);
-        return Ok(build_bundle_response(&local_name, path, &bundle, "emprojects", Some(&report)));
+        project_session::remember(app, &local_name, path, &bundle, true);
+        let mut reply =
+            build_bundle_response(&local_name, path, &bundle, "emprojects", Some(&report));
+        reply["portable"] = json!(true);
+        return Ok(reply);
     }
     let base_dir = path.parent().filter(|p| !p.as_os_str().is_empty());
-    let (local_name, report) = save_bundle_copy(app, &stem, &title, &bytes, base_dir)?;
+    let (local_name, report) = save_bundle_copy(app, &stem, &title, bytes, base_dir)?;
     open_local_bundle_response(app, &local_name, episode, "emprojects", Some(report))
 }
 
@@ -474,8 +436,7 @@ pub(crate) fn inspect_project_path(path: &Path, episode: Option<&str>) -> Result
         "emprojects" => {
             let (text, meta) = emproject_v3::decode_container(&bytes)?;
             let mut bundle = parse_project_bundle(&text)?;
-            let picked = pick_bundle_episode(&bundle, episode)?;
-            let (ep, eps) = bundle_episode_list(&bundle, &picked);
+            let ep = pick_bundle_episode(&bundle, episode)?;
             let manifest_copy = bundle.manifest.clone();
             let res = emproject_v3::auto_resolve_bundle(
                 &mut bundle,
@@ -486,7 +447,7 @@ pub(crate) fn inspect_project_path(path: &Path, episode: Option<&str>) -> Result
             let report = res.report.with_container(&meta);
             Ok(json!({
                 "ok": true, "kind": "emprojects", "title": bundle.doc.meta.name,
-                "episodes": eps, "episode": ep,
+                "episodes": bundle.episodes, "episode": ep,
                 "version": report.version,
                 "portability": report.to_value(),
                 "sourcePath": path.to_string_lossy(),
@@ -505,31 +466,23 @@ pub(crate) fn inspect_project_path(path: &Path, episode: Option<&str>) -> Result
     }
 }
 
-pub(crate) fn open_project_path(app: &App, path: &Path, episode: Option<&str>) -> Result<Value, String> {
+pub(crate) fn open_project_path(
+    app: &App,
+    path: &Path,
+    episode: Option<&str>,
+) -> Result<Value, String> {
     let bytes = fs::read(path).map_err(|e| format!("读不到工程文件：{e}"))?;
     let kind = project_kind_name(&bytes, &path.to_string_lossy());
     match kind {
-        "emprojects" => open_emproject_path(app, path, episode),
+        "emprojects" => open_emproject_bytes(app, path, episode, &bytes),
         "rgpj" => {
-            let state = import_and_register(app, path, episode)?;
+            let state = register_echo_bytes(app, path, episode, bytes)?;
             let doc = app
                 .last
                 .lock()
                 .ok()
                 .and_then(|g| g.doc.clone())
                 .unwrap_or_default();
-            // 直接按路径打开 .rgpj 时同步刷新同名未改动的导入副本，避免项目列表里的旧副本遮住新 scale/pos
-            if let Ok(text) = String::from_utf8(bytes.clone()) {
-                let mut docs = std::collections::BTreeMap::new();
-                for ep in &state.episodes {
-                    if let Ok(r) = rgpj::import_rgpj(&text, &path.to_string_lossy(), Some(ep)) {
-                        docs.insert(ep.clone(), r.doc);
-                    }
-                }
-                if let Ok(local_bytes) = emproject_bundle_bytes(&doc, &state.episode, &state.episodes, &docs) {
-                    let _ = refresh_imported_local_copy(app, &project_file_stem(&path.to_string_lossy()), &local_bytes);
-                }
-            }
             let b = kernel_build(&doc);
             Ok(json!({
                 "ok": true, "kind": "rgpj", "doc": doc, "summary": kernel_summary(&b),
@@ -543,24 +496,29 @@ pub(crate) fn open_project_path(app: &App, path: &Path, episode: Option<&str>) -
 }
 
 /// 只读读取工程某一集（批量导出用），不切换 app.rgpj / app.last / app.current_root。
-pub(crate) fn read_project_path(app: &App, path: &Path, episode: Option<&str>) -> Result<Value, String> {
+pub(crate) fn read_project_path(
+    app: &App,
+    path: &Path,
+    episode: Option<&str>,
+) -> Result<Value, String> {
     let bytes = fs::read(path).map_err(|e| format!("读不到工程文件：{e}"))?;
     let kind = project_kind_name(&bytes, &path.to_string_lossy());
     match kind {
         "emprojects" => {
             let (text, _meta) = emproject_v3::decode_container(&bytes)?;
             let mut bundle = parse_project_bundle(&text)?;
-            let picked = pick_bundle_episode(&bundle, episode)?;
-            if let Some(d) = bundle.docs.get(&picked).cloned() {
-                bundle.doc = d;
-            }
-            let (ep, eps) = bundle_episode_list(&bundle, &picked);
+            let ep = pick_bundle_episode(&bundle, episode)?;
+            bundle.select(&ep)?;
+            let manifest = bundle.manifest.clone();
+            let res =
+                emproject_v3::auto_resolve_bundle(&mut bundle, &manifest, path.parent(), true);
+            emproject_v3::register_resolved(app, &res);
             add_doc_asset_roots(app, &bundle.doc);
             relink::register(app, &bundle.doc);
             let b = kernel_build(&bundle.doc);
             Ok(json!({
                 "ok": true, "kind": "emprojects", "doc": bundle.doc, "summary": kernel_summary(&b),
-                "diagnostics": b.diagnostics, "episodes": eps,
+                "diagnostics": b.diagnostics, "episodes": bundle.episodes,
                 "episode": ep, "sourcePath": path.to_string_lossy(),
                 "title": bundle.doc.meta.name,
             }))
@@ -611,21 +569,22 @@ pub(crate) fn open_project_bytes(
             "emprojects" => {
                 let (text, meta) = emproject_v3::decode_container(bytes)?;
                 let mut bundle = parse_project_bundle(&text)?;
-                let picked = pick_bundle_episode(&bundle, episode)?;
-                let (ep, eps) = bundle_episode_list(&bundle, &picked);
+                let ep = pick_bundle_episode(&bundle, episode)?;
                 let manifest_copy = bundle.manifest.clone();
-                let res = emproject_v3::auto_resolve_bundle(&mut bundle, &manifest_copy, None, false);
+                let res =
+                    emproject_v3::auto_resolve_bundle(&mut bundle, &manifest_copy, None, false);
                 let report = res.report.with_container(&meta);
                 Ok(json!({
                     "ok": true, "kind": "emprojects", "title": bundle.doc.meta.name,
-                    "episodes": eps, "episode": ep, "filename": filename,
+                    "episodes": bundle.episodes, "episode": ep, "filename": filename,
                     "version": report.version,
                     "portability": report.to_value(),
                 }))
             }
             _ => {
-                let text = String::from_utf8(bytes.to_vec())
-                    .map_err(|_| "工程文件不是有效的 UTF-8 文本（.rgpj 应为 JSON 文本）".to_string())?;
+                let text = String::from_utf8(bytes.to_vec()).map_err(|_| {
+                    "工程文件不是有效的 UTF-8 文本（.rgpj 应为 JSON 文本）".to_string()
+                })?;
                 let r = rgpj::import_rgpj(&text, filename, episode)?;
                 Ok(json!({
                     "ok": true, "kind": "rgpj", "title": r.doc.meta.name,
@@ -644,38 +603,10 @@ pub(crate) fn open_project_bytes(
     }
     let text = String::from_utf8(bytes.to_vec())
         .map_err(|_| "工程文件不是有效的 UTF-8 文本（.rgpj 应为 JSON 文本）".to_string())?;
-    let imported = rgpj::import_rgpj(&text, filename, None)?;
-    let episodes = imported.episodes.clone();
-    let current_ep = if let Some(w) = episode.map(str::trim).filter(|s| !s.is_empty()) {
-        if episodes.iter().any(|e| e == w) {
-            w.to_string()
-        } else {
-            return Err(format!("剧集不存在：{w}"));
-        }
-    } else if !imported.episode.is_empty() {
-        imported.episode.clone()
-    } else {
-        episodes.first().cloned().unwrap_or_else(|| "剧本".to_string())
-    };
-    let mut docs = std::collections::BTreeMap::new();
-    for name in &episodes {
-        let doc = rgpj::import_rgpj(&text, filename, Some(name))
-            .map(|r| r.doc)
-            .unwrap_or_else(|_| imported.doc.clone());
-        docs.insert(name.clone(), doc);
-    }
-    let doc = docs.get(&current_ep).cloned().unwrap_or_else(|| imported.doc.clone());
-    let out_eps: Vec<String> = if episodes.is_empty() {
-        vec![current_ep.clone()]
-    } else {
-        episodes
-    };
-    let out_docs = if docs.is_empty() {
-        std::collections::BTreeMap::from([(current_ep.clone(), doc.clone())])
-    } else {
-        docs
-    };
-    let bytes = emproject_bundle_bytes(&doc, &current_ep, &out_eps, &out_docs)?;
+    let b = project_session::echo_bundle(&text, filename, episode)?;
+    let bytes = emproject_bundle_bytes(&b.doc, &b.episode, &b.episodes, &b.docs)?;
+    let doc = b.doc;
+    let current_ep = b.episode;
     let local_name = write_local_project_bytes(app, &stem, &doc.meta.name, &bytes)?;
     open_local_bundle_response(app, &local_name, Some(&current_ep), "rgpj", None)
 }

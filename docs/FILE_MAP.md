@@ -1225,3 +1225,13 @@
 | `frontend/js/{gpu-mode,preferences,avg-studio,workbench,stage,panels,editor}.js`、`features/avg-studio/{tree-view,preview-view}.js` | domain/controller | 惰性 GPU 探测（消除冷开设置 400ms+ 主线程卡顿）、AVG 去双渲染与 `#avgMirror` 画布复用及树/页签 HTML 记忆、`workbench.js` 样式先读与 tab 滚动延后 rAF 及尺寸防重、`stage.js` 隐藏早退、`panels.js` 缩略图跳过重分配、`editor.js` 批量高度与 `marginBottom` 缓存 | `ui_a11y.py` 11/11、`contract_review.py` 第 153 轮 |
 | `Cargo.toml`、`tools/build_rules.py`、`crates/server/src/{perf_support,http_transport,lib}.rs`、`frontend/index.html`、`frontend/js/{kernel-rules,core,editor,timeline,avg-studio,workbench,lens-pixels}.js` | build/infra/core | **第 154 轮**：`[profile.wasm-release]`（`opt-level=3`/`lto=true`/`panic="abort"`，兼顾热路径算力与 fat LTO；注：曾试 `opt-level="z"` 虽减 28.8% 体积但使热路径基准降至 0.57–0.74×，已回调至 `opt-level=3`）；`<head>` 并行预取 WASM/演出目录/规则修订号；`/api/perf/catalog` 预序列化 JSON + 强 `ETag`/`304`（热启总传输 20 KB）；后台预热关键静态文件 RAM 缓存；`workbench` 非 pro 不调 `Stage.resize`、`editor`/`timeline`/`avg` 输入键记忆与延后布局测量（`stage` 切换 6–7ms、`avg` 复切 62ms）；`lens-pixels.js` 重构为单共享 WebGL2 上下文 + LRU 输入纹理 + 按模式 GLSL 分支切片编译（消除演出编辑 10.7s 链接阻塞） | `test_kernel_rules.mjs`、`test_stage_coordinates.py`、`test_shaders_and_fx.py`、`contract_review.py` 第 154 轮 |
 | `frontend/js/features/composer/fx-console.js`、`frontend/js/{composer,panels}.js` | feature/controller | **第 155 轮**：FX Console `initials()` 前置缓存 + `resolveEntries(cat)` 索引复用 + 空闲预热（二开 450ms→5ms，首开亦预热）；`composer.js::paintTemplateCards()` 与 `panels.js::redrawLibCanvases()` 改为 `requestAnimationFrame` 分帧渐进绘制（`lib:scene` +1rAF 从 692ms 降至 66ms） | `bench_all_components.py`、`contract_review.py` 第 155 轮 |
+
+## 第 156 轮 · 多剧本工程与首屏（2026-12-29）
+
+| 位置 | 职责与验证 |
+|---|---|
+| `crates/server/src/project_session.rs`（新增） | 工程来源和操作意图、同进程读写锁、从可信来源取全本、合并本次编辑、生成保存/导出/打包快照；调用 `project_store.rs` 和 `project_open.rs`，不反向依赖界面。 |
+| `crates/server/src/{project_store,project_open,relink,media_links,package,mcp}.rs` | 旧稿升级、v3 分集目录/正文校验、改名备份和回滚、便携原地切集及序列重链、全本归集和彩排、工具另存；命令行显式来源由 `crates/cli/src/main.rs` 绑定。 |
+| `crates/kernel/src/features/rgpj/{import,export}.rs` | 共享表只转换一次，逐集转换正文、行扩展和标记，`rgpj.rs` 导出接口。 |
+| `frontend/index.html`、`frontend/js/{core,main,project-home,stage,dialogs,infra/http}.js`、`features/{echo-normal/episodes,dialogs/project-extra}.js` | 提前发起首屏数据、一次性消费索引、声音按需解锁；传来源与当前稿，成功后更新界面；不在 JS 拼工程。 |
+| `tools/test_round156_project_bundle.py`（新增）、`test_round112_project_guard.py`、`test_round116_portable_export.py` | 隔离 Edge、两台本机服务，真改名、另存、冲突、跨库往返、原件不变与序列重开；登记在 `cloud_branch.py` 和 `cloud_regression.py` 的 `ui` 组。 |

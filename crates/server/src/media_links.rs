@@ -328,7 +328,7 @@ fn commands(text: &str, out: &mut Vec<Link>) {
         }
     }
 }
-const WORKSPACE: &str = "\n[mw-edit-workspace-v1]\n";
+pub(super) const WORKSPACE: &str = "\n[mw-edit-workspace-v1]\n";
 fn workspace(doc: &ProjectDoc) -> Option<(String, serde_json::Value)> {
     let (prefix, raw) = doc.meta.describe.rsplit_once(WORKSPACE)?;
     if raw.len() > 12 * 1024 * 1024 {

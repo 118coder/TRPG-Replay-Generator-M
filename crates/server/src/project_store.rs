@@ -8,7 +8,6 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-
 const EMPROJECT_EXT: &str = "emprojects";
 
 /// 单个工程文件：`projects/<safe_name>.emprojects`。
@@ -67,43 +66,17 @@ pub(crate) fn emproject_header(bytes: &[u8]) -> Option<Value> {
     emproject_v3::read_header_bytes(bytes)
 }
 
+#[cfg(test)]
 pub(crate) fn emproject_bytes_with_manifest(
     doc: &ProjectDoc,
     base_dir: Option<&Path>,
     prev_manifest: Option<&[emproject_v3::AssetEntry]>,
 ) -> Result<Vec<u8>, String> {
-    let normalized = normalize_project_doc(doc.clone());
-    let manifest = emproject_v3::build_asset_manifest(
-        std::iter::once(&normalized),
-        base_dir,
-        prev_manifest,
-    );
-    let has_manifest = !manifest.is_empty();
-    let payload = json!({
-        "format": "emprojects",
-        "version": 3,
-        "encoding": "gzip",
-        "episode": "",
-        "episodes": [],
-        "project": emproject_shared(&normalized),
-        "doc": { "rgl": normalized.rgl, "overrides": normalized.overrides },
-        "assetManifest": manifest,
-    });
-    let header = json!({
-        "format": "emprojects",
-        "version": 3,
-        "encoding": "gzip",
-        "title": normalized.meta.name,
-        "episode": "",
-        "episodes": [],
-        "episodeCount": 0,
-        "hasScript": !normalized.rgl.trim().is_empty(),
-        "assetCount": manifest.len(),
-        "portable": true,
-    });
-    encode_emproject_container(&payload, &header, has_manifest)
+    let bundle = ProjectBundle::single(doc.clone(), DEFAULT_EPISODE);
+    bundle.encode(base_dir, prev_manifest)
 }
 
+#[cfg(test)]
 pub(crate) fn emproject_bytes(doc: &ProjectDoc) -> Result<Vec<u8>, String> {
     emproject_bytes_with_manifest(doc, None, None)
 }
@@ -118,192 +91,244 @@ pub(crate) struct ProjectBundle {
     pub(crate) manifest: Vec<emproject_v3::AssetEntry>,
 }
 
-fn v2_episode_doc(shared: &ProjectDoc, item: &Value) -> ProjectDoc {
+pub(crate) const DEFAULT_EPISODE: &str = "剧本";
+
+fn v2_episode_doc(shared: &ProjectDoc, item: &Value) -> Result<ProjectDoc, String> {
     let mut doc = shared.clone();
-    if let Some(rgl) = item.get("rgl").and_then(Value::as_str) {
-        doc.rgl = rgl.to_string();
-    }
+    doc.rgl = item
+        .get("rgl")
+        .and_then(Value::as_str)
+        .ok_or("缺少剧本正文")?
+        .to_owned();
     if let Some(ov) = item.get("overrides") {
-        if let Ok(v) = serde_json::from_value(ov.clone()) {
-            doc.overrides = v;
+        doc.overrides =
+            serde_json::from_value(ov.clone()).map_err(|e| format!("分集设置损坏：{e}"))?;
+    }
+    if let Some(workspace) = item.get("workspace") {
+        let raw = workspace.as_str().ok_or("独立编排无效")?;
+        doc.meta.describe.push_str(super::media_links::WORKSPACE);
+        doc.meta.describe.push_str(raw);
+    }
+    Ok(doc)
+}
+
+pub(crate) fn validate_order(order: &[String]) -> Result<(), String> {
+    let mut seen = HashSet::new();
+    for ep in order {
+        if ep.trim().is_empty()
+            || ep.trim() != ep
+            || ep.contains(['\r', '\n', '\t'])
+            || !seen.insert(ep)
+        {
+            return Err(format!("剧本名为空、含首尾空白或重复：{ep:?}"));
         }
     }
-    normalize_project_doc(doc)
+    Ok(())
+}
+
+impl ProjectBundle {
+    pub(crate) fn single(doc: ProjectDoc, episode: &str) -> Self {
+        let ep = episode.to_owned();
+        Self {
+            episode: ep.clone(),
+            episodes: vec![ep.clone()],
+            docs: [(ep, doc.clone())].into(),
+            doc,
+            ..Self::default()
+        }
+    }
+    pub(crate) fn select(&mut self, episode: &str) -> Result<(), String> {
+        self.doc = self
+            .docs
+            .get(episode)
+            .ok_or_else(|| format!("剧集不存在：{episode}"))?
+            .clone();
+        self.episode = episode.to_owned();
+        Ok(())
+    }
+    pub(crate) fn encode(
+        &self,
+        base: Option<&Path>,
+        prev: Option<&[emproject_v3::AssetEntry]>,
+    ) -> Result<Vec<u8>, String> {
+        emproject_bundle_bytes_with_manifest(
+            &self.doc,
+            &self.episode,
+            &self.episodes,
+            &self.docs,
+            base,
+            prev,
+        )
+    }
 }
 
 pub(crate) fn parse_project_bundle(text: &str) -> Result<ProjectBundle, String> {
     let value: Value = serde_json::from_str(text.trim_start_matches('\u{feff}'))
-        .map_err(|e| format!("工程文件损坏：{}", e))?;
-    let version = value.get("version").and_then(Value::as_u64).unwrap_or(1);
-    let mut docs = std::collections::BTreeMap::new();
-    let (doc, episode, raw_order) = if version >= 2 && value.get("project").is_some() {
-        let shared: ProjectDoc = serde_json::from_value(
-            value.get("project").cloned().unwrap_or(Value::Null),
-        )
-        .map_err(|e| format!("工程文件损坏：{}", e))?;
-        let shared = normalize_project_doc(shared);
-        if let Some(map) = value.get("docs").and_then(Value::as_object) {
-            for (name, item) in map {
-                if item.is_object() {
-                    docs.insert(name.clone(), v2_episode_doc(&shared, item));
-                }
-            }
-        }
-        let fallback = value
-            .get("doc")
-            .filter(|v| v.is_object())
-            .map(|item| v2_episode_doc(&shared, item))
-            .unwrap_or(shared);
-        let ep = value
-            .get("episode")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_string();
-        let order: Vec<String> = value
-            .get("episodes")
-            .and_then(Value::as_array)
-            .map(|a| {
-                a.iter()
-                    .filter_map(|v| v.as_str().map(str::to_string))
-                    .collect()
-            })
-            .unwrap_or_default();
-        (fallback, ep, order)
-    } else {
-        let raw = value.get("doc").unwrap_or(&value);
-        let doc = normalize_project_doc(
-            serde_json::from_value(raw.clone()).map_err(|e| format!("工程文件损坏：{}", e))?,
-        );
-        if let Some(map) = value.get("docs").and_then(Value::as_object) {
-            for (name, item) in map {
-                if let Ok(d) = serde_json::from_value::<ProjectDoc>(item.clone()) {
-                    docs.insert(name.clone(), normalize_project_doc(d));
-                }
-            }
-        }
-        let raw_order: Vec<String> = value
-            .get("episodes")
-            .and_then(Value::as_array)
-            .map(|a| {
-                a.iter()
-                    .filter_map(|v| v.as_str().map(str::to_string))
-                    .collect()
-            })
-            .unwrap_or_default();
-        let episode = value
-            .get("episode")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_string();
-        (doc, episode, raw_order)
+        .map_err(|e| format!("工程文件损坏：{e}"))?;
+    let version = match value.get("version") {
+        Some(v) => v.as_u64().ok_or("工程版本无效")?,
+        None => 1,
     };
-    let mut episode = episode;
-    if !episode.is_empty() {
-        docs.entry(episode.clone()).or_insert_with(|| doc.clone());
+    if !(1..=3).contains(&version) {
+        return Err(format!("不支持的工程版本：{version}"));
     }
-    let mut episodes = Vec::new();
-    let keys: Vec<String> = docs.keys().cloned().collect();
-    for name in raw_order.into_iter().chain(keys) {
-        if docs.contains_key(&name) && !episodes.iter().any(|x| x == &name) {
-            episodes.push(name);
+    let shared = if version >= 2 {
+        Some(normalize_project_doc(
+            serde_json::from_value(value.get("project").ok_or("缺少共享工程区")?.clone())
+                .map_err(|e| format!("共享工程区损坏：{e}"))?,
+        ))
+    } else {
+        None
+    };
+    let mut episodes: Vec<String> = match value.get("episodes") {
+        None => vec![],
+        Some(list) => serde_json::from_value(list.clone()).map_err(|_| "工程剧本目录无效")?,
+    };
+    let mut episode = match value.get("episode") {
+        Some(v) => v.as_str().ok_or("当前剧本名无效")?.to_owned(),
+        None => String::new(),
+    };
+    let parse = |item: &Value| -> Result<ProjectDoc, String> {
+        if let Some(d) = &shared {
+            return v2_episode_doc(d, item);
         }
+        if !item.get("rgl").is_some_and(Value::is_string) {
+            return Err("缺少剧本正文".into());
+        }
+        serde_json::from_value(item.clone())
+            .map(normalize_project_doc)
+            .map_err(|e| e.to_string())
+    };
+    let mut docs = std::collections::BTreeMap::new();
+    if let Some(map) = value.get("docs") {
+        for (name, item) in map.as_object().ok_or("工程分集表无效")? {
+            docs.insert(
+                name.clone(),
+                parse(item).map_err(|e| format!("剧本「{name}」损坏：{e}"))?,
+            );
+            if value.get("episodes").is_none() || (version == 1 && !episodes.contains(name)) {
+                episodes.push(name.clone());
+            }
+        }
+        // 早期 v1 有把当前集单放在 doc、其余集放在 docs 的写法。只接受明确配对的真实正文。
+        if version == 1 && !episode.is_empty() && !docs.contains_key(&episode) {
+            if let Some(item) = value.get("doc") {
+                docs.insert(episode.clone(), parse(item)?);
+                if !episodes.contains(&episode) {
+                    episodes.push(episode.clone());
+                }
+            }
+        }
+        if docs.is_empty() {
+            return Err("工程分集表为空，请从备份恢复".into());
+        }
+    } else {
+        // 只有确实是旧单稿才可升级；绝不拿当前稿冒充缺失的其他集。
+        if episodes.len() > 1 {
+            return Err("多剧本工程缺少分集表，请从备份恢复".into());
+        }
+        if episode.is_empty() {
+            episode = episodes
+                .first()
+                .cloned()
+                .unwrap_or_else(|| DEFAULT_EPISODE.into());
+        }
+        if episodes.is_empty() {
+            episodes.push(episode.clone());
+        }
+        let item = value.get("doc").unwrap_or(&value);
+        docs.insert(episode.clone(), parse(item)?);
     }
-    if episode.is_empty() && !episodes.is_empty() {
+    validate_order(&episodes)?;
+    if docs.len() != episodes.len() || episodes.iter().any(|n| !docs.contains_key(n)) {
+        return Err("工程剧本目录与正文不一致，请从备份恢复".into());
+    }
+    if episode.is_empty() {
         episode = episodes[0].clone();
     }
-    let current = if !episode.is_empty() {
-        docs.get(&episode).cloned().unwrap_or(doc)
-    } else {
-        doc
-    };
-    let manifest = emproject_v3::parse_manifest(&value);
+    let doc = docs.get(&episode).ok_or("当前剧本不在工程中")?.clone();
     Ok(ProjectBundle {
-        doc: current,
+        doc,
         episode,
         episodes,
         docs,
-        manifest,
+        manifest: emproject_v3::parse_manifest(&value),
     })
 }
 
 pub(crate) fn emproject_bundle_bytes_with_manifest(
     doc: &ProjectDoc,
     episode: &str,
-    episodes: &[String],
+    order: &[String],
     docs: &std::collections::BTreeMap<String, ProjectDoc>,
     base_dir: Option<&Path>,
     prev_manifest: Option<&[emproject_v3::AssetEntry]>,
 ) -> Result<Vec<u8>, String> {
-    let normalized = normalize_project_doc(doc.clone());
-    let current_ep = if episode.trim().is_empty() {
-        "剧本".to_string()
-    } else {
-        episode.trim().to_string()
-    };
-    let mut all_docs = docs.clone();
-    all_docs.insert(current_ep.clone(), normalized.clone());
-    let mut order: Vec<String> = Vec::new();
-    for name in episodes
-        .iter()
-        .map(String::as_str)
-        .chain(std::iter::once(current_ep.as_str()))
+    encode_bundle(doc, episode, order, docs, base_dir, prev_manifest, false)
+}
+
+fn encode_bundle(
+    doc: &ProjectDoc,
+    episode: &str,
+    order: &[String],
+    docs: &std::collections::BTreeMap<String, ProjectDoc>,
+    base_dir: Option<&Path>,
+    prev_manifest: Option<&[emproject_v3::AssetEntry]>,
+    echo_import: bool,
+) -> Result<Vec<u8>, String> {
+    validate_order(order)?;
+    if !docs.contains_key(episode)
+        || order.len() != docs.len()
+        || order.iter().any(|ep| !docs.contains_key(ep))
     {
-        if !name.is_empty()
-            && all_docs.contains_key(name)
-            && !order.iter().any(|x| x == name)
-        {
-            order.push(name.to_string());
-        }
+        return Err("工程剧本不完整，已停止写入".into());
     }
-    for name in all_docs.keys() {
-        if !order.iter().any(|x| x == name) {
-            order.push(name.clone());
-        }
-    }
+    let mut normalized = normalize_project_doc(doc.clone());
     let mut ep_docs = serde_json::Map::new();
-    let mut normalized_docs: Vec<ProjectDoc> = Vec::with_capacity(order.len());
     let mut has_script = false;
-    for name in &order {
-        if let Some(d) = all_docs.get(name) {
-            let d = normalize_project_doc(d.clone());
-            if !d.rgl.trim().is_empty() {
-                has_script = true;
-            }
-            ep_docs.insert(
-                name.clone(),
-                json!({ "rgl": d.rgl, "overrides": d.overrides }),
-            );
-            normalized_docs.push(d);
+    let marker = super::media_links::WORKSPACE;
+    // 编排草稿随各集走，普通说明仍共享。单集文件沿用 doc 形状，保留旧 CLI 兼容性。
+    if order.len() > 1 {
+        if let Some((prefix, _)) = normalized.meta.describe.rsplit_once(marker) {
+            normalized.meta.describe = prefix.to_owned();
         }
+    }
+    for name in order {
+        let d = if name == episode { doc } else { &docs[name] };
+        has_script |= !d.rgl.trim().is_empty();
+        let mut part = json!({ "rgl": d.rgl, "overrides": d.overrides });
+        if order.len() > 1 {
+            if let Some((_, raw)) = d.meta.describe.rsplit_once(marker) {
+                part["workspace"] = json!(raw);
+            }
+        }
+        ep_docs.insert(name.clone(), part);
     }
     let manifest = emproject_v3::build_asset_manifest(
-        normalized_docs.iter(),
+        order
+            .iter()
+            .map(|name| if name == episode { doc } else { &docs[name] }),
         base_dir,
         prev_manifest,
     );
     let has_manifest = !manifest.is_empty();
-    let payload = json!({
-        "format": "emprojects",
-        "version": 3,
-        "encoding": "gzip",
-        "episode": current_ep,
-        "episodes": order,
-        "project": emproject_shared(&normalized),
-        "docs": Value::Object(ep_docs),
-        "assetManifest": manifest,
+    let mut payload = json!({
+        "format": "emprojects", "version": 3, "encoding": "gzip", "episode": episode, "episodes": order,
+        "project": emproject_shared(&normalized), "assetManifest": manifest,
     });
-    let header = json!({
-        "format": "emprojects",
-        "version": 3,
-        "encoding": "gzip",
-        "title": normalized.meta.name,
-        "episode": current_ep,
-        "episodes": order,
-        "episodeCount": order.len(),
-        "hasScript": has_script,
-        "assetCount": manifest.len(),
-        "portable": true,
+    if order.len() == 1 && episode == DEFAULT_EPISODE {
+        payload["doc"] = ep_docs.remove(episode).ok_or("缺少当前剧本")?;
+    } else {
+        payload["docs"] = Value::Object(ep_docs);
+    }
+    let mut header = json!({
+        "format": "emprojects", "version": 3, "encoding": "gzip", "title": normalized.meta.name,
+        "episode": episode, "episodes": order, "episodeCount": order.len(), "hasScript": has_script,
+        "assetCount": manifest.len(), "portable": true,
     });
+    if echo_import {
+        header["echoImport"] = json!(true);
+    }
     encode_emproject_container(&payload, &header, has_manifest)
 }
 
@@ -313,7 +338,8 @@ pub(crate) fn emproject_bundle_bytes(
     episodes: &[String],
     docs: &std::collections::BTreeMap<String, ProjectDoc>,
 ) -> Result<Vec<u8>, String> {
-    emproject_bundle_bytes_with_manifest(doc, episode, episodes, docs, None, None)
+    // 只标识刚由回声导入生成、从未手工保存的副本。用户保存后不再携带这个标记。
+    encode_bundle(doc, episode, episodes, docs, None, None, true)
 }
 
 fn parse_project_text(text: &str) -> Result<ProjectDoc, String> {
@@ -349,8 +375,7 @@ pub(crate) fn list_projects(dir: &Path) -> Vec<Value> {
                     .extension()
                     .is_some_and(|x| x.eq_ignore_ascii_case(EMPROJECT_EXT))
             {
-                let Some(stem) = path.file_stem().map(|s| s.to_string_lossy().to_string())
-                else {
+                let Some(stem) = path.file_stem().map(|s| s.to_string_lossy().to_string()) else {
                     continue;
                 };
                 if stem.is_empty() || stem.starts_with('.') {
@@ -454,14 +479,18 @@ fn backup_dir(dir: &Path, name: &str) -> PathBuf {
 }
 
 fn epoch_secs(time: SystemTime) -> u64 {
-    time.duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+    time.duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }
 
 fn valid_backup_id(id: &str) -> bool {
     id.starts_with("backup-")
         && id.ends_with(".emprojects")
         && id.len() <= 120
-        && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.')
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.')
         && !id.contains("..")
 }
 
@@ -528,13 +557,26 @@ fn prune_project_backups(root: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn create_project_backup(dir: &Path, name: &str, old: &[u8]) -> Result<Option<String>, String> {
+pub(super) fn create_project_backup(
+    dir: &Path,
+    name: &str,
+    old: &[u8],
+) -> Result<Option<String>, String> {
+    backup_before_write(dir, name, old, false)
+}
+
+fn backup_before_write(
+    dir: &Path,
+    name: &str,
+    old: &[u8],
+    force: bool,
+) -> Result<Option<String>, String> {
     let root = backup_dir(dir, name);
     fs::create_dir_all(&root).map_err(|e| format!("创建备份目录失败：{e}"))?;
     let entries = backup_entries(&root);
     let now = epoch_secs(SystemTime::now());
     if let Some((_, _, created, _)) = entries.first() {
-        if now.saturating_sub(*created) < BACKUP_MIN_GAP_SECS {
+        if !force && now.saturating_sub(*created) < BACKUP_MIN_GAP_SECS {
             return Ok(None);
         }
     }
@@ -613,7 +655,11 @@ pub(crate) fn restore_project_backup(
     }))
 }
 
-pub(crate) fn write_emproject_atomic(dir: &Path, name: &str, bytes: &[u8]) -> Result<String, String> {
+pub(crate) fn write_emproject_atomic(
+    dir: &Path,
+    name: &str,
+    bytes: &[u8],
+) -> Result<String, String> {
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let path = emproject_path(dir, name);
     if path.is_file() {
@@ -623,23 +669,73 @@ pub(crate) fn write_emproject_atomic(dir: &Path, name: &str, bytes: &[u8]) -> Re
                 .map_err(|e| format!("写入前备份旧工程失败，已中止保存：{e}"))?;
         }
     }
-    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-    let tmp = dir.join(format!(
-        ".emproject-{}-{}.tmp",
-        std::process::id(),
-        NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
-    ));
-    if let Err(e) = fs::write(&tmp, bytes) {
-        let _ = fs::remove_file(&tmp);
-        return Err(e.to_string());
-    }
+    let tmp = stage_file(dir, bytes)?;
     if let Err(e) = fs::rename(&tmp, &path) {
-        let _ = fs::remove_file(&tmp);
+        let _ = fs::remove_file(tmp);
         return Err(e.to_string());
     }
     Ok(path.to_string_lossy().to_string())
 }
 
+fn stage_file(dir: &Path, bytes: &[u8]) -> Result<PathBuf, String> {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let tmp = dir.join(format!(
+        ".emproject-{}-{}.tmp",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
+    let mut file = fs::File::create_new(&tmp).map_err(|e| format!("无法建立临时工程：{e}"))?;
+    if let Err(e) = file.write_all(bytes).and_then(|_| file.sync_all()) {
+        drop(file);
+        let _ = fs::remove_file(tmp);
+        return Err(e.to_string());
+    }
+    Ok(tmp)
+}
+
+/// 工程库锁内执行：先校验、备份、落盘，再独占发布。旧文件移除失败则撤回新文件。
+/// 同卷硬链接不会覆盖竞争者；断电最多留下两个完整文件，不会产生半个工程。
+pub(super) fn rename_project_atomic(
+    dir: &Path,
+    from: &str,
+    to: &str,
+    bytes: &[u8],
+) -> Result<String, String> {
+    let old = emproject_path(dir, from);
+    let dest = emproject_path(dir, to);
+    let original = fs::read(&old).map_err(|e| format!("读取原工程失败：{e}"))?;
+    let before = parse_project_bundle(&decode_emproject_container(&original)?)?;
+    let after = parse_project_bundle(&decode_emproject_container(bytes)?)?;
+    if before.episodes != after.episodes {
+        return Err("改名前后剧本列表不一致，已中止".into());
+    }
+    if dest.try_exists().map_err(|e| e.to_string())? {
+        return Err("同名工程已存在".into());
+    }
+    // 原名的历史仍可恢复；新名的“磁盘备份”也必须能直接找到本次改名前的内容。
+    backup_before_write(dir, to, &original, true)?;
+    let tmp = stage_file(dir, bytes)?;
+    let publish = fs::hard_link(&tmp, &dest);
+    let _ = fs::remove_file(&tmp);
+    publish.map_err(|e| format!("无法安全建立新工程，已保留原工程：{e}"))?;
+    let retire = fs::read(&old).and_then(|now| {
+        if now != original {
+            return Err(std::io::Error::other("原工程已被其他程序修改"));
+        }
+        fs::remove_file(&old)
+    });
+    if let Err(e) = retire {
+        if let Err(rollback) = fs::remove_file(&dest) {
+            return Err(format!(
+                "原工程未移除：{e}；无法撤回新工程：{rollback}，请检查两个完整文件"
+            ));
+        }
+        return Err(format!("改名失败，已撤回：{e}"));
+    }
+    Ok(dest.to_string_lossy().into_owned())
+}
+
+#[cfg(test)]
 pub(crate) fn save_project(dir: &Path, name: &str, doc: &ProjectDoc) -> Result<String, String> {
     let existing_manifest = emproject_path(dir, name)
         .is_file()
@@ -674,39 +770,24 @@ pub(crate) fn save_project_bundle_with_manifest(
     write_emproject_atomic(dir, name, &bytes)
 }
 
-#[allow(dead_code)]
-pub(crate) fn save_project_bundle(
-    dir: &Path,
-    name: &str,
-    doc: &ProjectDoc,
-    episode: &str,
-    episodes: &[String],
-    docs: &std::collections::BTreeMap<String, ProjectDoc>,
-) -> Result<String, String> {
-    let existing_manifest = emproject_path(dir, name)
-        .is_file()
-        .then(|| fs::read(emproject_path(dir, name)).ok())
-        .flatten()
-        .and_then(|b| decode_emproject_container(&b).ok())
-        .and_then(|t| parse_project_bundle(&t).ok())
-        .map(|b| b.manifest);
-    save_project_bundle_with_manifest(
+/// MCP/新建副本：只新建 `.emprojects`，同名文件已存在时拒绝，不覆盖。
+#[cfg(test)]
+pub(crate) fn create_project(dir: &Path, name: &str, doc: &ProjectDoc) -> Result<String, String> {
+    create_bundle_copy(
         dir,
         name,
-        doc,
-        episode,
-        episodes,
-        docs,
-        None,
-        existing_manifest.as_deref(),
+        &ProjectBundle::single(doc.clone(), DEFAULT_EPISODE),
     )
 }
 
-/// MCP/新建副本：只新建 `.emprojects`，同名文件已存在时拒绝，不覆盖。
-pub(crate) fn create_project(dir: &Path, name: &str, doc: &ProjectDoc) -> Result<String, String> {
+pub(super) fn create_bundle_copy(
+    dir: &Path,
+    name: &str,
+    bundle: &ProjectBundle,
+) -> Result<String, String> {
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let path = emproject_path(dir, name);
-    let bytes = emproject_bytes(doc)?;
+    let bytes = bundle.encode(Some(dir), Some(&bundle.manifest))?;
     let mut file = fs::OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -741,12 +822,7 @@ pub(crate) fn load_project_bundle_with_meta(
     let (text, meta) = emproject_v3::decode_container(&bytes)?;
     let mut bundle = parse_project_bundle(&text)?;
     if let Some(want) = episode.filter(|s| !s.trim().is_empty()) {
-        if let Some(doc) = bundle.docs.get(want).cloned() {
-            bundle.doc = doc;
-            bundle.episode = want.to_string();
-        } else if !bundle.docs.is_empty() {
-            return Err(format!("剧集不存在：{want}"));
-        }
+        bundle.select(want)?;
     }
     Ok((bundle, meta))
 }
@@ -790,18 +866,13 @@ pub(crate) fn update_project_bundle_episodes(
     }
     match action {
         "reorder" => {
-            let mut next_order = Vec::new();
-            for e in order {
-                if bundle.docs.contains_key(e) && !next_order.contains(e) {
-                    next_order.push(e.clone());
-                }
+            validate_order(order)?;
+            if order.len() != bundle.docs.len()
+                || order.iter().any(|name| !bundle.docs.contains_key(name))
+            {
+                return Err("剧本列表已变化，请重新打开工程".into());
             }
-            bundle.episodes = next_order;
-            for key in bundle.docs.keys() {
-                if !bundle.episodes.contains(key) {
-                    bundle.episodes.push(key.clone());
-                }
-            }
+            bundle.episodes = order.to_vec();
             Ok((bundle, true))
         }
         "delete" => {
@@ -830,8 +901,65 @@ mod backup_tests {
     use super::*;
 
     #[test]
+    fn bundle_rejects_missing_or_forged_siblings_and_keeps_legacy_doc() {
+        let old = json!({"version":1,"episode":"乙","episodes":["乙","甲"],"doc":{"rgl":"b"},"docs":{"甲":{"rgl":"a"}}});
+        let mut b = parse_project_bundle(&old.to_string()).unwrap();
+        assert_eq!(b.docs["乙"].rgl, "b");
+        assert!(b.select("不存在").is_err());
+        let valid = json!({"version":3,"project":{},"episode":"甲","episodes":["甲","乙"],"docs":{"甲":{"rgl":"a"},"乙":{"rgl":"b"}}});
+        for (key, v) in [
+            ("episodes", json!(["甲", "甲"])),
+            ("episodes", json!(["甲"])),
+            ("episode", json!("丙")),
+            ("docs", json!({"甲":{"rgl":"a"},"乙":{}})),
+            (
+                "docs",
+                json!({"甲":{"rgl":"a"},"乙":{"rgl":"b","overrides":false}}),
+            ),
+            ("docs", json!(null)),
+        ] {
+            let mut broken = valid.clone();
+            broken[key] = v;
+            assert!(
+                parse_project_bundle(&broken.to_string()).is_err(),
+                "{broken}"
+            );
+        }
+        let mut broken = valid;
+        broken.as_object_mut().unwrap().remove("docs");
+        broken["doc"] = json!({"rgl":"a"});
+        assert!(parse_project_bundle(&broken.to_string()).is_err());
+    }
+
+    #[test]
+    fn bundle_roundtrip_preserves_each_workspace_including_empty() {
+        let mut b = ProjectBundle::single(ProjectDoc::default(), "乙");
+        let marker = super::super::media_links::WORKSPACE;
+        for ep in ["甲", "丙"] {
+            let mut other = b.doc.clone();
+            other.meta.describe = "简介".into();
+            if ep == "丙" {
+                other.meta.describe.push_str(&format!("{marker}draft-C"));
+            }
+            b.docs.insert(ep.into(), other);
+            b.episodes.push(ep.into());
+        }
+        b.doc.meta.describe = format!("简介{marker}draft-B");
+        let bytes = b.encode(None, None).unwrap();
+        let back = parse_project_bundle(&decode_emproject_container(&bytes).unwrap()).unwrap();
+        assert_eq!(back.episodes, b.episodes);
+        assert_eq!(back.doc.meta.describe, b.doc.meta.describe);
+        assert_eq!(back.docs["甲"].meta.describe, "简介");
+        assert_eq!(
+            back.docs["丙"].meta.describe,
+            format!("简介{marker}draft-C")
+        );
+    }
+
+    #[test]
     fn rolling_project_backup_restores_as_copy_without_overwriting() {
-        let root = std::env::temp_dir().join(format!("mw-project-backup-test-{}", std::process::id()));
+        let root =
+            std::env::temp_dir().join(format!("mw-project-backup-test-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         let mut doc = moworkshop_kernel::project::sample_doc();
         doc.meta.name = "备份测试".into();
@@ -854,7 +982,9 @@ mod backup_tests {
         assert!(current.rgl.contains("# 第二版"));
         let listed = list_projects(&root);
         assert_eq!(listed.len(), 2);
-        assert!(listed.iter().all(|p| p["name"].as_str() != Some(BACKUP_DIR)));
+        assert!(listed
+            .iter()
+            .all(|p| p["name"].as_str() != Some(BACKUP_DIR)));
         let _ = fs::remove_dir_all(&root);
     }
 }

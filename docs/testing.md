@@ -377,3 +377,9 @@ py -3 -B tools/test_round47_stage_ae.py   # 经 release_paths 选当前构建；
 
 - 已加入 `tools/cloud_branch.py` 的 `FILES`（`tools/test_round47_stage_ae.py`）与 `tools/cloud_regression.py` 的 `editor` 组；无需新增二进制夹具或 Rust/WASM 构建。
 - 本轮静态口径：`py -3 -B tools/contract_review.py` 148 passed；`py -3 -B tools/check.py --no-clippy --no-tests` 通过（JS 语法 173 个脚本、CSS 契约/皮肤/语义/发布路径/模板兼容/前端领域回归全过）。
+
+## 第 156 轮 · 整本回归与首屏测量
+
+- `py -3 -B tools/test_round156_project_bundle.py`（云端 `ui`）：两份临时工程库，3 个非字典序剧本，3 个各自引用的声音和 1 个共享声音（同名不同路径）。断言改名、备份、旧名迟到保存、另存冲突、当前集未存编辑、回声路径和字节两入口、ZIP CRC 及音频字节。删除测试原音频再换库打开解压包，依次读出每集真实声音，另存后原件不变。缺失或损坏的其他集绝不能发布为新文件。
+- 112 使用真实新增集；116 验证便携序列保存本机后重开仍可读。Rust `backup_tests` 覆盖异常目录、v1 分离正文以及分集草稿。沿用 `tools/check.py --no-clippy --no-tests`、Clippy、内核/服务端测试。勿以旧包替代同版本验收。
+- 首屏对照：同机、同 Edge、各 5 个新用户目录和服务进程，各 75 个合成旧单稿。用导航计时和 MutationObserver 量 DCL、最近项目首行、指针按下到弹窗首行及下一次 rAF；另统计 AudioContext 和 `/api/projects` 请求。统计中位数，不把浏览器计时说成桌面进程启动耗时。

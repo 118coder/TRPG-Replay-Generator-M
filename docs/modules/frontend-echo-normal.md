@@ -124,3 +124,7 @@ node tools/test_command_zh.mjs 8787
 
 - `features/echo-normal/props-form.js` 抽 `interactiveRows(a)`，在 Animation / Sprite 属性面板追加「互动定位微调」组：`水平偏移 X`（`interactive_dx`，步进 10）、`垂直偏移 Y`（`interactive_dy`，步进 10）、`缩放倍率`（`interactive_scale`，步进 0.05，默认显示 1）。字段写入媒体定义文本（`patchMedia`）即持久化并触发编译/重绘；`echo-normal.js::stepValue` 对 `interactive_scale` 缺省按 1 起算并限制下限 0.02，`applyInlineValue` 同步下限保护。
 - 语义：仅在互动模式生效；normal 立绘/剧本显式摆放位置不变，实际读取与归一化在 `features/stage/portrait-normalize.js`。
+
+## 第 156 轮 · 多集切换
+
+新增剧本走 `MW.addEpisode`；顺序与删除只展示服务端返回的目录，不能用 JS 创建空标签冒充持久分集。`MW.api.loadEpisode` 区分库内名称和便携原路径；只读批量导出不切换活动集。便携排序/删除先保存到本机。

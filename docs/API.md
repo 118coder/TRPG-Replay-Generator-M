@@ -26,7 +26,7 @@
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/api/health` | 存活检查：`{app, ok, uptimeSec, version}` |
-| GET | `/api/bootstrap` | 首屏一次性数据：`{doc, catalog, diagnostics, summary, server, projects, source, episodes}` |
+| GET | `/api/bootstrap` | 首屏一次性数据：`{doc, catalog, diagnostics, summary, server, projects, rgpj, source, localBundle, episodes}` |
 | GET | `/api/catalog` | 效果 / 风格 / 能力 / 快捷键目录 |
 | GET | `/api/projects` | 工程库列表 `{projects:[{name,title,updated,hasScript,format,file}], rgpj:[...]}`；单文件 `format:"emprojects"`，旧文件夹 `format:"legacy"` |
 | GET | `/api/project/load?name=&episode=` | 读取 `projects/<name>.emprojects`（兼容旧 `projects/<name>/project.json`）；完整工程按 `episode` 取指定集，返回 `{doc, name, mediaSource, episode, episodes, bundle}` |
@@ -101,10 +101,10 @@
 
 | 方法 | 路径 | 请求 | 说明 |
 |---|---|---|---|
-| POST | `/api/project/save` | `{ name, doc, mediaSource?, episode?, episodes?, originPath? }` | 写入单文件 `projects\<name>.emprojects`；带 `episode/episodes/originPath` 时写完整多集封套 `{format:"emprojects",version:1,episode,episodes,docs,doc}`（`docs` 为全部剧集 ProjectDoc，从只读 `originPath` 的 `.rgpj` 补齐），不覆盖原 `.rgpj`；带 `originPath` 时按原 `.rgpj` 目录重链相对素材，切集后继续保存仍认可该来源；返回 `{path,name,episode,episodes,bundle?}` |
+| POST | `/api/project/save` | `{name, doc, action?, projectName?, portablePath?, originPath?, mediaSource?, episode?, episodes?, newEpisode?, overwrite?}` | 保存完整 v3，返回 `{path,name,title,episode,episodes,bundle,renamedFrom}`；参数见第 156 轮。 |
 | POST | `/api/project/episodes` | `{ name, action:"reorder"|"delete", order?, episode? }` | 对本地完整 `.emprojects` 调整 `episodes` 顺序或删除整集（至少保留一集），返回 `{name, episodes, changed, removed}` |
 | POST | `/api/project/delete` | `{ name }` | 删除 `projects\<name>.emprojects`，同时清理同名旧版文件夹工程 |
-| POST | `/api/project/pack` | `{ doc? }` | 生成便携工程 ZIP（`<工程名>/<工程名>.emprojects` + `media/...` + `README.txt` + `素材索引.json`）并离线彩排；返回 `{path, files, bytes, skipped, rehearsal, downloadUrl}` |
+| POST | `/api/project/pack` | `{doc, ...工程来源}` | 生成便携工程 ZIP（`<工程名>/<工程名>.emprojects` + `media/...` + `README.txt` + `素材索引.json`）并离线彩排；返回 `{path, files, bytes, skipped, rehearsal, downloadUrl}` |
 | POST | `/api/rgpj/open` | `{ path?, episode?, inspectOnly? }` | 打开/切换回声工程剧集；正常返回 `{doc, summary, diagnostics, episodes, episode, sourcePath}`；`inspectOnly:true` 只返回 `{episodes, episode, sourcePath}` |
 
 直接写回是独立的 `POST /api/rgpj/save`：`{doc,path?,episode?,createOnly?}`。写入本集及共享配置、角色和素材表，返回 `{path, backup, episode, bytes, episodes}`；先备份到同级 `backup`，备份失败中止。新增时请使用 `createOnly:true`；同名返回 409 `E_EPISODE_EXISTS`。只有明确允许写入时才能调用；不写源稿请使用新副本。
@@ -375,3 +375,9 @@ try {
 | `film.autoWhiteBalance` | `{ rgbaB64 }`（`len % 4 == 0`、`<= 4 MiB`） | `{ meanR, meanG, meanB, warmth, tint, gainR, gainG, gainB }`（灰世界白平衡建议，原生与 WASM 逐字节一致） |
 | `film.cdlTable` | `{ n?: 17\|33, lift?[3], gamma?[3], gain?[3], contrast?, pivot?, saturation?, warmth?, tint?, mix? }` | `{ n, bytesB64 }`（DaVinci 式三向 CDL + 对比度/枢纽/饱和度/冷暖/色调烘焙为 3D LUT） |
 | `film.vectorscope` | `{ rgbaB64 }`（`len % 4 == 0`、`<= 4 MiB`） | `{ pixels, avgSat, skinRatio, bins[1024] }`（BT.709 32×32 Cb/Cr 对数增强密度图，供 ColorLab 矢量示波器消费） |
+
+## 第 156 轮 · 工程来源与写操作
+
+- `/api/project/save` 的 `action`：`inspect` 仅传 name，返回规范名和是否存在；`save` 保存；`copy` 另存；`rename` 迁移库内工程；`addEpisode` 传 `newEpisode`，保存当前集并在同一文件新增，返回新选中集。指定覆盖须明确 `overwrite:true`，不能用它覆盖改名目标。冲突时读取 HTTP 409 的 `error.code` / `error.message`，不要当成成功后修补目录。
+- `/api/export` 的 `format: "rgpj"` 与 `/api/project/pack` 和保存共用来源：库内 `projectName`、已打开解压包 `portablePath`、已打开回声 `originPath` 三选一，加 `episode` 和 `episodes`。`doc` 是当前稿，服务器读取其他集；不要提交前端合成的 `docs`。未保存的单稿没有来源；声明多集却无来源会失败。原件写回仍为 `/api/rgpj/save`。
+- `GET /api/bootstrap` 含最近项目和回声列表；`localBundle.startup` 仅指启动指定打开。便携响应带 `portable:true`；切集按原路径打开，保存后改用响应里的本机路径。`GET /api/project/load` 的 `readOnly=1` 不切换活动工程。

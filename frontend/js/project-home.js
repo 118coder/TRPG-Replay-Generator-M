@@ -14,7 +14,7 @@
   }catch{}
   const normPath=p=>String(p||'').replace(/\\/g,'/').toLowerCase();
   const baseName=p=>String(p||'').replace(/\\/g,'/').split('/').pop()||String(p||'');
-  // 与 core.js localSlot 同一算法：标题·集名·哈希（FNV-1a，对「规范化路径 + 换行 + 集名」）。
+  // 仅兼容旧版最近记录：标题·集名·哈希（FNV-1a，对「规范化路径 + 换行 + 集名」）。
   function slotName(title,path,episode){
     if(!episode)return title;
     const id=normPath(path)+'\n'+episode;
@@ -63,9 +63,9 @@
     recent=list.slice(0,15);
     try{localStorage.setItem(key,JSON.stringify(recent));}catch{MW.toast('最近项目仅在本次启动有效','warn');}
   }
-  function remember(item){
+  function remember(item,renamedFrom){
     if(!item||!(item.name||item.path))return;
-    const list=recent||[], it={...item,at:Date.now()};
+    const list=(recent||[]).filter(r=>!renamedFrom||r.kind==='rgpj'||r.name!==renamedFrom), it={...item,at:Date.now()};
     const isRgpjRec=r=>!!r.path && r.kind!=='local';
     if(it.path && it.kind!=='local'){
       // .rgpj 工程：同一路径只留一条，剧集记作「上次打开的集」。
@@ -92,14 +92,15 @@
       return `<button data-recent="${i}" title="${esc(where)}"><strong>${esc(r.title)}</strong><span>${esc(where)}</span></button>`;
     }).join('') || '<p>暂无最近项目。打开或新建项目后，会显示在这里。</p>';
   }
-  async function show(){
+  async function show(initial){
     document.body.dataset.home='1';document.title='摸工坊 · 最近项目';
     syncHomeVersion();
     MW.Features?.Changelog?.refreshHome?.();
     S.mode='normal';document.body.dataset.mode='normal';S.ready=true;
     home.inert=false;
     try{
-      const {projects=[],rgpj=[]}=await MW.api.projects();
+      // 只消费一次同批 bootstrap；回到首页、打开工程弹窗、写入后都重新读取。
+      const {projects=[],rgpj=[]}=initial?.rgpj?initial:await MW.api.projects();
       if(!homeActive())return;
       const dir=String(MW.S.server?.projectsDir||'').replace(/[\\/]+$/,'');
       const pathOf=p=>p.path||(dir?dir+'\\'+(p.file||p.name+'.emprojects'):'');
@@ -161,5 +162,5 @@
     if(homeActive()&&!$('#modalRoot.open')&&!$('#guideView:not([hidden])')&&!$('#changelogView')&&!e.target.closest('#nativeDialogRoot'))e.stopPropagation();
   },true);
   MW.Home={remember,show,enter,close,rows,slotName,slotParts,get active(){return homeActive();},
-    shouldStart:r=>!r.source && ![...new URLSearchParams(location.search).keys()].some(k=>!['desktop','tauri','skin','theme','noReloc'].includes(k))};
+    shouldStart:r=>!r.source && !r.localBundle?.startup && ![...new URLSearchParams(location.search).keys()].some(k=>!['desktop','tauri','skin','theme','noReloc'].includes(k))};
 })(window.MW);

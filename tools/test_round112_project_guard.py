@@ -151,7 +151,7 @@ def test_guard(page, url):
     bundle = page.evaluate("""async()=>{
       const sample=(await MW.api.sample()).doc;
       const mk=(name,marker)=>JSON.parse(JSON.stringify({...sample,meta:{...sample.meta,name},rgl:sample.rgl+'\\n# '+marker}));
-      await MW.api.save('守卫合集',mk('守卫合集','GUARD-EP1'),'',{episode:'第一集',episodes:['第一集','第二集']});
+      await MW.api.save('守卫合集',mk('守卫合集','GUARD-EP1'),'',{action:'addEpisode',newEpisode:'第二集',episode:'第一集',episodes:['第一集']});
       await MW.api.save('守卫合集',mk('守卫合集','GUARD-EP2'),'',{episode:'第二集',episodes:['第一集','第二集']});
       const r=await MW.Recovery.backupStoredProject('守卫合集','before-delete');
       await MW.api.deleteProject('守卫合集');

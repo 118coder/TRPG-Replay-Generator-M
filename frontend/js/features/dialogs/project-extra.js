@@ -79,9 +79,7 @@
               overrides: { lines: {} },
             };
             try {
-              const known=await MW.api.projects(), key=name.replace(/[^\p{L}\p{N}_·.\-]/gu,'-').replace(/^-+|-+$/g,'').slice(0,64).toLowerCase();
-              if(!key||/^\.+$/.test(key))return MW.toast('请换一个工程名','warn');
-              if(known.projects.some(p=>p.name.toLowerCase()===key))return MW.toast('已有同名工程，请换个名字，避免覆盖原稿','warn');
+              if((await MW.api.inspectName(name)).exists)return MW.toast('已有同名工程，请换个名字，避免覆盖原稿','warn');
             }catch(e){return MW.toast('核对本地工程失败：'+e.message,'err');}
             if(purpose==='avg'){doc.rgl='#s 开场\n[KP]:第一句话';doc.chars+='\nKP\tdefault\tNA\tNA\tNA\t220\t0';}
             if(!await MW.replaceProject(()=>({doc}),{dirty:true,focus:purpose}))return;

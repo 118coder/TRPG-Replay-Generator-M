@@ -112,3 +112,7 @@ py -3 -B tools/ui_test.py --base http://127.0.0.1:8787    # 前端自检
 - `crates/server/src/lib.rs` 3452→1046 行；新增 `project_store.rs`（647）、`project_open.rs`（625）、`asset_serve.rs`（401）、`http_transport.rs`（424）、`perf_support.rs`（126）、`video_list.rs`（108）、`assistant_ops.rs`（136）。`emproject_v3.rs`、`logging.rs`、`preview.rs`、`infra/http/*` 等既有模块保留。
 - 入口/门面规则：`lib.rs` 只保留启动、`App`、顶层路由分发与共享工具；7 个新模块通过 `mod xxx;` 声明并在 `lib.rs` 顶部 `pub(crate) use xxx::*;` 重导出，原路由组与能力模块的 `use super::*` 全部兼容，HTTP API/CLI/MCP 行为不变。
 - 回归基线：`cargo test --locked --workspace --lib --bins` 通过（server 40 项、kernel 214 项）、`snippets_context` 7 项、`contract_review.py` 148 项；`test_headless.py`、`test_relink.py`、`test_smart.py`、`test_rgpj_copy.py`、`test_movie.py` 等通过；云端 run 51427436341（提交 `de27aae14cd29f1dc9c7dc9c97ef181424755614`）12/12 通过。详见 [refactor-module-map.md](refactor-module-map.md)。
+
+## 第 156 轮 · 工程会话
+
+`lib.rs` 的写路由与 GET load / 导出快照使用 `project_session::lock`；先取工程锁再短持 `app.last`，不可反向。`mcp::run` 另存须释放编辑器锁，命令行只绑定启动参数里的源，工具不能传任意路径重开。`checked_local` 核对规范路径；外部便携包、回声源必须已打开。普通列表只读 v3 头。`project_store` 管解析、编码、备份与改名；`project_open` 管原地或副本打开，禁止用默认集兜底不存在的指定集。测试见 `backup_tests` 和第 156 轮 UI 回归。
