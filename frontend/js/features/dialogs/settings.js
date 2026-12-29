@@ -97,6 +97,12 @@
         };
       });
       // 关于页：手动检查更新（走 MW.Updater，与启动静默检查同一入口）
+      const current = box.querySelector('#aboutUpdateState');
+      if (current && MW.Updater?.isTauri()) {
+        MW.Updater.state().then(info => {
+          if (current.isConnected && info?.version) current.textContent = '当前版本 ' + info.version;
+        });
+      }
       const cu = box.querySelector('#aboutCheckUpdate');
       if (cu) cu.onclick = () => { if (window.MW.Updater) MW.Updater.check({ manual: true }); };
       const al = box.querySelector('#aboutLogs');

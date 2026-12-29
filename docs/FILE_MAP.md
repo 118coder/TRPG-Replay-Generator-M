@@ -135,7 +135,7 @@
 | `crates/rules-wasm/Cargo.toml` | config | `moworkshop-rules-wasm` cdylib；依赖 kernel + serde_json | — | wasm32 target 构建 |
 | `crates/rules-wasm/src/lib.rs` | infra/adapter | C ABI：`rules_alloc`/`rules_free`/`rules_call`（8MB 限制）/`rules_ease`；转发 kernel::rules::dispatch | kernel::rules、serde_json | 无生成绑定/无网络；产物 `frontend/assets/moworkshop-rules.wasm`；改共享 Rust 后重建 |
 | `crates/kernel/Cargo.toml` | config | kernel 库配置（`moworkshop_kernel`）；serde/json/regex/thiserror | — | 纯领域库依赖最小化 |
-| `Cargo.toml` | config | 根 workspace：members kernel/server/cli/desktop/rules-wasm；workspace 依赖/版本/许可证/release profile | — | `serde_json` 必须开 `preserve_order`；第 61 轮已与 `src-tauri` / `core.js` 统一为 `0.2.0` |
+| `Cargo.toml` | config | 根 workspace：members kernel/server/cli/desktop/rules-wasm；workspace 依赖/版本/许可证/release profile | — | `serde_json` 必须开 `preserve_order`；产品版本与 `src-tauri`、`core.js`、两份 `Cargo.lock` 的本地包及 `frontend/guide/zh-CN/changelog.json` 最新公告保持一致 |
 | `Cargo.lock` | config | 根 workspace 依赖锁 | — | 构建/CI 用 `--locked` 时需一致 |
 
 ## 四、桌面宿主（Tauri 2）与 CI
@@ -152,10 +152,13 @@
 | `src-tauri/gen/schemas/desktop-schema.json` | config（生成） | Tauri 桌面端配置 schema | — | 同上 |
 | `src-tauri/gen/schemas/windows-schema.json` | config（生成） | Tauri Windows 配置 schema | — | 同上 |
 | `src-tauri/src/main.rs` | 入口/控制器 | 桌面宿主：`pick_files`、`update_*` 命令；找 frontend、准备数据目录、绑定 `18786`/随机端口、启动 `server::run_on`、无边框 WebView、原生导航限制、`--self-check` 无窗自检 | tauri、moworkshop-server、updater | 唯一桌面宿主；关闭窗口即进程退出；`--self-check` 等 `MW_UI_READY` |
-| `src-tauri/src/updater.rs` | infra | 更新检查/下载/校验 sha256/自替换（绿色版 PowerShell 更新器或 NSIS 静默安装）/清理临时目录/安装形态探测 | reqwest、zip、sha2、hex、std::process | 更新源 `118coder/moworkshop-tauri` Releases；不强制，由前端决定 |
+| `src-tauri/src/updater.rs` | infra | 便携版检查、选择、下载和退出前复查 | reqwest、GitHub Releases | 未确认不下载，安装方案变化时重新检查 |
+| `src-tauri/src/updater/patch.rs` | infra | 受管清单、补丁链选择、路径与校验、暂存计划 | zip、sha2、serde | 只处理程序和配套资源。版本记录最后写入 |
+| `src-tauri/src/updater/apply.ps1` | infra | 主进程退出后独占更新、逐文件备份、失败回滚与重启 | Windows PowerShell | 在 Rust 内编入脚本，写出时带 UTF-8 BOM |
+| `src-tauri/src/updater/tests.rs` | test | 实测跨版补丁、完整包、路径限制、多窗口及回滚 | `tools/test_demo_patch.py` | Windows 临时目录，无重启 |
 | `.github/workflows/ci.yml` | config（CI） | 快速门禁：WASM 构建、workspace build、headless/smart/relink、kernel lib 测试、server release 构建；前端脚本语法 + 模板回归 | — | 上传 `MoWorkshop-Server` |
 | `.github/workflows/codex-windows.yml` | config（CI） | 晴窗 Windows 单窗版：递归 JS 语法、workspace lib/bins 测试、snippets、WASM、release server/cli/tauri、`test_richtext_rules_ui.py`、纯领域、`contract_review.py` + 图层顺序/编辑器增强/UX/修复/第二轮回归（含 `test_editor_round8.py`）、`ci_windows.py` 打包上传 | — | 主要发布流水线；MSVC；已加入第二轮卡片/层级时间轴回归 |
-| `.github/workflows/build-tauri.yml` | config（CI） | Tauri 2 MSI/NSIS + 绿色版 + frontend 收集；`release_update.py` 发布 Release/manifest | — | 触发于 src-tauri/crates/frontend 变更或手动 |
+| `.github/workflows/build-tauri.yml` | config（CI） | Demo 便携包和热补丁发行 | `tools/release_update.py` | `tauri2` 前端或原生改动触发，前端迭代复用已有程序 |
 | `.github/workflows/cloud-ui-shots.yml` | config（CI） | 云端起服务导出皮肤×明暗×视图图册/完整 UI/交互场景截图并上传 Artifact | — | 本地不跑截图省盘 |
 | `.github/workflows/parity.yml` | config（CI） | 回声 parity：源码锁校验、清单/矩阵门禁、用例差分、关键帧像素、眨眼语义、fuzz 与台账持久化 | — | 依赖原版回声源码/快照与 Python 依赖；夜间 fuzz |
 
@@ -217,7 +220,7 @@
 | `frontend/js/skin.js` | infra | 皮肤运行时 `MW.Skin`：切换皮肤/明暗/跟随系统、增强器 mount/cleanup（`skins/<id>/enhance.js`） | `window.MOW_SKINS`、`localStorage` | 不碰业务 JS；样式注入在 `@layer skin` |
 | `frontend/js/gpu-mode.js` | infra | GPU 加速模式：首帧 `html[data-gpu]`、renderer 探测、localStorage `mw.gpuMode` 开关、回退 | DOM/WebGL、localStorage | 只影响合成方式，不改工程/坐标/导出 |
 | `frontend/js/native-chrome.js` | infra | 桌面/浏览器外壳拦截：刷新/DevTools/缩放/打印/F11/拖文件导航；让 `defaultPrevented` 业务优先 | DOM 事件、`location.search`、Tauri 检测 | 不重复拦截右键菜单/confirm/文件框（各自模块负责）；测试 `test_native_chrome.mjs` |
-| `frontend/js/updater.js` | infra | Tauri 更新浮窗：`update_check/update_install/update_quit/update_state`；浏览器静默跳过 | `window.__TAURI__`/`invoke`、`MW.PRODUCT_VERSION` | 非模态浮窗，不强制更新 |
+| `frontend/js/updater.js` | infra | 桌面更新浮窗读取 `update_check` 返回的 `hasUpdate` 和 `notes`，浏览器静默跳过 | `src-tauri/src/updater.rs`、Tauri invoke | 可选「稍后」，手动检查可再次显示。回归见 `tools/test_demo020_smoke.py` |
 | `frontend/js/ai-remote.js` | infra | 可配置 OpenAI 兼容 AI 接口：localStorage 存 BaseURL/模型/Key，返回 `{reply,edits}` 补丁；失败回退 `/api/assistant` | fetch、localStorage | 密钥仅本机；调用方可选 |
 | `frontend/js/project-home.js` | feature/入口 | 首页/最近工程入口：`MW.Home.shouldStart/show/enter/remember`；清除历史不删项目/源工程/媒体 | `MW.S`、`MW.api`、`MW.Composer` | 首页显隐由 `body[data-home]`/CSS 控制 |
 | `frontend/js/global-search.js` | feature | 全局搜索 / 命令面板 Ctrl/⌘+Shift+P：章节/片段/台词/指令/资源 + `MW.Commands` 注册表命令收集、分组/命中高亮、快捷键显示、源码/正文、点击定位或执行命令 | `MW.S`、`MW.line`/`segment`、`MW.Commands`、`MW.Dialogs`? | 所有模式共用；AVG 跟随选中 |
@@ -369,7 +372,9 @@
 | `tools/cloud.py` | script（云端） | 本地触发 GitHub Actions：`status`/`shots`（可选 `--full --scenes`）/`build`/`watch`/`download`；只发 API 请求 | Python urllib、GITHUB_TOKEN/GH_TOKEN 或 git remote 凭据 | 不在本地编译/截图；工作流见 `docs/云端流程.md` |
 | `tools/cloud_branch.py` | script（云端） | 晴窗 Windows 云构建分支准备：默认列范围；`--publish` 用已有 GitHub 凭据建分支；不读私有资料/不写当前工作树；`--only` 限定补传范围、`--message` 写提交说明、`--branch-prefix` 换分支前缀；上传清单含 `.gitignore`、`README.md`、`skills/**/*.md`、`docs/**/*.md`、前端纯领域测试、`release_paths.py`、`test_editor_ux.py`、`test_editor_fixes.py`、`test_editor_round8.py`、`test_release_paths.py`、`sync_skill.py` | Python、git/gh | 不接受口令参数；谨慎发布；第 44 轮起对 `crates/kernel/src/rgpj.rs` 与 `features/rgpj/tests.rs` 中 `PROJ` 本机路径做云端脱敏（替换为占位路径） |
 | `tools/publish_cloud_portable.py` | script（CI 临时） | CI 内便携包 Git 传输交付（REST 配额耗尽时临时方案）；读 `GITHUB_SHA/REPOSITORY/TOKEN`、zip 打包/推送 | Python、环境变量、git | 仅 CI 内部使用；非本地开发工具 |
-| `tools/release_update.py` | script（发布） | 构建后发布 GitHub Release + `update-manifest.json`：读 tauri 版本、打绿色版 zip、算 sha256、创建/更新 tag | Python、GITHUB_TOKEN | 由 `build-tauri.yml` 调用；与 `src-tauri/src/updater.rs` 清单格式配套 |
+| `tools/release_update.py` | script | 读取公告，生成完整包和补丁，最后发布更新清单 | Python、GitHub Releases | 离线演练使用 `--dry-run` |
+| `tools/demo_patch.py` | script | 原生输入指纹、复用、文件差异及补丁历史 | Python 标准库 | 只收便携程序、前端和视频工具 |
+| `tools/test_demo_patch.py` | test | 验证打包与发布切换，生成 Rust 集成测试输入 | Python 标准库 | 不联网上传 |
 | `tools/make_scene_impact.py` | script（素材生成） | 用 Pillow/ffmpeg 生成模板自带原创黑底冲击光环 `frontend/assets/impact.webm` | Pillow、ffmpeg | 非测试；不依赖外部素材 |
 | `tools/script_roundtrip.py` | script（服务回归） | 只读服务：剧本扩展行/标记注释/行号/回声兼容双向往返；`--check-echo` 调本机原版解析函数 | Python 标准库、运行中服务、可选回声源码 | 不写工程；勿用 `python -O`；`--port` |
 | `tools/test_headless.py` | script（测试） | 无头 CLI/MCP 契约：31 工具/99 请求、确定性输出、错误码、`ifRevision`、导出/写回/智能建项/重找/配音预检等 | Python、`moworkshop.exe` | 在临时目录运行；无浏览器/HTTP/网络；CI 用 |

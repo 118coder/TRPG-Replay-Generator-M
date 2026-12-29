@@ -6,8 +6,11 @@ on:
   push:
     branches: [tauri2]
     paths:
-      # 只改 frontend 不触发重编 EXE：前端迭代走 frontend-hot.yml，替换 frontend/ 目录即可热更；
-      # 需要重新发布便携版/单文件版时手动 dispatch 本流程。
+      - 'frontend/**'
+      - 'tools/demo_patch.py'
+      - 'tools/release_update.py'
+      - 'tools/fetch_ffmpeg.py'
+      - 'tools/build_rules.py'
       - 'src-tauri/**'
       - 'crates/**'
       - 'Cargo.toml'
@@ -18,12 +21,13 @@ permissions:
   contents: write
 concurrency:
   group: build-tauri-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 env:
   PYTHONUTF8: '1'
 
 jobs:
   build-windows:
+    if: github.ref == 'refs/heads/tauri2'
     runs-on: windows-latest
     steps:
       - name: Checkout
@@ -34,37 +38,61 @@ jobs:
         with:
           node-version: '22'
 
+      - name: 检查补丁生成和前端
+        run: |
+          python -B tools/test_demo_patch.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -B tools/test_guide_content.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Get-ChildItem frontend/js -Recurse -Filter *.js | ForEach-Object {
+            node --check $_.FullName
+            if ($LASTEXITCODE) { throw $_.FullName }
+          }
+
+      - name: 检查原生代码是否变化，准备上次发行清单
+        id: base
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python -B tools/release_update.py --prepare --previous previous.json --artifacts-dir artifacts
+
       - name: Setup Rust (MSVC - full toolchain on cloud)
+        if: steps.base.outputs.reused != 'true'
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-pc-windows-msvc
 
       - name: Build shared Rust browser rules
+        if: steps.base.outputs.reused != 'true'
         run: |
           rustup target add wasm32-unknown-unknown
           python -B tools/build_rules.py --online --target-dir "${{ runner.temp }}/mw-rules-target"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
       - name: Rust cache
+        if: steps.base.outputs.reused != 'true'
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: 'src-tauri -> src-tauri/target'
 
       - name: Install Tauri CLI (prebuilt npm)
+        if: steps.base.outputs.reused != 'true'
         run: npm install -g @tauri-apps/cli@latest
 
       - name: Fetch bundled FFmpeg
+        if: steps.base.outputs.reused != 'true'
         run: python -B tools/fetch_ffmpeg.py --dest src-tauri/resources
 
       - name: Build Tauri app (release, 不打包安装器)
+        if: steps.base.outputs.reused != 'true'
         run: npx tauri build --no-bundle --target x86_64-pc-windows-msvc
         working-directory: src-tauri
 
       - name: Collect artifacts
+        if: steps.base.outputs.reused != 'true'
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path artifacts | Out-Null
-          # 只做便携版与单文件版：不产出 MSI / NSIS 安装包。
+          # Demo 只做便携版：不产出 MSI / NSIS 安装包。
           # 免安装便携 exe（可直接双击，无需安装）
           $rel = "src-tauri/target/x86_64-pc-windows-msvc/release/moworkshop-app.exe"
           if (Test-Path $rel) { Copy-Item $rel "artifacts/MoWorkshop-portable.exe" }
@@ -77,23 +105,13 @@ jobs:
           }
           Get-ChildItem artifacts | Select-Object Name,Length
 
-      - name: 编译纯单文件版（内嵌 frontend，独立 EXE）
-        shell: pwsh
-        run: |
-          cargo build --locked --release --manifest-path src-tauri/Cargo.toml --target x86_64-pc-windows-msvc --features embedded-frontend --bin moworkshop-app
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          Copy-Item "src-tauri/target/x86_64-pc-windows-msvc/release/moworkshop-app.exe" "artifacts/MoWorkshop-single-file.exe"
-      - name: 单文件版独立启动自检（无 frontend 目录）
-        shell: pwsh
-        run: python -B tools/test_single_file.py artifacts/MoWorkshop-single-file.exe
-
       - name: Publish GitHub Release + update manifest
         shell: pwsh
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: python -B tools/release_update.py --artifacts-dir artifacts --dist-dir dist --notes "Automated build"
+        run: python -B tools/release_update.py --artifacts-dir artifacts --dist-dir dist --previous previous.json
 
-      - name: Upload artifacts（只上传便携版与单文件版）
+      - name: Upload artifacts（便携版、补丁和清单）
         uses: actions/upload-artifact@v4
         with:
           name: MoWorkshop-Windows

@@ -1,27 +1,16 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""构建后发布 GitHub Release + 更新清单（供客户端检查更新）。
-
-流程：
-  1. 读 src-tauri/tauri.conf.json 的版本号（如 0.0.1）
-  2. 把绿色版（portable exe + frontend）打成 zip，并把单文件版一起收进 dist 目录
-  3. 计算各资产 sha256，生成 update-manifest.json
-  4. 通过 GitHub API 创建/更新 tag=v{version} 的 Release，上传/覆盖全部资产（只发便携版、单文件版与清单）
-
-用法：
-  GITHUB_TOKEN=xxx python -B tools/release_update.py --artifacts-dir artifacts --dist-dir dist
-环境变量 GITHUB_TOKEN 必填（CI 里由 actions 提供）。
-"""
+"""Demo 便携版与按文件生成的补丁。--prepare 供 CI 复用原生程序，--dry-run 只在本机打包。"""
 import argparse
-import hashlib
 import json
 import os
-import shutil
 import sys
 import urllib.parse
 import urllib.request
-import zipfile
+import uuid
 from pathlib import Path
+
+from demo_patch import REPO, MANIFEST, build_release, native_key, package_portable, prepare, sha256
 
 # Windows CI 控制台默认 cp1252，print 中文会抛 charmap 编码错误。
 try:
@@ -30,7 +19,6 @@ try:
 except Exception:
     pass
 
-REPO = '118coder/moworkshop-tauri'
 API = 'https://api.github.com'
 UPLOADS = 'https://uploads.github.com'
 
@@ -54,64 +42,51 @@ def api(path, token, method='GET', body=None, raw=False, content_type='applicati
         raise RuntimeError(f'HTTP {e.code} {method} {path}: {detail}')
 
 
-def sha256(path: Path) -> str:
-    h = hashlib.sha256()
-    with open(path, 'rb') as f:
-        for chunk in iter(lambda: f.read(1 << 20), b''):
-            h.update(chunk)
-    return h.hexdigest()
+def announcement_summary(frontend: Path, version: str) -> str:
+    """默认用随包公告的中文摘要，不能把旧版公告发给新版用户。"""
+    path = frontend / 'guide' / 'zh-CN' / 'changelog.json'
+    log = json.loads(path.read_text(encoding='utf-8'))
+    versions = log.get('versions', [])
+    tag = 'v' + version
+    if not versions or log.get('latestVersion') != tag or versions[0].get('version') != tag:
+        raise ValueError(f'{path} 的最新公告与发行版本 {tag} 不一致')
+    summary = versions[0].get('summary', '').strip()
+    if not summary:
+        raise ValueError(f'{tag} 缺少更新公告摘要')
+    return summary
 
 
-def package_portable(artifacts: Path, version: str, out_dir: Path | None = None) -> Path:
-    """把 artifacts 里的 portable exe + frontend + 内置 FFmpeg 打成绿色版 zip。"""
-    exe = artifacts / 'MoWorkshop-portable.exe'
-    frontend = artifacts / 'frontend'
-    if not exe.is_file():
-        raise RuntimeError('缺少 MoWorkshop-portable.exe')
-    if not frontend.is_dir():
-        raise RuntimeError('缺少 frontend 目录')
-    tools = [artifacts / name for name in ('ffmpeg.exe', 'ffprobe.exe')]
-    missing = [p.name for p in tools if not p.is_file()]
-    if missing:
-        raise RuntimeError('绿色版缺少内置 FFmpeg：' + '、'.join(missing))
-    license_file = artifacts / 'FFMPEG-LICENSE.txt'
-    out_dir = Path(out_dir) if out_dir is not None else artifacts
-    out_dir.mkdir(parents=True, exist_ok=True)
-    zpath = out_dir / f'MoWorkshop-{version}-portable.zip'
-    with zipfile.ZipFile(zpath, 'w', zipfile.ZIP_DEFLATED, compresslevel=6) as z:
-        z.write(exe, 'MoWorkshop-portable.exe')
-        for p in tools:
-            z.write(p, p.name)
-        if license_file.is_file():
-            z.write(license_file, license_file.name)
-        for p in sorted(frontend.rglob('*')):
-            if p.is_file():
-                z.write(p, 'frontend/' + p.relative_to(frontend).as_posix())
-    return zpath
-
-
-def ensure_release(tag: str, version: str, token: str) -> dict:
+def ensure_release(tag: str, version: str, token: str, notes: str) -> dict:
     """标签存在则复用，否则创建。"""
     try:
         return api(f'/repos/{REPO}/releases/tags/{tag}', token)
-    except RuntimeError:
-        pass
+    except RuntimeError as error:
+        if not str(error).startswith("HTTP 404 "):
+            raise
     return api(f'/repos/{REPO}/releases', token, 'POST', {
         'tag_name': tag,
         'name': f'摸工坊 {version}',
-        'body': f'摸工坊 {version} 自动发行包。\n\n- 便携版：下载 portable zip，解压后双击运行\n- 单文件版：下载 single-file exe，双击即可运行',
-        'draft': False,
+        'body': f'摸工坊 {version}\n\n{notes}\n\n- 首次使用请完整解压 portable.zip，双击 MoWorkshop-portable.exe。\n- 后续可在「设置 → 关于」检查更新。补丁由程序选择，请勿手动解压覆盖。',
+        'draft': True,
         'prerelease': False,
     })
 
 
-def upload_asset(release_id: int, path: Path, token: str) -> dict:
-    """同名资产先删再传，保证覆盖为最新构建。"""
-    assets = api(f'/repos/{REPO}/releases/{release_id}/assets', token)
-    for a in assets:
-        if a.get('name') == path.name:
-            api(f'/repos/{REPO}/releases/assets/{a["id"]}', token, 'DELETE')
-    url = f'{UPLOADS}/repos/{REPO}/releases/{release_id}/assets?name={urllib.parse.quote(path.name)}'
+def upload_asset(release_id: int, path: Path, token: str, retired: list) -> dict:
+    """先传临时文件并核验，再切换公开文件名。上传中断时保留原件。"""
+    prefix = f'/repos/{REPO}/releases'
+    page = 1
+    while True:
+        assets = api(f'{prefix}/{release_id}/assets?per_page=100&page={page}', token)
+        old = next((a for a in assets if a.get('name') == path.name), None)
+        if old or len(assets) < 100:
+            break
+        page += 1
+    digest = 'sha256:' + sha256(path)
+    if old and old.get('digest') == digest:
+        return old
+    name = f'pending-{uuid.uuid4().hex}-{path.name}' if old else path.name
+    url = f'{UPLOADS}{prefix}/{release_id}/assets?name={urllib.parse.quote(name)}'
     req = urllib.request.Request(url, data=path.read_bytes(), method='POST', headers={
         'Authorization': 'token ' + token,
         'Accept': 'application/vnd.github+json',
@@ -119,67 +94,96 @@ def upload_asset(release_id: int, path: Path, token: str) -> dict:
         'Content-Type': 'application/octet-stream',
     })
     with urllib.request.urlopen(req, timeout=300) as r:
-        return json.loads(r.read())
+        new = json.loads(r.read())
+    if new['size'] != path.stat().st_size or (new.get('digest') and new['digest'] != digest):
+        raise RuntimeError(f'上传校验失败 {path.name}')
+    if not old:
+        return new
+    old_path = f"{prefix}/assets/{old['id']}"
+    api(old_path, token, 'PATCH', {'name': f"previous-{old['id']}-{path.name}"})
+    try:
+        api(f"{prefix}/assets/{new['id']}", token, 'PATCH', {'name': path.name})
+    except Exception:
+        api(old_path, token, 'PATCH', {'name': path.name})
+        raise
+    # 上一份清单按资产 ID 引用旧包，必须等新清单成功发布后才能回收。
+    retired.append(old_path)
+    return new
+
+
+def previous_release(token):
+    try:
+        release = api(f'/repos/{REPO}/releases/latest', token)
+    except RuntimeError as error:
+        if str(error).startswith('HTTP 404 '):
+            return {}
+        raise
+    tag = release['tag_name']
+    entry = next((a for a in release['assets'] if a['name'] == MANIFEST), None)
+    if not entry:
+        raise RuntimeError('当前发行版缺少更新清单，请核对上次发布')
+    req = urllib.request.Request(f"{API}/repos/{REPO}/releases/assets/{entry['id']}",
+                                 headers={'Accept': 'application/octet-stream'})
+    with urllib.request.urlopen(req, timeout=60) as response:
+        previous = json.load(response)
+    if 'v' + previous['version'] != tag:
+        raise ValueError('上一版的标签和更新清单不一致')
+    return previous
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--artifacts-dir', required=True)
-    ap.add_argument('--dist-dir', default=None, help='最终只放便携版、单文件版与清单的输出目录')
-    ap.add_argument('--conf', default='src-tauri/tauri.conf.json')
-    ap.add_argument('--notes', default='')
+    ap.add_argument('--artifacts-dir', type=Path, required=True)
+    ap.add_argument('--dist-dir', type=Path, default=Path('dist'))
+    ap.add_argument('--conf', type=Path, default=Path('src-tauri/tauri.conf.json'))
+    ap.add_argument('--notes', help='默认读取本版本更新公告摘要')
+    ap.add_argument('--previous', type=Path, help='上一份更新清单')
+    modes = ap.add_mutually_exclusive_group()
+    modes.add_argument('--prepare', action='store_true')
+    modes.add_argument('--dry-run', action='store_true')
     args = ap.parse_args()
-
     token = os.environ.get('GITHUB_TOKEN', '').strip()
-    if not token:
-        print('[FAIL] GITHUB_TOKEN 未设置', file=sys.stderr)
-        return 1
-
-    version = json.loads(Path(args.conf).read_text(encoding='utf-8'))['version']
-    artifacts = Path(args.artifacts_dir)
-    dist = Path(args.dist_dir) if args.dist_dir else artifacts
-    dist.mkdir(parents=True, exist_ok=True)
-    tag = 'v' + version
-
-    # 1) 绿色版 zip
-    portable = package_portable(artifacts, version, dist)
-
-    # 2) 单文件版（构建阶段已复制并自检，这里收进输出目录）
-    single_src = artifacts / 'MoWorkshop-single-file.exe'
-    if not single_src.is_file():
-        raise RuntimeError('缺少 MoWorkshop-single-file.exe')
-    single = dist / single_src.name
-    if single_src.resolve() != single.resolve():
-        shutil.copy2(single_src, single)
-    manifest_assets = [{
-        'kind': 'portable',
-        'name': portable.name,
-        'url': f'https://github.com/{REPO}/releases/download/{tag}/{portable.name}',
-        'sha256': sha256(portable),
-        'size': portable.stat().st_size,
-    }, {
-        'kind': 'single',
-        'name': single.name,
-        'url': f'https://github.com/{REPO}/releases/download/{tag}/{single.name}',
-        'sha256': sha256(single),
-        'size': single.stat().st_size,
-    }]
-
-    manifest = {'version': version, 'notes': args.notes, 'assets': manifest_assets}
-    mpath = dist / 'update-manifest.json'
-    mpath.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
-    print('清单：', json.dumps({k: manifest[k] for k in ('version', 'notes')}, ensure_ascii=False))
-    for a in manifest_assets:
-        print('  ', a['kind'], a['name'], a['size'], 'B')
-
-    # 3) 发布 Release 并上传（只发便携版、单文件版与清单）
-    release = ensure_release(tag, version, token)
-    rid = release['id']
-    uploads = [portable, single, mpath]
+    if not args.dry_run and not token:
+        raise RuntimeError('GITHUB_TOKEN 未设置')
+    if args.prepare:
+        if not args.previous:
+            ap.error('--prepare 需要 --previous 保存对照清单')
+        previous = previous_release(token)
+        args.previous.write_text(json.dumps(previous, ensure_ascii=False), 'utf-8')
+        reused = prepare(args.artifacts_dir, previous, native_key())
+        print('复用已校验的桌面程序和工具' if reused else '需要重新构建桌面程序')
+        if os.environ.get('GITHUB_OUTPUT'):
+            with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as file:
+                print('reused=' + str(reused).lower(), file=file)
+        return 0
+    previous = (json.loads(args.previous.read_text('utf-8')) if args.previous else
+                {} if args.dry_run else previous_release(token))
+    version = json.loads(args.conf.read_text(encoding='utf-8'))['version']
+    summary = announcement_summary(args.artifacts_dir / 'frontend', version)
+    notes = args.notes or summary
+    uploads = build_release(args.artifacts_dir, args.dist_dir, version, notes, previous, native_key())
+    if not uploads:
+        print('内容与已发布版本完全相同，跳过重复发布')
+        return 0
     for p in uploads:
-        asset = upload_asset(rid, p, token)
-        print('已上传:', asset.get('name'))
-    print(f'[OK] 发行包已发布: {release.get("html_url", "")}')
+        print(p.name, p.stat().st_size, 'bytes')
+    if args.dry_run:
+        return 0
+    release = ensure_release('v' + version, version, token, notes)
+    manifest = uploads[-1]
+    data = json.loads(manifest.read_text('utf-8'))
+    retired = []
+    for path in uploads[:-1]:
+        remote = upload_asset(release['id'], path, token, retired)
+        entry = next(a for a in data['assets'] if a['name'] == path.name)
+        entry['api_id'] = remote['id']
+    manifest.write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':')) + '\n', 'utf-8')
+    upload_asset(release['id'], manifest, token, retired)
+    if release['draft']:
+        api(f"/repos/{REPO}/releases/{release['id']}", token, 'PATCH', {'draft': False, 'make_latest': 'true'})
+    for old_path in retired:
+        api(old_path, token, 'DELETE')
+    print('已发布', release['html_url'])
     return 0
 
 

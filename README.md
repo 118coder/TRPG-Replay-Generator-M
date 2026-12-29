@@ -6,7 +6,7 @@
 - 定位：**纯视频制作软件**（跑团 / 对话视频制作与出片，不做互动游戏引擎；永久不做分支节点图或 Ren'Py 双向导出）
 - 优先对象：**回声工坊老用户**（打开 `.rgpj` 默认只读，显式写回才改原文件；默认 `echo` 皮肤）
 - 兼容：回声工坊 `.rgpj` / `.rgl` / MediaDef / CharTable，以及摸工坊便携单文件 `.emprojects`（`EMPROJ3`：CRC-32 + gzip + 素材清单四级自动重链）
-- 版本：**`0.2.0`**（`Cargo.toml` / `src-tauri/Cargo.toml` / `src-tauri/tauri.conf.json` / `frontend/js/core.js` 四处统一，支持桌面端「下载自替换」自动更新）
+- 版本为 **`0.2.1`**。Demo 阶段只发布便携版。首次使用请完整解压 ZIP，运行 `MoWorkshop-portable.exe`。以后在「设置 → 关于 → 检查更新」看补丁编号和下载大小，保存好工程和草稿后再更新。旧单文件版用户请保留原目录，先解压新版到新文件夹。详见 [Demo 更新流程](docs/云端流程.md)。
 
 ## 一、它能做什么
 

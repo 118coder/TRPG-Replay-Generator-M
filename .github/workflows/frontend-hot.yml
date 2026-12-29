@@ -1,13 +1,8 @@
 name: Frontend Hot Pack (前端热更包)
 
-# 演示阶段只改前端（页面/样式/交互/内置手册/词条）时用这条流程：
-# 不编译 Rust，几十秒出一个几 MB 的 frontend-hot.zip，下载后覆盖演示目录的 frontend/ 并重启即可。
+# 仅供开发人员手动取整份前端。Demo 用户补丁由 build-tauri.yml 生成。
 on:
   workflow_dispatch:
-  push:
-    branches: [tauri2]
-    paths:
-      - 'frontend/**'
 
 permissions:
   contents: read

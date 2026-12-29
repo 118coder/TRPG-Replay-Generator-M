@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
-"""Demo 0.2.0 end-to-end smoke, stress, and visual capture suite.
+"""Demo end-to-end smoke, stress, and visual capture suite.
 
 Covers:
-1) Version unification (MW.PRODUCT_VERSION === '0.2.0'), default 'echo' skin,
+1) Version unification (MW.PRODUCT_VERSION matches the desktop package), default 'echo' skin,
    and 4-card Home screen prioritizing Echo veterans (.rgpj/.emprojects) + #homeDemo.
 2) Settings modal grouping (常用 / 进阶), Engine/About version display, Export modal
    3 scenario presets (发 B 站 / 进 PR 精剪 / 打包分享).
@@ -11,7 +11,7 @@ Covers:
 4) AVG pure-video positioning (no Ren'Py menu option; linear video script notice).
 5) Normal mode video super-key preset chips (不抠像/绿幕/蓝幕/黑底去色).
 6) Composer corrupt preset JSON import guards + 20x 4-mode switching stability.
-7) Offline silent updater check (simulated 403/rejection produces zero toasts/errors).
+7) Silent offline checks and desktop update notices using the bundled announcement.
 8) 150-line long-script compile/switch stress test + EMPROJ3 save/reopen roundtrip.
 9) Captures screenshots at 1280x720 / 1440x900 (echo light & dark) when MW_DEMO_SHOTS is set.
 """
@@ -28,6 +28,7 @@ from playwright.sync_api import sync_playwright
 from release_paths import default_frontend, default_server
 
 ROOT = Path(__file__).resolve().parents[1]
+VERSION = json.loads((ROOT / 'src-tauri' / 'tauri.conf.json').read_text(encoding='utf-8'))['version']
 TMP = ROOT / '.build-tmp'
 TMP.mkdir(exist_ok=True)
 os.environ['TEMP'] = os.environ['TMP'] = str(TMP)
@@ -80,8 +81,8 @@ def test_home_and_defaults(page):
       openPrimary: document.querySelector('#homeOpen')?.classList.contains('home-card-primary'),
       sub: document.querySelector('#projectHome .home-sub')?.textContent || '',
     })""")
-    assert info['ver'] == '0.2.0', info
-    assert info['badge'] == 'v0.2.0', info
+    assert info['ver'] == VERSION, info
+    assert info['badge'] == 'v' + VERSION, info
     assert info['skin'] == 'echo', info
     assert info['cards'] == ['homeOpen', 'homeSmart', 'homeDemo', 'homeNew'], info
     assert info['openPrimary'] is True, info
@@ -121,7 +122,7 @@ def test_settings_and_export_presets(page):
     page.locator('.settings-nav [data-pane="about"]').click()
     page.wait_for_timeout(80)
     about = ev("()=>document.querySelector('.settings-pane[data-pane=\"about\"]')?.textContent||''")
-    assert '0.2.0' in about, about
+    assert VERSION in about, about
     ev("()=>MW.Dialogs.close(true)")
     page.wait_for_timeout(120)
 
@@ -213,16 +214,80 @@ def test_composer_corrupt_preset_guard_and_offline_updater(page):
     }""")
     assert all(x != 'NO_THROW' and len(x) >= 4 for x in guard), guard
 
-    # Simulated offline / 403 Tauri update_check must fail silently without toast
-    ev("""()=>{
-      window.__TAURI_INVOKE__ = async (cmd) => { if (cmd === 'update_check') throw new Error('HTTP 403 rate limit'); return null; };
+    # Count calls, not visible notifications: earlier toasts may expire during the check.
+    result = ev("""async()=>{
+      const toast = MW.toast, messages = [], calls = [];
+      MW.toast = (...args) => messages.push(args);
+      window.__TAURI_INVOKE__ = async cmd => {
+        calls.push(cmd);
+        throw new Error('HTTP 403 rate limit');
+      };
+      try {
+        const res = await MW.Updater.check({manual:false});
+        return {res, messages, calls};
+      } finally {
+        delete window.__TAURI_INVOKE__;
+        MW.toast = toast;
+      }
     }""")
-    before_toasts = ev("()=>document.querySelectorAll('#toastRoot .toast').length")
-    res = ev("async()=>await MW.Updater.check({manual:false})")
-    after_toasts = ev("()=>document.querySelectorAll('#toastRoot .toast').length")
-    ev("()=>{ delete window.__TAURI_INVOKE__; }")
-    assert res is None and after_toasts == before_toasts, (res, before_toasts, after_toasts)
+    assert result == {'res': None, 'messages': [], 'calls': ['update_check']}, result
     print('PASS test_composer_corrupt_preset_guard_and_offline_updater', flush=True)
+
+
+def test_desktop_update_notice(page):
+    log = json.loads((FRONT / 'guide/zh-CN/changelog.json').read_text(encoding='utf-8'))
+    latest, previous = log['versions'][:2]
+    info = dict(current=previous['version'].removeprefix('v'), latest=VERSION,
+                hasUpdate=True, available=True, notes=latest['summary'],
+                assetKind='patch', assetSize=18432, ticket='demo-test')
+    # Use the camelCase payload returned by src-tauri/src/updater.rs, without network or installation.
+    page.evaluate("""info => {
+      window.__TAURI_INVOKE__ = async cmd => {
+        if (cmd !== 'update_check') throw Error(cmd);
+        return info;
+      };
+    }""", info)
+    card = page.locator('#updateRoot .update-card')
+    try:
+        page.evaluate('() => MW.Updater.check({manual:false})')
+        assert card.is_visible() and VERSION in card.locator('.uc-t').inner_text()
+        assert info['notes'][:40] in card.locator('.uc-d').inner_text()
+        assert '18 KB' in card.locator('.uc-d').inner_text()
+        assert card.locator('[data-act="install"]').inner_text() == '下载补丁'
+        card.locator('[data-act="later"]').click()
+        page.evaluate('() => MW.Updater.check({manual:false})')
+        assert not card.count()
+        page.evaluate('() => MW.Updater.check({manual:true})')
+        assert card.is_visible()
+        events = page.evaluate("""async info => {
+          const prior = MW.hasUnsavedDocChanges, events = [];
+          let dirty = true;
+          try {
+            MW.hasUnsavedDocChanges = () => dirty;
+            window.__TAURI_INVOKE__ = async (cmd, args) => {
+              events.push([cmd, args]);
+              if (cmd === 'update_install') dirty = true;
+              if (cmd === 'update_check') return {...info, assetKind:'portable', assetSize:104857600};
+            };
+            const install = document.querySelector('#updateRoot [data-act=install]');
+            await install.onclick();
+            if (events.length) throw Error('unsaved project started downloading');
+            dirty = false;
+            await install.onclick();
+            await MW.Updater.check({manual:true});
+            return events;
+          } finally { MW.hasUnsavedDocChanges = prior; }
+        }""", info)
+        assert events[:2] == [['update_install', {'ticket':'demo-test'}], ['update_quit', {'cancel':True}]], events
+        assert card.locator('[data-act="install"]').inner_text() == '下载完整包'
+        assert '100.0 MB' in card.locator('.uc-d').inner_text()
+    finally:
+        page.evaluate("""() => {
+          delete window.__TAURI_INVOKE__;
+          localStorage.removeItem('mw.update.skipped');
+          MW.Updater.close();
+        }""")
+    print('PASS test_desktop_update_notice', flush=True)
 
 
 def test_mode_switches_long_script_and_emproj3_roundtrip(page, projects):
@@ -281,6 +346,7 @@ def run():
                     ('test_perf_consolidation_and_avg_pure_video', lambda: test_perf_consolidation_and_avg_pure_video(page)),
                     ('test_normal_video_presets_and_commands', lambda: test_normal_video_presets_and_commands(page)),
                     ('test_composer_corrupt_preset_guard_and_offline_updater', lambda: test_composer_corrupt_preset_guard_and_offline_updater(page)),
+                    ('test_desktop_update_notice', lambda: test_desktop_update_notice(page)),
                     ('test_mode_switches_long_script_and_emproj3_roundtrip', lambda: test_mode_switches_long_script_and_emproj3_roundtrip(page, projects)),
                 ]
                 for name, fn in tests:
