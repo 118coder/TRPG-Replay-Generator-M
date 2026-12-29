@@ -33,8 +33,8 @@ mod paths;
 mod export_tests;
 
 pub use episodes::{backup_rgpj, parse_rgpj_value};
-pub use export::export_rgpj;
-pub use import::{import_rgpj, RgpjProject};
+pub use export::{export_rgpj, export_rgpj_bundle};
+pub use import::{import_rgpj, import_rgpj_bundle, RgpjProject};
 pub use paths::{asset_roots, empty_object, resolve_path};
 pub use structs::{chars_struct, log_struct, media_struct};
 

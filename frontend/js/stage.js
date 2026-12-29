@@ -2257,6 +2257,8 @@
     function onSegment(seg){
       const {S}=MW;
       if(!S.playing||!S.sound||!seg)return;
+      // 跳转、分段预览也能直接从这里起播。先建立主音量通道，避免首段重复乘音量。
+      if(!ac)unlock();
       syncBgmLayers(S.time);
       syncCueAudio(S.time);
       const frame=S.time,fps=S.tl?.fps||30,start=seg.stmtStart??seg.start;
@@ -2303,6 +2305,7 @@
         if(!S.sound)restart();
         return;
       }
+      unlock();
       // 从静止画面点播放也要播当前句，正常暂停则接回同一条录音，不要从头重复。
       const seg=MW.segAt(S.time);
       if(current&&Math.abs(lastFrame-S.time)>.1)restart();

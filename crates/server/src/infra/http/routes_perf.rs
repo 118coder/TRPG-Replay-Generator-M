@@ -244,165 +244,9 @@ pub(crate) fn handle(
             };
             json_ok(json!({ "ok": true, "context": key, "menu": menu }))
         },
-        "/api/project/save" => {
-            let name = req.get("name").and_then(|v| v.as_str()).unwrap_or("");
-            let doc: ProjectDoc =
-                match serde_json::from_value(req.get("doc").cloned().unwrap_or(Value::Null)) {
-                    Ok(d) => d,
-                    Err(e) => return json_err(400, "E_DOC", format!("{}", e)),
-                };
-            let req_episode = req
-                .get("episode")
-                .and_then(|v| v.as_str())
-                .unwrap_or("")
-                .trim()
-                .to_string();
-            let req_episodes: Vec<String> = req
-                .get("episodes")
-                .and_then(|v| v.as_array())
-                .map(|arr| {
-                    arr.iter()
-                        .filter_map(|x| x.as_str().map(str::to_string))
-                        .collect()
-                })
-                .unwrap_or_default();
-            let origin_path = req
-                .get("originPath")
-                .and_then(|v| v.as_str())
-                .unwrap_or("")
-                .trim()
-                .to_string();
-            // 原 .rgpj 所在目录：相对素材仍以它为基准重链，不依赖当前 current_root。
-            let origin_root = (!origin_path.is_empty())
-                .then(|| Path::new(&origin_path).parent())
-                .flatten()
-                .and_then(canonical);
-            let projects_root = canonical(&app.projects);
-            // 另存只调整副本的文件引用，不切换内存稿的根目录，也不改写导入的剧本。
-            let doc = if let Some(src) = req["mediaSource"].as_str().filter(|p| !p.is_empty()) {
-                let Some(root) = Path::new(src).parent().and_then(canonical) else {
-                    return json_err(409, "E_CONFLICT", "素材来源已失效，请重新打开工程");
-                };
-                let before_root = app.current_root.lock().ok().and_then(|g| g.clone());
-                let from_origin = origin_root.as_ref() == Some(&root);
-                let in_projects = projects_root.as_ref() == Some(&root);
-                // 打开 .rgpj 保存后，工程落到 projects/ 下的完整 .emprojects；切集读取会把
-                // current_root 指向 projects。此时继续按原 .rgpj 作为素材来源保存是合法的，
-                // 只要它仍是本次请求的 originPath（原稿被移动/删除后目录也仍可作为重链基准）。
-                if before_root.as_ref() != Some(&root) && !from_origin && !in_projects {
-                    return json_err(409, "E_CONFLICT", "工程来源已变化，请重新打开后再保存");
-                }
-                // 来自旧文件夹或 .rgpj 的相对素材一律转绝对路径；本机 projects 内单文件工程保持原样。
-                let relink_root = origin_root
-                    .clone()
-                    .or_else(|| (!in_projects).then(|| root.clone()));
-                if let Some(base) = relink_root {
-                    let copy = match relink::linked_copy_at(app, &doc, Some(&base)) {
-                        Ok(v) => v,
-                        Err(e) => return json_err(400, "E_RELINK", e),
-                    };
-                    let after_root = app.current_root.lock().ok().and_then(|g| g.clone());
-                    if after_root != before_root {
-                        return json_err(409, "E_CONFLICT", "另存期间切换了工程，请重试");
-                    }
-                    copy
-                } else {
-                    doc
-                }
-            } else {
-                doc
-            };
-            let file_path = emproject_path(&app.projects, name);
-            let existing = file_path
-                .is_file()
-                .then(|| fs::read(&file_path).ok())
-                .flatten()
-                .and_then(|b| decode_emproject_container(&b).ok())
-                .and_then(|t| parse_project_bundle(&t).ok());
-            let bundle_mode = !req_episode.is_empty()
-                || req.get("episodes").is_some()
-                || !origin_path.is_empty()
-                || existing.as_ref().is_some_and(|b| !b.docs.is_empty());
-            if bundle_mode {
-                let current_ep = if req_episode.is_empty() {
-                    existing
-                        .as_ref()
-                        .map(|b| b.episode.clone())
-                        .filter(|s| !s.is_empty())
-                        .unwrap_or_else(|| "剧本".to_string())
-                } else {
-                    req_episode.clone()
-                };
-                let mut docs = existing.as_ref().map(|b| b.docs.clone()).unwrap_or_default();
-                let mut origin_eps: Vec<String> = Vec::new();
-                // 仅在首次由 .rgpj 转换为 .emprojects 时回填原工程剧集；
-                // 已存在的工程包以包内剧集为准，防止已删除剧集在自动保存时复活、顺序被覆盖。
-                if existing.is_none() && !origin_path.is_empty() && Path::new(&origin_path).is_file() {
-                    if let Ok(text) = fs::read_to_string(&origin_path) {
-                        if let Ok(all) = rgpj::import_rgpj(&text, &origin_path, None) {
-                            origin_eps = all.episodes.clone();
-                            for ep_name in &origin_eps {
-                                if docs.contains_key(ep_name) {
-                                    continue;
-                                }
-                                if let Ok(imp) =
-                                    rgpj::import_rgpj(&text, &origin_path, Some(ep_name))
-                                {
-                                    let converted = match origin_root.as_deref() {
-                                        Some(base) => {
-                                            relink::linked_copy_at(app, &imp.doc, Some(base))
-                                        }
-                                        None => relink::linked_copy(app, &imp.doc),
-                                    }
-                                    .unwrap_or(imp.doc);
-                                    docs.insert(ep_name.clone(), converted);
-                                }
-                            }
-                        }
-                    }
-                }
-                docs.insert(current_ep.clone(), doc.clone());
-                let mut order: Vec<String> = Vec::new();
-                for ep_name in req_episodes
-                    .iter()
-                    .chain(existing.as_ref().map(|b| b.episodes.iter()).into_iter().flatten())
-                    .chain(origin_eps.iter())
-                {
-                    if docs.contains_key(ep_name) && !order.iter().any(|x| x == ep_name) {
-                        order.push(ep_name.clone());
-                    }
-                }
-                for ep_name in docs.keys() {
-                    if !order.iter().any(|x| x == ep_name) {
-                        order.push(ep_name.clone());
-                    }
-                }
-                return match save_project_bundle_with_manifest(
-                    &app.projects,
-                    name,
-                    &doc,
-                    &current_ep,
-                    &order,
-                    &docs,
-                    origin_root.as_deref(),
-                    existing.as_ref().map(|b| b.manifest.as_slice()),
-                ) {
-                    Ok(path) => {
-                        for d in docs.values() {
-                            relink::register(app, d);
-                        }
-                        json_ok(json!({
-                            "ok": true, "path": path, "name": safe_name(name),
-                            "episode": current_ep, "episodes": order, "bundle": true,
-                        }))
-                    }
-                    Err(e) => json_err(400, "E_PROJECT", e),
-                };
-            }
-            match save_project(&app.projects, name, &doc) {
-                Ok(path) => json_ok(json!({ "ok": true, "path": path, "name": safe_name(name) })),
-                Err(e) => json_err(400, "E_PROJECT", e),
-            }
+        "/api/project/save" => match project_session::save(app,req) {
+            Ok(v)=>json_ok(v),
+            Err(e)=>json_err(409,"E_CONFLICT",e),
         },
         "/api/project/episodes" => {
             let name = req.get("name").and_then(|v| v.as_str()).unwrap_or("").trim();
@@ -439,6 +283,7 @@ pub(crate) fn handle(
                             return json_err(400, "E_PROJECT", e);
                         }
                     }
+                    project_session::directory_changed(app, &safe_name(name), &bundle);
                     json_ok(json!({
                         "ok": true, "name": safe_name(name),
                         "episodes": bundle.episodes, "changed": changed,
@@ -497,6 +342,7 @@ pub(crate) fn handle(
                 removed = true;
             }
             if removed {
+                project_session::forget(app,&safe_name(name));
                 json_ok(json!({ "ok": true }))
             } else {
                 json_err(404, "E_PROJECT_404", "工程不存在")

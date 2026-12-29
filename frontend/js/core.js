@@ -299,11 +299,11 @@
     return '';
   }
   // 演出台的「示例画面」只是临时换上来看的：这时候绝不能把示例当成用户的工程存盘或导出
-  const WRITE_API = /^\/api\/(voice\/edit|pr\/handoff|project\/(save|pack|delete|backups)|rgpj\/save|export|import|rename|remap|fix|video-to-mp4|movie|encode|frame-manifest|perf\/rename-video|perf\/delete-video|perf\/video-key|media\/file-rename|media\/file-delete)\b/;
+  const WRITE_API = /^\/api\/(voice\/edit|pr\/handoff|project\/(save|pack|delete|backups|episodes)|rgpj\/save|export|import|rename|remap|fix|video-to-mp4|movie|encode|frame-manifest|perf\/rename-video|perf\/delete-video|perf\/video-key|media\/file-rename|media\/file-delete)\b/;
   const http = MW.Infra.createHttp({
     baseURL,
     guard(path) {
-      if (MW.Atelier?.practicing && /^\/api\/(?:rgpj\/(?:save|open|episodes)|episodes|project\/(?:delete|load)|workshop\/(?:publish|apply|delete)|perf\/(?:save|delete))/.test(path)) throw Error('当前是练习副本，先结束练习并另存后再执行');
+      if (MW.Atelier?.practicing && /^\/api\/(?:rgpj\/(?:save|open|episodes)|episodes|project\/(?:delete|load|episodes)|workshop\/(?:publish|apply|delete)|perf\/(?:save|delete))/.test(path)) throw Error('当前是练习副本，先结束练习并另存后再执行');
       if (S.ui.previewDoc && WRITE_API.test(path)) {
         const err = new Error('正在看示例画面，不能保存或导出。先切回「我的画面」');
         err.status = 409;
@@ -365,7 +365,17 @@
     heartPic:MW.Preferences.current.heartPic,
     heartShape:MW.Preferences.current.heartShape,
   });
-  const exportRaw=(doc,format,compat,forceSplitClip,tracks,extra)=>request('/api/export',{doc,format,compat:!!compat,forceSplitClip:!!forceSplitClip,source:S.source?.path||S.mediaSource||'',...(Array.isArray(tracks)?{tracks}:{}),...(extra&&typeof extra==='object'?extra:{}),...MW.Preferences.rules()},30000);
+  // 来源由打开接口签发。仅传工作稿和目录，不在浏览器组装第二套工程。
+  /** @returns {{episode:string,episodes:string[],projectName?:string,portablePath?:string,originPath?:string}} */
+  function projectContext(){
+    const extra={episode:MW.currentEpisode(),episodes:S.episodes||[]};
+    const b=S.localBundle;
+    if(b?.portable)extra.portablePath=b.path;
+    else if(b?.name)extra.projectName=b.name;
+    else if(S.source?.kind==='rgpj'&&S.source.path)extra.originPath=S.source.path;
+    return extra;
+  }
+  const exportRaw=(doc,format,compat,forceSplitClip,tracks,extra)=>request('/api/export',{doc,format,compat:!!compat,forceSplitClip:!!forceSplitClip,source:S.source?.path||S.mediaSource||'',...(format==='rgpj'&&doc===S.doc?projectContext():{}),...(Array.isArray(tracks)?{tracks}:{}),...(extra&&typeof extra==='object'?extra:{}),...MW.Preferences.rules()},30000);
   async function compileForPreview(doc,previewOptions){
     // 新服务解析原稿。旧服务仅在编译副本中拆出声音头，刷新时还原。
     const adjusted=S.ui.previewDoc?doc:timingInput(doc);
@@ -390,10 +400,19 @@
   }
   const API = (MW.api = {
     health: () => request('/api/health', undefined, 5000),
-    bootstrap: () => request('/api/bootstrap').then(r=>{const doc=MW.SoundMagic.restore(r.doc);MW.EditWorkspace?.bindCopy(doc,r.doc);return {...r,doc};}),
+    bootstrap: async () => {
+      const early=window.__mwEarlyBoot;delete window.__mwEarlyBoot;
+      const data=await early;
+      const r=data?.ok && data.doc?data:await request('/api/bootstrap');
+      MW.EditWorkspace?.restore(r.doc);
+      const doc=MW.SoundMagic.restore(r.doc);MW.EditWorkspace?.bindCopy(doc,r.doc);
+      return {...r,doc};
+    },
     compile: compileForPreview,
+    inspectName: name => request('/api/project/save',{name,action:'inspect'}),
     save: (name, doc, mediaSource, extra = {}) => request('/api/project/save', { name, doc, mediaSource, ...extra }, 30000),
     load: (name, episode, readOnly = false) => request('/api/project/load?name=' + encodeURIComponent(name) + (episode ? '&episode=' + encodeURIComponent(episode) : '') + (readOnly ? '&readOnly=1' : ''), undefined, 15000),
+    loadEpisode: (b,ep,readOnly=false) => b.portable ? API.rgpjOpen(b.path,ep,false,readOnly) : API.load(b.name,ep,readOnly),
     projectEpisodes: (action, data = {}) => request('/api/project/episodes', { action, name: S.localBundle?.name || '', ...data }, 60000),
     projects: () => request('/api/projects'),
     deleteProject: name=>request('/api/project/delete',{name}),
@@ -442,7 +461,7 @@
     relink: (doc,options,onlyPaths) => request('/api/media/relink', {doc,source:S.source?.path||S.mediaSource,options,onlyPaths}, 90000),
     mediaCheck: () => request('/api/media/check', undefined, 15000),
     mediaScan: (dir, names) => request('/api/media/scan?dir=' + encodeURIComponent(dir) + '&names=' + encodeURIComponent((names || []).join('|')), undefined, 30000),
-    projectPack: (doc) => request('/api/project/pack', { doc }, 240000),
+    projectPack: (doc) => request('/api/project/pack', { doc, ...(doc===S.doc?projectContext():{}) }, 240000),
     projectBackups: (name) => request('/api/project/backups', { name, action: 'list' }, 20000),
     projectRestoreBackup: (name, id, asName = '') => request('/api/project/backups', { name, id, asName, action: 'restore' }, 60000),
     convertMP4: (webmB64) => request('/api/video-to-mp4', { webm: webmB64 }, 120000),
@@ -1126,7 +1145,7 @@
     if(!options||options.client!==previewClient||doc!==S.doc||S.ui.previewDoc||MW.Atelier?.practicing)return {temporary:true};
     live??={key:newLineIdentity(),claim:true,ack:null};
     live.sent=editGeneration;
-    return {key:live.key,seq:S._seq,claim:live.claim,ack:live.ack};
+    return {key:live.key,seq:S._seq,claim:live.claim,ack:live.ack,local:!!S.localBundle};
   }
   // 只在编辑器空闲时接收，不能把输入法、未提交的属性框或鼠标拖动截断。
   let editGeneration=0;
@@ -1460,7 +1479,7 @@
   /* ---------------- 工程 ---------------- */
   // 当前剧集名：打开 .rgpj 时来自 source，打开本地完整 .emprojects 时来自 localBundle。
   MW.currentEpisode = () => {
-    const direct = S.source?.episode || S.localBundle?.episode || '';
+    const direct = S.localBundle?.episode || S.source?.episode || '';
     if (direct) return String(direct);
     const eps = S.episodes?.length ? S.episodes : (S.localBundle?.episodes || []);
     return eps.length === 1 ? String(eps[0] || '') : '';
@@ -1482,66 +1501,59 @@
     }
     return true;
   };
-  // .rgpj 的所有集共享 config.Name。本机存档要区分来源和剧集，但不能改坏原工程抬头。
-  function localSlot(title,source){
-    if(!source?.episode)return title;
-    const id=String(source.path||'').replace(/\\/g,'/').toLowerCase()+'\n'+source.episode;
-    let tag=2166136261;
-    for(let i=0;i<id.length;i++)tag=Math.imul(tag^id.charCodeAt(i),16777619);
-    const base=Array.from(title.trim()).slice(0,29).join('')||'回声工程';
-    return base+'·'+Array.from(source.episode).slice(0,24).join('')+'·'+(tag>>>0).toString(36);
-  }
-  MW.saveProject = async (silent,asName='') => {
+  // 新增剧本由 Rust 保存原集并创建新集。返回成功后才切换编辑器。
+  MW.addEpisode = async newEpisode => {
+    if(!S.doc || S.ui.saving || MW.Atelier?.practicing || S.ui.previewDoc)throw Error('请先结束预览、练习或保存');
+    const owner=S.doc;
+    return MW.replaceProject(async()=>{
+      const name=S.localBundle?.name||owner.meta.name||'未命名工程';
+      const r=await API.save(name,owner,S.mediaSource,{...projectContext(),action:'addEpisode',newEpisode});
+      return API.load(r.name,r.episode);
+    },{keepTabs:true});
+  };
+  MW.saveProject = async (silent,asName='',options={}) => {
     if(MW.Atelier?.practicing){if(!silent)MW.Atelier.finish();return;}
     if (S.mode==='stage' && MW.Perf?.pending) await MW.Perf.pending;
     if (!S.doc) return;
     if (!silent && MW.BattleWorkspace?.flushDatabase()===false) return;
     if (S.ui.previewDoc) return MW.toast('示例画面只是预览，没有需要保存的改动', 'warn');
+    if(S.ui.saving)throw Error('工程正在保存，请稍后再试');
     S.ui.saving = true; MW.emit('save-state');
     try {
       const title=S.doc.meta.name||'未命名工程';
       const episode=MW.currentEpisode();
-      const episodes=[...(S.episodes||[])];
-      const name=asName||S.localBundle?.name||title;
+      const b=S.localBundle;
+      const changedTitle=b?.title && b.title!==title;
+      const action=options.action || (asName?'copy':changedTitle?'rename':'save');
+      const name=asName||(changedTitle?title:b?.name)||title;
       MW.Composer?.persistDraft?.();
-      const owner=S.doc, revision=S._seq, raw=owner.rgl;
-      const copy=name===title?owner:{...owner,meta:{...owner.meta,name}};
-      MW.EditWorkspace?.bindCopy(copy,owner);
-      const sentSig=docSignature(copy);
+      const owner=S.doc, sentSig=docSignature(owner), context=projectContext();
       // 保存前先在本机留一份完整快照；即使随后磁盘写入失败，也能从这里恢复。
       try {
         await MW.Recovery?.checkpoint?.({
-          doc: owner, title: copy.meta.name || name || title,
-          nameOverride: copy.meta.name || name || title,
+          doc: owner, title: title,
+          nameOverride: title,
           source: S.source, episode, time: S.time,
           kind: silent ? 'auto' : 'manual', force: !silent,
         });
       } catch (_) {}
-      const extra={};
-      if(episode)extra.episode=episode;
-      if(episodes.length)extra.episodes=episodes;
-      if(S.source?.kind==='rgpj'&&S.source.path)extra.originPath=S.source.path;
-      const r = await API.save(name,copy,S.source?.path || S.localBundle?.path || S.mediaSource,extra);
+      if(owner!==S.doc)throw Error('已经切换到另一工程，已取消保存');
+      const r=await API.save(name,owner,S.mediaSource,{...context,action,overwrite:!!options.overwrite});
       if(owner!==S.doc)return r;
-      if(revision!==S._seq || raw!==owner.rgl || docSignature(copy)!==sentSig){
-        // 保存期间只是触发了一次编译刷新（内容与发送时一致）时仍算已保存；
-        // 只有真的有新输入才不能给较新的修改盖上“已保存”。
-        if(docSignature(owner)===sentSig){
-          savedSig=sentSig;S.ui.dirty=false;S.ui.lastSaved=Date.now();S.ui.saveError=null;MW.emit('save-state');
-          return r;
-        }
-        S.ui.dirty=true;MW.autosave();if(!silent)MW.toast('上一次已保存，新修改还未保存','warn');return r;
+      const edited=docSignature(owner)!==sentSig;
+      if(action==='copy'||action==='rename'){
+        S.source=null;
+        if(owner.meta.name===title)owner.meta.name=r.title;
       }
-      if(r.bundle||r.episodes){
-        const next=[...(r.episodes||episodes)];
-        S.episodes=next;
-        if(S.source){S.source.episodes=next;if(r.episode)S.source.episode=r.episode;}
-        S.localBundle={name:r.name||name,path:r.path||'',episode:r.episode||episode,episodes:next};
-      }
+      S.mediaSource=r.path;
+      S.episodes=r.episodes;
+      S.localBundle={name:r.name,title:r.title,path:r.path,episode:r.episode,episodes:r.episodes};
+      MW.Home?.remember({name:r.name,title:r.title,kind:'local',path:r.path},r.renamedFrom);
+      if(action!=='save'){document.title=owner.meta.name+' · 摸工坊';MW.emit('doc');}
+      if(edited){S.ui.dirty=true;MW.autosave();if(!silent)MW.toast('上一次已保存，新修改还未保存','warn');return r;}
       S.ui.dirty = false;
       savedSig = docSignature(owner);
       S.ui.lastSaved = Date.now();
-      MW.Home?.remember({name:r.name||name,title:name,kind:'local',path:r.path||''});
       S.ui.saveError = null;
       MW.emit('save-state');
       if (!silent && MW.BattleWorkspace?.unsaved) MW.toast('工程已保存，但战斗排演还没写入。请在战斗剧本中转到专业模式，再保存工程。','warn',5000);
@@ -1588,11 +1600,11 @@
         const nextEps=eps.length?eps:(prevSource?.episodes||prevBundle?.episodes||[]);
         S.source=prevSource?{...prevSource,episode:r.episode||prevSource.episode,episodes:nextEps}:null;
         S.episodes=nextEps;
-        S.localBundle=(r.bundle||eps.length||prevBundle)?{name:r.name||prevBundle?.name||'',path:r.mediaSource||prevBundle?.path||'',episode:r.episode||prevBundle?.episode||'',episodes:nextEps}:null;
+        S.localBundle=(r.bundle||eps.length||prevBundle)?{title:r.doc.meta.name,portable:!!r.portable,name:r.name||prevBundle?.name||'',path:r.mediaSource||prevBundle?.path||'',episode:r.episode||prevBundle?.episode||'',episodes:nextEps}:null;
       }else{
         S.source=null;
         S.episodes=eps;
-        S.localBundle=(r.bundle||eps.length)?{name:r.name||'',path:r.mediaSource||r.path||'',episode:r.episode||'',episodes:eps}:null;
+        S.localBundle=(r.bundle||eps.length)?{title:r.doc.meta.name,portable:!!r.portable,name:r.name||'',path:r.mediaSource||r.path||'',episode:r.episode||'',episodes:eps}:null;
       }
       S.doc=r.doc;S.undo=[];S.redo=[];S.time=0;S.selection.line=0;
       // 新建/应用工坊等以“未保存草稿”打开时不能把当前内容记成已保存，否则关闭会漏问。

@@ -36,6 +36,7 @@ mod http_transport;
 mod perf_support;
 mod project_open;
 mod project_store;
+mod project_session;
 mod video_list;
 
 // 判定偏好只影响本次读取的结果，不进入工程正文和 revision。
@@ -153,14 +154,10 @@ pub fn run_on(listener: TcpListener, frontend: PathBuf, projects: PathBuf, open:
         ),
     );
     if let Some(p) = open {
-        match import_and_register(&app, &p, None) {
-            Ok(state) => println!(
-                "已载入回声工坊工程：{} · {}（{} 集）",
-                p.display(),
-                state.episode,
-                state.episodes.len()
-            ),
-            Err(e) => eprintln!("载入 .rgpj 失败，退回内置示例：{}", e),
+        if let Err(e) = open_project_path(&app, &p, None) {
+            eprintln!("载入工程失败：{e}");
+        } else if let Ok(mut last)=app.last.lock() {
+            if let Some(s)=&mut last.local {s.startup=true;}
         }
     }
     println!("摸工坊服务已启动");
@@ -227,6 +224,7 @@ fn route_get_logged(raw_path: &str, app: &App) -> (u16, &'static str, Vec<u8>) {
 fn route_post(raw_path: &str, req: Value, app: &App) -> (u16, &'static str, Vec<u8>) {
     let t0 = Instant::now();
     let path = raw_path.split('?').next().unwrap_or(raw_path);
+    let _writer = matches!(path,"/api/project/save"|"/api/project/delete"|"/api/project/episodes"|"/api/project/backups"|"/api/project/open-bytes"|"/api/rgpj/open"|"/api/rgpj/save"|"/api/rgpj/episodes").then(project_session::lock);
     let res = if infra::http::routes_core::owns(path) {
         infra::http::routes_core::handle(path, &req, app, t0)
     } else if infra::http::routes_workshop::owns(path) {
@@ -422,12 +420,7 @@ pub fn load_project_doc_bytes(bytes: &[u8], episode: Option<&str>) -> Result<Pro
     let text = decode_emproject_container(bytes)?;
     let mut bundle = parse_project_bundle(&text)?;
     if let Some(want) = episode.filter(|s| !s.trim().is_empty()) {
-        if let Some(doc) = bundle.docs.get(want).cloned() {
-            bundle.doc = doc;
-            bundle.episode = want.to_string();
-        } else if !bundle.docs.is_empty() {
-            return Err(format!("剧集不存在：{want}"));
-        }
+        bundle.select(want)?;
     }
     Ok(bundle.doc)
 }

@@ -9,7 +9,7 @@
 <meta name="description" content="摸工坊：把跑团日志变成有画面的视频。五种模式（普通 / 专业 / AVG / 演出台 / 战斗剧本）、实时预览、时间轴、AI 与 MCP。">
 <!-- GPU 加速模式默认全程开启：首帧绘制前就挂上，避免启动时先按软件合成画一遍 -->
 <script>try{document.documentElement.dataset.gpu=localStorage.getItem('mw.gpuMode')==='0'?'0':'1';}catch(e){document.documentElement.dataset.gpu='1';}</script>
-<script>try{if(location.protocol.startsWith('http')){window.__mwEarlyWasm=fetch('assets/moworkshop-rules.wasm',{cache:'no-cache'}).catch(()=>null);window.__mwEarlyCatalog=fetch('/api/perf/catalog',{cache:'no-cache'}).catch(()=>null);window.__mwEarlyRules=fetch('/api/rules',{method:'POST',headers:{'Content-Type':'application/json'},body:'{"op":"catalog"}'}).catch(()=>null);}}catch(e){}</script>
+<script>try{if(location.protocol.startsWith('http')){window.__mwEarlyBoot=fetch('/api/bootstrap',{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null);window.__mwEarlyWasm=fetch('assets/moworkshop-rules.wasm',{cache:'no-cache'}).catch(()=>null);window.__mwEarlyCatalog=fetch('/api/perf/catalog',{cache:'no-cache'}).catch(()=>null);window.__mwEarlyRules=fetch('/api/rules',{method:'POST',headers:{'Content-Type':'application/json'},body:'{"op":"catalog"}'}).catch(()=>null);}}catch(e){}</script>
 <!-- 层顺序声明 + 元素默认值 -->
 <link rel="stylesheet" href="css/core/reset.css">
 <!-- token 层：契约默认值（素灰+蓝），下面被皮肤覆盖 -->

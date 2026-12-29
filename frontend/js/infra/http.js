@@ -25,7 +25,7 @@
         try { json = text ? JSON.parse(text) : {}; } catch { throw new Error(`服务返回了非 JSON（HTTP ${res.status}）`); }
         if (!res.ok || json.ok === false) {
           const err = new Error((json.error && (json.error.message || json.error.code)) || `HTTP ${res.status}`);
-          err.payload = json; err.status = res.status;
+          err.payload = json; err.status = res.status; err.code = json.error?.code;
           throw err;
         }
         return json;

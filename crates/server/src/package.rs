@@ -1,7 +1,7 @@
 //! 便携工程打包：ZIP 内是标准 `.emprojects` + 同目录 media，解压后直接打开 `.emprojects`。
 use super::{
     asset_target, has_wildcard, kernel_build, media_links, resolve_wildcard_files, safe_name,
-    urlencode, wildcard_match, App, ProjectDoc,
+    urlencode, wildcard_match, App, ProjectBundle, ProjectDoc,
 };
 use serde_json::{json, Value};
 use std::{
@@ -178,11 +178,20 @@ fn collect_staging_files(root: &Path, dir: &Path, out: &mut Vec<PathBuf>) -> Res
     Ok(())
 }
 
-fn add_zip_file(output: &mut ZipWriter<File>, disk: &Path, inside: &str, compress: bool) -> Result<()> {
+fn add_zip_file(
+    output: &mut ZipWriter<File>,
+    disk: &Path,
+    inside: &str,
+    compress: bool,
+) -> Result<()> {
     let options = if compress {
-        Options::default().compression_method(CompressionMethod::Deflated).large_file(true)
+        Options::default()
+            .compression_method(CompressionMethod::Deflated)
+            .large_file(true)
     } else {
-        Options::default().compression_method(CompressionMethod::Stored).large_file(true)
+        Options::default()
+            .compression_method(CompressionMethod::Stored)
+            .large_file(true)
     };
     output.start_file(inside, options)?;
     let mut file = File::open(disk)?;
@@ -200,11 +209,15 @@ fn find_emproject(root: &Path) -> Option<PathBuf> {
             if name.starts_with('.') {
                 continue;
             }
-            let Ok(kind) = entry.file_type() else { continue };
+            let Ok(kind) = entry.file_type() else {
+                continue;
+            };
             if kind.is_dir() {
                 dirs.push(path);
             } else if kind.is_file()
-                && path.extension().is_some_and(|x| x.eq_ignore_ascii_case("emprojects"))
+                && path
+                    .extension()
+                    .is_some_and(|x| x.eq_ignore_ascii_case("emprojects"))
             {
                 return Some(path);
             }
@@ -213,7 +226,7 @@ fn find_emproject(root: &Path) -> Option<PathBuf> {
     None
 }
 
-fn rehearse(zip: &Path, skipped: &[String]) -> Result<Value> {
+fn rehearse(zip: &Path, skipped: &[String], expected: &ProjectBundle) -> Result<Value> {
     let folder = zip.parent().ok_or("缺少工程目录")?.join(format!(
         ".mw-check-{}-{}",
         std::process::id(),
@@ -227,7 +240,17 @@ fn rehearse(zip: &Path, skipped: &[String]) -> Result<Value> {
     let bytes = fs::read(&emproject)?;
     let text = crate::decode_emproject_container(&bytes)?;
     let mut bundle = crate::parse_project_bundle(&text)?;
-    let refs = dependencies(&bundle.doc);
+    if bundle.episodes != expected.episodes || bundle.episode != expected.episode {
+        return Err("解压后剧本目录或当前集不一致".into());
+    }
+    let mut refs = BTreeSet::new();
+    for ep in &bundle.episodes {
+        let d = &bundle.docs[ep];
+        if d.rgl != expected.docs[ep].rgl || d.overrides != expected.docs[ep].overrides {
+            return Err(format!("解压后剧本「{ep}」内容不一致").into());
+        }
+        refs.extend(dependencies(d));
+    }
     let manifest = bundle.manifest.clone();
     let _ = crate::emproject_v3::auto_resolve_bundle(&mut bundle, &manifest, Some(root), true);
     let mut missing = BTreeSet::from_iter(skipped.iter().cloned());
@@ -235,7 +258,10 @@ fn rehearse(zip: &Path, skipped: &[String]) -> Result<Value> {
         let s = src.trim_matches(['\'', '"']);
         if has_wildcard(s) {
             let pat = s.rsplit(['/', '\\']).next().unwrap_or(s);
-            let dir = s.strip_prefix("@/").and_then(|p| Path::new(p).parent()).map(|p| root.join(p));
+            let dir = s
+                .strip_prefix("@/")
+                .and_then(|p| Path::new(p).parent())
+                .map(|p| root.join(p));
             let ok = dir.is_some_and(|d| {
                 d.is_dir()
                     && fs::read_dir(&d).is_ok_and(|rd| {
@@ -264,15 +290,20 @@ fn rehearse(zip: &Path, skipped: &[String]) -> Result<Value> {
             missing.insert(s.to_string());
         }
     }
-    let b = kernel_build(&bundle.doc);
-    let errors = b
-        .diagnostics
-        .errors
-        .iter()
-        .map(ToString::to_string)
-        .collect::<Vec<_>>();
+    let mut errors = vec![];
+    let mut lines = 0;
+    for ep in &bundle.episodes {
+        let doc = &bundle.docs[ep];
+        lines += doc.rgl.lines().count();
+        errors.extend(
+            kernel_build(doc)
+                .diagnostics
+                .errors
+                .iter()
+                .map(|e| format!("{ep}：{e}")),
+        );
+    }
     let passed = missing.is_empty() && errors.is_empty();
-    let lines = bundle.doc.rgl.lines().count();
     fs::remove_dir_all(&temp.0)?;
     Ok(json!({
         "passed": passed,
@@ -280,12 +311,14 @@ fn rehearse(zip: &Path, skipped: &[String]) -> Result<Value> {
         "errors": errors,
         "entries": count,
         "references": refs.len(),
+        "episodes":bundle.episodes,"episodeCount":bundle.episodes.len(),
         "lines": lines,
         "cleaned": true,
     }))
 }
 
-pub(super) fn pack(app: &App, mut doc: ProjectDoc) -> Result<Value> {
+pub(super) fn pack(app: &App, mut bundle: ProjectBundle) -> Result<Value> {
+    let doc = &bundle.doc;
     let folder = safe_name(&doc.meta.name).replace("..", "-");
     let zip_name = format!("{folder}-便携工程.zip");
     let path = app.projects.join(&zip_name);
@@ -301,9 +334,15 @@ pub(super) fn pack(app: &App, mut doc: ProjectDoc) -> Result<Value> {
     let mut map = HashMap::new();
     let mut manifest = vec![];
     let mut owners = std::collections::BTreeMap::<String, BTreeSet<String>>::new();
-    for link in media_links::collect(&doc) {
-        if file_like(&link.value) {
-            owners.entry(link.value.clone()).or_default().insert(link.name.clone());
+    let mut by_file = HashMap::<PathBuf, String>::new();
+    for ep in &bundle.episodes {
+        for link in media_links::collect(&bundle.docs[ep]) {
+            if file_like(&link.value) {
+                owners
+                    .entry(link.value.clone())
+                    .or_default()
+                    .insert(format!("{ep} · {}", link.name));
+            }
         }
     }
     for src in owners.keys().cloned() {
@@ -330,14 +369,20 @@ pub(super) fn pack(app: &App, mut doc: ProjectDoc) -> Result<Value> {
                 if !meta.is_file() || meta.len() == 0 {
                     continue;
                 }
-                let fname = p.file_name().unwrap_or_default().to_string_lossy().to_string();
+                let fname = p
+                    .file_name()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .to_string();
                 let rel = format!("{seq_dir}/{fname}");
                 let dest = staging.0.join(&rel);
                 fs::create_dir_all(dest.parent().ok_or("目录错误")?)?;
                 fs::copy(&p, &dest)?;
                 total_bytes += meta.len();
             }
-            manifest.push(json!({"name":names,"packed":format!("{seq_dir}/{pat_name}"),"bytes":total_bytes}));
+            manifest.push(
+                json!({"name":names,"packed":format!("{seq_dir}/{pat_name}"),"bytes":total_bytes}),
+            );
             continue;
         }
         let Ok(p) = asset_target(app, &src) else {
@@ -356,6 +401,20 @@ pub(super) fn pack(app: &App, mut doc: ProjectDoc) -> Result<Value> {
             Some(key) => (key, true),
             None => (portable_key(&src, manifest.len() + 1), false),
         };
+        if !keep_ref {
+            let key = fs::canonicalize(&p)?;
+            if let Some(existing) = by_file.get(&key) {
+                map.insert(src, format!("@/{existing}"));
+                if let Some(entry) = manifest.iter_mut().find(|e| e["packed"] == *existing) {
+                    entry["name"] = json!(format!(
+                        "{}、{names}",
+                        entry["name"].as_str().unwrap_or_default()
+                    ));
+                }
+                continue;
+            }
+            by_file.insert(key, portable.clone());
+        }
         let dest = staging.0.join(&portable);
         fs::create_dir_all(dest.parent().ok_or("目录错误")?)?;
         fs::copy(&p, &dest)?;
@@ -365,9 +424,13 @@ pub(super) fn pack(app: &App, mut doc: ProjectDoc) -> Result<Value> {
         }
         manifest.push(json!({"name":names,"packed":portable,"bytes":meta.len()}));
     }
-    remap(&mut doc, &map);
+    for part in bundle.docs.values_mut() {
+        remap(part, &map);
+    }
+    bundle.doc = bundle.docs[&bundle.episode].clone();
+    let doc = &bundle.doc;
     let emproject_name = format!("{folder}.emprojects");
-    let emproject_bytes = crate::emproject_bytes_with_manifest(&doc, Some(&staging.0), None)?;
+    let emproject_bytes = bundle.encode(Some(&staging.0), None)?;
     fs::write(staging.0.join(&emproject_name), &emproject_bytes)?;
     let media_count = manifest.len();
     let readme = format!(
@@ -376,16 +439,19 @@ pub(super) fn pack(app: &App, mut doc: ProjectDoc) -> Result<Value> {
     );
     fs::write(staging.0.join("README.txt"), readme)?;
     let index = json!({
-        "project": doc.meta.name,
+        "project": doc.meta.name, "episode":bundle.episode,"episodes":bundle.episodes,
         "folder": folder,
         "projectFile": emproject_name,
         "mediaCount": media_count,
         "skipped": &skipped,
         "media": &manifest,
     });
-    fs::write(staging.0.join("素材索引.json"), serde_json::to_string_pretty(&index)?)?;
+    fs::write(
+        staging.0.join("素材索引.json"),
+        serde_json::to_string_pretty(&index)?,
+    )?;
 
-    let result = (|| -> Result<()> {
+    let result = (|| -> Result<Value> {
         let mut output = ZipWriter::new(File::create_new(&tmp)?);
         let mut rels = Vec::new();
         collect_staging_files(&staging.0, &staging.0, &mut rels)?;
@@ -393,20 +459,18 @@ pub(super) fn pack(app: &App, mut doc: ProjectDoc) -> Result<Value> {
         for rel in rels {
             let rel = rel.to_string_lossy().replace('\\', "/");
             let inside = format!("{folder}/{rel}");
-            let compress = rel.ends_with(".emprojects") || rel.ends_with(".json") || rel.ends_with(".txt");
+            let compress =
+                rel.ends_with(".emprojects") || rel.ends_with(".json") || rel.ends_with(".txt");
             add_zip_file(&mut output, &staging.0.join(&rel), &inside, compress)?;
         }
         output.finish()?.sync_all()?;
+        let report = rehearse(&tmp, &skipped, &bundle)?;
         fs::rename(&tmp, &path)?;
-        Ok(())
+        Ok(report)
     })();
-    if let Err(err) = result {
+    let report = result.inspect_err(|_| {
         let _ = fs::remove_file(&tmp);
-        return Err(err);
-    }
-    let report = rehearse(&path, &skipped).unwrap_or_else(
-        |e| json!({"passed":false,"errors":[format!("未能完成离线彩排：{e}")],"missing":skipped}),
-    );
+    })?;
     Ok(json!({
         "ok": true,
         "name": zip_name,
@@ -422,6 +486,10 @@ pub(super) fn pack(app: &App, mut doc: ProjectDoc) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn pack(app: &App, doc: ProjectDoc) -> Result<Value> {
+        super::pack(app, ProjectBundle::single(doc, crate::DEFAULT_EPISODE))
+    }
 
     fn open_zip_rehearsal(app: &App, zip_path: &Path) -> Value {
         let out = Temporary(app.projects.join(format!(".mw-test-open-{}", stamp())));
@@ -445,7 +513,8 @@ mod tests {
         let root = Temporary(temp);
         let mut doc = moworkshop_kernel::project::sample_doc();
         doc.rgl = "[KP]:离线彩排".into();
-        doc.media.push_str("\n海报 = Animation(filepath='D:/offline/海报.png')\n");
+        doc.media
+            .push_str("\n海报 = Animation(filepath='D:/offline/海报.png')\n");
         let app = App {
             frontend: root.0.clone(),
             projects: root.0.clone(),
@@ -460,7 +529,10 @@ mod tests {
         };
         let before = pack(&app, doc.clone()).unwrap();
         assert_eq!(before["rehearsal"]["passed"], false);
-        assert!(!before["rehearsal"]["missing"].as_array().unwrap().is_empty());
+        assert!(!before["rehearsal"]["missing"]
+            .as_array()
+            .unwrap()
+            .is_empty());
         fs::write(root.0.join("海报.png"), b"test-media").unwrap();
         doc.media = doc.media.replace("D:/offline/", "@/");
         let expected_title = doc.meta.name.clone();
@@ -478,13 +550,27 @@ mod tests {
             .map(|i| arch.by_index(i).unwrap().name().to_string())
             .collect();
         let folder = safe_name(&expected_title);
-        assert!(names.contains(&format!("{folder}/{folder}.emprojects")), "{names:?}");
-        assert!(names.iter().any(|n| n.starts_with(&format!("{folder}/media/"))), "{names:?}");
+        assert!(
+            names.contains(&format!("{folder}/{folder}.emprojects")),
+            "{names:?}"
+        );
+        assert!(
+            names
+                .iter()
+                .any(|n| n.starts_with(&format!("{folder}/media/"))),
+            "{names:?}"
+        );
         assert!(names.contains(&format!("{folder}/README.txt")));
         assert!(names.contains(&format!("{folder}/素材索引.json")));
         let opened = open_zip_rehearsal(&app, &zip_path);
-        assert_eq!(opened["doc"]["meta"]["name"].as_str(), Some(expected_title.as_str()));
-        assert!(opened["doc"]["rgl"].as_str().unwrap_or("").contains("离线彩排"));
+        assert_eq!(
+            opened["doc"]["meta"]["name"].as_str(),
+            Some(expected_title.as_str())
+        );
+        assert!(opened["doc"]["rgl"]
+            .as_str()
+            .unwrap_or("")
+            .contains("离线彩排"));
 
         // 自定义战斗立绘、每一帧序列图都要随工程走，缺一张也要指出。
         let images = app.projects.join(".moworkshop/textures");
@@ -502,17 +588,34 @@ mod tests {
             fs::write(images.join(n), b"sample").unwrap();
         }
         let incomplete = pack(&app, battle.clone()).unwrap();
-        assert_eq!(incomplete["skipped"], json!(["@texture/2.png"]), "{incomplete}");
+        assert_eq!(
+            incomplete["skipped"],
+            json!(["@texture/2.png"]),
+            "{incomplete}"
+        );
         fs::write(images.join("2.png"), b"sample").unwrap();
         let complete = pack(&app, battle).unwrap();
         assert_eq!(complete["files"], 6, "{complete}");
         assert_eq!(complete["rehearsal"]["passed"], true, "{complete}");
         let opened = open_zip_rehearsal(&app, Path::new(complete["path"].as_str().unwrap()));
-        assert!(opened["doc"]["rgl"].as_str().unwrap_or("").contains("@texture/arena.png"), "{opened}");
+        assert!(
+            opened["doc"]["rgl"]
+                .as_str()
+                .unwrap_or("")
+                .contains("@texture/arena.png"),
+            "{opened}"
+        );
         let complete_path = PathBuf::from(complete["path"].as_str().unwrap());
         let mut batch = ZipArchive::new(File::open(&complete_path).unwrap()).unwrap();
-        let packed: Vec<String> = (0..batch.len()).map(|i| batch.by_index(i).unwrap().name().to_string()).collect();
-        assert!(packed.iter().any(|n| n.ends_with("/media/textures/arena.png")), "{packed:?}");
+        let packed: Vec<String> = (0..batch.len())
+            .map(|i| batch.by_index(i).unwrap().name().to_string())
+            .collect();
+        assert!(
+            packed
+                .iter()
+                .any(|n| n.ends_with("/media/textures/arena.png")),
+            "{packed:?}"
+        );
 
         // 通配符帧序列打包与彩排验证
         let mut seq_doc = moworkshop_kernel::project::sample_doc();

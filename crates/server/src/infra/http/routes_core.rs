@@ -161,14 +161,12 @@ pub(crate) fn handle(
                 );
             }
             if format == "rgpj" {
-                // 导出完整 .rgpj（不写盘，只回内容）；episode 缺省用当前集名
-                let ep = req
-                    .get("episode")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("剧本");
-                let text = match rgpj::export_rgpj(&doc, None, ep) {
-                    Ok(t) => t,
-                    Err(e) => return json_err(422, "E_RGPJ_EXPORT", e),
+                let bundle=match project_session::snapshot(app,req,doc) {
+                    Ok(b)=>b, Err(e)=>return json_err(409,"E_PROJECT",e),
+                };
+                let doc=&bundle.doc;
+                let text=match rgpj::export_rgpj_bundle(&bundle.episode,&bundle.episodes,&bundle.docs) {
+                    Ok(t)=>t,Err(e)=>return json_err(422,"E_RGPJ_EXPORT",e),
                 };
                 return json_ok(json!({ "ok": true,
                     "filename": format!("{}.rgpj", safe_name(&doc.meta.name)),
@@ -549,7 +547,10 @@ pub(crate) fn handle(
                     Ok(d) => d,
                     Err(e) => return json_err(400, "E_DOC", e.to_string()),
                 };
-            match package::pack(app, doc) {
+            let bundle=match project_session::snapshot(app,req,doc) {
+                Ok(b)=>b, Err(e)=>return json_err(409,"E_PROJECT",e),
+            };
+            match package::pack(app, bundle) {
                 Ok(v) => json_ok(v),
                 Err(e) => json_err(500, "E_PACK", format!("工程打包失败：{e}")),
             }
