@@ -77,6 +77,7 @@ fn heading(f: &Frame) -> (f64, f64) {
     ((x - u).atan2(z - v), dist(i))
 }
 
+#[derive(Clone, PartialEq)]
 pub(super) struct Rig {
     pub(super) close: bool,
     pub(super) foreground: f64,

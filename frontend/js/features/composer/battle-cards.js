@@ -13,18 +13,14 @@
     // Preview even an unassigned skill, but never give it to a real actor or change HP.
     function demo(){
       stopDemo();
-      const log=read(),skill=currentCard(),temp=B.blank(),actor=log.cast.find(a=>a.skillIds.includes(skill.id))||log.cast[0];
-      for(const [i,a] of [actor,log.cast.find(other=>other!==actor)].entries()){
-        Object.assign(temp.cast[i],{name:a.name,src:a.src,faceCamera:a.faceCamera,skillIds:[skill.id]});
-      }
-      temp.appearance={...log.appearance,round:false};temp.backdrop=log.backdrop;
-      temp.hud=false;temp.skills=[skill];temp.moves=[{id:1,kind:'attack',actor:1,target:2,round:1,ms:2400,skill:skill.id,shot:'wide',amount:0}];
-      const {board,plan}=B.build(temp,fps),el=q('#btDemo'),canvas=el.querySelector('canvas'),slider=el.querySelector('input');
+      const log=read(),skill=currentCard(),preset=MW.BattlePresets.get(skill.preset);
+      const {board,plan}=B.audition(log,skill,fps,preset),el=q('#btDemo'),canvas=el.querySelector('canvas'),slider=el.querySelector('input');
       el.hidden=false;slider.max=String(plan.total-1);q('#btForm').scrollTop=0;
       const g=canvas.getContext('2d');g.setTransform(1/3,0,0,1/3,0,0);
       function draw(n){
+        g.clearRect(0,0,1920,1080);
         const missing=new Set(),scene=MW.BattleScene.draw(g,board,n,fps,missing);
-        slider.value=String(n);el.querySelector('output').textContent=missing.size?'缺少序列图':!scene.active?'准备 / 收招':`${{cast:'释放',flight:'途中',hit:'命中'}[scene.stage]} · 第 ${scene.frame+1} 帧`;
+        slider.value=String(n);el.querySelector('output').textContent=missing.size?'缺少序列图':!scene.active?'准备 / 收招':`${{cast:'释放',flight:'途中',hit:'命中'}[scene.stage]} · 第 ${preset?n+1:scene.frame+1} 帧`;
       }
       redrawDemo=()=>draw(+slider.value);
       slider.oninput=()=>{sound.stop();cancelAnimationFrame(demoFrame);demoFrame=0;redrawDemo();};
@@ -106,7 +102,7 @@
         if(cmd==='clearFrames')seq.length=0;
         else if(cmd==='dropFrame')seq.splice(i,1);
         else {const j=i+(cmd==='framePrev'?-1:1);[seq[i],seq[j]]=[seq[j],seq[i]];s.index=j;}
-        if(!seq.length&&phase==='frames')skill.style='pulse';
+        if(!seq.length&&phase==='frames')skill.style=MW.BattlePresets.get(skill.preset)?.style||'pulse';
       });
     }
     async function importFiles(el){
@@ -147,10 +143,29 @@
         if(el.id==='btSkillSound'){
           if(el.value)k.sound=el.value;else delete k.sound;
         }
-        if(el.id==='btStyle'){k.style=el.value;if(k.style!=='frames')k.frames=[];}
+        if(el.id==='btStyle'&&el.value!=='preset'){
+          k.style=el.value;
+          if(k.style!=='frames'){
+            k.frames=[];delete k.preset;delete k.fxScale;delete k.fxX;delete k.fxY;
+          }
+        }
       },{partial:!['btPortrait','btStyle','btSkillSound','btTeam'].includes(el.id)});
     }
     function click(b,cmd,value,id){
+      if(cmd==='presets'){
+        stopDemo();
+        const log=read(),edit=value==='edit'?currentCard().id:0,owner=value==='actor'?currentCard().id:0;
+        closePicker=MW.Features.Composer.BattlePresetPicker.open({log,fps,edit,owner,apply(options){
+          if(signal.aborted||!box.isConnected||s.page!=='cards'||read().skills!==log.skills)
+            throw Error('卡库已切换，请重新选择技能预设。');
+          const {copy,index}=MW.BattlePresets.prepare(log,options);
+          const previous={...s};
+          Object.assign(s,{tab:'skills',owner,skillIndex:index,drawer:true,find:'',phase:'frames',index:0});
+          try{publish(copy);cards();}catch(err){Object.assign(s,previous);throw err;}
+          tell(edit?'技能卡已更新。已有行动的伤害和镜头不变。':options.owners.length?'已新增技能并分配给勾选的角色。':'已新增技能。勾选角色后即可在战斗中使用。');
+        }});
+        return;
+      }
       if(cmd==='demo')return demo();
       if(cmd==='demoClose'){stopDemo();q('#btDemo').hidden=true;return;}
       if(cmd==='closeCard'){s.drawer=false;cards();return;}

@@ -2,6 +2,23 @@
 (function(MW){
   'use strict';
   const {BattleDocument:B,BattleCards,BattleWorkbench:{icon}}=MW.Features.Composer;
+  // Reopen a single saved board directly from its selected script line. An
+  // existing draft or live rehearsal always has priority over the saved copy.
+  function selectedBoard(){
+    const owner=MW.S.doc,line=MW.S.selection.line,source=MW.EditWorkspace.active;
+    if(!line||MW.Composer.doc||MW.EditWorkspace.draft)return null;
+    const raw=MW.getLine(line);
+    if(!/^\s*<compose>:/.test(raw)||!raw.includes('"battleLog"'))return null;
+    try{
+      const {layers}=MW.SceneEngine.decode(raw);
+      if(layers.length!==1||layers[0].lock||!Array.isArray(layers[0].extra?.battleLog?.moves))return null;
+    }catch{return null;}
+    return async()=>{
+      const board=owner===MW.S.doc&&source===MW.EditWorkspace.active&&MW.Composer.loadSavedBattle(line,raw);
+      if(!board)throw Error('当前剧本或草稿已变化，请重新打开战斗剧本。');
+      await MW.BattleWorkspace.open(board);
+    };
+  }
   function create(){
     const box=document.createElement('section'),events=new AbortController(),{signal}=events;
     const s={database:true,page:'cards',tab:'cast',member:0,skillIndex:0,owner:0,find:'',drawer:false,index:0,phase:'frames'};
@@ -15,7 +32,9 @@
       <div class="bt-db-actions bt-row">
         <button id="btUndo" class="btn small ghost" type="button" title="撤销卡片修改 · Ctrl+Z">撤销</button>
         <button id="btRedo" class="btn small ghost" type="button" title="重做卡片修改 · Ctrl+Y">重做</button>
+        <button id="btRehearsal" class="btn" type="button" hidden>查看暂存</button>
         <span id="btResume"></span>
+        <button id="btShowExamples" class="btn" type="button">${icon('play')}示例战斗</button>
         <button id="btCreate" class="btn primary" type="button">${icon('new')}新建战斗剧本</button>
       </div></header>
       <div id="btWorkspace"><section id="btLibrary" aria-label="工程角色卡和技能卡"></section>
@@ -53,6 +72,8 @@
       const [cmd,value]=(b.dataset.bt||'').split(':');
       try{
         if(b.id==='btCreate')return await MW.BattleWorkspace.open(null,true);
+        if(b.id==='btShowExamples')return MW.Features.Composer.BattleShowcase.open();
+        if(b.id==='btRehearsal')return await MW.BattleWorkspace.reviewRehearsal();
         if(b.id==='btContinue')return await resume();
         if(b.id==='btUndo')return travel(undo,redo);
         if(b.id==='btRedo')return travel(redo,undo);
@@ -77,8 +98,9 @@
         data=B.projectCards();source=MW.EditWorkspace.battleLibrary;undo.length=redo.length=0;
         s.drawer=false;s.owner=0;ui.render();
       }
-      resume=continueWork;
-      q('#btResume').innerHTML=session||board?`<button id="btContinue" class="btn" type="button">${session?'返回当前排演':'继续编辑当前战斗'}</button>`:'';
+      resume=session||board?continueWork:selectedBoard();
+      q('#btRehearsal').hidden=!MW.EditWorkspace.rehearsal;
+      q('#btResume').innerHTML=resume?`<button id="btContinue" class="btn" type="button">${session?'返回当前排演':'继续编辑当前战斗'}</button>`:'';
       root.replaceChildren(box);history();ui.redraw();removeLoad=MW.on('asset-loaded',ui.redraw);
     }
     ui.render();

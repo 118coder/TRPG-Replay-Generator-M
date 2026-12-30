@@ -753,8 +753,14 @@
       try { getWin()?.close(); } catch (e) { window.__mwAllowUnload?.(false); }
     };
 
-    // 顶栏空白区域由 Tauri data-tauri-drag-region="deep" 负责拖拽与双击最大化；
-    // 四边 5px 热区负责无边框缩放（未最大化时启用）
+    // 文档、更新公告和大图预览会完全覆盖主顶栏，统一在窗口上委托。
+    // 只认窗口标题栏，不能把舞台工具条、分栏和可拖动面板当成窗口。
+    const noDrag = [
+      'button', 'a', 'input', 'select', 'textarea', 'label', 'summary',
+      '[contenteditable]:not([contenteditable="false"])', '[draggable="true"]',
+      '[role="button"]', '[role="tab"]', '[role="slider"]', '[role="search"]',
+      '[data-window-control]', '.cl-searchbox', '.compile-state.clickable',
+    ].join(',');
     const hitEdge = (e) => {
       if (maximized || !getWin()?.startResizeDragging) return '';
       const edge = 5, x = e.clientX, y = e.clientY, W = window.innerWidth, H = window.innerHeight;
@@ -782,12 +788,18 @@
       }
     }, true);
     window.addEventListener('mousedown', (e) => {
-      if (e.button !== 0) return;
+      if (e.button !== 0 || e.defaultPrevented) return;
       const dir = hitEdge(e);
-      if (!dir) return;
+      const win = getWin();
+      if (!win) return;
+      if (!dir && (!e.target.closest?.('[data-window-bar]') || e.target.closest(noDrag))) return;
       e.preventDefault();
       e.stopPropagation();
-      try { getWin()?.startResizeDragging(dir); } catch (err) {}
+      try {
+        const action = dir ? win.startResizeDragging(dir)
+          : e.detail === 2 ? win.toggleMaximize().then(syncMax) : win.startDragging();
+        action?.catch?.(err => console.warn('窗口操作未完成', err));
+      } catch (err) { console.warn('窗口操作未完成', err); }
     }, true);
 
     const w = getWin();
@@ -1097,14 +1109,12 @@
     cs.classList.toggle('error', !!S.ui.compileError || errs > 0);
     cs.querySelector('.txt').textContent = S.ui.compileBusy ? '编译中…' : S.ui.compileError ? '编译失败' : `编译 ${Math.max(1, Math.round(S.ui.compileMs))}ms`;
     // 编译失败时把原因挂到状态胶囊上，点了直接进问题清单
-    if (S.ui.compileError) {
-      cs.title = String(S.ui.compileError) + ' · 点击查看问题清单';
+    if (S.ui.compileError || errs > 0) {
+      cs.title = (S.ui.compileError || '发现 ' + errs + ' 处错误') + ' · 点击查看问题清单';
       cs.classList.add('clickable');
-      cs.setAttribute('data-tauri-drag-region', 'false');
     } else {
       cs.removeAttribute('title');
       cs.classList.remove('clickable');
-      cs.removeAttribute('data-tauri-drag-region');
     }
     const chip = $('#projectChip');
     if (chip) chip.classList.toggle('dirty', !!S.ui.dirty);
@@ -1135,7 +1145,7 @@
           ? 'Ctrl+Shift+P 命令 · Ctrl+S 保存 · ? 快捷键'
           : S.mode === 'avg'
             ? 'Space 播放 · Ctrl+F 搜索 · Ctrl+Enter 调试 · ? 快捷键'
-            : S.mode === 'battle' ? (MW.BattleWorkspace.started ? '切换模式保留排演 · 写入剧本后再保存工程' : '工程数据库 · Ctrl+S 随工程保存 · 新建时复制卡片')
+            : S.mode === 'battle' ? (MW.BattleWorkspace.started ? '暂存排演或写入剧本后，按 Ctrl+S 保存工程' : '工程数据库 · Ctrl+S 随工程保存 · 新建时复制卡片')
             : 'Space 播放 · [ ] 换锚点 · R 重播 · ? 快捷键';
     }
     const target = historyTarget();

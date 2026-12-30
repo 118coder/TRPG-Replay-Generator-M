@@ -75,6 +75,15 @@
 
 .top-spacer {
   flex: 1 1 auto;
+  align-self: stretch;
+}
+body[data-frameless] .topbar .top-spacer {
+  min-width: 44px;
+}
+
+body[data-frameless] [data-window-bar] {
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .top-actions {

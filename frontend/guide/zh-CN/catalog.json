@@ -639,7 +639,7 @@
       "file": "docs/advanced/regex.md",
       "section": "advanced",
       "title": "使用正则表达式",
-      "summary": "查找替换、正则写法与批量整理剧本。",
+      "summary": "按同一条规则查找和替换文字，比如一次删掉聊天记录每行开头的时间戳。",
       "tags": [],
       "mode": "normal",
       "minutes": 4

@@ -61,7 +61,7 @@
   function shellHTML(c){
     const t=c.ui,cnt=c.catalog.docs.length;
     return `<section class="mg-app" id="guideCatalog" data-view="home">
-      <header class="mg-top">
+      <header class="mg-top" data-window-bar>
         <button type="button" class="mg-brand" data-guide-home aria-label="${esc(t.backHome)}"><span class="mg-brand-icon" aria-hidden="true">${ico('brand',17)}</span><span><b>${esc(c.catalog.title)}</b><small>${esc(t.offlineNote||'')}</small></span></button>
         <button type="button" class="mg-panel-open" id="guideSideOpen" aria-label="${esc(t.expandTree||'展开目录')}" title="${esc(t.expandTree||'展开目录')}" hidden>${ico('tree',14)}${esc(t.treeTitle||'目录')}</button>
         <div class="mg-searchbox" role="search">
@@ -87,7 +87,7 @@
       </div>
       <div id="guideTermPop" class="mg-term-pop" role="dialog" aria-label="${esc(t.glossaryTitle)}" hidden></div>
       <div id="guideLightbox" class="mg-lightbox" role="dialog" aria-modal="true" aria-label="${esc(t.lightboxLabel||'图片预览')}" hidden>
-        <div class="mg-lb-bar">
+        <div class="mg-lb-bar" data-window-bar>
           <span class="mg-lb-title" id="guideLbTitle"></span>
           <span class="mg-anim-badge" id="guideLbBadge" hidden>${ico('anim',12,'mg-badge-ico')}<span id="guideLbFmt"></span></span>
           <div class="mg-lb-actions">
@@ -230,6 +230,7 @@
       else if(mqNarrow.matches&&mini.toc&&!e.target.closest('#guideAside')){mini.toc=false;applyPanels();}
     },opts);
     const route={history:[{doc:null,volume:null,term:null,anchor:''}],index:0,doc:null,volume:null,term:null,anchor:'',section:null};
+    MW.Features.GuideLinkPreview.bind({app,main,c,route,pop,signal:ac.signal});
     const destroy=()=>{ac.abort();clearTimeout(hideTimer);if(tocTick)cancelAnimationFrame(tocTick);if(popBtn)popBtn.setAttribute('aria-expanded','false');pop.hidden=true;pop.innerHTML='';closeLb();box.remove();delete document.body.dataset.guide;if(view?.box===box)view=null;};
     state={box,cleanup:destroy};
     view={box,cleanup:destroy};

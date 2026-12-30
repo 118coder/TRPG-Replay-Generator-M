@@ -1,7 +1,9 @@
 //! 摸工坊内核：剧本语法 → 场景编译 → 时间轴 → 导出。
 //! 前端（浏览器）与服务端（HTTP）共享同一份编译产物，避免预览与出片不一致。
+pub mod battle_fx;
 mod battle_plan;
 pub use battle_plan::texture as is_battle_texture;
+pub use battle_plan::ProjectionBuffer;
 pub mod boardcast;
 pub mod domain;
 pub mod echo_log;
@@ -16,8 +18,10 @@ pub mod media;
 pub mod builtin_cast;
 pub mod model;
 pub mod motion;
+pub mod particles;
 pub mod perf;
 pub mod project;
+mod raster;
 pub mod render;
 pub mod rgpj;
 pub mod richtext;

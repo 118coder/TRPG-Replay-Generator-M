@@ -2,8 +2,20 @@
 use serde_json::{json, Value};
 thread_local! {
     static SNAP: std::cell::RefCell<moworkshop_kernel::cut_rules::SnapIndex> = std::cell::RefCell::default();
+    static GRID: std::cell::RefCell<moworkshop_kernel::ProjectionBuffer> = std::cell::RefCell::default();
+}
+mod battle_fx_abi;
+mod particles_abi;
+// This pointer remains valid until the next paint call. Consumers copy only
+// when the grid generation in the corresponding reply changes.
+#[no_mangle]
+pub extern "C" fn rules_grid_data() -> *const i32 {
+    GRID.with(|grid| grid.borrow().coordinates().as_ptr())
 }
 fn dispatch(v:&Value)->Result<Value,String>{
+    if v["op"]=="battle.paint" {
+        return GRID.with(|grid| grid.borrow_mut().sample(v));
+    }
     if v["op"]=="cut.snap" {
         return SNAP.with(|index| {
             let mut index=index.borrow_mut();

@@ -27,7 +27,7 @@
   const img=(src,alt='')=>`<img draggable="false" src="${esc(MW.assetURL(src))}" alt="${esc(alt)}">`;
   const note=t=>`<p class="bt-note">${esc(t)}</p>`;
   const actorUsed=(log,id)=>log.moves.some(m=>m.actor===id||m.target===id);
-  const styleName=s=>s.style==='frames'?`${s.frames.length} 帧`:graphics.find(([k])=>k===s.style)?.[1];
+  const styleName=s=>s.style==='frames'?`${s.frames.length} 帧`:MW.BattlePresets.get(s.preset)?.name||graphics.find(([k])=>k===s.style)?.[1];
   function shelf(log,s){
     if(s.page!=='play')return '';
     const tab=(cmd,title,tip)=>`<button type="button" data-bt="${cmd}" title="${tip}">${icon(cmd)}<span>${title}</span></button>`;
@@ -72,9 +72,9 @@
     const ready=pieces.size>=2&&!missing;
     let advice='没放上去的角色会留在场下。';
     if(missing)advice=`请放置剧本中的「${missing.name}」。`;
-    else if(!ready)advice='至少放置两人。按 Backspace 撤回上一次摆棋。';
+    else if(!ready)advice='至少放两人。可拖角色入场，按 Backspace 撤回。';
     else if(setup.locked&&log.moves.length)advice='已参与行动的角色不能移动或收回。';
-    else if(pieces.size===log.cast.length)advice='全部角色已上场。点棋子再点空格可以换位置。';
+    else if(pieces.size===log.cast.length)advice='拖动棋子可换位，或选中后点空格移动。';
     return `<div class="bt-lineup">
       <div class="bt-row bt-assignment"><b aria-live="polite" title="${esc(hint)}">${esc(hint)}</b>${btn('recall','收回','small',!onBoard)}</div>
       <div class="bt-row"><b>${icon('cards')}本场角色</b><small>已放置 ${pieces.size} / ${log.cast.length} 人</small>${btn('manage','编辑卡片','small ghost')}</div>
@@ -96,10 +96,12 @@
   function library(log,s){
     const cast=s.tab==='cast',index=cast?s.member:s.skillIndex,items=log[s.tab];
     const limit=cast?Math.min(10,allTiles(log).length):16;
-    return `<div class="bt-tabs">${[['cast','角色卡'],['skills','技能卡']].map(([k,v])=>`<button type="button" data-bt-tab="${k}" aria-pressed="${k===s.tab}">${icon(k==='cast'?'cards':'skill')}${v} <small>${log[k].length}</small></button>`).join('')}<input id="btFind" type="search" class="input" placeholder="搜索${cast?'角色':'技能'}名称" aria-label="按名称查找卡片" value="${esc(s.find)}"></div>
+    const presets=MW.Rules.battlePresets().length?`<button type="button" data-bt="presets" class="bt-open-presets">${icon('skill')}技能预设</button>`:'';
+    return `<div class="bt-tabs">${[['cast','角色卡'],['skills','技能卡']].map(([k,v])=>`<button type="button" data-bt-tab="${k}" aria-pressed="${k===s.tab}">${icon(k==='cast'?'cards':'skill')}${v} <small>${log[k].length}</small></button>`).join('')}${presets}<input id="btFind" type="search" class="input" placeholder="搜索${cast?'角色':'技能'}名称" aria-label="按名称查找卡片" value="${esc(s.find)}"></div>
       <p id="btNoCards" class="bt-note" hidden>没有匹配的卡片。换个名称，或直接新增。</p><div class="bt-items">${items.map((a,i)=>{
-        const cover=cast?img(a.src):a.frames?.length?img(a.frames[0]):skillIcon(a.style);
-        const info=cast?`HP ${a.hp}　·　${a.skillIds.length} 个技能`:styleName(a);
+        const preset=!cast&&a.style!=='frames'&&MW.BattlePresets.get(a.preset);
+        const cover=cast?img(a.src):a.frames?.length?img(a.frames[0]):preset?MW.BattlePresets.icon(preset.id):skillIcon(a.style);
+        const info=cast?`HP ${a.hp}　·　${a.skillIds.length} 个技能`:preset?`${MW.BattlePresets.info(preset.id).kind} · ${MW.BattlePresets.impact(preset)}`:styleName(a);
         const tag=cast?badge(a):'',side=cast?team(a):a.style;
         return `<button type="button" data-bt="item:${i}" class="bt-card" data-side="${esc(side)}" aria-pressed="${s.drawer&&i===index}" aria-controls="btDrawer"><span class="bt-cover">${cover}${tag}</span><b>${esc(a.name)}</b><small>${esc(info)}</small></button>`;
       }).join('')}<button type="button" class="bt-card bt-add" data-bt="add" ${items.length>=limit?'disabled':''}><span>＋</span>${items.length>=limit?'已达上限':cast?'新增角色卡':'新增技能卡'}</button></div>`;
@@ -121,7 +123,7 @@
       <label class="bt-file">导入本地立绘<input id="btFiles" type="file" accept="image/png,image/jpeg,image/webp"></label></div></div>
       <label class="bt-facing"><input id="btFaceCamera" type="checkbox" ${item.faceCamera===false?'':'checked'}>盯着摄影机镜头<small>关闭后，立绘跟着地图转向</small></label>
       ${s.database?'':`<div class="bt-row"><b>角色血槽</b>${btn('bar:'+s.member,item.bar?'编辑独立样式':'跟随全场 · 修改','small ghost')}</div>`}
-      <div class="bt-row"><b>持有技能</b>${btn('newSkill','＋ 新增技能卡','small',log.skills.length>=16)}</div>
+      <div class="bt-row"><b>持有技能</b>${MW.Rules.battlePresets().length?btn('presets:actor','从预设添加','small ghost',log.skills.length>=16):''}${btn('newSkill','＋ 新增技能卡','small',log.skills.length>=16)}</div>
       <div class="bt-checks">${log.skills.map(skill=>`<label><input type="checkbox" data-bt-held="${skill.id}" ${item.skillIds.includes(skill.id)?'checked':''} ${log.moves.some(m=>m.actor===item.id&&m.skill===skill.id)?'disabled':''}><span>${esc(skill.name)}</span></label>`).join('')}</div>
       ${note(s.database?'新建战斗时会带上已勾选的技能。':'攻击时只列出已勾选的技能。战斗记录里用过的技能会锁定，改掉对应行动后才能取消。')}`:
       `<div class="bt-fields">${name}${skillSound(item)}</div><div class="bt-phases">${phases.map(([key,label])=>`<button type="button" data-bt="phase:${key}" aria-pressed="${s.phase===key}"><b>${label}</b><small>${item[key]?.length?`${item[key].length} 帧`:key==='frames'?styleName(item):'可选 · 未添加'}</small></button>`).join('')}</div>
@@ -131,8 +133,11 @@
   }
   function sequence(item,s){
     const key=s.phase,list=item[key]||[],n=Math.min(s.index,Math.max(0,list.length-1));
+    const fx=MW.BattlePresets.get(item.preset);
+    const styles=list.length?[...graphics,['frames',`自定义 · ${list.length} 帧`]]:fx?[...graphics,['preset',fx.name+' · 预设']]:graphics;
     return `<div class="bt-seq">${note(phases.find(x=>x[0]===key)[2])}
-      ${key==='frames'?select('btStyle','命中动画',list.length?[...graphics,['frames',`自定义 · ${list.length} 帧`]]:graphics,item.style):''}
+      ${key==='frames'?select('btStyle','命中动画',styles,fx&&!list.length?'preset':item.style):''}
+      ${key==='frames'&&!list.length&&MW.Rules.battlePresets().length?btn('presets:edit',fx?'更换预设 · 调整位置与大小':'从预设选择特效','small ghost'):''}
       <label class="bt-file">${list.length?'追加':'导入'}序列帧 · 按文件名数字排序<input type="file" id="btFiles" multiple accept="image/png,image/jpeg,image/webp"></label>
       ${list.length?`<div class="bt-strip">${list.map((src,i)=>`<button type="button" data-bt="frame:${i}" aria-pressed="${n===i}" title="${esc(src.split('/').at(-1))}">${img(src)}${i+1}</button>`).join('')}</div>
       <div class="bt-row">${btn('framePrev','前移','small',n===0)}${btn('frameNext','后移','small',n===list.length-1)}${btn('dropFrame','删此帧')}${btn('clearFrames','清空这段','small ghost')}</div>`:''}
@@ -164,26 +169,28 @@
       const key=p.join(),idx=occupied.get(key),a=log.cast[idx];
       const number=visited.get(key),open=route?.cells.some(t=>t.join()===key);
       const self=a&&a.id===action.actor,target=a&&!self&&a.id===action.target;
-      const disabled=deploying?(a?D.fixed(log,setup,a.id):!s.placeId):!open&&(!a||s.mode);
+      const disabled=deploying?(a?D.fixed(log,setup,a.id):!s.placeId):!open&&(!a||s.mode&&!(self&&canRoute));
       const label=`${address(p)} (${p[0]+4},${p[1]+3})${a?` ${a.name} HP ${(edit?.before||plan.hp)[idx]}`:(number?` 第 ${number} 步`:'')+(open?' 可走':'')}`;
-      return `<button type="button" data-bt-cell="${address(p)}" data-pos="${key}" ${a?`data-unit="${a.id}" data-side="${team(a)}"`:''} class="bt-cell${self?' actor':''}${target?' target':''}${open?' available':''}${number?' visited':''}" title="${esc(label)}" aria-label="${esc(label)}" ${disabled?'disabled':''}>${a?`${img(a.src)}<span>${esc(a.name)}</span>`:number?`<b>${number}${open?'↩':''}</b>`:open?'＋':address(p)}</button>`;
+      return `<button type="button" tabindex="-1" data-bt-cell="${address(p)}" data-pos="${key}" ${a?`data-unit="${a.id}" data-side="${team(a)}"`:''} class="bt-cell${self?' actor':''}${target?' target':''}${open?' available':''}${number?' visited':''}" title="${esc(label)}" aria-label="${esc(label)}" ${disabled?'disabled':''}>${a?`${img(a.src)}<span>${esc(a.name)}</span>`:number?`<b>${number}${open?'↩':''}</b>`:open?'＋':address(p)}</button>`;
     });
-    const status=deploying?'开场布阵':path.length&&route&&!route.cells.length?'本段已走满，确认移动后可继续':path.length?`已点到 ${address(path.at(-1))}`:edit?'本步开始前':'下一步站位';
-    return `<div class="bt-row"><b>${icon('grid')}顶视图</b><small>${status} · ${map.cols} × ${map.rows}</small></div><div class="bt-map-scroll"><div class="bt-grid${map.src?' is-map':''}" style="--bt-cols:${map.cols};--bt-rows:${map.rows};min-width:${map.cols*30}px" role="group" aria-label="顶视棋盘，左上 A1 对应 (1,1)">${backdrop(map)}${cells.join('')}${deploying?'':arrows(map,start[actor],path)}</div></div>`;
+    const status=deploying?'拖入或交换位置':path.length&&route&&!route.cells.length?'本段已走满，确认移动后可继续':path.length?`已点到 ${address(path.at(-1))}`:edit?'本步开始前':'下一步站位';
+    return `<div class="bt-row"><b>${icon('grid')}顶视图</b><small>${status} · ${map.cols} × ${map.rows}</small></div><div class="bt-map-scroll"><div tabindex="0" data-cols="${map.cols}" data-rows="${map.rows}" class="bt-grid${map.src?' is-map':''}" style="--bt-cols:${map.cols};--bt-rows:${map.rows};min-width:${map.cols*30}px" role="group" aria-label="顶视棋盘，左上 A1 对应 (1,1)">${backdrop(map)}${cells.join('')}${deploying?'':arrows(map,start[actor],path)}</div></div>`;
   }
   function actionForm(log,plan,s){
     const a=s.action,active=plan.active.map(i=>log.cast[i]),actor=active.find(m=>m.id===a.actor),target=active.find(m=>m.id===a.target);
     const i=log.moves.findIndex(m=>m.id===s.edit),row=log.moves[i],kind=s.mode;
     const held=actor?log.skills.filter(x=>actor.skillIds.includes(x.id)):[];
+    const locked=kind==='walk'&&!s.path.length||kind==='attack'&&!held.length;
+    const audition=`<button type="button" class="btn small" data-bt="audition" title="先试演，保留表单且不写入日志" ${locked?'disabled':''}>${icon('play')}试演</button>`;
     const order=row?`<div class="bt-row bt-order">${btn('up','前移','small',log.moves[i-1]?.round!==row.round)}${btn('down','后移','small',log.moves[i+1]?.round!==row.round)}${btn('before','前插对白')}${btn('delete','删除','small ghost')}</div>`:'';
     if(kind==='rotate')return `<div class="bt-row bt-turn"><b>旋转地图</b>${btn('reset',row?'继续录入':'取消','small ghost')}</div>
       <div class="bt-times">${input('btRound','回合',1,9999,a.round)}${input('btSeconds','秒',0.6,8,a.ms/1000,0.001)}${input('btDegrees','旋转角度 (°)',-360,360,a.degrees)}</div>
       ${note('正数顺时针，负数逆时针。预览显示转完的位置，顶视图不转。')}
-      <div class="bt-row">${btn(row?'edit':'save',row?'更新并回放':'记录旋转并回放','primary')}</div>`+order;
+      <div class="bt-row">${audition}${btn(row?'edit':'save',row?'更新并回放':'记录旋转并回放','primary')}</div>`+order;
     const canEnd=a.round<9999&&(s.path.length||log.moves.at(-1)?.round===a.round);
     const end=!row&&!s.before&&!kind?btn('round','结束本回合','small primary',!canEnd):'';
     const head=`<div class="bt-row bt-turn"><b>${row?`修改行动 ${i+1}`:s.before?'在这步前插入对白':`第 ${a.round} 回合`}</b>${actor?btn('reset',row?s.dirty?'放弃修改':'继续录入':'取消选择','small ghost'):btn('rotate','旋转地图','small ghost')}${end}</div>`;
-    if(!actor)return head+note(canEnd?'继续点棋子安排行动，或结束本回合。':'点棋子选角色，再逐格点「＋」走位。点另一枚棋子可攻击或互动。')+`<div class="bt-units">${active.map(m=>`<button type="button" data-bt="actor:${m.id}" data-side="${team(m)}">${img(m.src)}<span>${esc(m.name)}<small>HP ${plan.hp[log.cast.indexOf(m)]}</small><meter min="0" max="${m.hp}" value="${plan.hp[log.cast.indexOf(m)]}" aria-label="剩余体力"></meter></span></button>`).join('')}</div>`;
+    if(!actor)return head+note(canEnd?'继续点棋子安排行动，或结束本回合。':'按住棋子拖出路线，或逐格点「＋」。点另一枚棋子可攻击或互动。')+`<div class="bt-units">${active.map(m=>`<button type="button" data-bt="actor:${m.id}" data-side="${team(m)}">${img(m.src)}<span>${esc(m.name)}<small>HP ${plan.hp[log.cast.indexOf(m)]}</small><meter min="0" max="${m.hp}" value="${plan.hp[log.cast.indexOf(m)]}" aria-label="剩余体力"></meter></span></button>`).join('')}</div>`;
     const origin=(plan.items[i]?.tiles||plan.tiles)[log.cast.indexOf(actor)];
     const trail=[origin,...s.path].map(address).join(' → ');
     const pathNote=s.path.length?`<div class="bt-path"><div class="bt-row"><b>走 ${s.path.length} 格</b><button type="button" class="btn small" data-bt="stepBack" aria-keyshortcuts="Backspace">退一格 <kbd>Backspace</kbd></button>${btn('emptyPath','重画','small ghost')}</div><div class="bt-trail" title="${trail}" aria-label="走位路线">${trail}</div></div>`:'';
@@ -193,14 +200,14 @@
       ${!target&&!s.path.length?btn('self','对自己用技能','',!held.length):''}
       ${!held.length?btn('role:'+log.cast.indexOf(actor),'分配技能',''):''}</div>`+
       (s.path.length?select('btShot','走位镜头',shots,a.shot):'')+
-      note(target?(s.path.length?'选攻击或互动会先走完路线。直接结束回合只记录走位。':'点另一枚棋子可以更换目标。'):s.path.length?'可以折返、点另一枚棋子，或直接结束本回合。':'点「＋」走一格；点另一枚棋子选目标。');
+      note(target?(s.path.length?'选攻击或互动会先走完路线。直接结束回合只记录走位。':'点另一枚棋子可以更换目标。'):s.path.length?'可以折返、点另一枚棋子，或直接结束本回合。':'沿相邻格拖动或点「＋」走位。点另一枚棋子选目标。');
     const attack=kind==='attack',say=kind==='say',walk=kind==='walk';
     const who=`<div class="bt-fields">${walk?`<b>${esc(actor.name)} · 移动</b>`:select('btActor',say?'说话人':'行动角色',choices(active),a.actor)}${!walk&&!say?select('btTarget','目标',choices(active.filter(c=>attack||c.id!==a.actor)),a.target):''}</div>`;
     const contents=attack?`<div class="bt-fields">${select('btSkill','持有技能',choices(held),a.skill)}${input('btDamage','伤害（负数回血）',-999999,999999,a.amount)}</div>`:
       say?`<label>对白 · 说完再行动<input type="text" class="input" id="btText" required maxlength="120" placeholder="输入这句台词" value="${esc(a.text||'')}"></label>`:
       walk?pathNote+note('点相邻亮格继续走，按 Backspace 退一格。'):select('btGesture','互动动作',Object.entries(scene.gestures),a.gesture);
     const fields=`<div class="bt-times">${input('btRound','回合',1,9999,a.round)}${input('btSeconds',say?'停留（秒）':'秒',0.6,say?60:8,a.ms/1000,0.001)}${select('btShot','镜头',shots,a.shot)}</div>`;
-    return head+who+contents+fields+`<div class="bt-row">${!row&&!s.before?btn('back','返回','small ghost'):''}${btn(row?'edit':'save',row?'更新并回放':say?'记录对白':walk?'确认移动':(s.path.length?'走位后':'')+(attack?'发动技能':'开始互动'),'primary',walk&&!s.path.length||attack&&!held.length)}</div>`+order;
+    return head+who+contents+(attack?'<output id="btForecast" aria-live="polite"></output>':'')+fields+`<div class="bt-row">${!row&&!s.before?btn('back','返回','small ghost'):''}${audition}${btn(row?'edit':'save',row?'更新并回放':say?'记录对白':walk?'确认移动':(s.path.length?'走位后':'')+(attack?'发动技能':'开始互动'),'primary',locked)}</div>`+order;
   }
   function history(log,plan,s){
     return plan.items.map((item,i)=>{

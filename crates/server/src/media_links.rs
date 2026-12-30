@@ -75,8 +75,8 @@ impl Link {
                     {
                         let mut nested = doc.clone();
                         nested.meta.describe.clear();
-                        let target = if field == "draft" {
-                            row.get_mut("draft")
+                        let target = if field == "draft" || field == "rehearsal" {
+                            row.get_mut(field.as_str())
                         } else {
                             Some(row)
                         };
@@ -93,7 +93,7 @@ impl Link {
                                 .unwrap_or_default();
                             inner.replace(&mut nested, path);
                             target["rgl"] = serde_json::Value::String(nested.rgl);
-                            if field != "draft" {
+                            if field == "source" {
                                 target["overrides"] =
                                     serde_json::to_value(nested.overrides).unwrap();
                             }
@@ -360,26 +360,47 @@ pub(super) fn detach_video<'a>(text: &'a str, path: &str) -> Result<VideoEdit<'a
             raw
         };
         let (head, body) = cmd.split_once(">:").ok_or("视频指令格式不完整")?;
-        let sources = top_tokens(body).into_iter().filter_map(top_eq).filter(|(key, _)| *key == "src").count();
-        if sources != 1 || !matches!(head.trim(), "<fx:video.play" | "<fx:video.bg" | "<fx:video.insert") {
-            return Err(format!("第 {} 行的视频指令有歧义，请先核对，未移除引用", link.line));
+        let sources = top_tokens(body)
+            .into_iter()
+            .filter_map(top_eq)
+            .filter(|(key, _)| *key == "src")
+            .count();
+        if sources != 1
+            || !matches!(
+                head.trim(),
+                "<fx:video.play" | "<fx:video.bg" | "<fx:video.insert"
+            )
+        {
+            return Err(format!(
+                "第 {} 行的视频指令有歧义，请先核对，未移除引用",
+                link.line
+            ));
         }
         omit[i] = true;
         removed += 1;
         // 只带走专属的上一行排程，不能让它落到下一句对白上，也不能连带前一个内联片段。
-        if i > 0 && lines[i - 1].trim().strip_prefix("<at>:").is_some_and(|body| {
-            moworkshop_kernel::perf::parse_at_checked(body).is_ok()
-        }) {
+        if i > 0
+            && lines[i - 1]
+                .trim()
+                .strip_prefix("<at>:")
+                .is_some_and(|body| moworkshop_kernel::perf::parse_at_checked(body).is_ok())
+        {
             omit[i - 1] = true;
         }
     }
     let mut kept = Vec::new();
     let mut old_to_new = Vec::with_capacity(lines.len());
     for (line, skip) in lines.into_iter().zip(omit) {
-        if !skip { kept.push(line); }
+        if !skip {
+            kept.push(line);
+        }
         old_to_new.push(if skip { 0 } else { kept.len() });
     }
-    Ok(VideoEdit { lines: kept, old_to_new, removed })
+    Ok(VideoEdit {
+        lines: kept,
+        old_to_new,
+        removed,
+    })
 }
 
 pub(super) const WORKSPACE: &str = "\n[mw-edit-workspace-v1]\n";
@@ -502,7 +523,11 @@ pub(super) fn collect(doc: &ProjectDoc) -> Vec<Link> {
                 if !["script", "timeline"].contains(&source.as_str()) {
                     continue;
                 }
-                for (field, target) in [("source", Some(row)), ("draft", row.get("draft"))] {
+                for (field, target) in [
+                    ("source", Some(row)),
+                    ("draft", row.get("draft")),
+                    ("rehearsal", row.get("rehearsal")),
+                ] {
                     let Some(target) = target else { continue };
                     let Some(raw) = target.get("rgl").and_then(|v| v.as_str()) else {
                         continue;
@@ -592,6 +617,35 @@ mod workspace_tests {
         let mut expected = data;
         expected["battleLibrary"]["cast"][0]["src"] = serde_json::json!("@texture/new.png");
         assert_eq!(result, expected);
+    }
+
+    #[test]
+    fn rehearsal_attachments_travel_without_changing_the_script_or_placement() {
+        let mut doc = moworkshop_kernel::project::sample_doc();
+        doc.media.clear();
+        doc.portraits.clear();
+        doc.rgl = "[小白]:这一幕还在排演。".into();
+        let log = serde_json::json!({"map":{"src":"@texture/arena.png"},"cast":[{"src":"@texture/role.png"}],
+            "skills":[{"frames":["@texture/hit.png"]}]});
+        let board = serde_json::json!({"图层":[{"类型":"场景","battleLog":log}]});
+        let scene = format!("<compose>:name=预演,time=(0,48),data={board}");
+        let draft = serde_json::json!({"version":1,"rgl":scene,"setup":{"pieces":[[1,[-1,0]]]}});
+        let mut data = serde_json::json!({"version":1,"active":"script","sources":{
+            "script":{"rgl":"","rehearsal":draft},"timeline":{"rgl":"","rehearsal":draft}}});
+        doc.meta.describe = format!("简介{WORKSPACE}{data}");
+        let links = collect(&doc);
+        assert_eq!(links.len(), 6);
+        for link in links.into_iter().rev() {
+            if link.field == "battle_map" {
+                link.replace(&mut doc, "@texture/field.png".into());
+            }
+        }
+        for key in ["script", "timeline"] {
+            data["sources"][key]["rehearsal"]["rgl"] =
+                scene.replace("arena.png", "field.png").into();
+        }
+        assert_eq!(workspace(&doc), Some(("简介".to_owned(), data)));
+        assert_eq!(doc.rgl, "[小白]:这一幕还在排演。");
     }
 
     #[test]

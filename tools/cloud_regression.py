@@ -75,6 +75,9 @@ def main():
     if group == 'editor':
         tests('editor_enhancements editor_ux editor_fixes editor_scroll_gap editor_round8 editor_round9 echo_layer_order workspace_views editor_polish editor_round10 round30 round31 round34 fixed_preview echo_scale_and_ipw long_text_ui media_kind_badges gif_continuous spine spine_compat editor_round11 editor_round12 editor_round13 editor_round14 editor_round15 editor_round16 editor_round17 round45_ui_ae round46_ui_interactive round47_stage_ae round56_stage_ae_cleanup round57_stage_ae round58_stage_home round60_stage_ae_complete demo020_smoke round62_stage_station_ae_entry system_containers')
     elif group == 'stage':
+        check('node', 'tools/test_battle_projection.mjs')
+        check('node', 'tools/test_particle_abi.mjs')
+        tests('battle_fx particle_rendering')
         tests('round91_pro round91_stage round90_interactions round89_editing round88_sections richtext_rules_ui stage_coordinates bubble_echo_parity stage_editing free_workspace drag_gpu scene_ui round87_interactions shaders_and_fx')
         with launch() as url:
             os.environ['MW_RULES_URL'] = url
@@ -83,6 +86,7 @@ def main():
         tests('headless smart relink dubbing', CLI)
         tests('rgpj_copy', SERVER.parent)
         check(*PY, 'tools/test_movie.py', CLI, ROOT/'frontend', timeout=900)
+        check(*PY, 'tools/test_rust_fx_movie.py', timeout=900)
     elif group == 'parity':
         tests('parity_text_prefs')
         for script in ('verify_lock', 'run_cases', 'run_keyframes'):
@@ -90,6 +94,9 @@ def main():
         with launch() as url:
             check(*PY, 'tools/parity/ui_blink.py', '--base', url)
     elif group == 'ui':
+        tests('battle_director battle_presets battle_scenery battle_showcase battle_rehearsal')
+        tests('particle_picker battle_draw battle_atmosphere')
+        tests('guide_preview window_bar')
         tests('guide_content round92_layout round92_guide round92_battle round97_battle round98_battle round99_battle round101_battle round102_battle round104_battle round105_battle round106_battle round108_battle round109_recovery round111_recovery_pack round112_project_guard round113_disk_backups round116_portable_export round156_project_bundle round157_conflict_footer round92_gestures')
         with launch() as url:
             check(*PY, 'tools/ui_test.py', '--base', url)

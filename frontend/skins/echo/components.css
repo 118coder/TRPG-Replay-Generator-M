@@ -575,6 +575,7 @@ body[data-mode="normal"] .rgl-popup button { border-radius: 0; }
 @media (max-width: 1000px) {
   .topbar { gap: 4px; padding-inline: 6px; }
   .topbar #projectChip { max-width: 84px; padding-inline: 6px; }
+  .topbar:has(#swEpisodes:not([hidden]),#swReel:not([hidden])) .seg.mode-switch button { padding-inline: 6px; }
   .topbar #swWork,
   .topbar #historyBtn,
   .topbar #aiBtn,

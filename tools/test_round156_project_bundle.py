@@ -59,7 +59,16 @@ def check(p, q, a, b, work):
             MW.S.doc.overrides.markers=[{t:i+1,name:'标记-'+ep}]; MW.emit('doc');await MW.compileNow();await MW.saveProject(true);
         }''', [ep, i, tracks])
     assert [f.name for f in a.glob('*.emprojects')] == ['总工程.emprojects']
-    p.evaluate("async()=>{await MWEcho.openEpisode('终章');await MW.Dialogs.openProject();}")
+    # A local bundle has no Echo source. The title bar must still show the
+    # current script and switch via the same guarded path as the project menu.
+    assert p.locator('#swEpisodes span').text_content() == '序幕'
+    p.locator('#swEpisodes').click()
+    assert p.locator('.episode-list [aria-current=true]').get_attribute('data-ep') == '序幕'
+    p.locator('.episode-list [data-ep="终章"]').click()
+    p.wait_for_function("()=>MW.currentEpisode()==='终章'&&!MW.S.ui.compileBusy")
+    assert p.locator('#swEpisodes span').text_content() == '终章'
+    assert '正文-终章' in p.evaluate('MW.S.doc.rgl')
+    p.evaluate("()=>MW.Dialogs.openProject()")
     p.locator('#projName').fill('新工程')
     p.locator('#projSave').click()
     p.wait_for_function("()=>MW.S.localBundle?.name==='新工程'&&!MW.S.ui.saving")

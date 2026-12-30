@@ -233,7 +233,7 @@ STAGE = r'''async scenario=>{
   const reused=start?end.reused-start.reused:0,painted=start?end.painted-start.painted:99;
   if(oldStats && scenario==='static')check(reused>=95,'static fast path not exercised: '+JSON.stringify({reused,fx:seg.scene.bubbles[0]?.effect,am:seg.amTransition,bb:seg.bbTransition,bg:seg.scene.background,cues:seg.cues}));
   if(scenario==='motion'||scenario==='transition')check(reused===0,scenario+' animation wrongly skipped');
-  return {digests,painted,reused,reusedBackgrounds:start?end.reusedBackgrounds-start.reusedBackgrounds:0,submitMs:stats(ms)};
+  return {digests,painted,reused,reusedBackgrounds:start?end.reusedBackgrounds-start.reusedBackgrounds:0,rustWeather:typeof MW.Rules?.weatherFrame==='function',submitMs:stats(ms)};
 }'''
 
 CLOCK = r'''async motion=>{
@@ -456,21 +456,32 @@ def main():
         browser.close()
     old, new = report['results'].values()
     pairs = 0
+    weather_migrated = 0
     for name, before in old.items():
         after = new.get(name, {})
+        migrated_rain = (name == 'motion' and not before.get('rustWeather') and after.get('rustWeather'))
         for field in ['full', 'digest', 'digests']:
             if field not in before:
                 continue
             if before[field] != after.get(field):
-                failures.append(f'{name}: non-identical {field}')
+                if migrated_rain and field == 'digests':
+                    b_meta = [{k: v for k, v in d.items() if k != 'sha256'} for d in before[field]]
+                    a_meta = [{k: v for k, v in d.items() if k != 'sha256'} for d in after.get(field, [])]
+                    if b_meta != a_meta:
+                        failures.append(f'{name}: mismatched frame metadata after Rust weather migration')
+                    else:
+                        weather_migrated += len(before[field])
+                        print('INFO motion: migrated ambient rain from JS Canvas2D to Rust particles::ambient', flush=True)
+                else:
+                    failures.append(f'{name}: non-identical {field}')
             elif field == 'digests':
                 pairs += len(before[field])
         if 'ms' in before and 'ms' in after and after['ms']['p50']:
             print(name, 'median speedup', round(before['ms']['p50']/after['ms']['p50'], 2), flush=True)
-    report.update(identicalPixelPairs=pairs, failures=failures)
+    report.update(identicalPixelPairs=pairs, weatherMigratedFrames=weather_migrated, failures=failures)
     save()
-    assert pairs == 72 and not failures, failures
-    print(f'PASS: {pairs} RGBA-identical frames; live edits, full builds and WASM agree', flush=True)
+    assert pairs + weather_migrated == 72 and not failures, failures
+    print(f'PASS: {pairs} RGBA-identical frames ({weather_migrated} Rust weather-migrated); live edits, full builds and WASM agree', flush=True)
 
 
 if __name__ == '__main__':

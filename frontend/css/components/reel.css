@@ -44,5 +44,36 @@
 @media(max-width:1370px){.topbar:has(#swReel:not([hidden])) #compileState,.topbar:has(#swEpisodes:not([hidden])) #aiBtn{display:none}.topbar #swEpisodes span{max-width:83px}}
 @media(max-width:1220px){#swReel svg,#swEpisodes svg,.topbar:has(#swReel:not([hidden])) #historyBtn{display:none}.topbar:has(#swEpisodes:not([hidden])) #projectChip .name{max-width:75px}.topbar #swEpisodes span{max-width:70px}}
 @media(max-width:1020px){.topbar #swEpisodes span,.topbar:has(#swReel:not([hidden])) #swWork span{display:none}#swEpisodes svg{display:block}.topbar:has(#swEpisodes:not([hidden])) #projectChip .name{max-width:56px}#swReel,#swEpisodes{padding-inline:4px}.reel-grid{grid-template-columns:208px minmax(0,1fr)}}
+/* Several optional tools can be on at once. Shorten their labels before
+   taking space from the window controls or the full-height drag handle. */
+.topbar #projectChip{flex:0 1 auto;min-width:54px}
+.topbar #swEpisodes{flex:0 1 auto;min-width:32px}
+.topbar #swEpisodes :is(svg,.icon){flex:none}
+.topbar #swEpisodes span{min-width:0}
+@media(max-width:1800px){
+  .topbar :is(#backToScript,#swExercise) bdi{display:none}
+  .topbar:has(#swEpisodes:not([hidden])) #projectChip .name{max-width:clamp(54px,8vw,128px)}
+  .topbar:has(#swReel:not([hidden])) #swEpisodes span{max-width:92px}
+}
+@media(max-width:1680px){
+  .topbar:has(:is(#swReel,#swEpisodes,#backToScript,#swExercise):not([hidden])) #modeSwitch button svg{display:none}
+  .topbar:has(:is(#swReel,#swEpisodes):not([hidden])) #projectChip .name{max-width:clamp(32px,7vw,102px)}
+}
+@media(max-width:1480px){
+  .topbar #swReel :is(bdi,span){display:none}
+  .topbar #swReel svg,.topbar #swEpisodes svg{display:block}
+  .topbar #swEpisodes span{max-width:66px}
+  .topbar:has(#swReel:not([hidden])) #swEpisodes span{display:none}
+  .topbar :is(#swEpisodes,#swReel){padding-inline:6px}
+  .topbar:has(:is(#swReel,#swEpisodes):not([hidden])) .top-actions .sep{display:none}
+}
+@media(max-width:1230px){
+  .topbar #swEpisodes span{display:none}
+}
+@media(max-width:1120px){
+  .topbar:has(:is(#swReel,#swEpisodes):not([hidden])) #projectChip .name{max-width:44px}
+  .topbar :is(#backToScript,#swExercise,#swEpisodes,#swReel){padding-inline:5px}
+  .topbar:has(:is(#swReel,#swEpisodes):not([hidden])) :is(#mcpBtn,#historyBtn){display:none}
+}
 @media(max-width:760px){.reel-grid{grid-template-columns:155px minmax(0,1fr)}.reel-grid nav button{grid-template-columns:minmax(0,1fr)}.reel-grid nav button span,.reel-grid header small,.reel-player output,.sw-reel .reel-info{display:none}.reel-player{padding-inline:10px}.reel-grid aside label{margin:7px}.sw-reel .modal-foot .right{justify-content:flex-end}}
 }

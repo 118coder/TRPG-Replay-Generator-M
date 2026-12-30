@@ -24,6 +24,10 @@
 .mg-search-clear{flex:none;width:22px;height:22px;border:0;border-radius:var(--r-1);background:transparent;color:var(--fg-2);font-size:18px;line-height:1;cursor:pointer}
 .mg-search-clear:hover{background:var(--hover);color:var(--fg-1)}
 .mg-top-actions{display:flex;align-items:center;gap:6px;flex:none;margin-left:auto}
+/* Even at the desktop minimum size, leave a full-height handle beside search. */
+@media(min-width:860px){
+  body[data-frameless] .mg-top .mg-searchbox{margin-inline-end:clamp(48px,6vw,84px)}
+}
 .mg-top-actions .btn{display:inline-flex;align-items:center;gap:5px;font-size:12px;min-height:30px;padding-inline:10px}
 .mg-arrow{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;padding:0;border:1px solid var(--line-1);border-radius:var(--r-2);background:var(--bg-surface);color:var(--fg-1);cursor:pointer;line-height:1}
 .mg-arrow:hover:not(:disabled){background:var(--hover)}
@@ -264,6 +268,11 @@
 .mg-lightbox.is-actual .mg-lb-stage img{max-width:none;max-height:none}
 .mg-term-pop{position:fixed;z-index:calc(var(--z-modal) + 5);width:min(336px,calc(100vw - 16px));max-height:min(370px,65vh);overflow:auto;padding:15px 16px 13px;border:1px solid var(--line-2);border-top:3px solid var(--accent);border-radius:var(--r-3);background:var(--bg-raised);color:var(--fg-1);box-shadow:var(--shadow-2);font-size:13px;line-height:1.68;text-align:left}
 .mg-term-pop[hidden]{display:none}
+.mg-link-preview{position:fixed;z-index:calc(var(--z-modal) + 6);width:min(308px,calc(100vw - 20px));max-height:calc(100vh - 20px);overflow:auto;padding:12px 15px 13px;border:1px solid var(--line-2);border-radius:var(--r-3);background:var(--bg-raised);color:var(--fg-1);box-shadow:var(--shadow-2);font-size:13px;line-height:1.62;text-align:left;overflow-wrap:anywhere;user-select:text}
+.mg-link-preview[hidden]{display:none}
+.mg-link-preview strong,.mg-link-preview span{display:block}
+.mg-link-preview strong{font-size:14px;line-height:1.45}
+.mg-link-preview span{margin-top:5px;color:var(--fg-2)}
 .mg-term-pop h3{margin:3px 30px 5px 0;font-size:17px;line-height:1.45}
 .mg-term-pop h3 small{color:var(--fg-3);font-size:12px;font-weight:400}
 .mg-term-pop p{margin:0 0 8px;color:var(--fg-2)}

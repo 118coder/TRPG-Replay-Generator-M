@@ -217,7 +217,7 @@
     box.setAttribute('aria-modal', 'true');
     box.setAttribute('aria-label', '更新公告');
     box.innerHTML = `<section class="cl-app">
-      <header class="cl-top">
+      <header class="cl-top" data-window-bar>
         <div class="cl-top-left">
           <button type="button" class="cl-back" id="clCloseBtn">${ico('back', 14)}<span>返回首页</span></button>
           <span class="cl-sep"></span>
@@ -241,7 +241,7 @@
         </main>
       </div>
       <div class="cl-lightbox" id="clLb" hidden>
-        <div class="cl-lb-bar">
+        <div class="cl-lb-bar" data-window-bar>
           <span id="clLbCap"></span>
           <span class="cl-anim-badge" id="clLbBadge" hidden>${ico('anim', 12)}<span id="clLbFmt"></span></span>
           <button type="button" class="cl-lb-close" id="clLbClose" aria-label="关闭预览">${ico('close', 16)}</button>

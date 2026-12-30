@@ -26,11 +26,14 @@ def exercise(page, url):
     cmd('lineup');cell('B4');cell('F2');cmd('start');turn(1);assert q('[data-bt=round]').is_disabled()
     # Observe the real projector outputs, not just DOM text or the intended endpoint.
     ev('''()=>{const orig=MW.Rules;window.tilesSeen=[];window.untrace=()=>{MW.Rules=orig};
-      MW.Rules={...orig,call(op,req){const result=orig.call(op,req);
-        if(op==='battle.frame'&&req.kind==='walk'&&req.path?.length){
+      const observe=(req,result)=>{
+        if(req.kind==='walk'&&req.path?.length){
           const xy=result.figures.find(f=>f.index===req.actor).tile;
           if(xy.every(Number.isInteger)&&String(xy)!==String(tilesSeen.at(-1)))tilesSeen.push(xy);
-        }return result;}};
+        }return result;};
+      MW.Rules={...orig,
+        battleFrame:req=>observe(req,orig.battleFrame(req)),
+        call(op,req){const result=orig.call(op,req);return op==='battle.frame'?observe(req,result):result;}};
     }''')
     unit(1);assert q('[data-bt-cell=D4]').is_disabled() and q('[data-bt-cell=C3]').is_disabled()
     loop=['C4','C3','B3','B4','C4'];fast(loop);at(1,'C4');count(0)

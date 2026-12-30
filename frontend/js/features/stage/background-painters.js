@@ -251,45 +251,8 @@
         g.fillStyle = side; g.fillRect(0, 0, W, H);
         g.restore();
       }
-      if (dust > 0.02) {
-        g.save();
-        for (let i = 0; i < Math.round(70 * dust); i++) {
-          const x = (seeded(i) * W + t * (6 + seeded(i, 2) * 10)) % W;
-          const y = (seeded(i, 3) * H + Math.sin(t * .01 + i) * 20) % H;
-          const r = .8 + seeded(i, 4) * 2.2;
-          g.fillStyle = `rgba(255,226,180,${0.12 + seeded(i, 5) * 0.28})`;
-          g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
-        }
-        g.restore();
-      }
-      if (snow > 0.02) {
-        g.save();
-        const n = Math.round(110 * snow);
-        for (let i = 0; i < n; i++) {
-          const sp = 0.6 + seeded(i, 6) * 1.4;
-          const x = (seeded(i, 7) * W + Math.sin(t * 0.01 * sp + i) * 40) % W;
-          const y = (seeded(i, 8) * H + t * 0.55 * sp) % H;
-          const r = 1.2 + seeded(i, 9) * 3.2;
-          g.fillStyle = `rgba(245,248,250,${0.2 + seeded(i, 10) * 0.5})`;
-          g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
-          if (r > 3) { g.strokeStyle = 'rgba(255,255,255,.2)'; g.lineWidth = .8; g.beginPath(); g.moveTo(x - r, y); g.lineTo(x + r, y); g.moveTo(x, y - r); g.lineTo(x, y + r); g.stroke(); }
-        }
-        g.restore();
-      }
-      if (rain > 0.02) {
-        g.save();
-        const n = Math.round(130 * rain);
-        g.lineWidth = 1.6;
-        for (let i = 0; i < n; i++) {
-          const sp = 2 + seeded(i, 11) * 2;
-          const x = (seeded(i, 12) * W + t * 2.2) % W;
-          const y = (seeded(i, 13) * H + t * 7 * sp) % (H + 80);
-          const len = 26 + seeded(i, 14) * 34;
-          const gr = g.createLinearGradient(x, y, x - 10, y + len);
-          gr.addColorStop(0, 'rgba(160,190,215,0)'); gr.addColorStop(.5, `rgba(170,200,225,${0.18 + rain * .22})`); gr.addColorStop(1, 'transparent');
-          g.strokeStyle = gr; g.beginPath(); g.moveTo(x, y); g.lineTo(x - 10, y + len); g.stroke();
-        }
-        g.restore();
+      if (rain > 0.02 || snow > 0.02 || dust > 0.02) {
+        MW.Rules.weatherFrame(g, W, H, t, rain, snow, dust);
       }
     }
 

@@ -7,8 +7,10 @@
   const seconds = (t, fps) => (t / fps).toFixed(2) + ' 秒';
   let indexed;
   function refresh() {
-    const ep = S.source?.episode || '';
-    episodes.hidden = !ep || !S.episodes?.length;
+    const ep = MW.currentEpisode();
+    // Saved local bundles have no source. Keep the single-script toolbar
+    // uncluttered, while imported Echo projects retain their original entry.
+    episodes.hidden = !ep || !S.episodes?.length || (!S.source?.episode && S.episodes.length < 2);
     episodes.querySelector('span').textContent = ep;
     episodes.title = '切换剧集 · ' + ep;
     episodes.setAttribute('aria-label', '切换剧集，当前：' + ep);
@@ -189,7 +191,7 @@
   }
   episodes.onclick = () => D.openEpisodes();
   reel.onclick = open;
-  for (const event of ['doc', 'compiled', 'mode']) MW.on(event, refresh);
+  for (const event of ['doc', 'compiled', 'mode', 'save-state']) MW.on(event, refresh);
   refresh();
   MW.Reel = { open, go };
 })(window.MW);

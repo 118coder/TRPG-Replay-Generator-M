@@ -1,0 +1,67 @@
+/* 战斗示例与分镜试播。 */
+@layer components {
+.modal.wide.bt-showcase-modal{width:min(1180px,96vw);max-height:96vh}
+.bt-showcase-modal .modal-head{padding:12px 18px}
+.bt-showcase-modal .modal-body{padding:0;overflow:hidden}
+.bt-showcase-modal .modal-foot{display:flex;align-items:center;gap:16px;padding:12px 18px}
+.bt-showcase-modal :is(#bsSave,#bsActions){display:flex;align-items:center;gap:8px;flex:none;margin-left:auto}
+.bt-showcase-modal :is(#bsSave,#bsActions)[hidden]{display:none}
+.bt-showcase-modal #bsStatus{min-width:0;color:var(--fg-2);font-size:12px;line-height:1.55;overflow-wrap:anywhere}
+.bt-showcase-modal #bsStatus.bs-error{color:var(--warn-ink)}
+.bt-showcase-modal #bsName{width:clamp(150px,21vw,280px)}
+#btShowcase{display:grid;grid-template-rows:auto minmax(0,1fr);height:clamp(310px,calc(94vh - 126px),min(650px,calc(35vw + 188px)));min-height:0;color:var(--fg-1);font:13px var(--font-ui)}
+#btShowcase button{font:inherit;cursor:pointer}
+#btShowcase :is(button,input):focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+#btShowcase .bs-picks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:12px 18px;background:var(--bg-sunken);border-block:1px solid var(--line-1)}
+#btShowcase .bs-picks button{display:flex;align-items:center;gap:12px;padding:9px 12px;text-align:left;color:var(--fg-1);background:var(--bg-raised);border:1px solid var(--line-1);border-radius:var(--r-2)}
+#btShowcase .bs-picks button:not(:disabled):hover{border-color:var(--accent)}
+#btShowcase .bs-picks button:disabled{cursor:default}
+#btShowcase .bs-picks button[aria-pressed=true]{box-shadow:inset 0 0 0 1px var(--accent);background:var(--accent-soft);border-color:var(--accent)}
+#btShowcase .bs-picks .bt-rune{width:44px;height:44px;border-radius:var(--r-2)}
+#btShowcase .bs-picks b{display:block;font-size:15px;line-height:1.5}
+#btShowcase small{display:block;color:var(--fg-2);font:12px/1.6 var(--font-ui)}
+#btShowcase .bs-body{display:grid;grid-template-columns:minmax(0,1fr) clamp(265px,28%,330px);min-height:0}
+#btShowcase .bs-stage{display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-width:0;min-height:0;padding:0 18px;background:var(--bg-surface)}
+#btShowcase .bs-intro{margin:13px 0;font-size:14px;line-height:1.65;text-wrap:pretty}
+#btShowcase .bs-screen{min-height:0;min-width:0;display:grid;place-items:center;overflow:hidden;background:var(--preview-bg-black);border-radius:var(--r-2)}
+#btShowcase canvas{display:block;width:100%;height:100%;min-width:0;min-height:0;object-fit:contain}
+#btShowcase .bs-player{display:flex;gap:8px;align-items:center;padding-block:13px}
+#btShowcase #bsPlay{min-width:60px;background:var(--accent-soft);border-color:var(--accent-line);color:var(--accent-ink)}
+#btShowcase #bsSeek{flex:1;min-width:35px;width:0;accent-color:var(--accent)}
+#btShowcase #bsTime{font-size:12px;line-height:1.4;font-variant-numeric:tabular-nums;color:var(--fg-2)}
+#btShowcase .bs-scenes{min-height:0;display:grid;grid-template-rows:auto minmax(0,1fr);background:var(--bg-sunken);border-left:1px solid var(--line-1)}
+#btShowcase .bs-heading{display:flex;align-items:center;justify-content:space-between;padding:13px 14px;border-bottom:1px solid var(--line-1)}
+#btShowcase .bs-list{overflow:auto;overscroll-behavior:contain;padding:0 7px 12px;scrollbar-gutter:stable}
+#btShowcase .bs-list h4{margin:0;display:flex;align-items:center;gap:10px;color:var(--fg-2);font:12px/1.55 var(--font-ui);padding:14px 8px 6px}
+#btShowcase .bs-list h4:after{content:"";height:1px;flex:1;background:var(--line-1)}
+#btShowcase .bs-list button{display:grid;grid-template-columns:28px minmax(0,1fr) auto;align-items:center;gap:9px;width:100%;margin-bottom:3px;padding:8px;border:1px solid transparent;border-radius:var(--r-2);background:transparent;color:var(--fg-1);text-align:left}
+#btShowcase .bs-list button:hover{background:var(--bg-raised);border-color:var(--line-1)}
+#btShowcase .bs-list button[aria-pressed=true]{border-color:var(--accent-line);background:var(--accent-soft);box-shadow:inset 3px 0 var(--accent);color:var(--accent-ink)}
+#btShowcase .bs-list .bt-rune{width:28px;height:28px;border-radius:var(--r-2)}
+#btShowcase .bs-list .bt-icon{width:19px;height:19px;justify-self:center;color:var(--fg-2)}
+#btShowcase .bs-list span:last-child{text-align:right;white-space:nowrap}
+#btShowcase .bs-list b{display:block;font-weight:600;line-height:1.55}
+#btShowcase .bs-list time{font-size:12px;font-variant-numeric:tabular-nums;line-height:1.6}
+@media(max-width:970px),(max-height:680px){
+  #btShowcase .bs-picks{gap:7px;padding:9px 12px}
+  #btShowcase .bs-picks button{gap:9px;padding:6px 9px}
+  #btShowcase .bs-picks .bt-rune{width:35px;height:35px}
+  #btShowcase .bs-picks b{font-size:13px}
+  #btShowcase .bs-stage{padding-inline:12px}
+  #btShowcase .bs-intro{margin:9px 0;font-size:13px}
+  #btShowcase .bs-player{gap:5px;padding-block:10px}
+  #btShowcase .bs-body{grid-template-columns:minmax(0,1fr) 240px}
+  #btShowcase .bs-list button{gap:6px;padding:6px}
+  #btShowcase .bs-list small{font-size:11px}
+  .bt-showcase-modal .modal-foot{gap:10px;padding:10px 12px}
+}
+@media(max-width:700px){
+  #btShowcase .bs-body{grid-template-columns:minmax(0,1fr);grid-template-rows:65% minmax(0,1fr)}
+  #btShowcase .bs-picks button{justify-content:center;text-align:center}
+  #btShowcase .bs-picks .bt-rune,#btShowcase .bs-heading{display:none}
+  #btShowcase .bs-scenes{grid-template-rows:minmax(0,1fr);border-left:none;border-top:1px solid var(--line-1)}
+  .bt-showcase-modal .modal-foot{flex-wrap:wrap}
+  .bt-showcase-modal #bsSave{flex:1}
+  .bt-showcase-modal #bsName{flex:1;min-width:64px}
+}
+}

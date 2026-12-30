@@ -84,6 +84,7 @@ enum Intent {
     #[default]
     Save,
     Copy,
+    CreateIndependent,
     Rename,
     AddEpisode,
     Inspect,
@@ -434,6 +435,17 @@ impl From<&str> for SaveError {
 }
 
 pub(super) fn save(app: &App, req: &Value) -> Result<Value, SaveError> {
+    // A new example never inherits the active document's paths, episodes or
+    // overwrite permission. An older server rejects this unrecognized intent.
+    if req["action"] == "createIndependent"
+        && req.as_object().is_some_and(|fields| {
+            fields
+                .keys()
+                .any(|k| !matches!(k.as_str(), "action" | "name" | "doc"))
+        })
+    {
+        return Err("独立新建只接收工程名和一份新稿，不能带入原工程或覆盖选项".into());
+    }
     let mut c = context(app, req)?;
     let raw = req["name"].as_str().unwrap_or_default().trim();
     let name = safe_name(raw);
@@ -455,6 +467,26 @@ pub(super) fn save(app: &App, req: &Value) -> Result<Value, SaveError> {
     }
     let mut doc: ProjectDoc =
         ProjectDoc::deserialize(&req["doc"]).map_err(|e| format!("工程数据无效：{e}"))?;
+    if c.action == Intent::CreateIndependent {
+        if name != raw {
+            return Err("请用不超过 64 个汉字、字母、数字或常用分隔符命名工程".into());
+        }
+        if occupied {
+            return Err(SaveError::NameConflict(json!({
+                "code":"E_CONFLICT","reason":"nameOccupied","message":"同名工程已存在，请换一个名字",
+                "name":name,"copyName":free_copy_name(&app.projects,&name)?
+            })));
+        }
+        doc.meta.name.clone_from(&name);
+        let bundle = ProjectBundle::single(doc, DEFAULT_EPISODE);
+        let bytes = bundle.encode(None, None)?;
+        let dest = emproject_path(&app.projects, &name);
+        // Do not rebind the current editor, .rgpj or portable project. The
+        // exclusive publish also protects against another process winning a race.
+        publish_new(&app.projects, &dest, &bytes)?;
+        return Ok(json!({"ok":true,"name":name,"path":dest.to_string_lossy(),
+                         "episode":bundle.episode,"episodes":bundle.episodes,"bundle":true}));
+    }
     // 未升级的保存请求仍要保留目标已存在的其他集；显式另存绝不与目标混合。
     if req.get("action").is_none()
         && c.project_name.is_empty()
@@ -559,4 +591,90 @@ pub(super) fn save(app: &App, req: &Value) -> Result<Value, SaveError> {
         json!({"ok":true,"path":path,"name":name,"title":b.doc.meta.name,"episode":b.episode,"episodes":b.episodes,"bundle":true,
         "detached":fork || matches!(c.action,Intent::Copy|Intent::Rename),"renamedFrom":rename.then_some(c.project_name)}),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn independent_example_never_takes_over_the_open_project() {
+        let id = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("mw-example-{}-{id}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        let mut current = kproject::sample_doc();
+        current.meta.name = "原工程".into();
+        let source = ProjectBundle::single(current.clone(), "原剧本");
+        let path = emproject_path(&dir, "原工程");
+        let original = source.encode(None, None).unwrap();
+        fs::write(&path, &original).unwrap();
+        let app = App {
+            frontend: PathBuf::new(),
+            projects: dir.clone(),
+            last: Mutex::new(mcp::Snapshot::new(Some(current.clone()))),
+            preview: Default::default(),
+            asset_roots: Default::default(),
+            source_files: Default::default(),
+            search_roots: Vec::new(),
+            current_root: Mutex::new(Some(dir.clone())),
+            rgpj: Mutex::new(Some(RgpjState {
+                source_path: "以前的工程.rgpj".into(),
+                episode: "旧剧本".into(),
+                episodes: vec!["旧剧本".into()],
+            })),
+            started: Instant::now(),
+        };
+        remember(&app, "原工程", &path, &source, true);
+        let mut example = kproject::sample_doc();
+        example.rgl = "[小白]:雪落了。".into();
+        let req = json!({"action":"createIndependent","name":"雪岭","doc":example});
+        for (key, value) in [
+            ("fork", json!(true)),
+            ("overwrite", json!(true)),
+            ("overwriteRevision", json!("x")),
+            ("mediaSource", json!(path)),
+            ("originPath", json!("以前的工程.rgpj")),
+            ("portablePath", json!(path)),
+            ("projectName", json!("原工程")),
+            ("source", json!(path)),
+            ("episodes", json!(["独白", "终幕"])),
+        ] {
+            let mut bad = req.clone();
+            bad[key] = value;
+            assert!(
+                matches!(save(&app, &bad), Err(SaveError::Other(_))),
+                "{key}"
+            );
+        }
+        let dest = emproject_path(&dir, "雪岭");
+        assert!(!dest.exists());
+        assert!(save(&app, &req).is_ok());
+        let first = fs::read(&dest).unwrap();
+        let reopened = load_project_bundle(&dir, "雪岭", None).unwrap();
+        assert_eq!(reopened.doc.rgl, example.rgl);
+        assert_eq!(reopened.doc.meta.name, "雪岭");
+        assert_eq!(reopened.episodes.len(), 1);
+        let mut duplicate = req;
+        duplicate["doc"]["rgl"] = json!("不应覆盖");
+        assert!(matches!(
+            save(&app, &duplicate),
+            Err(SaveError::NameConflict(_))
+        ));
+        assert_eq!(fs::read(&dest).unwrap(), first);
+        assert_eq!(fs::read(&path).unwrap(), original);
+        assert_eq!(
+            app.last.lock().unwrap().doc.as_ref().unwrap().meta.name,
+            "原工程"
+        );
+        assert_eq!(app.rgpj.lock().unwrap().as_ref().unwrap().episode, "旧剧本");
+        assert_eq!(app.current_root.lock().unwrap().as_ref(), Some(&dir));
+        let next = snapshot(&app, &json!({"portablePath":path}), current).unwrap();
+        assert_eq!(next.episode, "原剧本");
+        fs::remove_file(dest).unwrap();
+        fs::remove_file(path).unwrap();
+        fs::remove_dir(dir).unwrap();
+    }
 }

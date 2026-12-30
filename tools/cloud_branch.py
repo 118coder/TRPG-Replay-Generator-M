@@ -35,6 +35,16 @@ FILES += list(PORTRAITS) + ['tools/builtin_portraits.py', 'tools/test_round92_la
 BUILTIN = ['src-tauri/icons/icon.ico']
 TEXT_SUFFIXES = {'.rs', '.toml', '.md', '.txt', '.js', '.mjs', '.css', '.html', '.json', '.svg', '.yml', '.yaml'}
 BINARY = {'tools/fixtures/ascent-test.ttf', 'frontend/assets/impact.webm', 'frontend/assets/moworkshop-rules.wasm', 'src-tauri/icons/icon.ico', 'src-tauri/icons/icon-moworkshop.ico', 'frontend/assets/moworkshop-echo-m.png', 'frontend/assets/echo/icons/save.png', 'frontend/assets/echo/icons/setting.png', 'frontend/assets/echo/icons/template.png', 'frontend/assets/echo/icons/import.png', 'frontend/assets/echo/icons/export.png', 'frontend/assets/echo/icons/close.png', 'frontend/assets/echo/icons/script.png', 'frontend/assets/echo/icons/display.png', 'frontend/assets/echo/icons/project.png', 'frontend/assets/echo/icons/open.png'} | set(PORTRAITS)
+FILES += [
+    'tools/test_battle_director.py', 'tools/test_battle_presets.py',
+    'tools/test_battle_projection.mjs', 'tools/test_battle_fx.py',
+    'tools/fixtures/battle-fx-gallery.html', 'tools/test_battle_scenery.py',
+    'tools/test_battle_showcase.py', 'tools/test_battle_rehearsal.py', 'tools/test_particle_abi.mjs',
+    'tools/test_particle_rendering.py', 'tools/test_rust_fx_movie.py',
+    'tools/test_particle_picker.py', 'tools/test_battle_draw.py',
+    'tools/fixtures/battle-draw.js', 'tools/test_battle_atmosphere.py',
+    'tools/test_guide_preview.py', 'tools/test_window_bar.py',
+]
 # 明确退役并需从远端基线树删除的旧文件（仅在 publish 时对 base_tree 中仍存在的项发 sha=null）
 REMOVED = {'frontend/js/dubbing.js', 'tools/test_round114_full_archive.py', 'tools/test_round115_archive_chunk.py',
            'frontend/guide/zh-CN/docs/normal/overview.md', 'frontend/guide/zh-CN/docs/normal/project.md',

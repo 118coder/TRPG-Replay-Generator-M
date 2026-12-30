@@ -1585,7 +1585,7 @@
       S.ui.lastSaved = Date.now();
       S.ui.saveError = null;
       MW.emit('save-state');
-      if (!silent && MW.BattleWorkspace?.unsaved) MW.toast('工程已保存，但战斗排演还没写入。请在战斗剧本中转到专业模式，再保存工程。','warn',5000);
+      if (!silent && MW.BattleWorkspace?.unsaved) MW.toast('工程已保存，仍有战斗排演改动未保存。请先点「暂存排演」或写入剧本，再保存工程。','warn',5000);
       else if (!silent) MW.toast(`已保存到 ${r.path || 'projects/' + name}`);
       return r;
     } catch (e) {

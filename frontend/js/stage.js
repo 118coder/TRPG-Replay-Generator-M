@@ -1605,16 +1605,36 @@
 
 
   // 单帧校样：只在同步绘制期间借用舞台管线，不派发事件、切工程、保存或启动音频。
-  let proofing=false,suppressText=false,transparentMode=false;
+  let proofing=false,suppressText=false,transparentMode=false,alphaProofLayer=null;
+  // The first getContext call fixes alpha for the lifetime of a canvas.
+  // Ordinary proofs paint an opaque backdrop, so both modes can share a target.
+  function proofContext(dest, transparent){
+    const target=dest.getContext('2d',{alpha:true});
+    if(transparent&&target.getContextAttributes?.().alpha===false){
+      throw Error('目标画布已关闭透明通道，请换用支持透明背景的画布');
+    }
+    return target;
+  }
   function proof(dest,doc,timeline,t,withoutText=false,opts={}){
     const S=MW.S,saved={doc:S.doc,tl:S.tl,time:S.time,playing:S.playing,view:S.view},savedCtx=ctx,oldSeg=lastSeg,savedLayers=activeLayers,oldScale=renderScale;
+    const previous={buf,bctx,collecting,proofing,suppressText,transparentMode};
     try{
       proofing=true;suppressText=withoutText;transparentMode=!!opts.transparent;
+      collecting=null;
       activeLayers=opts.layers&&typeof opts.layers==='object'?opts.layers:null;
       Object.assign(S,{doc,tl:timeline,time:t,playing:offline,view:{...S.view,grid:false,safe:false,subtitles:false}});
-      ctx=dest.getContext('2d',{alpha:transparentMode});
+      ctx=proofContext(dest,transparentMode);
+      // The main editor uses an opaque backing store for fast playback.
+      // Keep that buffer untouched when isolating a transparent layer.
+      if(transparentMode&&bctx.getContextAttributes?.().alpha!==true){
+        if(!alphaProofLayer)alphaProofLayer=makeCanvas(1,1).getContext('2d',{alpha:true});
+        bctx=alphaProofLayer;buf=bctx.canvas;
+      }
       return draw(t);
-    }finally{ctx=savedCtx;renderScale=oldScale;lastSeg=oldSeg;proofing=false;suppressText=false;transparentMode=false;activeLayers=savedLayers;Object.assign(S,saved);}
+    }finally{
+      ({buf,bctx,collecting,proofing,suppressText,transparentMode}=previous);
+      ctx=savedCtx;renderScale=oldScale;lastSeg=oldSeg;activeLayers=savedLayers;Object.assign(S,saved);
+    }
   }
   // 右键预览要看到整句：算出这句气泡的文字全部露出来的最早帧。
   // 逐字 / 逐行按「每字帧数」累加，全部显示等效果帧；排版行数取真实的 bubblePlan，量不了时退回字数。
@@ -2543,14 +2563,14 @@
     /** 把任意时间点 t 的完整 1920×1080 场景缩放到目标 canvas（供右键剧本预览等无副作用复用） */
     renderFrame(dest, t, opts = {}) {
       if (!dest || !MW.S.doc || !MW.S.tl) return false;
-      const seg = MW.segmentAt ? MW.segAt(t) : MW.segAt(t);
+      const seg = MW.segAt(t);
       if (seg) preloadSeg(seg, MW.S.tl.fps || 30);
       const sc = targetScale();
       const pw = Math.round(W * sc), ph = Math.round(H * sc);
       if (!proofFrameBuf) proofFrameBuf = makeCanvas(pw, ph);
       else if (proofFrameBuf.width !== pw || proofFrameBuf.height !== ph) { proofFrameBuf.width = pw; proofFrameBuf.height = ph; }
       proof(proofFrameBuf, MW.S.doc, MW.S.tl, t, !!opts.withoutText, opts);
-      const dg = dest.getContext('2d');
+      const dg = proofContext(dest,opts.transparent);
       dg.save();
       dg.setTransform(1, 0, 0, 1, 0, 0);
       dg.clearRect(0, 0, dest.width, dest.height);

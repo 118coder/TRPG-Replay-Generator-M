@@ -938,6 +938,7 @@
         <p class="cm-guide" title="拖动容器到时间轴上/中/下方；双击片段选素材">拖动到时间轴；双击片段改素材</p></div>`;
     }else if(aeFxPanel){
       left.innerHTML=menu+aeFxPanel.toolbarHTML(filter,section)+`<div class="cm-list cm-fxp-tree" id="cmEffects"></div>`;
+      if(MW.Features.Composer.openParticlePicker)left.querySelector('.cm-fxp-headbar')?.insertAdjacentHTML('beforeend',btn('particlePicker','粒子预览','sparkle','cm-particle-open','先试播粒子天气，再添加为独立图层'));
       effectList();
     }else{
       left.innerHTML=menu+`<div class="cm-filter"><input id="cmSearch" placeholder="搜索名称或指令…" aria-label="搜索效果" value="${esc(filter)}"><select id="cmGroup" aria-label="分类">${opts(['全部',...cat.groups.filter(g=>!['video','flow'].includes(g.id)).map(g=>[g.id,g.name]),'变换预设','我的预设'],section)}</select></div>${btn('quick','单句效果与指令','wand','cm-wide')}<div class="cm-list" id="cmEffects"></div>`;effectList();
@@ -2094,6 +2095,16 @@
     if(instance&&(instance.warning||MW.locateRef(instance.ref)!==S.selection.line||MW.getLine(S.selection.line)!==instance.raw))return null;
     return layer;
   }
+  // Bind only after the explicit Continue click. Entering and leaving the
+  // stage here would save an unwanted draft and dirty the newly opened file.
+  function loadSavedBattle(line,raw){
+    if(!S.doc||active||doc||S.mode!=='battle'||line!==S.selection.line||MW.getLine(line)!==raw||
+      MW.EditWorkspace.draft||MW.EditWorkspace.state()&&drafts.has(workspaceKey()))return null;
+    const ref=MW.lineRef(line,false);
+    if(ref&&working.has(ref))return null;
+    openLinked(line);
+    return currentBattle();
+  }
   // 仅在明确新建或编辑原层后才取得快照。新建传 null，永不复用旧日志。
   function battleSource(board){
     if(board?.lock)throw Error('请先解锁战棋场景层');
@@ -2208,6 +2219,21 @@
     if(cmd==='aeOv'&&aeTools){aeTools.toggleOverlay(arg);return;}
     if(cmd==='compSettings'&&aeMenu){aeMenu.openCompSettings();return;}
     if(cmd==='openFxConsole'&&fxConsole){fxConsole.open();return;}
+    if(cmd==='particlePicker'&&page==='edit'){
+      const source=doc,paused=playing?performance.now():null;
+      const opened=MW.Features.Composer.openParticlePicker({
+        effects:cat.effects,searchIndex:fxConsole?.match('particle',cat),fps:doc.fps,at:now(),layerId:nextId(doc),
+        apply(id,p){
+          if(!active||page!=='edit'||doc!==source)throw Error('演出已切换，请重新打开粒子预览');
+          add('效果',id,p);
+        },
+        cancel(){
+          if(paused!==null&&active&&page==='edit'&&doc===source){origin+=performance.now()-paused;playing=true;mark();}
+        },
+      });
+      if(opened&&paused!==null)stop();
+      return;
+    }
     if(cmd==='addFxMenu'&&aeMenu){
       const btnEl=root.querySelector('[data-cm="addFxMenu"]');
       const r=btnEl?btnEl.getBoundingClientRect():{left:window.innerWidth-300,bottom:180};
@@ -3673,7 +3699,7 @@
     compTabs?.openMain(doc?.name || info.name || '主演出');
     render();
   }
-  MW.Composer={stop,currentBattle,battleSource,persistDraft:()=>keepDraft(true),stackRecipe(recipe,after=false,preview){
+  MW.Composer={stop,currentBattle,loadSavedBattle,battleSource,persistDraft:()=>keepDraft(true),stackRecipe(recipe,after=false,preview){
     if(!doc||!recipe)throw Error('请先打开演出台和模板');
     const at=after?Math.max(0,...doc.layers.filter(l=>!l.off).map(l=>l.b)):now();
     const draft=MW.ShowRecipes.stack(doc,recipe,{at,preview,selected:current()?.id});checkedLine(draft);
