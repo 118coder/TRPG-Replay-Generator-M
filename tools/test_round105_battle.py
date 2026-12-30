@@ -27,8 +27,10 @@ def exercise(page, url):
     raw=ev('''()=>{
       const {BattleDocument:B}=MW.Features.Composer,{cast,skills}=B.blank();cast[0].x=cast[1].x=99;
       MW.EditWorkspace.ensure().battleLibrary={cast,skills};MW.BattleWorkspace.enter();
-      const rules=MW.Rules;MW.Rules={...rules,call(op,req){const result=rules.call(op,req);
-        if(op==='battle.frame')window.projected=result.figures.map(f=>[f.index,...f.tile]);return result}};
+      const rules=MW.Rules,observe=result=>{window.projected=result.figures.map(f=>[f.index,...f.tile]);return result};
+      MW.Rules={...rules,
+        battleFrame:req=>observe(rules.battleFrame(req)),
+        call(op,req){const result=rules.call(op,req);return op==='battle.frame'?observe(result):result;}};
       return MW.S.doc.rgl;
     }''')
     cmd('item:0');assert not q('#btTile').count() and '起始格' not in q('#btForm').inner_text()

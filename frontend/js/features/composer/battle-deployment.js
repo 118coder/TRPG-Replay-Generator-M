@@ -13,10 +13,22 @@
     if(fixed(log,setup,id))throw Error('已有行动用到这名角色，请先修改对应的战斗记录。');
     const pieces=new Map(setup.pieces);
     if(pos){
+      const {cols=7,rows=5}=log.map||{},[x,z]=pos;
+      if(!Number.isInteger(x)||!Number.isInteger(z)||x< -3||z< -2||x>=cols-3||z>=rows-2)throw Error('请把角色放在棋盘内。');
       if([...pieces.values()].some(p=>p.join()===pos.join()))throw Error('这个格子已有棋子，请点空格。');
       pieces.set(id,pos);
     }else pieces.delete(id);
     return {...setup,pieces};
+  }
+  // Only a deliberate drag may swap two pieces. A bench card never displaces a unit.
+  function drop(log,setup,id,pos){
+    const prior=setup.pieces.get(id);
+    const occupant=[...setup.pieces].find(([,p])=>p.join()===pos.join())?.[0];
+    if(!occupant)return place(log,setup,id,pos);
+    if(occupant===id)return setup;
+    if(!prior)throw Error('这里已有角色。请把候场角色拖到空格。');
+    const free=place(log,setup,id,null);
+    return place(log,place(log,free,occupant,prior),id,pos);
   }
   // Changing cards or shrinking an unconfirmed board must not place anybody on the user's behalf.
   function reconcile(log,setup,previous){
@@ -62,5 +74,5 @@
     });
     return {tiles,active,hp:log.cast.map(a=>a.hp),actor:pieces.has(selected)?log.cast.findIndex(a=>a.id===selected):-1,target:-1,path:[],round:1};
   }
-  MW.Features.Composer.BattleDeployment={current,fixed,required,next,place,reconcile,confirm,scriptLayout,view};
+  MW.Features.Composer.BattleDeployment={current,fixed,required,next,place,drop,reconcile,confirm,scriptLayout,view};
 })(window.MW);

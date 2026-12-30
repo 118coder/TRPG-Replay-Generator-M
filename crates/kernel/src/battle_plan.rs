@@ -11,7 +11,7 @@ mod script;
 type Result<T> = std::result::Result<T, String>;
 type Tile = [i16; 2];
 const MAX_ACTIONS: usize = 160;
-const IMPACT: f64 = 0.48;
+use crate::battle_fx::IMPACT;
 
 #[derive(Deserialize)]
 struct Log {
@@ -44,6 +44,13 @@ struct Skill {
     id: u32,
     name: String,
     style: String,
+    preset: Option<String>,
+    #[serde(rename = "fxX")]
+    fx_x: Option<i16>,
+    #[serde(rename = "fxY")]
+    fx_y: Option<i16>,
+    #[serde(rename = "fxScale")]
+    fx_scale: Option<u16>,
     // Reference an Audio library entry, never a second copy of its file path.
     sound: Option<String>,
     #[serde(default)]
@@ -287,6 +294,19 @@ fn parse(data: &Value) -> Result<Replay> {
             || (skill.style == "frames") == skill.frames.is_empty()
         {
             return Err("请检查技能卡名称和命中动画".into());
+        }
+        // Keep future preset names readable via the base style on older players.
+        if skill.preset.as_deref().is_some_and(|id| {
+            id.is_empty()
+                || id.len() > 48
+                || !id
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+        }) || !(-100..=100).contains(&skill.fx_x.unwrap_or(0))
+            || !(-100..=100).contains(&skill.fx_y.unwrap_or(0))
+            || !(50..=180).contains(&skill.fx_scale.unwrap_or(100))
+        {
+            return Err("请检查技能预设，偏移范围为 ±100%，大小范围为 50%–180%".into());
         }
         if let Some(key) = &skill.sound {
             if key.trim().is_empty()
@@ -627,8 +647,57 @@ fn effect(f: &Frame) -> (&'static str, f64, usize, bool) {
         active,
     )
 }
-/// Shared pinhole camera: project the same world-space grid, feet and moving path.
+/// A single projected mesh for paint-only calls. The public JSON API remains
+/// self-contained. An unchanged lens never needs another coordinate transfer.
+#[derive(Default)]
+pub struct ProjectionBuffer {
+    last: Option<(camera::Rig, i16, i16, i16)>,
+    data: Vec<i32>,
+    generation: u32,
+}
+
+impl ProjectionBuffer {
+    pub fn coordinates(&self) -> &[i32] {
+        &self.data
+    }
+
+    pub fn sample(&mut self, request: &Value) -> Result<Value> {
+        project_with_buffer(
+            Frame::deserialize(request).map_err(|_| "镜头参数不完整".to_owned())?,
+            Some(self),
+        )
+    }
+
+    fn mesh(&mut self, rig: &camera::Rig, cols: i16, rows: i16, pad: i16) -> Value {
+        let key = (rig.clone(), cols, rows, pad);
+        if self.last.as_ref() != Some(&key) {
+            let lens = rig.lens();
+            self.data.clear();
+            self.data.reserve((cols * rows * 2) as usize);
+            for j in 0..rows {
+                for i in 0..cols {
+                    let (x, y) = vertex(i, j, pad);
+                    let [u, v, _] = lens(x, y);
+                    self.data.extend([u.round() as i32, v.round() as i32]);
+                }
+            }
+            self.generation = self.generation.wrapping_add(1);
+            self.last = Some(key);
+        }
+        json!([self.generation, cols, rows])
+    }
+}
+
+fn vertex(i: i16, j: i16, pad: i16) -> (f64, f64) {
+    (f64::from(i - pad) - 3.5, f64::from(j - pad) - 2.5)
+}
+
 fn project(f: Frame) -> Result<Value> {
+    project_with_buffer(f, None)
+}
+
+/// Shared pinhole camera: project the same world-space grid, feet and moving path.
+fn project_with_buffer(f: Frame, output: Option<&mut ProjectionBuffer>) -> Result<Value> {
     let board = f.map.clone().unwrap_or_default();
     board.check()?;
     if !(2..=10).contains(&f.tiles.len())
@@ -666,16 +735,26 @@ fn project(f: Frame) -> Result<Value> {
     let rig = camera::Rig::new(&f, &board, walk);
     let lens = rig.lens();
     let pad = if f.staged || f.map.is_some() { 0 } else { 1 };
-    let grid: Vec<_> = (0..board.rows + 1 + 2 * pad)
-        .map(|j| {
-            (0..board.cols + 1 + 2 * pad)
-                .map(|i| {
-                    let [x, y, _] = lens(f64::from(i - pad) - 3.5, f64::from(j - pad) - 2.5);
-                    [x.round(), y.round()]
+    let (cols, rows) = (board.cols + 1 + 2 * pad, board.rows + 1 + 2 * pad);
+    let grid = if let Some(buffer) = output {
+        buffer.mesh(&rig, cols, rows, pad)
+    } else {
+        Value::Array(
+            (0..rows)
+                .map(|j| {
+                    Value::Array(
+                        (0..cols)
+                            .map(|i| {
+                                let (x, y) = vertex(i, j, pad);
+                                let [u, v, _] = lens(x, y);
+                                json!([u.round(), v.round()])
+                            })
+                            .collect(),
+                    )
                 })
-                .collect::<Vec<_>>()
-        })
-        .collect();
+                .collect(),
+        )
+    };
     let mut figures = Vec::new();
     for i in 0..f.tiles.len() {
         if f.active_ids.as_ref().is_some_and(|ids| !ids.contains(&i)) {
@@ -715,12 +794,17 @@ fn project(f: Frame) -> Result<Value> {
     figures.sort_by(|a, b| b.0.total_cmp(&a.0));
     let ordered: Vec<Value> = figures.into_iter().map(|x| x.1).collect();
     let (stage, phase, frame, active) = effect(&f);
-    Ok(
-        json!({"grid":grid,"figures":ordered,"camera":rig.info(),"step":step,"kick":kick,"stage":stage,"phase":phase,"frame":frame,"active":active}),
-    )
+    let mut scene = json!({"figures":ordered,"camera":rig.info(),"step":step,"kick":kick,"stage":stage,"phase":phase,"frame":frame,"active":active});
+    scene["grid"] = grid;
+    Ok(scene)
 }
 pub(crate) fn dispatch(op: &str, r: &Value) -> Result<Value> {
     match op {
+        "battle.presets" => Ok(Value::Array(
+            crate::battle_fx::PRESETS.iter().map(|p| {
+                json!({"id":p.id,"name":p.name,"style":p.style,"amount":p.amount,"ms":p.ms,"shot":p.shot})
+            }).collect(),
+        )),
         "battle.resize" => resize(r),
         "battle.script" => script::dispatch(r),
         "battle.plan" => plan(parse(&r["log"])?, r["fps"].as_f64().unwrap_or(30.)),
@@ -740,6 +824,69 @@ mod tests {
         "skills":[{"id":10,"name":"交锋","style":"slash"}],
         "moves":[{"id":101,"round":1,"actor":4,"target":7,"skill":10,"amount":17,"ms":1750,"shot":"push"},
         {"id":102,"round":2,"actor":7,"target":7,"skill":10,"amount":-7,"ms":1750,"shot":"wide"}]})
+    }
+    #[test]
+    fn preset_cards_validate_offsets_and_keep_the_old_fallback() {
+        let catalog = dispatch("battle.presets", &json!({})).unwrap();
+        let cards = catalog.as_array().unwrap();
+        let mut ids = BTreeSet::new();
+        for card in cards {
+            assert!(ids.insert(card["id"].as_str().unwrap()));
+            let mut log = example();
+            log["skills"][0] = json!({"id":10,"name":card["name"],"style":card["style"],
+                "preset":card["id"],"fxX":-100,"fxY":100,"fxScale":180});
+            log["moves"][0]["ms"] = card["ms"].clone();
+            log["moves"][0]["amount"] = card["amount"].clone();
+            log["moves"][0]["shot"] = card["shot"].clone();
+            validate(&log).unwrap();
+            for (key, bad) in [
+                ("fxScale", json!(181)),
+                ("fxScale", json!(49)),
+                ("fxY", json!(101)),
+                ("fxX", json!(-101)),
+                ("preset", json!("../private")),
+            ] {
+                let mut invalid = log.clone();
+                invalid["skills"][0][key] = bad;
+                assert!(validate(&invalid).is_err(), "{key}");
+            }
+            log["skills"][0]["preset"] = json!("future-card");
+            validate(&log).unwrap();
+        }
+        assert_eq!(ids.len(), 12);
+    }
+    #[test]
+    fn packed_paint_grid_matches_full_projection_and_never_leaks_across_seeks() {
+        let mut store = ProjectionBuffer::default();
+        let mut r = json!({"tiles":[[-2,1],[2,-1]],"actor":0,"target":1,"shot":"wide","progress":0.,"frames":0,"staged":true});
+        for size in [7, 20, 9] {
+            r["map"] = json!({"cols":size,"rows":size});
+            for shot in ["wide", "push", "orbit", "third", "first", "shoulder"] {
+                r["shot"] = json!(shot);
+                let mut previous = 0;
+                for p in [0.0, 0.48, 0.86, 0.11, 0.48] {
+                    r["progress"] = json!(p);
+                    let regular = dispatch("battle.frame", &r).unwrap();
+                    let mut compact = store.sample(&r).unwrap();
+                    let generation = compact["grid"][0].as_u64().unwrap();
+                    if shot == "wide" && previous != 0 {
+                        assert_eq!(previous, generation);
+                    }
+                    previous = generation;
+                    let expected: Vec<_> = regular["grid"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .flat_map(|row| row.as_array().unwrap())
+                        .flat_map(|point| point.as_array().unwrap())
+                        .map(|v| v.as_f64().unwrap() as i32)
+                        .collect();
+                    assert_eq!(store.coordinates(), expected);
+                    compact["grid"] = regular["grid"].clone();
+                    assert_eq!(compact, regular);
+                }
+            }
+        }
     }
     #[test]
     fn replay_edits_and_healing_without_mutating_input() {

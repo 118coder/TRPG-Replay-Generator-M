@@ -1,7 +1,7 @@
 /* 战斗日志的画笔。无播放计数器、无网络图片：随时跳帧、倒回和离线出片使用同一帧。 */
 (function(MW){
   'use strict';
-  const cache=new WeakMap(), {clamp,BattleAppearance:A,BattleWidgets:W}=MW;
+  const cache=new WeakMap(), {clamp,BattleAppearance:A,BattleWidgets:W,BattleFX:FX}=MW;
   const colors=['#64e3dc','#ffb66a','#c4a1ff','#97ccff','#ff8caa'];
   const color=i=>colors[i%colors.length];
   const font='"Source Han Sans CN","Microsoft YaHei",sans-serif';
@@ -37,11 +37,14 @@
       else progress=time<entry.hit?0.48*(time-entry.start)/Math.max(1,entry.hit-entry.start):0.48+0.52*(time-entry.hit)/Math.max(1,entry.end-1-entry.hit);
     }
     progress=clamp(progress,0,1);
-    const scene=MW.Rules.call('battle.frame',{map:log.map,tiles:entry?.tiles||plan.tiles,active_ids:plan.active,view,
+    // A preset has three continuous phases, even without imported frame strips.
+    // The nonzero phase counts also tell the shared camera to keep a ranged caster in place.
+    const preset=FX?.enabled(skill);
+    const scene=MW.Rules.battleFrame({map:log.map,tiles:entry?.tiles||plan.tiles,active_ids:plan.active,view,
       turntable:plan.turntable,turn:entry?.turn??plan.turn??0,degrees:entry?.degrees||0,facing:plan.facing,
       actor:entry?.actor??plan.active[0],target:entry?.target??plan.active[1],shot:move?.shot||'wide',progress,
-      kind:move?.kind||'attack',path:move?.path||[],staged:log.version>=2&&(!move?.legacy||!!skill?.castFrames?.length||!!skill?.flightFrames?.length),
-      cast:skill?.castFrames?.length||0,flight:skill?.flightFrames?.length||0,frames:skill?.frames?.length||0});
+      kind:move?.kind||'attack',path:move?.path||[],staged:!!preset||log.version>=2&&(!move?.legacy||!!skill?.castFrames?.length||!!skill?.flightFrames?.length),
+      cast:skill?.castFrames?.length||(preset?12:0),flight:skill?.flightFrames?.length||(preset?18:0),frames:skill?.frames?.length||(preset?24:0)});
     return {...scene,entry,move,skill,index,progress,hp:entry?(time<entry.hit?entry.before:entry.after):plan.hp};
   }
   function polygon(g,points,fill,edge){
@@ -61,23 +64,36 @@
   // per surface instead of rescaling the original bitmap for every triangle.
   const surfaces=new WeakMap();
   function surface(img,map){
-    const key=[map.cols,map.rows,map.width,map.height,map.dx,map.dy].join();
-    const prior=surfaces.get(img);if(prior?.key===key)return prior.tile;
+    const key=[map.cols,map.rows,map.width,map.height,map.dx,map.dy,img.naturalWidth,img.naturalHeight].join();
+    const src=img.currentSrc||img.src,prior=surfaces.get(img);
+    if(prior?.key===key&&prior.src===src)return prior;
     const tile=document.createElement('canvas'),cols=map.cols??7,rows=map.rows??5;
     const unit=Math.floor(1800/Math.max(cols,rows));tile.width=unit*cols;tile.height=unit*rows;
     const ctx=tile.getContext('2d'),w=tile.width*(map.width??100)/100,h=tile.height*(map.height??100)/100;
     ctx.fillStyle='#19364b';ctx.fillRect(0,0,tile.width,tile.height);
     ctx.drawImage(img,(tile.width-w)/2+tile.width*(map.dx||0)/100,(tile.height-h)/2+tile.height*(map.dy||0)/100,w,h);
-    surfaces.set(img,{key,tile});return tile;
+    function clip(d){
+      const p=new Path2D(),pad=Math.sign(d)*1.4;
+      p.moveTo(-pad,-pad);p.lineTo(d+pad*2,-pad);p.lineTo(-pad,d+pad*2);p.closePath();return p;
+    }
+    const result={key,src,tile,upper:clip(unit),lower:clip(-unit)};
+    surfaces.set(img,result);return result;
   }
-  function terrain(g,grid,tile){
+  function terrain(g,grid,{tile,upper,lower},bounds){
     const size=tile.width/(grid[0].length-1);
     // Both triangles are expressed in local pixel coordinates. A tiny overlap
     // prevents hairline cracks along anti-aliased diagonal clips.
+    function outside(a,b,c,lo,hi){
+      if(a>=lo&&a<=hi)return false;
+      const min=Math.min(a,b,c),max=Math.max(a,b,c);
+      // The expanded clip can extend by 2 * 1.4 texels on either axis.
+      const extra=3*(max-min)/size;
+      return max+extra<lo||min-extra>hi;
+    }
     function triangle(a,b,c,x,y,d){
+      if(bounds&&(outside(a[0],b[0],c[0],bounds.x0,bounds.x1)||outside(a[1],b[1],c[1],bounds.y0,bounds.y1)))return;
       g.save();g.transform((b[0]-a[0])/d,(b[1]-a[1])/d,(c[0]-a[0])/d,(c[1]-a[1])/d,a[0],a[1]);
-      const pad=Math.sign(d)*1.4;
-      g.beginPath();g.moveTo(-pad,-pad);g.lineTo(d+pad*2,-pad);g.lineTo(-pad,d+pad*2);g.closePath();g.clip();
+      g.clip(d>0?upper:lower);
       const left=Math.max(0,x+Math.min(0,d)-3),top=Math.max(0,y+Math.min(0,d)-3);
       const w=Math.min(tile.width-left,size+6),h=Math.min(tile.height-top,size+6);
       g.drawImage(tile,left,top,w,h,left-x,top-y,w,h);g.restore();
@@ -88,8 +104,11 @@
       triangle(b[i+1],b[i],a[i+1],(i+1)*size,(j+1)*size,-size);
     }
   }
-  function moonlight(g){
+  function skyWash(g){
     const sky=g.createLinearGradient(0,0,0,1080);sky.addColorStop(0,'#08142a');sky.addColorStop(0.48,'#27546a');sky.addColorStop(1,'#07121d');g.fillStyle=sky;g.fillRect(0,0,1920,1080);
+  }
+  function moonlight(g){
+    skyWash(g);
     const light=g.createRadialGradient(1390,220,28,1390,220,390);light.addColorStop(0,'#b4f7f433');light.addColorStop(1,'#7abade00');g.fillStyle=light;g.fillRect(980,0,840,650);
     ellipse(g,1390,220,64,64,'#d8f6ef');
     for(let i=0;i<120;i++){g.fillStyle=i%4?'#f0faff73':'#f0faff30';g.fillRect(i*583%1920,i*i*37%352,2+(i%3===0),2);}
@@ -99,20 +118,77 @@
       ridge.push([2000,820]);polygon(g,ridge,['#183850','#102e43','#0b2237'][j]);
     }
   }
+  // Keep at most one full-resolution background. Wait for the same projection
+  // twice, so travelling shots render directly without allocating a frame buffer.
+  let previous,plate,format;
+  function backgroundBuffer(w,h,attr){
+    const next=[attr.willReadFrequently,attr.alpha,attr.colorSpace,attr.colorType].join();
+    if(!plate||format!==next){
+      const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
+      plate=canvas.getContext('2d',attr);format=next;
+      canvas.addEventListener('contextlost',()=>{previous=null;});
+    }
+    if(!plate||plate.isContextLost?.())return null;
+    if(plate.canvas.width!==w)plate.canvas.width=w;
+    if(plate.canvas.height!==h)plate.canvas.height=h;
+    return plate;
+  }
   function scenery(g,grid,log,missing,src=log.backdrop){
+    const {map,appearance}=log,theme=MW.BattleScenery?.resolve(appearance);
+    // Always request the asset, even on a hit. The offline player records its
+    // dependencies per frame, and decoding can finish between two identical poses.
+    const img=map?.src&&image(map.src,missing,'战斗地图'),texture=img&&surface(img,map);
+    // Plain boards cost less to draw directly than to copy as a full bitmap.
+    if(!texture){
+      previous=null;return paintScenery(g,grid,log,missing,src,theme,null,null);
+    }
+    const {width:w,height:h}=g.canvas,m=g.getTransform();
+    const regular=g.globalAlpha===1&&g.globalCompositeOperation==='source-over'&&
+      (!g.filter||g.filter==='none')&&g.shadowColor==='rgba(0, 0, 0, 0)'&&m.a>0&&m.d>0&&!m.b&&!m.c;
+    const bounds=regular&&{x0:(-2-m.e)/m.a,y0:(-2-m.f)/m.d,x1:(w+2-m.e)/m.a,y1:(h+2-m.f)/m.d};
+    const direct=ctx=>paintScenery(ctx,grid,log,missing,src,theme,texture,bounds);
+    // Hand-edited transforms, blending and external skies can have dependencies
+    // beyond the projection. Keep them on the original drawing path.
+    const external=!theme&&(appearance?.local||appearance?.background);
+    if(!regular||m.e||m.f||w>1920||h>1080||!w||!h||Math.abs(w-m.a*1920)>.001||Math.abs(h-m.d*1080)>.001||
+       external||g.getLineDash().length){
+      previous=null;return direct(g);
+    }
+    const attr=g.getContextAttributes?.()||{};
+    const key=[grid,theme,texture,map.lines,w,h,m.a,m.d,g.imageSmoothingEnabled,g.imageSmoothingQuality,
+      g.lineJoin,g.lineCap,g.miterLimit,attr.willReadFrequently,attr.alpha,attr.colorSpace,attr.colorType];
+    if(!previous||!key.every((v,i)=>v===previous.key[i])){
+      previous={key,ready:false};return direct(g);
+    }
+    if(!previous.ready||plate.isContextLost?.()){
+      const bg=backgroundBuffer(w,h,attr);
+      if(!bg)return direct(g);
+      bg.setTransform(m);
+      bg.imageSmoothingEnabled=g.imageSmoothingEnabled;bg.imageSmoothingQuality=g.imageSmoothingQuality;
+      bg.lineJoin=g.lineJoin;bg.lineCap=g.lineCap;bg.miterLimit=g.miterLimit;
+      direct(bg);previous.ready=true;
+    }
+    // Chromium carries gradient dithering into the blurred damage number.
+    // Keep its original sky wash on the destination, including on a cache hit.
+    if(!theme)skyWash(g);
+    g.save();g.resetTransform();g.drawImage(plate.canvas,0,0);g.restore();
+    g.lineWidth=3;
+  }
+  function paintScenery(g,grid,log,missing,src,theme,texture,bounds){
     const {map}=log;
-    if(!A.background(g,log.appearance,src,missing))moonlight(g);
+    if(theme)MW.BattleScenery.paint(g,theme);
+    else if(!A.background(g,log.appearance,src,missing))moonlight(g);
     // All four sides can face the camera during a turn.
     g.lineWidth=2;
     const rim=[...grid.map(row=>row[0]),...grid.at(-1).slice(1),...grid.slice(0,-1).reverse().map(row=>row.at(-1)),...grid[0].slice(0,-1).reverse()];
+    if(theme&&!map?.src)return MW.BattleScenery.board(g,grid,rim,theme,map?.lines??52);
     for(let i=1;i<rim.length;i++){
       const a=rim[i-1],b=rim[i];polygon(g,[a,b,[b[0],b[1]+38],[a[0],a[1]+38]],'#071a2b','#24485c');
     }
-    const img=map?.src&&image(map.src,missing,'战斗地图');
-    if(img)terrain(g,grid,surface(img,map));
+    if(texture)terrain(g,grid,texture,bounds);
     if(map){
-      if(!img)polygon(g,rim,'#19364b');
-      g.save();g.globalAlpha*=(map.lines??52)/100;g.strokeStyle=img?'#e2f6ff':'#7297b3';
+      if(!texture)polygon(g,rim,'#19364b');
+      g.save();g.globalAlpha*=(map.lines??52)/100;g.strokeStyle=texture?'#e2f6ff':'#7297b3';
       // Follow the actual mesh, including the near plane in a first-person shot.
       const line=points=>{g.beginPath();for(const p of points)g.lineTo(...p);g.stroke();};
       for(const row of grid)line(row);
@@ -128,7 +204,7 @@
     if(!rec||rec.error)missing.add(label);
     return rec?.ready?rec.img:null;
   }
-  function standee(g,log,scene,m,missing){
+  function standee(g,log,scene,m,missing,deferHealth=false){
     if(m.hidden)return;
     const {index:i,x,y,height:h}=m,a=log.cast[i],ink=color(i),hp=scene.hp[i];
     const active=scene.move?.kind!=='rotate'&&(scene.director?.actor??scene.entry?.actor)===i,hit=scene.entry?.target===i?scene.kick:0;
@@ -155,23 +231,25 @@
       if(hit&&scene.move.amount>0){g.globalCompositeOperation='lighter';g.globalAlpha=hit*0.68;g.drawImage(img,-w/2,-ih-10,w,ih);}
     }else{polygon(g,[[-58,-12],[0,-216],[58,-12]],ink);label(g,a.name,0,-75,24,'#081b29','center',75);}
     g.restore();
-    if(log.hud!==false){
-      // Close-ups enlarge the art, not the typography. Keep the bar at its
-      // selected edge and out of the shoulder foreground.
-      if(scene.camera?.close){
-        const head=A.barStyle(log,a).position==='head',k=Math.min(1,340/h);
-        g.translate(0,head?-344*(1-k):0);g.scale(k,k);
-      }
-      A.health(g,log,a,hp,ink,box,label);
-    }
+    if(!deferHealth&&log.hud!==false)health(g,log,scene,m);
     g.restore();
+  }
+  function health(g,log,scene,m){
+    const a=log.cast[m.index];
+    if(scene.camera?.close){
+      const head=A.barStyle(log,a).position==='head',k=Math.min(1,340/m.height);
+      g.translate(0,head?-344*(1-k):0);g.scale(k,k);
+    }
+    A.health(g,log,a,scene.hp[m.index],color(m.index),box,label);
   }
   function skillFrame(g,scene,missing){
     const {entry,skill,move,progress}=scene;if(!skill)return;
+    const preset=FX?.enabled(skill);
     if(scene.active&&scene.stage!=='hit'){
       const from=scene.figures.find(m=>m.index===entry.actor),end=scene.figures.find(m=>m.index===entry.target);
       const flying=scene.stage==='flight',u=flying?scene.phase:0;
       const list=flying?skill.flightFrames:skill.castFrames;
+      if(preset&&!list?.length)return;
       const img=image(list[scene.frame],missing,skill.name+(flying?' · 途中':' · 释放')+` 第 ${scene.frame+1} 帧`);
       if(img){
         const h=from.height+(end.height-from.height)*u,k=h*(flying?0.85:1.55)/Math.max(img.naturalWidth,img.naturalHeight);
@@ -184,7 +262,7 @@
     const to=scene.figures.find(x=>x.index===entry.target),px=to.x,py=to.y-to.height*0.48;
     const heal=move.amount<0||skill.style==='heal',ink=heal?'#83f2b1':color(entry.actor);
     g.save();g.translate(px,py);
-    if(scene.active){
+    if(scene.active&&!preset){
       g.save();const f=move.kind==='attack'&&!move.legacy?0.22+0.78*scene.phase:Math.round(scene.phase*17)/17;
       if(skill.style==='frames'){
         const img=image(skill.frames[scene.frame],missing,skill.name+' · 第 '+(scene.frame+1)+' 帧');
@@ -204,7 +282,7 @@
       }
       g.restore();
     }
-    if(progress>=0.48&&progress<0.96){
+    if(progress>=0.48&&progress<0.96&&(!preset||move.amount!==0)){
       g.globalAlpha=clamp((0.96-progress)*8,0,1);
       g.shadowColor='#071221';g.shadowBlur=8;
       const result=move.amount===0?'0':(move.amount<0?'+':'−')+Math.abs(move.amount);
@@ -226,14 +304,15 @@
     lines.forEach((text,i)=>label(g,text,252,y+95+51*i,38,'#ffffff','left',1410));
   }
   // Editor-only staging. Never paint tentative paths or benched actors into exports.
-  function overview(g,log,guide,view,missing,src){
+  function overview(g,log,guide,view,missing,src,frame=36){
     const {tiles,active,actor,target,hp,path,progress=1,turn=0,degrees=0,shot='wide'}=guide;
     const kind=degrees?'rotate':path.length?'walk':'say';
-    const scene=MW.Rules.call('battle.frame',{map:log.map,tiles,active_ids:active,actor:Math.max(0,actor),
+    const scene=MW.Rules.battleFrame({map:log.map,tiles,active_ids:active,actor:Math.max(0,actor),
       target:target<0?Math.max(0,actor):target,view:view||log.view,shot,path,progress,frames:0,staged:true,kind,
       turntable:log.moves.some(m=>m.kind==='rotate'),turn,degrees,facing:log.cast.map(a=>a.faceCamera!==false)});
     scene.move={kind,path};scene.progress=progress;
     scene.hp=hp;scene.director=guide;g.save();scenery(g,scene.grid,log,missing,src);
+    MW.BattleScenery?.atmosphere(g,log.appearance,frame);
     function square([x,z],fill,edge){
       const row=scene.grid[z+2],next=scene.grid[z+3],i=x+3,points=[row[i],row[i+1],next[i+1],next[i]];
       g.lineWidth=5;polygon(g,points,fill,edge);
@@ -277,7 +356,16 @@
     }
     if(oldPush)undoPose();
     scenery(g,scene.grid,log,missing,layer.src);
-    for(const m of scene.figures)standee(g,log,scene,m,missing);
+    MW.BattleScenery?.atmosphere(g,log.appearance,frame*30/Math.max(1,fps));
+    const preset=FX?.enabled(scene.skill);
+    if(preset)FX.draw(g,scene,false);
+    for(const m of scene.figures)standee(g,log,scene,m,missing,preset);
+    if(preset){
+      FX.draw(g,scene,true);
+      if(log.hud!==false)for(const m of scene.figures)if(!m.hidden){
+        g.save();g.translate(m.x,m.y);g.scale(m.height/300,m.height/300);health(g,log,scene,m);g.restore();
+      }
+    }
     skillFrame(g,scene,missing);
     // Imported dialogue art often fills the entire screen. Keep its media
     // coordinates during automatic pushes, but respect hand-edited transforms.

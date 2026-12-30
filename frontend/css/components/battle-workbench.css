@@ -290,4 +290,37 @@
 #btTool #btMapDegrees{min-width:0;width:100%;padding-inline:6px;font-variant-numeric:tabular-nums}
 #btLog .bt-line[data-side=map]{--bt-side:var(--fg-2)}
 #btForm .bt-turn{flex-wrap:wrap}
+
+/* 拖动预览只装饰将要经过的格子。真正的站位和走位箭头在松开后更新。 */
+#btMap .bt-cell[data-unit]:enabled,#battleEditor .bt-roster .bt-role:enabled{cursor:grab;user-select:none}
+#btMap .bt-cell[data-unit]:enabled{touch-action:none}
+#battleEditor .bt-roster .bt-role:enabled{touch-action:pan-y}
+#battleEditor .bt-drag-source{cursor:grabbing;opacity:.65}
+#btMap .bt-grid:focus-visible{outline:none}
+#btMap .bt-grid:focus-visible .bt-cursor,#btMap .bt-cell[data-bt-drop]{outline:2px solid var(--accent-ink);outline-offset:-3px;z-index:2}
+#btMap .bt-cell[data-bt-drop=blocked]{outline-color:var(--warn-ink);background:var(--warn-soft)}
+#btMap .bt-cell[data-bt-trace]::after{content:attr(data-bt-trace);position:absolute;inset:0;display:grid;place-items:center;color:var(--accent-ink);background:var(--accent-soft);font:var(--fw-semibold) 13px var(--font-mono);border:1px dashed var(--accent-ink);pointer-events:none}
+#btMap .bt-cell[data-bt-drop=ok]::after{border:0}
+#btReview{display:flex;align-items:center;gap:1px;flex:none}
+#btReview #btRoundSelect{height:28px;width:106px;padding-block:2px;padding-left:7px;font:12px var(--font-ui);font-variant-numeric:tabular-nums}
+#battleEditor #btReview #btPlayRound{padding:4px;min-width:28px}
+#battleEditor .bt-screen{position:relative}
+#btTrial{position:absolute;top:9px;left:9px;background:var(--bg-raised);color:var(--accent-ink);border:1px solid var(--accent-line);border-radius:var(--r-1);display:flex;gap:10px;align-items:center;padding:2px 3px 2px 10px;font:12px var(--font-ui);font-variant-numeric:tabular-nums}
+#btTrial .btn{color:var(--fg-1)}
+#btForm #btForecast{--bt-remain:0%;--bt-total:0%;display:grid;grid-template-columns:minmax(0,1fr) max-content max-content;align-items:center;gap:5px 9px;font:12px var(--font-ui);font-variant-numeric:tabular-nums;color:var(--fg-2)}
+#btForecast span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#btForecast strong{color:var(--fg-1);font-weight:var(--fw-semibold)}
+#btForecast[data-result=hit]{--bt-impact:var(--warn-ink)}
+#btForecast[data-result=heal]{--bt-impact:var(--ok-ink)}
+#btForecast small{color:var(--bt-impact,var(--fg-2))}
+#btForecast i{grid-column:1/-1;height:5px;border-radius:var(--r-1);background:linear-gradient(to right,var(--accent) 0 var(--bt-remain),var(--bt-impact,var(--accent)) var(--bt-remain) var(--bt-total),var(--line-1) var(--bt-total) 100%)}
+#btForm #btForecast:not(:has(i)){display:block;color:var(--warn-ink)}
+#btForm [data-bt=audition]{color:var(--accent-ink)}
+/* Switch foreground and background together, even on a slow first frame. */
+:is(#battleEditor,#btDatabase) :is(.input,.select,.btn){transition-property:border-color,box-shadow}
+#btSeek{min-width:45px}
+@media(max-width:1110px){
+  #battleEditor .bt-play{gap:6px}
+  #battleEditor .bt-play #btCount{display:none}
+}
 }

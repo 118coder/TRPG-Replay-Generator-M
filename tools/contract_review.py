@@ -1672,10 +1672,21 @@ ok("第128轮：LUT 图库分类筛选/搜索/拖入 .cube 导入 + test_system_
    and "is-drop-over" in _raw(ROOT / "frontend" / "css" / "components" / "composer.css"),
    "请检查 lut-gallery.js 分类/搜索/拖入导入与 composer.js::applyLutFile")
 
+_particle_scene = _raw(JS / "features" / "stage" / "scene-effects.js")
+_particle_rust = _raw(RS / "particles" / "ornaments.rs") + _raw(RS / "particles" / "weather.rs")
+_particle_abi = _raw(ROOT / "crates" / "rules-wasm" / "src" / "particles_abi.rs")
+ok("粒子绘制统一走 Rust，舞台只合成整层图像",
+   "MW.Rules.particleFrame(" in _particle_scene
+   and "MW.Rules.weatherFrame(" in _raw(JS / "features" / "stage" / "background-painters.js")
+   and "seeded(" not in _particle_scene.split("function drawParticles(", 1)[-1]
+   and all(f"fn {fn}(" in _particle_abi and f"wasm.{fn}(" in _raw(JS / "kernel-rules.js")
+           for fn in ("rules_particles_render", "rules_particles_texture", "rules_weather_render")),
+   "请检查舞台、预览与 Rust 粒子渲染接口")
+
 ok("第129轮：4 款新增粒子（共 29）+ 2 款新增瞬时特效（共 16）",
    all(k in _raw(RS / "features" / "perf" / "catalog_build" / "particles.rs") for k in ('"bat"', '"butterfly"', '"spores"', '"confetti"'))
    and all(k in _raw(RS / "features" / "perf" / "catalog_build" / "flashes.rs") for k in ('"irisflash"', '"inkburst"'))
-   and all(k in _raw(JS / "features" / "stage" / "scene-effects.js") for k in ("kind === 'bat'", "kind === 'butterfly'", "kind === 'spores'", "kind === 'confetti'"))
+   and all(f'"{k}"' in _particle_rust for k in ("bat", "butterfly", "spores", "confetti"))
    and all(k in _raw(JS / "features" / "stage" / "post-fx.js") for k in ("case 'irisflash':", "case 'inkburst':")),
    "请检查 particles.rs、flashes.rs、scene-effects.js 与 post-fx.js 新增演出效果")
 
@@ -1708,7 +1719,7 @@ ok("第132轮：4 款模块化新跑团背景（共 16 总程序化场景）+ cl
 
 ok("第133轮：4 款新粒子（共 33：天灯/奥术符文/雷电电弧/流星雨）+ 灰烬泡泡精绘 + 16 背景互异断言",
    all(k in _raw(RS / "features" / "perf" / "catalog_build" / "particles.rs") for k in ('"lantern"', '"rune"', '"thunder_spark"', '"meteor"'))
-   and all(k in _raw(JS / "features" / "stage" / "scene-effects.js") for k in ("kind === 'lantern'", "kind === 'rune'", "kind === 'thunder_spark'", "kind === 'meteor'", "kind === 'ash'", "kind === 'bubble'"))
+   and all(f'"{k}"' in _particle_rust for k in ("lantern", "rune", "thunder_spark", "meteor", "ash", "bubble"))
    and "28 款程序化跑团背景渲染互异校验通过" in _raw(ROOT / "tools" / "test_shaders_and_fx.py"),
    "请检查 particles.rs、scene-effects.js 与 test_shaders_and_fx.py")
 
@@ -1721,8 +1732,8 @@ ok("第134轮：4 款剧场幕布预设（共 8：圆孔/菱形/快门/红绒帷
 ok("第135轮：LUT 按住对比原图 + 自定义纹理上浮粒子列表补齐",
    "data-lut-compare" in _raw(JS / "features" / "composer" / "lut-gallery.js")
    and "bypassLayerId" in _raw(JS / "composer.js")
-   and "'lantern'" in _raw(JS / "features" / "stage" / "scene-effects.js"),
-   "请检查 lut-gallery.js 对比原图按钮、composer.js bypassLayerId 与 scene-effects.js rising 列表")
+   and '"lantern"' in _raw(RS / "particles.rs").split("let rising =", 1)[-1].split(";", 1)[0],
+   "请检查 lut-gallery.js 对比原图按钮、composer.js bypassLayerId 与 particles.rs rising 列表")
 
 ok("第136轮：4 款新立绘动作（呼吸/惊颤/悬浮/旋身）",
    all(k in _raw(RS / "features" / "perf" / "catalog_build" / "acts.rs") for k in ('"breathe"', '"shiver"', '"float"', '"spin"'))
@@ -1814,7 +1825,8 @@ ok("第151轮：22 款演出效果扩展（6 粒子 + 4 闪效 + 4 氛围 + 4 �
    and all(k in _raw(RS / "features" / "perf" / "catalog_build" / "moods.rs") for k in ('"cyberpunk"', '"winter"', '"golden"', '"horror_bw"'))
    and all(k in _raw(RS / "features" / "perf" / "catalog_build" / "curtains.rs") for k in ('"split_diag"', '"blinds_shut"', '"barn_door"', '"heart_iris"'))
    and all(k in _raw(RS / "features" / "perf" / "catalog_build" / "acts.rs") for k in ('"shake_head"', '"bounce"', '"recoil"', '"bow"'))
-   and all(k in _raw(JS / "features" / "stage" / "scene-effects.js") for k in ("kind === 'talisman'", "kind === 'gold_coin'", "kind === 'snow_storm'", "case 'shake_head':", "case 'bow':"))
+   and all(f'"{k}"' in _particle_rust for k in ("talisman", "gold_coin", "snow_storm"))
+   and all(k in _particle_scene for k in ("case 'shake_head':", "case 'bow':"))
    and all(k in _raw(JS / "features" / "stage" / "post-fx.js") for k in ("case 'critical_cross':", "case 'heartbeat_red':", "case 'rune_circle':", "case 'static_burst':"))
    and all(k in _raw(JS / "stage.js") for k in ("case 'diag':", "case 'blinds':", "case 'barndoor':", "case 'heart':")),
    "请检查第151轮演出效果目录与前端渲染")

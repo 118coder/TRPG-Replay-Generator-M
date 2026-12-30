@@ -30,6 +30,20 @@
     const sample=new Map([[cast[0].id,[-2,1]],[cast[1].id,[2,-1]]]);
     return {version:2,hud:true,cast:positionCast(cards,sample),skills,lineup:cast.map(a=>a.id),moves:[]};
   }
+  // Skill cards and the preset picker share a throw-away two-actor scene.
+  // Never insert the demonstration into the current log or the project library.
+  function audition(log,skill,fps,{actorId,ms=2400,shot='wide',amount=0}={}){
+    const temp=blank(),actor=log.cast.find(a=>a.id===actorId)||
+      log.cast.find(a=>a.skillIds.includes(skill.id))||log.cast[0];
+    const other=log.cast.find(a=>a.id!==actor.id);
+    for(const [i,a] of [actor,other].entries()){
+      Object.assign(temp.cast[i],{name:a.name,src:a.src,faceCamera:a.faceCamera,skillIds:[skill.id]});
+    }
+    temp.appearance={...log.appearance,round:false};temp.backdrop=log.backdrop;
+    temp.hud=false;temp.skills=[skill];
+    temp.moves=[{id:1,kind:'attack',actor:1,target:2,round:1,ms,skill:skill.id,shot,amount}];
+    return MW.Features.Composer.BattleDocument.build(temp,fps);
+  }
   function projectCards(){
     const saved=MW.EditWorkspace.battleLibrary;
     if(saved===undefined)return defaultCards();
@@ -144,5 +158,5 @@
     g.restore();
     return missing;
   }
-  MW.Features.Composer.BattleDocument={blank,projectCards,positionCast,build,preview,nextId,editable,route,record,currentRound,endRound};
+  MW.Features.Composer.BattleDocument={blank,audition,projectCards,positionCast,build,preview,nextId,editable,route,record,currentRound,endRound};
 })(window.MW);

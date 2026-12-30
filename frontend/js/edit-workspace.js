@@ -13,6 +13,11 @@
     const old=s.sources[s.active]||{};
     s.sources[s.active]={...old,rgl:doc.rgl,overrides:clone(doc.overrides||{}),time:MW.S.doc===doc?MW.S.time:old.time||0,line:MW.S.doc===doc?MW.S.selection.line:old.line||0};
   }
+  function payloadFor(s,sources){
+    const payload=JSON.stringify({version:1,active:s.active,sources,battleLibrary:s.battleLibrary});
+    if(new TextEncoder().encode(payload).length>maxBytes)throw Error('剧本与自由编排合计超过 12 MB，请拆分剧集后保存');
+    return payload;
+  }
   function encode(doc){
     if(doc===MW.S.doc)MW.Composer?.persistDraft?.();
     const s=state(doc);
@@ -20,8 +25,7 @@
     if(s===state())capture(MW.S.doc,s);
     const sources=clone(s.sources);sources[s.active]={...sources[s.active],rgl:doc.rgl,overrides:clone(doc.overrides||{})};
     // 工程卡库独立于剧本和自由编排。两边新建时都只取一份副本。
-    const payload=JSON.stringify({version:1,active:s.active,sources,battleLibrary:s.battleLibrary});
-    if(new TextEncoder().encode(payload).length>maxBytes)throw Error('剧本与自由编排合计超过 12 MB，请拆分剧集后保存');
+    const payload=payloadFor(s,sources);
     return {...doc,meta:{...doc.meta,describe:cleanDescribe(doc)+marker+payload}};
   }
   function restore(doc){
@@ -66,7 +70,7 @@
       if(S.mode==='battle')MW.BattleWorkspace.enter();
     }finally{changing=false;render();}
   }
-  function signature(doc){const s=state(doc);if(!s)return '';return JSON.stringify([s.active,s.battleLibrary,s.sources[s.active]?.draft,s.sources[s.active==='script'?'timeline':'script']]);}
+  function signature(doc){const s=state(doc);if(!s)return '';return JSON.stringify([s.active,s.battleLibrary,s.sources[s.active]?.draft,s.sources[s.active]?.rehearsal,s.sources[s.active==='script'?'timeline':'script']]);}
   function render(){
     const bar=document.getElementById('editSourceBar');if(!bar)return;
     const s=state(),source=s?.active||'script';bar.dataset.source=source;
@@ -78,6 +82,18 @@
   MW.EditWorkspace={ensure,restorePosition(doc){const s=state(doc),row=s?.sources[s.active];if(!row)return;
     MW.S.time=Math.max(0,Number(row.time)||0);MW.S.selection.line=Math.min(doc.rgl.split('\n').length,Math.max(0,Math.trunc(row.line)||0));},
     get battleLibrary(){return state()?.battleLibrary;},
+    get rehearsal(){const s=state();return s?.sources[s.active]?.rehearsal;},
+    saveRehearsal(value){
+      const s=ensure();if(!s)throw Error('请先打开工程。');
+      capture(MW.S.doc,s);
+      const row={...s.sources[s.active]};
+      if(value)row.rehearsal=clone(value);else delete row.rehearsal;
+      // Check the same byte limit as an actual save before replacing the slot.
+      if(value)payloadFor(s,{...s.sources,[s.active]:row});
+      s.sources[s.active]=row;
+      MW.S.ui.dirty=true;MW.emit('save-state');MW.autosave();
+      return row.rehearsal;
+    },
     saveBattleLibrary(cards){
       const s=ensure();if(!s)throw Error('请先打开工程。');
       s.battleLibrary=clone(cards);MW.S.ui.dirty=true;MW.emit('save-state');MW.autosave();

@@ -422,7 +422,7 @@
     const kinds = KIND_TOKENS.map((n) => `<div class="g-kind"><span class="g-kind-color" style="background:var(${n})"></span><span class="g-kind-name">${n}</span></div>`).join('');
 
     return `
-    <header class="g-head">
+    <header class="g-head" data-window-bar>
       <div class="g-brand">
         <img class="g-logo" src="assets/moworkshop-echo-m.png" alt="摸工坊" draggable="false">
         <div class="g-title-wrap">

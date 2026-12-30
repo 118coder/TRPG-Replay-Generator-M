@@ -1154,6 +1154,15 @@ pub fn revision() -> String {
         include_str!("battle_plan.rs"),
         include_str!("battle_plan/script.rs"),
         include_str!("battle_plan/camera.rs"),
+        include_str!("battle_fx.rs"),
+        include_str!("raster.rs"),
+        include_str!("battle_fx/art.rs"),
+        include_str!("particles.rs"),
+        include_str!("particles/ambient.rs"),
+        include_str!("particles/weather.rs"),
+        include_str!("particles/ornaments.rs"),
+        include_str!("particles/festival.rs"),
+        include_str!("features/perf/catalog_build/particles.rs"),
         include_str!("builtin_cast.rs"),
         include_str!("edit_plan.rs"),
         include_str!("richtext.rs"),
@@ -1199,6 +1208,7 @@ pub fn dispatch(r: &Value) -> R {
     let op = text(r, "op", "");
     match op {
         op if op.starts_with("battle.") => crate::battle_plan::dispatch(op, r),
+        "particle.kinds" => Ok(json!(crate::particles::kinds())),
         op if op.starts_with("cut.") => crate::cut_rules::dispatch(op,r),
         op if op.starts_with("film.") => crate::film_color::dispatch(op, r),
         "catalog" => Ok(

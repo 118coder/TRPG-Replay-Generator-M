@@ -64,8 +64,10 @@ def exercise(page,url):
     profiles=ev(PROFILES)
     (layout.REPORT/'profiles.json').write_text(json.dumps(profiles,indent=2),encoding='utf8')
     print('PASS 逐帧检查 1–12、13、16、32 步，走一格棋盘 0px 漂移、路线完整、旧自动镜头升级和手调保留，正/反面独立',flush=True)
-    ev('''()=>{const orig=MW.Rules; MW.Rules={...orig,call(op,request){const res=orig.call(op,request);
-      if(op==='battle.frame')window.projected={...res,shot:request.shot};return res}}}''')
+    ev('''()=>{const orig=MW.Rules,observe=(req,res)=>{window.projected={...res,shot:req.shot};return res};
+      MW.Rules={...orig,
+        battleFrame:req=>observe(req,orig.battleFrame(req)),
+        call(op,req){const res=orig.call(op,req);return op==='battle.frame'?observe(req,res):res;}}}''')
     cmd('item:1');assert q('#btFaceCamera').is_checked();q('#btFaceCamera').uncheck();shot('01-card')
     assert ev('()=>MW.EditWorkspace.battleLibrary.cast[1].faceCamera===false')
     q('#btCreate').click();cmd('cards');cmd('item:1');assert not q('#btFaceCamera').is_checked();q('#btFaceCamera').check()

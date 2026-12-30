@@ -93,5 +93,140 @@
     focus(false);
     return {focus,follow,reveal,cancelSort};
   }
-  MW.Features.Composer.BattleWorkbench={icon,bind};
+  // Keep a drag provisional until pointer-up. The controller owns the actual
+  // positions, step rules and undo stack. This view owns only pointer feedback.
+  function bindBoard(box,signal,{begin,tell}){
+    const opts={signal},area=box.querySelector('#btMap');
+    let drag=null,suppress=null;
+    const cellAt=(x,y)=>{
+      const cell=document.elementFromPoint(x,y)?.closest('[data-bt-cell]');
+      return cell&&area.contains(cell)?cell:null;
+    };
+    function clear(){
+      if(!drag)return;
+      cancelAnimationFrame(drag.scrollFrame);
+      drag.source.classList.remove('bt-drag-source');
+      for(const el of area.querySelectorAll('[data-bt-drop],[data-bt-trace]')){
+        delete el.dataset.btDrop;delete el.dataset.btTrace;
+      }
+      drag=null;
+    }
+    function cancel(){
+      if(drag?.moved)tell('已取消拖动。');
+      clear();
+    }
+    // Scroll the clipped board only, even if the pointer rests on its edge.
+    // Keep a single axis on diagonal edges so a stroke cannot invent turns.
+    function pan(){
+      if(!drag)return;
+      drag.scrollFrame=0;
+      const view=area.querySelector('.bt-map-scroll');
+      if(!view||!view.isConnected)return;
+      const r=view.getBoundingClientRect(),x=drag.point.clientX-r.left,y=drag.point.clientY-r.top;
+      if(x<0||y<0||x>view.clientWidth||y>view.clientHeight)return;
+      const speed=(v,max)=>Math.max(0,v-max+13)-Math.max(0,13-v);
+      const dx=speed(x,view.clientWidth),dy=speed(y,view.clientHeight);
+      const left=view.scrollLeft,top=view.scrollTop;
+      if(Math.abs(dx)>Math.abs(dy))view.scrollLeft+=dx;
+      else view.scrollTop+=dy;
+      if(left===view.scrollLeft&&top===view.scrollTop)return;
+      update(drag.point);
+    }
+    function update(e){
+      if(!drag||drag.id!==e.pointerId)return;
+      if(!drag.moved){
+        if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<5)return;
+        drag.moved=true;suppress=drag.id;
+        drag.source.classList.add('bt-drag-source');
+      }
+      drag.point=e;
+      if(!drag.scrollFrame)drag.scrollFrame=requestAnimationFrame(pan);
+      const cell=cellAt(e.clientX,e.clientY);
+      if(cell===drag.cell)return;
+      if(drag.cell)delete drag.cell.dataset.btDrop;
+      drag.cell=cell;drag.accept=false;
+      if(!cell){tell('拖到目标格再松开，移出棋盘可取消。');return;}
+      try{
+        const result=drag.model.inspect(cell.dataset.pos.split(',').map(Number));
+        for(const [key,n] of result.added||[]){
+          const el=area.querySelector('[data-pos="'+key+'"]');
+          if(el)el.dataset.btTrace=n;
+        }
+        drag.accept=true;cell.dataset.btDrop='ok';tell(result.note);
+      }catch(err){cell.dataset.btDrop='blocked';tell(err.message,true);}
+    }
+    box.addEventListener('pointerdown',e=>{
+      if(!e.isPrimary||e.button!==0||drag)return;
+      suppress=null;
+      const source=e.target.closest('#btMap [data-unit],.bt-roster .bt-role');
+      if(!source||source.disabled)return;
+      const model=begin(Number(source.dataset.unit||source.dataset.bt.split(':')[1]));
+      if(!model)return;
+      drag={model,id:e.pointerId,x:e.clientX,y:e.clientY,source};
+      source.setPointerCapture(e.pointerId);
+    },opts);
+    box.addEventListener('pointermove',e=>{
+      if(!drag||drag.id!==e.pointerId)return;
+      for(const p of e.getCoalescedEvents?.()||[])update(p);
+      update(e);
+    },opts);
+    box.addEventListener('pointerup',e=>{
+      if(!drag||drag.id!==e.pointerId)return;
+      update(e);
+      const {model,accept,cell,moved}=drag;
+      clear();
+      if(accept){
+        try{model.commit();}catch(err){tell(err.message,true);}
+      }else if(moved&&!cell)tell('已取消拖动。');
+    },opts);
+    for(const event of ['pointercancel','lostpointercapture']){
+      box.addEventListener(event,e=>{if(drag?.id===e.pointerId)cancel();},opts);
+    }
+    box.addEventListener('click',e=>{
+      if(suppress===null||!e.detail||e.pointerId!==suppress)return;
+      suppress=null;e.preventDefault();e.stopImmediatePropagation();
+    },{...opts,capture:true});
+    window.addEventListener('blur',cancel,opts);
+    box.addEventListener('keydown',e=>{
+      if(drag&&e.key==='Escape'){cancel();e.preventDefault();e.stopPropagation();}
+    },opts);
+
+    // One keyboard stop, including on a 20×20 board. A cursor may inspect a
+    // blocked square, but only a native enabled button can place or move a unit.
+    function cursor(cell,scroll=false){
+      if(!cell)return;
+      const grid=cell.closest('.bt-grid'),view=grid.parentElement;
+      grid.querySelector('.bt-cursor')?.classList.remove('bt-cursor');
+      cell.classList.add('bt-cursor');
+      grid.setAttribute('aria-label','顶视棋盘，'+cell.title+'。方向键选格，回车确认。');
+      if(!scroll)return;
+      const r=cell.getBoundingClientRect(),clip=view.getBoundingClientRect();
+      view.scrollLeft+=Math.min(0,r.left-clip.left-2)+Math.max(0,r.right-clip.left-view.clientWidth+2);
+      view.scrollTop+=Math.min(0,r.top-clip.top-2)+Math.max(0,r.bottom-clip.top-view.clientHeight+2);
+    }
+    function restore(pos,focused){
+      const grid=area.querySelector('.bt-grid');if(!grid)return;
+      const cell=(pos&&grid.querySelector('[data-pos="'+pos+'"]'))||grid.querySelector('.actor')||grid.querySelector('.bt-cell:not(:disabled)')||grid.querySelector('.bt-cell');
+      cursor(cell,focused);
+      if(focused)grid.focus({preventScroll:true});
+    }
+    area.addEventListener('keydown',e=>{
+      if(drag||e.altKey||e.metaKey||e.shiftKey||e.isComposing||e.ctrlKey&&!['Home','End'].includes(e.key))return;
+      const grid=e.target.closest('.bt-grid');if(!grid)return;
+      const from=e.target.closest('.bt-cell')||grid.querySelector('.bt-cursor');if(!from)return;
+      const [x,y]=from.dataset.pos.split(',').map(Number),lastX=+grid.dataset.cols-4,lastY=+grid.dataset.rows-3;
+      const dest={ArrowLeft:[x-1,y],ArrowRight:[x+1,y],ArrowUp:[x,y-1],ArrowDown:[x,y+1],
+        Home:[-3,e.ctrlKey?-2:y],End:[lastX,e.ctrlKey?lastY:y]}[e.key];
+      if(!dest&&!['Enter',' '].includes(e.key))return;
+      e.preventDefault();e.stopPropagation();
+      grid.focus({preventScroll:true});
+      if(dest){cursor(grid.querySelector('[data-pos="'+dest.join()+'"]')||from,true);return;}
+      if(e.repeat)return;
+      cursor(from,true);
+      if(!from.disabled)from.click();
+      else tell(from.title+'。此格当前不可选。',true);
+    },opts);
+    return {cancel,restore};
+  }
+  MW.Features.Composer.BattleWorkbench={icon,bind,bindBoard};
 })(window.MW);

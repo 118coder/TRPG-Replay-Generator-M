@@ -47,12 +47,21 @@ def check_service(exe, temp):
                 child.wait(timeout=10)
 
 
+def copy_desktop_host(app, directory):
+    """The Windows GNU build links WebView2Loader.dll beside its executable."""
+    exe = directory / '摸工坊.exe'
+    shutil.copy2(app, exe)
+    loader = app.with_name('WebView2Loader.dll')
+    if loader.is_file():
+        shutil.copy2(loader, directory / loader.name)
+    return exe
+
+
 def check_window(app, temp):
     with socket.socket() as s:
         if not s.connect_ex(('127.0.0.1', 18786)):
             raise RuntimeError('当前另有桌面实例正在使用 18786，未干预。请退出该实例后重试。')
-    exe = temp/'摸工坊.exe'
-    shutil.copy2(app, exe)
+    exe = copy_desktop_host(app, temp)
     shutil.copytree(ROOT/'frontend', temp/'frontend')
     cmd1 = [exe, '--self-check']
     check2 = temp/'window-check-2.txt'
@@ -173,7 +182,7 @@ def main():
         '演出台 → 图层时间轴 → 角色避让：按出场站位分开角色。交叉、对碰时可切换为自由叠放。\n'
         '普通模式在素材分类底部选「多选导入」，右键素材类型也能批量新增。\n'
         '回声不认识的指令会在回声版变成标记注释。请保留注释，以便重新导入。', 'utf-8-sig')
-    shutil.copy2(o.app, dest/'摸工坊.exe')
+    copy_desktop_host(o.app, dest)
     shutil.copy2(o.server.with_name('moworkshop.exe'),dest/'moworkshop.exe')
     shutil.copy2(o.server, dest/'moworkshop-server.exe')
     shutil.copytree(ROOT/'frontend', dest/'frontend')

@@ -371,7 +371,8 @@ body[data-mode="avg"] #avgBlocks .avg-tab.active {
 @media (max-width: 1000px) {
   .topbar { gap: 4px; padding-inline: 6px; }
   .topbar .project-chip { max-width: 84px; }
-  .topbar .seg.mode-switch button { padding-inline: 7px; }
+  .topbar .seg.mode-switch button { padding-inline: 6px; }
+  .topbar:has(#swReel:not([hidden])) .seg.mode-switch button { padding-inline: 5px; }
   .topbar #swWork,
   .topbar #historyBtn,
   .topbar #aiBtn,
