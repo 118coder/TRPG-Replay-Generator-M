@@ -416,7 +416,11 @@ fn fireworks(g: &mut Canvas, p: &Particle<'_>, seeds: &[[f32; 4]]) {
         spark(g, (x, y), 34. * s, hue, fade);
     }
     let mut prev = hit(u);
-    let tint = if j % 4 == 0 { 43. } else { hue + r3 * 14. };
+    let tint = if j.is_multiple_of(4) {
+        43.
+    } else {
+        hue + r3 * 14.
+    };
     let spark_size = (3.6 + r1 * 3.1) * s;
     g.glow(
         prev.0,
@@ -434,7 +438,7 @@ fn fireworks(g: &mut Canvas, p: &Particle<'_>, seeds: &[[f32; 4]]) {
     for k in 1..=6 {
         let part = k as f32 / 6.;
         let tail = hit((u - part * 0.19).max(0.));
-        if u < 0.57 || (k + j) % 3 != 0 {
+        if u < 0.57 || !(k + j).is_multiple_of(3) {
             segment(
                 g,
                 prev,
@@ -445,7 +449,7 @@ fn fireworks(g: &mut Canvas, p: &Particle<'_>, seeds: &[[f32; 4]]) {
         }
         prev = tail;
     }
-    if j % 3 == 0 {
+    if j.is_multiple_of(3) {
         let inner = (0.52 + 0.08 * r4) * (1. - (1. - u).powi(5)) * radius;
         let pos = (
             x + sx * inner + p.wind * 22. * u,

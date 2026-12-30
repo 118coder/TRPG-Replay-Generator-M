@@ -359,7 +359,10 @@ mod tests {
             };
             paint(&mut g, &p);
             let pixels = g.finish().unwrap();
-            assert!(pixels.chunks_exact(4).any(|px| px[3] > 0), "{kind}");
+            assert!(
+                pixels.as_chunks::<4>().0.iter().any(|px| px[3] > 0),
+                "{kind}"
+            );
             pixels.to_vec()
         };
         for (alias, expected) in [("rain", "rain_m"), ("snow", "snow_m"), ("unknown", "dust")] {

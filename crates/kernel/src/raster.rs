@@ -105,7 +105,10 @@ impl Canvas {
             any = true;
             let base = y * self.n;
             spans(bits, self.n, |a, b| {
-                for pixel in self.rgba[4 * (base + a)..4 * (base + b)].chunks_exact_mut(4) {
+                for pixel in self.rgba[4 * (base + a)..4 * (base + b)]
+                    .as_chunks_mut::<4>()
+                    .0
+                {
                     // Internal compositing is premultiplied, ImageData is not.
                     let alpha = pixel[3] as u32;
                     if alpha != 0 && alpha < 255 {
@@ -518,7 +521,7 @@ impl Canvas {
                     (x0, y0) = (x1, y1);
                 }
                 self.crossings.sort_unstable_by(f32::total_cmp);
-                for pair in self.crossings.chunks_exact(2) {
+                for pair in self.crossings.as_chunks::<2>().0 {
                     let (a, b) = (pair[0], pair[1]);
                     let span = self.span(a, b);
                     if span.is_empty() {
@@ -571,7 +574,7 @@ mod tests {
                 canvas.line(x - 10., 40., x + 10., 60., 3., 0x67efdbff);
             }
             let mut bytes = canvas.finish().unwrap().to_vec();
-            for pixel in bytes.chunks_exact_mut(4) {
+            for pixel in bytes.as_chunks_mut::<4>().0 {
                 let a = pixel[3] as u32;
                 for c in &mut pixel[..3] {
                     *c = div255(*c as u32 * a) as u8;
@@ -585,7 +588,7 @@ mod tests {
         canvas.regions(&mut rects);
         assert!(!rects.is_empty());
         let mut covered = vec![false; 1920 * 100];
-        for rect in rects.chunks_exact(4) {
+        for rect in rects.as_chunks::<4>().0 {
             let [x, y, w, h] = std::array::from_fn(|i| rect[i] as usize);
             assert!(x + w <= 1920 && y + h <= 100);
             for j in y..y + h {
@@ -595,7 +598,9 @@ mod tests {
             }
         }
         assert!(dense
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .zip(covered)
             .all(|(p, inside)| p[3] == 0 || inside));
         canvas.begin_sparse(1920, 100, 1.);

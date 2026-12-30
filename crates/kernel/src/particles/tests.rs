@@ -54,7 +54,9 @@ fn textures_preserve_color_and_are_bounded() {
         .copy_from_slice(&[255, 0, 0, 255, 0, 255, 0, 0]);
     let pixels = r.render(q, 640).unwrap();
     assert!(pixels
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .all(|p| p[3] == 0 || (p[0] == 255 && p[1] == 0 && p[2] == 0)));
     for key in 2..=SLOTS as u32 + 1 {
         r.texture(key, 1, 1).unwrap().fill(255);
