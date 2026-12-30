@@ -4,8 +4,10 @@ from __future__ import annotations
 import base64
 import json
 import os
+import tempfile
 from pathlib import Path
 
+from playwright.sync_api import sync_playwright
 import test_round92_layout as layout
 
 THEMES = ["bamboo", "snow", "aether", "maple"]
@@ -225,45 +227,72 @@ def exercise(page, url):
     assert [s["id"] for s in samples] == THEMES
     assert ev(CHECK_TERRAIN)
     print("PASS native save/reload, custom map priority, grid opacity, 20x20 and unknown theme fallback", flush=True)
-    expected = ev(COMPARE, samples)
-    assert len(expected) == 24 and len({row[2] for row in expected}) == 24
-    movie = page.context.browser.new_page()
-    errors = []
-    movie.on("pageerror", lambda error: errors.append(str(error)))
-    try:
-        # Use the same isolated loopback server as the editor so portraits
-        # stay same-origin. No encoder session or project files are opened.
-        movie.goto(url + "movie.html")
-        assert movie.evaluate("()=>document.body.id") == "mwMovie"
-        movie.evaluate("()=>MW.Rules.init()")
-        assert movie.evaluate("()=>MW.Rules.revision") == ev("()=>MW.Rules.revision")
-        actual = movie.evaluate(COMPARE, samples)
-        # Some Edge sessions switch the backing canvas while the first
-        # downscaled portrait is decoded. Repaint affected poses once in both
-        # players. Keep the initial mismatch in the report and still require
-        # exact hashes for every scene and complete frame.
-        repeated = []
-        for i,(left,right) in enumerate(zip(expected,actual)):
-            if left == right:
-                continue
-            key,shot = left[:2]
-            repeated.append([key,shot])
-            item = next(s for s in samples if s["id"] == key)
-            chosen = [{"id":key,"views":[v for v in item["views"] if v["shot"] == shot]}]
-            expected[i], = ev(COMPARE, chosen)
-            actual[i], = movie.evaluate(COMPARE, chosen)
-        assert not errors, errors
-        assert expected == actual, [(a[:2], b[:2]) for a,b in zip(expected,actual) if a!=b]
-        (proof / "四景实拍.png").write_bytes(base64.b64decode(movie.evaluate(SHEET, samples)))
-        (proof / "场景验收.json").write_text(json.dumps(dict(
-            revision=ev("()=>MW.Rules.revision"),themes=THEMES,widths=[1600,1280,1024,800,720],
-            frameSize=[960,540],shot="命中后第 4 帧",movieEqualsEditor=True,repeated=repeated,
-            fields=["主题","镜头","首帧风景与技能，不含立绘","立绘预热后的整帧"],sha256=expected),
-            ensure_ascii=False,indent=2),encoding="utf-8")
-    finally:
-        movie.close()
+
+
+def verify_movie_parity():
+    proof = Path(os.environ.get("MW_SCENERY_PROOF", layout.REPORT / "battle-scenery"))
+    proof.mkdir(parents=True, exist_ok=True)
+    tmp = layout.ROOT / ".build-tmp"
+    tmp.mkdir(exist_ok=True)
+    # Hold the CPU rasterizer constant (same approach as test_battle_draw.py)
+    # so editor and movie.html never mix different Skia backing surfaces on CI.
+    with tempfile.TemporaryDirectory(prefix="scenery-parity-", dir=tmp) as path:
+        proc, url = layout.start_server(path)
+        try:
+            with sync_playwright() as pw:
+                browser = pw.chromium.launch(
+                    channel="msedge", headless=True,
+                    args=["--disable-gpu", "--disable-accelerated-2d-canvas"],
+                )
+                errors = []
+                try:
+                    ctx = browser.new_context()
+                    page = ctx.new_page()
+                    page.set_default_timeout(24000)
+                    page.set_viewport_size({"width": 1600, "height": 900})
+                    page.on("pageerror", lambda error: errors.append(str(error)))
+                    page.add_init_script("localStorage.setItem('mw.tourDone','1')")
+                    page.goto(url + "?mode=battle&skin=echo&theme=light", wait_until="domcontentloaded")
+                    page.locator("#btCreate").click()
+                    page.locator("[data-bt=script]").click()
+                    samples = page.evaluate(PREPARE)
+                    assert [s["id"] for s in samples] == THEMES
+                    expected = page.evaluate(COMPARE, samples)
+                    assert len(expected) == 24 and len({row[2] for row in expected}) == 24
+                    movie = ctx.new_page()
+                    movie.on("pageerror", lambda error: errors.append(str(error)))
+                    movie.goto(url + "movie.html")
+                    assert movie.evaluate("()=>document.body.id") == "mwMovie"
+                    movie.evaluate("()=>MW.Rules.init()")
+                    assert movie.evaluate("()=>MW.Rules.revision") == page.evaluate("()=>MW.Rules.revision")
+                    actual = movie.evaluate(COMPARE, samples)
+                    repeated = []
+                    for i, (left, right) in enumerate(zip(expected, actual)):
+                        if left == right:
+                            continue
+                        key, shot = left[:2]
+                        repeated.append([key, shot])
+                        item = next(s for s in samples if s["id"] == key)
+                        chosen = [{"id": key, "views": [v for v in item["views"] if v["shot"] == shot]}]
+                        expected[i], = page.evaluate(COMPARE, chosen)
+                        actual[i], = movie.evaluate(COMPARE, chosen)
+                    assert not errors, errors
+                    assert expected == actual, [(a[:2], b[:2]) for a, b in zip(expected, actual) if a != b]
+                    (proof / "四景实拍.png").write_bytes(base64.b64decode(movie.evaluate(SHEET, samples)))
+                    (proof / "场景验收.json").write_text(json.dumps(dict(
+                        revision=page.evaluate("()=>MW.Rules.revision"), themes=THEMES,
+                        widths=[1600, 1280, 1024, 800, 720], frameSize=[960, 540],
+                        shot="命中后第 4 帧", movieEqualsEditor=True, repeated=repeated,
+                        fields=["主题", "镜头", "首帧风景与技能，不含立绘", "立绘预热后的整帧"],
+                        sha256=expected), ensure_ascii=False, indent=2), encoding="utf-8")
+                finally:
+                    browser.close()
+        finally:
+            proc.terminate()
+            proc.wait(timeout=10)
     print("PASS 24 scenery and 24 warmed full-frame hashes across 4 scenes and 6 cameras in movie.html", flush=True)
 
 
 if __name__ == "__main__":
     layout.run(exercise)
+    verify_movie_parity()

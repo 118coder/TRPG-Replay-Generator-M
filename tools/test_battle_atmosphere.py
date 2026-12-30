@@ -179,6 +179,7 @@ def exercise(page, url):
         q(f"[data-tool={key}]").click()
 
     def look():
+        q("#battleEditor[data-tool=script]").wait_for()
         tool("appearance")
         q("[data-look-tab=background]").click()
 
@@ -264,6 +265,8 @@ def exercise(page, url):
     paused()
     tool("cancel")
     q("dialog.cm-review-dialog[open] [data-review-ok]").click()
+    q("dialog.cm-review-dialog[open]").wait_for(state="hidden")
+    q("#battleEditor[data-tool=script]").wait_for()
     assert ev("()=>MW.S.doc.rgl") == original
     print("PASS custom, default and built-in scenery, wide/narrow layout, disable and discard", flush=True)
 
