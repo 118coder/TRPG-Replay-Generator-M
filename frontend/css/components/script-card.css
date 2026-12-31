@@ -295,3 +295,30 @@
     border-bottom: 1px dashed var(--accent-line);
   }
 }
+
+@layer components {
+  /* 共享头像：与素材库 cast-var-face 同一套立绘头部裁切规则 */
+  .mw-sc-avatar {
+    display: grid; place-items: center; overflow: hidden; flex: none;
+    width: 22px; height: 22px; border-radius: var(--r-1);
+    background: var(--bg-sunken); border: 1px solid var(--line-1);
+  }
+  .mw-sc-avatar img {
+    width: 100%; height: 100%; object-fit: cover; object-position: 50% 15%; transform: scale(1.12);
+  }
+  .mw-sc-avatar .ph {
+    font-family: var(--font-display); font-size: var(--fs-2); color: var(--fg-2); line-height: 1;
+  }
+
+  /* 齿轮菜单按钮：开启头像显示时微亮提示 */
+  #scriptGearBtn.active { color: var(--accent-ink); background: var(--accent-soft); border-color: var(--accent-line); }
+
+  /* 拖入角色立绘替换时的悬停高亮 */
+  .mw-cast-drop-over {
+    outline: 2px solid var(--accent); outline-offset: -2px;
+    background: var(--accent-soft);
+  }
+  .mw-cast-drop-insert {
+    box-shadow: inset 0 3px 0 var(--accent); background: var(--accent-soft);
+  }
+}
