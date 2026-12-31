@@ -39,6 +39,7 @@
     $('#scriptList').addEventListener('click', onListClick);
     $('#scriptList').addEventListener('dblclick', onListDblClick);
     $('#scriptList').addEventListener('contextmenu', onListContext);
+    if (MW.ScriptCardDrop) MW.ScriptCardDrop.attach($('#scriptList'));
     $('#scriptList').addEventListener('keydown', (e) => {
       if (editing || e.isComposing || e.keyCode === 229) return;
       const cur = e.target.closest?.('.srow');
@@ -138,13 +139,46 @@
     codeTa.addEventListener('blur', commitCodeBaseline);
     codeTa.addEventListener('keydown', (e) => {
       if (e.isComposing || e.keyCode === 229) return;
-      if (e.key === 'Tab') {
-        e.preventDefault();
+      if (e.key === 'Tab' && !e.altKey) {
+        e.preventDefault(); e.stopPropagation();
         const s = codeTa.selectionStart, end = codeTa.selectionEnd;
         const val = codeTa.value;
-        if (e.shiftKey) {
-          const ls = val.lastIndexOf('\n', s - 1) + 1;
-          if (val.slice(ls, ls + 2) === '  ') { codeTa.setRangeText('', ls, ls + 2, 'end'); onCodeInput({ isComposing: false }); }
+        const ls = val.lastIndexOf(String.fromCharCode(10), s - 1) + 1;
+        let le = val.indexOf(String.fromCharCode(10), end); if (le < 0) le = val.length;
+        // Ctrl+Tab：强制插入制表符缩进，便于精确对齐
+        if (e.ctrlKey || e.metaKey) {
+          codeTa.setRangeText(String.fromCharCode(9), s, end, 'end');
+          onCodeInput({ isComposing: false });
+          return;
+        }
+        const multiLine = val.slice(s, end).includes(String.fromCharCode(10));
+        // 单行且行首无缩进时，Shift+Tab 也可退掉光标正前方的空格/Tab（像常规编辑器退格）
+        if (e.shiftKey && !multiLine && !/^(?:	| )/.test(val.slice(ls, le)) && /(?:	| +)$/.test(val.slice(ls, s))) {
+          const pre = val.slice(ls, s).match(/(	| +)$/)[0];
+          codeTa.setRangeText('', s - pre.length, s, 'end');
+          onCodeInput({ isComposing: false });
+          return;
+        }
+        if (multiLine || e.shiftKey) {
+          const block = val.slice(ls, le).split(String.fromCharCode(10));
+          let dS = 0, dE = 0;
+          const next = block.map((ln, i) => {
+            if (e.shiftKey) {
+              const m = ln.match(/^(?:	| {1,4})/);
+              const cut = m ? m[0].length : 0;
+              if (i === 0) dS -= cut;
+              dE -= cut;
+              return ln.slice(cut);
+            }
+            if (i === 0) dS += 2;
+            dE += 2;
+            return '  ' + ln;
+          }).join(String.fromCharCode(10));
+          codeTa.setRangeText(next, ls, le, 'preserve');
+          const ns = Math.max(ls, s + dS);
+          const ne = Math.max(ns, end + (s === end ? dS : dE));
+          codeTa.setSelectionRange(ns, ne);
+          onCodeInput({ isComposing: false });
         } else {
           codeTa.setRangeText('  ', s, end, 'end');
           onCodeInput({ isComposing: false });
@@ -594,13 +628,15 @@
     const avatar = portrait
       ? `<div class="av"><img src="${esc(portrait)}" alt="" loading="lazy" decoding="async"></div>`
       : `<div class="av"><span class="ph">${esc((m.speaker || '旁').slice(0, 1))}</span></div>`;
+    const showAv = MW.ScriptCard.avatarSettings().cardAvatar;
     const header = MW.ScriptCard.headerHTML(m, {
       headClass: 'srow-top',
+      avatar: showAv ? MW.ScriptCard.avatarHTML(m, { cls: 'mw-card-av-in' }) : '',
       sub: first.subtype && first.subtype !== 'default' ? first.subtype : '',
       tags,
       time,
     });
-    return `<div class="${cls}" data-line="${line}">
+    return `<div class="${cls}${showAv ? ' has-card-avatar' : ''}" data-line="${line}">
       <div class="srow-gutter">${line}</div>
       <div class="srow-rail"></div>
       <div class="srow-avatar">${avatar}</div>

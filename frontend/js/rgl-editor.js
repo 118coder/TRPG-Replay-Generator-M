@@ -691,13 +691,50 @@
     input.addEventListener('keyup',updateActiveLine);
     input.addEventListener('click',()=>{ updateActiveLine(); closePopup(); ctxMenu.hidden=true; });
     input.addEventListener('contextmenu',openCtx);
+    const chrT = () => String.fromCharCode(9);
+    // Tab / Shift+Tab 缩进与反缩进：多行选区时逐行加减 2 空格，保留选区范围
+    function indentLines(outdent) {
+      if (readOnly || !alive()) return;
+      const {start, end} = position(), text = input.value;
+      const ls = rowStart(text, start);
+      let le = rowEnd(text, end);
+      if (end > start && end === ls && start === end) le = rowEnd(text, end);
+      const lines = text.slice(ls, le).split('\n');
+      let dStart = 0, dEnd = 0;
+      const next = lines.map((ln, i) => {
+        if (outdent) {
+          const m = ln.match(/^(?:\t| {1,2})/);
+          const cut = m ? m[0].length : 0;
+          if (i === 0) dStart = -cut;
+          dEnd -= cut;
+          return ln.slice(cut);
+        }
+        if (i === 0) dStart = 2;
+        dEnd += 2;
+        return '  ' + ln;
+      }).join('\n');
+      const ns = Math.max(ls, start + dStart), ne = Math.max(ns, end + (start === end ? dStart : dEnd));
+      replaceRange(ls, le, next, {...position(), start: ns, end: ne, dir: 'none'});
+      refresh();
+    }
     function handleKey(e) {
       if (e.defaultPrevented || e.isComposing || e.keyCode===229) return false;
       const mod=e.ctrlKey || e.metaKey, k=String(e.key).toLowerCase();
       if (popupKey(e)) return true;
       if (e.key==='Escape' && !findbar.hidden && ctxMenu.hidden) { closeFind(); e.preventDefault(); e.stopPropagation(); return true; }
       if (!ctxMenu.hidden) { ctxMenu.hidden=true; if (e.key==='Escape') { e.preventDefault(); e.stopPropagation(); return true; } }
-      if (!mod && !e.altKey && !e.shiftKey && (e.key==='Tab' || e.key==='Decimal' || (e.key==='.' && e.location===3))) {
+      if (e.key==='Tab' && !e.altKey) {
+        // Tab 相关快捷键：
+        // - 裸 Tab（无修饰键）：优先弹出/确认指令补全（沿用原有交互）；无补全候选时插入 Tab 缩进而不是跳焦点
+        // - Shift+Tab：反缩进（行首减 1 个制表符或最多 2 个空格；弹窗打开时 popupKey 已优先拦截）
+        // - Ctrl+Tab：强制插入 Tab 缩进（不弹补全，便于排版台词）
+        // - 小键盘 Decimal / 主键盘句点（小键盘区）：保留原补全入口
+        if (e.shiftKey) { indentLines(true); e.preventDefault(); e.stopPropagation(); return true; }
+        if (mod) { if (readOnly) return false; replaceSelection(chrT()); e.preventDefault(); e.stopPropagation(); return true; }
+        if (!tryTab()) { if (readOnly) return false; replaceSelection(chrT()); }
+        e.preventDefault(); e.stopPropagation(); return true;
+      }
+      if (!mod && !e.altKey && !e.shiftKey && (e.key==='Decimal' || (e.key==='.' && e.location===3))) {
         if (!tryTab()) return false;
       } else if (mod && k==='f') openFind();
       else if (mod && k==='g') {

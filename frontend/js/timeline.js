@@ -521,6 +521,7 @@
     const html=clipsFor(lane,MW.S.tl.segments)||`<div class="lane-empty">本集没有${lane==='main'?'主线':'该类'}片段</div>`;
     if(el._source===html)return;
     el.innerHTML=html;el._source=html;lanesEl._content='patched';
+    MW.Features?.TimelinePolish?.syncClipAvatars?.();
     if(!batch){markSelected();markCutSelection();}
   }
   function refreshLook(change){
@@ -552,6 +553,7 @@
       clip.querySelector('.cl-label').textContent=lane==='main'?lineLabel(s.line):s.label;
       clip.title=(lane==='main'?lineLabel(s.line,40):s.label)+' · '+fmtTime(s.start,MW.S.tl.fps);
     }
+    MW.Features?.TimelinePolish?.syncClipAvatars?.();
     refreshLane(lanesEl.querySelector('[data-lane="layer:Bb"]'));
     // 完整渲染不能拿局部改写前的模板做相等判断。
     lanesEl._content='patched';tick();

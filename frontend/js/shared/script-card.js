@@ -339,7 +339,8 @@
     const titleStyle = o.titleStyle ? ` style="${o.titleStyle}"` : '';
     const before = o.beforeMeta || '';
     const after = o.afterMeta || '';
-    return `<div class="${headClass}"><span class="kind srow-kind">${escHtml(label)}</span><b class="${titleClass}"${titleStyle}>${escHtml(title)}</b>${sub}${arg}<span class="sp"></span>${before}<span class="meta">${tags}${duration}${time}${line}</span>${after}</div>`;
+    const avatar = o.avatar ? String(o.avatar) : '';
+    return `<div class="${headClass}">${avatar}<span class="kind srow-kind">${escHtml(label)}</span><b class="${titleClass}"${titleStyle}>${escHtml(title)}</b>${sub}${arg}<span class="sp"></span>${before}<span class="meta">${tags}${duration}${time}${line}</span>${after}</div>`;
   }
 
   /** 卡片左侧小图标：非对白卡（指令/备注/演出…）与专业模式共用同一套图标和样式 */
@@ -467,8 +468,112 @@
     return items;
   }
 
+
+  /* ---------------- 角色头像与拖拽换立绘（专业模式 / AVG / 时间轴共用） ---------------- */
+  const AVATAR_KEY = 'mw.showCardAvatar';
+  const TL_AVATAR_KEY = 'mw.showTimelineAvatar';
+
+  function storageGet(key, fallback) {
+    try { const v = localStorage.getItem(key); return v == null ? fallback : v !== '0'; } catch (_) { return fallback; }
+  }
+  function storageSet(key, on) {
+    try { localStorage.setItem(key, on ? '1' : '0'); } catch (_) {}
+    MW.emit('avatar-pref-change', avatarSettings());
+  }
+  function avatarSettings() {
+    return {
+      cardAvatar: storageGet(AVATAR_KEY, false),
+      timelineAvatar: storageGet(TL_AVATAR_KEY, true),
+    };
+  }
+  function setAvatarSetting(which, on) {
+    if (which === 'cardAvatar') storageSet(AVATAR_KEY, !!on);
+    else if (which === 'timelineAvatar') storageSet(TL_AVATAR_KEY, !!on);
+  }
+
+  function pickPortraitTag(info, name, fallbackCls) {
+    if (!info) return `<span class="ph">${escHtml(String(name || '?').slice(0, 1))}</span>`;
+    if (info.portraitKey) return MW.imgAttrs(info.portraitKey, '', 'loading="lazy" decoding="async" onerror="this.style.display=\'none\'"');
+    if (info.portraitPath) return `<img src="${escHtml(info.portraitPath)}" alt="" loading="lazy" decoding="async" onerror="this.style.display='none'">`;
+    return `<span class="ph">${escHtml(String(name || '?').slice(0, 1))}</span>`;
+  }
+
+  /** 卡片左侧小头像（与媒体库 cast-var-face 同一套立绘头部裁切）；opts.title / opts.cls */
+  function avatarHTML(cardOrRaw, opts) {
+    const o = opts || {};
+    const m = cardOrRaw && cardOrRaw.first !== undefined ? cardOrRaw : model(cardOrRaw || {});
+    const first = m.first || { name: m.speaker || '旁白', subtype: 'default' };
+    const name = first.name || '旁白';
+    let info = null;
+    try { info = MW.charInfo ? MW.charInfo(name, first.subtype || 'default') : null; } catch (_) {}
+    const title = o.title != null ? o.title : `${name}${first.subtype && first.subtype !== 'default' ? ' · ' + first.subtype : ''}`;
+    const cls = ['mw-sc-avatar', o.cls || ''].filter(Boolean).join(' ');
+    const lineAttr = m.line ? ` data-line="${escHtml(String(m.line))}"` : '';
+    return `<span class="${cls}"${lineAttr} title="${escHtml(title)}">${pickPortraitTag(info, name)}</span>`;
+  }
+
+  /** 头像内部 img 片段（给时间轴 .clip 内部直接嵌入用） */
+  function avatarInnerHTML(line, first) {
+    const name = (first && first.name) || '旁白';
+    const sub = (first && first.subtype) || 'default';
+    let info = null;
+    try { info = MW.charInfo ? MW.charInfo(name, sub) : null; } catch (_) {}
+    return pickPortraitTag(info, name);
+  }
+
+  /** 从语句行 / 片段 DOM 推导出对白首说话人（供时间轴头像） */
+  function speakerOfLine(line) {
+    const n = Number(line) || 0;
+    if (!n) return null;
+    const raw = typeof MW.getLine === 'function' ? MW.getLine(n) : '';
+    if (!raw) return null;
+    const p = typeof MW.parseLine === 'function' ? MW.parseLine(raw) : null;
+    if (!p || p.type !== 'dialog') return null;
+    const first = (Array.isArray(p.speakers) ? p.speakers : []).find((s) => s && (s.name || typeof s === 'string'));
+    if (typeof first === 'string') return { name: first, subtype: 'default' };
+    if (first && first.name) return { name: first.name, subtype: first.subtype || 'default' };
+    return { name: '旁白', subtype: 'default' };
+  }
+
+  /**
+   * 把素材箱角色立绘（pick: {kind:'cast', name, subtype}）替换到第 line 行台词：
+   * - 台词行：替换首位说话人为 `名字.差分`（default 省略 .default），保留其它说话人、透明度和台词正文；
+   * - 非台词行：在目标行位置插入一条 `[名字.差分]:` 台词行，而不是破坏原指令；
+   * 返回新的 RGL 文本（由 applyDropSpeaker 调 MW.replaceLine / MW.insertLine 写回，支持撤销）。
+   */
+  function speakerToken(name, subtype) {
+    const sub = subtype && subtype !== 'default' ? '.' + subtype : '';
+    return String(name).trim() + sub;
+  }
+
+  function replaceSpeakerInRaw(raw, pick) {
+    const name = String((pick && pick.name) || '').trim();
+    if (!name) return String(raw || '');
+    const token = speakerToken(name, pick.subtype);
+    const text = String(raw == null ? '' : raw);
+    const p = typeof MW.parseLine === 'function' ? MW.parseLine(text) : null;
+    if (!p || p.type !== 'dialog') return null;
+    const m = text.match(/^\[([^\]]*)\]/);
+    if (!m) return `[${token}]` + text.replace(/^([^:：]*)([:：])/, '$2');
+    const items = m[1].split(',').map((s) => s.trim()).filter(Boolean);
+    // 替换第一个说话人 token（保留其原有 (透明度) 修饰，或去掉旧差分换成新差分）
+    const rest = items.slice(1);
+    let firstRep = token;
+    if (items[0]) {
+      const alpha = items[0].match(/\(\d+(?:\.\d+)?\)/);
+      if (alpha) firstRep += alpha[0];
+    }
+    return '[' + [firstRep, ...rest].join(',') + ']' + text.slice(m[0].length);
+  }
+
   MW.ScriptCard = {
     KIND_LABEL,
+    avatarHTML,
+    avatarInnerHTML,
+    avatarSettings,
+    setAvatarSetting,
+    speakerOfLine,
+    replaceSpeakerInRaw,
     speakerNames,
     speakerLabel,
     speakerField,
