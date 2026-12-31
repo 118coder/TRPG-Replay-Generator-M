@@ -322,3 +322,19 @@
     box-shadow: inset 0 3px 0 var(--accent); background: var(--accent-soft);
   }
 }
+
+@layer components {
+  /* 选中卡片右下/右上轻提示：告诉用户按 Tab 可呼出卡片选项 */
+  #scriptList .srow.selected { position: relative; }
+  #scriptList .srow.selected:not(.chapter):not(.blank) .mw-card-head::after {
+    content: 'Tab 选项';
+    font-size: 10px; line-height: 1; padding: 2px 5px; margin-left: 6px; flex: none;
+    color: var(--fg-3); background: var(--bg-sunken); border: 1px solid var(--line-1); border-radius: var(--r-1);
+    opacity: .85; font-weight: 400; letter-spacing: 0;
+  }
+  #scriptList .srow.selected:hover .mw-card-head::after,
+  #scriptList .srow.mw-tab-menu-owner .mw-card-head::after {
+    color: var(--accent-ink); border-color: var(--accent-line); background: var(--accent-soft); opacity: 1;
+  }
+  #scriptList .srow.selected .srow-top .meta { flex-wrap: wrap; }
+}

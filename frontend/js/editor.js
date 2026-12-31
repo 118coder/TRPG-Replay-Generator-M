@@ -41,9 +41,20 @@
     $('#scriptList').addEventListener('contextmenu', onListContext);
     if (MW.ScriptCardDrop) MW.ScriptCardDrop.attach($('#scriptList'));
     $('#scriptList').addEventListener('keydown', (e) => {
-      if (editing || e.isComposing || e.keyCode === 229) return;
+      if (e.isComposing || e.keyCode === 229 || e.ctrlKey || e.metaKey || e.altKey) return;
+      // 卡片内正编辑的输入框（行内改台词 textarea / 内联输入框）不拦截 Tab，保留原生光标与焦点行为
+      const tag = (e.target.tagName || '').toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.target.isContentEditable || e.target.classList.contains('inline-edit')) return;
       const cur = e.target.closest?.('.srow');
-      if (!cur) return;
+      if (!cur || cur.classList.contains('chapter') || cur.classList.contains('blank')) return;
+      if (e.key === 'Tab' && !e.shiftKey) {
+        // 鼠标点选卡片后焦点在 body 或卡片上：按 Tab 弹出该卡片的快捷选项菜单（Shift+Tab 保留原生焦点后退）
+        e.preventDefault(); e.stopPropagation();
+        MW.selectLine(Number(cur.dataset.line), { seek: false });
+        openCardTabMenu(cur, Number(cur.dataset.line));
+        return;
+      }
+      if (editing) return;
       const rows = Array.from($('#scriptList').querySelectorAll('.srow'));
       const idx = rows.indexOf(cur);
       if (idx < 0) return;
@@ -55,6 +66,36 @@
         e.preventDefault();
         cur.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
       }
+    });
+    // 鼠标点击卡片后焦点通常留在 body（列表容器无焦点），在窗口级兜底接住「选中卡片按 Tab」
+    window.addEventListener('keydown', (e) => {
+      if (e.key !== 'Tab' || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.defaultPrevented || e.isComposing || e.keyCode === 229) return;
+      if (MW.S.mode !== 'pro' || MW.S.ui.dock !== 'script') return;
+      if (editing || document.querySelector('#ctxRoot .ctx-menu, #modalRoot.open, #rglPopup:not([hidden]), #tlClipPop:not([hidden]), .inline-edit, #rglEditor:focus-within, dialog[open]')) return;
+      const t = e.target;
+      if (!t || t === document.body || t === document.documentElement || t.id === 'scriptList' || t.classList?.contains('srow')) {
+        // 若点击过卡片则 e.target 可能是卡片内的 span/div（冒泡后 target 为具体元素），统一处理：
+        const activeRow = (t && t.closest && t.closest('#scriptList .srow'))
+          || document.querySelector('#scriptList .srow.selected')
+          || (MW.S.selection.line ? document.querySelector(`#scriptList .srow[data-line="${MW.S.selection.line}"]`) : null);
+        if (!activeRow || activeRow.classList.contains('chapter') || activeRow.classList.contains('blank')) return;
+        // 不劫持正落在普通按钮/链接/其他面板上的键盘 Tab 焦点遍历
+        if (t && t !== document.body && t.closest && t.closest('input, textarea, select, [contenteditable="true"], #scriptSearchWrap, #inspBody, #codeInput, .wb-tabs, .dock-tabs')) return;
+        e.preventDefault();
+        const ln = Number(activeRow.dataset.line);
+        MW.selectLine(ln, { seek: false });
+        openCardTabMenu(activeRow, ln);
+      }
+    });
+    // 点击卡片时给卡片一个 -1 tabindex 并聚焦它，让「选中态」和键盘焦点都落在当前卡片上
+    $('#scriptList').addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      if (e.target.closest('button, input, textarea, select, .inline-edit')) return;
+      const row = e.target.closest('.srow');
+      if (!row || row.classList.contains('chapter') || row.classList.contains('blank')) return;
+      row.setAttribute('tabindex', '-1');
+      try { row.focus({ preventScroll: true }); } catch (_) {}
     });
     $('#lineConflictBanner').addEventListener('click', onLineConflictAction);
     const searchEl = $('#scriptSearch');
@@ -793,7 +834,8 @@
     const line = Number(row.dataset.line);
     if (!line) return;
     MW.selectLine(line, { seek: true });
-    MW.Dialogs.openInspector(line);
+    const rowEl = $('#scriptList .srow.selected') || document.querySelector(`#scriptList .srow[data-line="${line}"]`);
+    openCardTabMenu(rowEl || { getBoundingClientRect: () => ({ left: 0, right: 200, top: 0, bottom: 60, width: 200, height: 60 }) }, line);
   }
 
   function onListContext(e) {
@@ -803,6 +845,105 @@
     const line = Number(row.dataset.line);
     MW.selectLine(line, { seek: true });
     openRowMenu({ getBoundingClientRect: () => ({ left: e.clientX, bottom: e.clientY }) }, line);
+  }
+
+  /** 卡片快捷选项菜单：鼠标点选卡片按 Tab、卡片聚焦按 Tab、或双击非正文区时弹出 */
+  function cardMenuItems(line, anchorRect) {
+    const raw = MW.getLine(line) || '';
+    const p = raw ? MW.parseLine(raw) : { type: 'raw' };
+    const isDialog = p.type === 'dialog';
+    const r = anchorRect || { left: 220, right: 420, bottom: 200, top: 160 };
+    const previewAt = (n) => MW.Stage.showLinePreview?.(n, { x: r.left + 14, y: r.bottom + 6, pinned: true, playVoice: true });
+    const items = [];
+
+    if (isDialog) {
+      items.push({
+        label: '编辑台词', icon: 'write', kbd: 'Tab', action: () => {
+          const row = document.querySelector(`#scriptList .srow[data-line="${line}"] .srow-text`)
+            || document.querySelector(`#scriptList .srow[data-line="${line}"]`);
+          if (row) startTextEdit(row);
+        },
+      });
+      // 换角色立绘（角色 -> 差分二级菜单），直接复用拖拽换立绘共享的替换逻辑
+      const names = MW.uniqueCharNames ? MW.uniqueCharNames() : [];
+      const subsMap = (name) => (MW.variantsOf ? MW.variantsOf(name) : ['default']);
+      items.push({
+        label: '换角色立绘', icon: 'user',
+        children: names.slice(0, 30).map((name) => {
+          const subs = subsMap(name);
+          return {
+            label: name,
+            children: subs.map((sub) => ({
+              label: sub === 'default' ? `${name}（默认立绘）` : `${name} · ${sub}`,
+              action: async () => {
+                const next = MW.ScriptCard.replaceSpeakerInRaw(MW.getLine(line), { name, subtype: sub });
+                if (next && next !== MW.getLine(line)) await MW.replaceLine(line, next, `换立绘为「${name}」`);
+              },
+            })),
+          };
+        }),
+      });
+      items.push({
+        label: '录音与人声剪辑…', icon: 'volume',
+        action: () => {
+          if (MW.Features?.Timeline?.openVoiceStudio) MW.Features.Timeline.openVoiceStudio(line);
+          else MW.toast('录音与人声剪辑需在专业模式时间轴中打开', 'warn');
+        },
+      });
+    }
+
+    items.push({ label: '预览此句画面', icon: 'eye', action: () => previewAt(line) });
+    items.push({
+      label: '上方插入', icon: 'plus',
+      children: [
+        { label: '台词', icon: 'bubble', action: () => MW.insertLineBefore(line, `[${defaultSpeaker()}]:新台词`, '上方插入台词') },
+        { label: '旁白', icon: 'text', action: () => MW.insertLineBefore(line, '[旁白]:新旁白', '上方插入旁白') },
+        { label: '背景切换', icon: 'image', action: () => MW.insertLineBefore(line, `<background>:${defaultBg()}`, '上方插入背景') },
+        { label: '天气', icon: 'weather', action: () => MW.insertLineBefore(line, '<fx:weather.rain>:amount=(1,1)', '上方插入天气') },
+        { label: '镜头', icon: 'camera', action: () => MW.insertLineBefore(line, '<fx:camera.push>:time=(0,30),amount=(1.12,1.12)', '上方插入镜头') },
+        { label: '等待', icon: 'clock', action: () => MW.insertLineBefore(line, '<wait>:30', '上方插入等待') },
+      ],
+    });
+    items.push({ label: '下方插入新台词', icon: 'bubble', action: () => MW.insertLine(line, `[${defaultSpeaker()}]:新台词`, '下方插入台词') });
+    items.push({
+      label: '给这行加效果', icon: 'wand',
+      action: () => (MW.Perf && MW.Perf.openAt ? MW.Perf.openAt(line) : MW.Dialogs.openFxPalette(line)),
+    });
+    items.push({ sep: true });
+    items.push({ label: '定位剧本位置', icon: 'crosshair', action: () => MW.locateScriptLine(line) });
+    items.push({ label: '创建副本', icon: 'copy', action: () => MW.duplicateLine(line) });
+    items.push({ label: '上移', icon: 'arrow-up', kbd: 'Alt+↑', action: () => MW.moveLine(line, -1) });
+    items.push({ label: '下移', icon: 'arrow-down', kbd: 'Alt+↓', action: () => MW.moveLine(line, 1) });
+    items.push({ sep: true });
+    items.push({ label: '删除这行', icon: 'trash', danger: true, kbd: 'Del', action: () => MW.deleteLine(line) });
+    return items;
+  }
+
+  function openCardTabMenu(rowEl, line) {
+    if (!line || !rowEl || typeof MW.showContext !== 'function') return;
+    if (document.querySelector('#ctxRoot .ctx-menu')) return; // 已打开菜单不重复叠开
+    const r = rowEl.getBoundingClientRect ? rowEl.getBoundingClientRect() : { left: 200, right: 500, top: 200, bottom: 240 };
+    // 菜单贴在卡片右下、避开右侧操作按钮；屏幕右边缘不够放时由 showContext 自动收回
+    const x = Math.max(r.left + 40, r.right - 190);
+    const y = r.bottom - 4;
+    rowEl.classList.add('mw-tab-menu-owner');
+    const cleanup = () => {
+      rowEl.classList.remove('mw-tab-menu-owner');
+      document.removeEventListener('pointerdown', onDocDown, true);
+    };
+    const onDocDown = (ev) => {
+      if (!document.getElementById('ctxRoot')?.contains(ev.target)) cleanup();
+    };
+    setTimeout(() => document.addEventListener('pointerdown', onDocDown, true), 0);
+    MW.showContext(x, y, cardMenuItems(line, r));
+    // 聚焦第一项菜单按钮（同步 + 微延迟兜底），使用户按 Tab 弹出后可直接 ↑↓/Tab 移动、Enter 立即执行
+    const focusFirstItem = () => {
+      if (!document.querySelector('#ctxRoot .ctx-menu')) return;
+      const first = document.querySelector('#ctxRoot .ctx-menu button.ctx-item:not([disabled])');
+      if (first && first.isConnected && !first.disabled) first.focus({ preventScroll: true });
+    };
+    focusFirstItem();
+    setTimeout(focusFirstItem, 50);
   }
 
   function defaultSpeaker() {
