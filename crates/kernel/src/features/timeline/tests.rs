@@ -2701,6 +2701,24 @@
     }
 
     #[test]
+    fn manual_duration_override_beats_at_time_span_hold() {
+        let rgl = "<background>:bg_street
+[小白.default]:第一句
+<at>:time=(69,159)
+<background>:bg_hall
+<at>:time=(159,249)
+<animation>:KP";
+        let mut p = project_of(rgl);
+        let before = compile(&p, &mut Diagnostics::default());
+        assert_eq!(before.stmts[5].frames, 90);
+        p.overrides.lines.entry("6".to_string()).or_default().duration = Some(53);
+        p.overrides.lines.entry("6".to_string()).or_default().edit_start = Some(175);
+        let after = compile(&p, &mut Diagnostics::default());
+        assert_eq!(after.stmts[5].frames, 53, "手动 ov.duration 必须优先于 <at>:time 的占位 hold");
+        assert_eq!(after.stmts[5].start, 175, "editStart 定位后不应被旧锚点偏移覆盖");
+    }
+
+    #[test]
     fn delete_only_bubble_or_music_preserves_voice_sfx_and_next_line() {
         let mut p = project_of("<BGM>:A\n[小白]:第一句{'@/voice.wav';*2}{提示;4}\n<BGM>:B\n[小白]:第二句");
         p.characters.rows[0].fields.insert("Bubble".into(), "对白".into());

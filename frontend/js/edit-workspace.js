@@ -78,7 +78,9 @@
     bar.querySelectorAll('[data-edit-source]').forEach(b=>{b.setAttribute('aria-pressed',String(b.dataset.editSource===source));b.disabled=changing;});
     const text=bar.querySelector('[data-source-note]');if(text)text.textContent=source==='timeline'?'自由编排独立保存 · 修改不会覆盖原剧本':s?.sources.timeline?'正在编辑剧本 · 自由编排已保留':'建立自由编排后，剧本与时间轴可分别修改';
     const label=document.getElementById('tlSourceLabel');if(label)label.textContent=source==='timeline'?'自由编排':'剧本时间轴';
+    const fb=document.getElementById('tlFreedomBanner');if(fb)fb.hidden=!(MW.S.mode==='pro'&&source==='timeline');
   }
+  function pushUndoSafe(label){try{MW.pushUndo?.(label);}catch(_){}}
   MW.EditWorkspace={ensure,restorePosition(doc){const s=state(doc),row=s?.sources[s.active];if(!row)return;
     MW.S.time=Math.max(0,Number(row.time)||0);MW.S.selection.line=Math.min(doc.rgl.split('\n').length,Math.max(0,Math.trunc(row.line)||0));},
     get battleLibrary(){return state()?.battleLibrary;},
@@ -99,6 +101,52 @@
       s.battleLibrary=clone(cards);MW.S.ui.dirty=true;MW.emit('save-state');MW.autosave();
     },
     saveDraft(draft){const s=ensure();if(!s)return;const row=s.sources[s.active];if(JSON.stringify(row.draft)!==JSON.stringify(draft)){row.draft=clone(draft);MW.S.ui.dirty=true;}},get draft(){const s=state();return s?.sources[s.active]?.draft;},pack:encode,restore,switchTo,state,signature,get active(){return state()?.active||'script';},
+    // 把当前自由编排内容写回原剧本（可撤销，一条 undo 同时恢复两份来源），并切回剧本来源
+    async mergeToScript(opts={}) {
+      const {S}=MW,owner=S.doc;if(!owner)return false;
+      const s=state(owner);
+      if(!s||s.active!=='timeline'){MW.toast('当前已在剧本编辑状态','info');return false;}
+      // 先捕获当前内存编辑到 timeline 来源，再确认写回
+      capture(owner,s);
+      const merged=clone(s.sources.timeline);
+      if(opts.confirm!==false){
+        const ok=await MW.native.confirm(`将把自由编排的改动写回主剧本（原剧本会被替换，可用 Ctrl+Z 撤销这一步）。
+
+确定合并回剧本并退出自由编排吗？`,'合并自由编排到剧本');
+        if(!ok)return false;
+      }
+      const scriptBackup=clone(s.sources.script);
+      pushUndoSafe('合并自由编排到剧本');
+      // 写回 doc.rgl 与 doc.overrides，并把剧本来源同步为合并结果
+      MW.mutateScript(arr=>{arr.splice(0,arr.length,...merged.rgl.split(String.fromCharCode(10)));return arr;},'合并自由编排到剧本',{forceMove:true,relocate:n=>n});
+      s.sources.script={...merged};s.sources.timeline=null;s.active='script';
+      s.history.script={undo:S.undo,redo:S.redo,refs:MW.takeLineRefs(owner)};
+      S.ui.dirty=true;
+      MW.emit('edit-source');MW.emit('doc',{workspace:true,willCompile:true});MW.emit('history');MW.emit('save-state');
+      await MW.compileNow();MW.Stage?.invalidate();
+      render();
+      return true;
+    },
+    // 从原剧本重新复制一份覆盖当前自由编排（丢弃自由编排上的改动）
+    async resetFromScript(opts={}) {
+      const {S}=MW,owner=S.doc;if(!owner)return false;
+      const s=state(owner);
+      if(!s||s.active!=='timeline'){MW.toast('当前已在剧本编辑状态','info');return false;}
+      if(opts.confirm!==false){
+        const ok=await MW.native.confirm('确定放弃当前自由编排里的修改，从原剧本重新复制一份过来吗？（原剧本不受影响）','从剧本重置自由编排');
+        if(!ok)return false;
+      }
+      const src=clone(s.sources.script);
+      s.sources.timeline=src;
+      owner.rgl=src.rgl;owner.overrides=clone(src.overrides);
+      S.undo=[];S.redo=[];
+      s.history.timeline={undo:[],redo:[],refs:MW.takeLineRefs(owner)};
+      S.ui.dirty=true;
+      MW.emit('edit-source');MW.emit('doc',{workspace:true,willCompile:true});MW.emit('history');MW.emit('save-state');
+      await MW.compileNow();MW.Stage?.invalidate();
+      render();
+      return true;
+    },
     bindCopy(copy,from){const s=state(from);if(s)bindings.set(copy,s);},
     transport(path,body){
       if(!body?.doc)return body;

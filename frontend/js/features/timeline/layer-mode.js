@@ -80,7 +80,7 @@
       const sel = $('#tlLayerMode');
       if (!sel) return;
       sel.hidden = !layerKeys.length;
-      let html = '<option value="all">全部图层</option><option value="hide">隐藏辅助层</option>';
+      let html = '<option value="all">图层:全部</option><option value="hide">隐藏辅助层</option>';
       for (const key of layerKeys) html += `<option value="focus:${esc(key)}">只看 ${esc(key)}</option>`;
       if (sel._opts !== html) { sel.innerHTML = html; sel._opts = html; }
       sel.value = mode.mode === 'focus' ? 'focus:' + mode.focus : mode.mode;

@@ -102,9 +102,10 @@
       }
       const moving=el&&group.some(x=>x.el===el)&&!e.target.closest('.trim');
       if(!moving){select([]);if(el||!row?.dataset.lane||e.target.closest('.clip'))return;}
-      e.preventDefault();e.stopImmediatePropagation();document.activeElement?.blur();MW.pause();sections.clear();
+      e.preventDefault();if(moving||e.shiftKey)e.stopImmediatePropagation();document.activeElement?.blur();MW.pause();sections.clear();
       gesture={x:e.clientX,y:e.clientY,id:e.pointerId,moving,row,all:moving?group:all().map(item)};
-      try{ctx.lanes().setPointerCapture(e.pointerId);}catch{}
+      // 只在真正的「整组移动 / Shift 多选」或明确框选意图时由本模块接管捕获；普通空白单击交给轨道定位播放头
+      if(moving||e.shiftKey){try{ctx.lanes().setPointerCapture(e.pointerId);}catch{}}
     }
     function overlay(cls){const el=document.createElement('div');el.className=cls;document.body.append(el);return el;}
     function move(e){
@@ -127,10 +128,8 @@
       const g=gesture;if(!g||e.pointerId!==g.id)return;
       gesture=null;g.box?.remove();g.text?.remove();unghost();
       if(e.type!=='pointerup'){reset();return;}
-      if(!g.moving&&!g.box&&g.row){
-        const last=tap;tap={row:g.row,x:e.clientX,y:e.clientY,at:e.timeStamp};
-        if(last?.row===g.row&&e.timeStamp-last.at<450&&Math.hypot(last.x-e.clientX,last.y-e.clientY)<5){gap(e,g.row);tap=null;}
-      }
+      // 单击轨道空白不再弹出「收拢 N 帧」按钮（双击收拢由专门的 dblclick → gap 处理），避免干扰播放头定位
+      tap=null;
       if(g.moving&&g.delta){try{mutate(group,g.delta).catch(warn);}catch(err){warn(err);}}
     }
     // Pointer capture sends the browser's dblclick to the enclosing lanes element.

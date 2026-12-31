@@ -610,7 +610,7 @@
       }
       if (l.kind === 'root') {
         const clips = clipsFor('main', segs) || '<div class="lane-empty">本集没有主线片段</div>';
-        return `<div class="tl-lane tl-root-lane tl-group-row"${hiddenAttr} style="${style}" data-lane="main" data-group="root" data-group-toggle="root" aria-expanded="${r.expanded}">${clips}</div>`;
+        return `<div class="tl-lane tl-root-lane"${hiddenAttr} style="${style}" data-lane="main" aria-expanded="${r.expanded}">${clips}</div>`;
       }
       const clips = clipsFor(l.id, segs);
       const fill = clips || '<div class="lane-empty">本集没有该类片段</div>';
@@ -757,7 +757,7 @@
     atBefore, atTokens, atTrack, atDuration, atTime,
     getSelectedClip: () => selectedClip, setSelectedClip: (v) => { selectedClip = v; }, render,
   });
-  const { timing, setLineTrack, trimLine, trimClipLeft, moveLineStart, independentClip, editIndependent } = clipWritebackCtrl;
+  const { timing, setLineTrack, trimLine, trimClipLeft, moveLineStart, flowMoveLineStart, beginFlowSession, endFlowSession, computeFlowTargets, independentClip, editIndependent } = clipWritebackCtrl;
 
   const sections = MW.Features.Timeline.createClipSections({
     TrackState, atBefore, changeSoundBox, soundBoxes, removeSoundBox, appendSoundBox, updateSoundBoxDelay, cleanSoundName,
@@ -1107,7 +1107,7 @@
     });
     lanesEl.addEventListener('keydown',(e)=>{
       if(e.key!=='Enter'&&e.key!==' ')return;
-      const g=e.target.closest('.tl-group-row[data-group-toggle]');
+      const g=e.target.closest('.lane-group[data-group-toggle]');
       if(!g||e.target.closest('.tl-gap'))return;
       e.preventDefault();e.stopPropagation();
       toggleExpand(g.dataset.groupToggle);
@@ -1204,7 +1204,36 @@
       const cx = e.clientX - contentEl.getBoundingClientRect().left;
       MW.seekFrame(xToFrame(cx));
     });
-    rulerEl.addEventListener('pointerup', () => { dragging = null; });
+    // 标尺拖动期间监听 window pointermove/pointerup，即使鼠标滑出标尺或时间轴外也能继续跟手与正常结束
+    window.addEventListener('pointermove', (e) => {
+      if (!dragging || dragging.kind !== 'seek') return;
+      const cx = e.clientX - contentEl.getBoundingClientRect().left;
+      MW.seekFrame(clamp(xToFrame(cx), 0, Math.max(0, totalFrames() - 1)), { select: false });
+      scrollToTime(false);
+    });
+    window.addEventListener('pointerup', () => { if (dragging?.kind === 'seek') { dragging = null; MW.emit('tl-scrub-end', { frame: MW.S.time }); } });
+    // 轨道空白区域左键按下/拖动定位播放头（非片段、非把手、非分组标题）：让「点哪儿播哪儿」跟 PR 一致
+    lanesEl.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      if (e.target.closest('.clip,.tl-mark,.tl-gap,input,button,[data-global-line],[data-sequence]')) return;
+      const lane = e.target.closest('.tl-lane[data-lane]');
+      if (!lane) return;
+      if (dragging && dragging.kind !== 'lane-seek') return;
+      e.preventDefault();
+      timelineActive = true;
+      MW.pause();
+      const f = clamp(xToFrame(e.clientX - contentEl.getBoundingClientRect().left), 0, Math.max(0, totalFrames() - 1));
+      MW.seekFrame(f, { select: true });
+      dragging = { kind: 'lane-seek' };
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (!dragging || dragging.kind !== 'lane-seek') return;
+      const f = clamp(xToFrame(e.clientX - contentEl.getBoundingClientRect().left), 0, Math.max(0, totalFrames() - 1));
+      MW.seekFrame(f, { select: true });
+      scrollToTime(false);
+    });
+    window.addEventListener('pointerup', () => { if (dragging?.kind === 'lane-seek') { dragging = null; MW.emit('tl-scrub-end', { frame: MW.S.time }); } });
+    lanesEl.addEventListener('pointercancel', () => { if (dragging?.kind === 'lane-seek') dragging = null; });
 
     // 轨道头：小眼睛（停用）/ 锁 / 图层聚焦
     if (gutterEl) gutterEl.addEventListener('click', (e) => {
@@ -1321,7 +1350,10 @@
       }
       const laneId = clip.closest('.tl-lane')?.dataset.lane || '';
       const trim = laneId === 'sfx' ? null : e.target.closest('.trim');
-      const independent = independentClip(clip);
+      // <animation> 放置行本身按整句 duration 占位（与卡片「时长」一致），不当作 visualTrims 独立画面轨处理；
+      // 其它图层小节的独立裁剪仍走 editIndependent（visualTrims）。
+      const isAnimPlaceLine = /^\s*<animation>/i.test(MW.getLine(line) || '');
+      const independent = isAnimPlaceLine ? null : independentClip(clip);
       if (independent?.pending) return;
       const sfxToken = laneId === 'sfx' && clip.dataset.sfx != null ? Number(clip.dataset.sfx) : null;
       const sfxDrag = !trim && sfxToken != null && Number.isFinite(sfxToken);
@@ -1331,8 +1363,12 @@
       const cue = clip.dataset.cue != null ? (MW.S.tl.cues || [])[Number(clip.dataset.cue)] : null;
       const origLeftPx = parseFloat(clip.style.left) || 0;
       const origWidthPx = parseFloat(clip.style.width) || rect.width;
-      const origStart = Math.max(0, Math.round(origLeftPx / pxPerFrame()));
-      const origFrames = independent?.frames || +clip.dataset.frames || cue?.frames || MW.stmtOfLine(line)?.frames || Math.max(1, Math.round(origWidthPx / pxPerFrame()));
+      const stLineInfo = MW.stmtOfLine(line);
+      // 优先用内核实时语句排程的 start / frames（DOM style.left/width 是上次重绘缓存，修剪后可能未刷新），
+      // 否则左裁终点 endF 会把刚右裁的时长按旧宽度算回去导致「越裁越长」。
+      const origStart = independent?.start != null ? Math.max(0, Math.round(independent.start)) : (stLineInfo && stLineInfo.start != null ? Math.max(0, Math.round(stLineInfo.start)) : Math.max(0, Math.round(origLeftPx / pxPerFrame())));
+      const origFrames = independent?.frames > 0 ? Math.round(independent.frames) : (stLineInfo && stLineInfo.frames > 0 ? stLineInfo.frames : (+clip.dataset.frames || cue?.frames || Math.max(1, Math.round(origWidthPx / pxPerFrame()))));
+      const origLeftPxReal = frameToX(origStart);
       dragging = {
         kind: trim ? 'trim' : (sfxDrag ? 'sfx' : 'clip'), line, dragLine, section:selectedClip, clip, startX: e.clientX, startY: e.clientY,
         startLeft: rect.left, startW: rect.width, moved: false,
@@ -1343,7 +1379,13 @@
         sfxToken, sfxDelay: Number(clip.dataset.sfxDelay) || 0, sfxBase: Number(clip.dataset.sfxBase) || 0,
         sfxTargetLine: line, sfxNewDelay: null, sfxTargetFrame: null,rolling:!!trim&&e.shiftKey&&sections.whole(selectedClip),
       };
-      audioTools.options(dragging,e);clip.setPointerCapture(e.pointerId);
+      dragging.pointerId = e.pointerId;
+      audioTools.options(dragging,e);
+      // 拖拽模式：Ctrl/⌘ 按住 = 自由摆放（只挪本句，不吸附）；默认 = 顺延/收拢（后句自然顺延，主轨不重叠）
+      dragging.free = !!(e.ctrlKey || e.metaKey);
+      dragging.flowSession = beginFlowSession(dragLine);
+      // 指针捕获挂到稳定的 lanesEl：拖动中即使后台编译重绘了 .clip DOM，也不会触发 lostpointercapture 取消拖拽！
+      try { lanesEl.setPointerCapture(e.pointerId); } catch (err) {}
     });
     lanesEl.addEventListener('pointermove', (e) => {
       if (!dragging) {
@@ -1374,12 +1416,21 @@
       const dx = e.clientX - dragging.startX, dy = e.clientY - dragging.startY;
       if (Math.abs(dx) > 3 || Math.abs(dy) > 3) dragging.moved = true;
       if (!dragging.moved) return;
-      if (e.ctrlKey||e.metaKey) hideSnapLine();
+      if (dragging.kind === 'clip') dragging.free = !!(e.ctrlKey || e.metaKey);
+      // 靠近时间轴视口左右边缘 36px 内自动横向卷屏（长剧本拖远片段不再卡住拖不动）
+      const scRect = scrollEl.getBoundingClientRect();
+      const margin = 36;
+      if (e.clientX > scRect.right - margin && scrollEl.scrollLeft < scrollEl.scrollWidth - scrollEl.clientWidth) {
+        scrollEl.scrollLeft = Math.min(scrollEl.scrollWidth - scrollEl.clientWidth, scrollEl.scrollLeft + 24);
+      } else if (e.clientX < scRect.left + margin && scrollEl.scrollLeft > 0) {
+        scrollEl.scrollLeft = Math.max(0, scrollEl.scrollLeft - 24);
+      }
+      if (e.altKey) hideSnapLine();
       if (e.altKey) dragging.copy = true;
       if (dragging.kind === 'sequence') {
         const ppf=pxPerFrame();
         const rawStart=Math.max(0,Math.round(dragging.origStart+dx/ppf));
-        const bypassSnap=e.ctrlKey||e.metaKey;
+        const bypassSnap=e.altKey;
         const newStart=Math.max(0,bypassSnap?rawStart:snapFrames(rawStart,+dragging.clip.dataset.seqFrames));
         const over=document.elementsFromPoint(e.clientX,e.clientY).map(el=>el.closest&&el.closest('.tl-lane')).find(Boolean);
         const laneId=over?.dataset?.lane||'';
@@ -1393,7 +1444,7 @@
       if (dragging.kind === 'global') {
         const ppf=pxPerFrame();
         const rawStart=Math.max(0,Math.round(dragging.origStart+dx/ppf));
-        const newStart=Math.max(0,(e.ctrlKey||e.metaKey)?rawStart:snapFrames(rawStart,+dragging.clip.dataset.globalFrames));
+        const newStart=Math.max(0,e.altKey?rawStart:snapFrames(rawStart,+dragging.clip.dataset.globalFrames));
         dragging.newStart=newStart;
         dragging.clip.style.transform=`translateX(${(newStart-dragging.origStart)*ppf}px)`;
         showTip(dragging.clip,`全局片段起点 ${newStart} 帧`);
@@ -1410,7 +1461,7 @@
       if (c) {
         const move = dragging.kind !== 'trim', left = dragging.trimSide === 'left';
         const raw = c.start + (move || left ? 0 : c.frames) + xToFrame(dx);
-        const target = e.ctrlKey || e.metaKey ? raw : snapFrames(raw,move?c.frames:0);
+        const target = e.altKey ? raw : snapFrames(raw,move?c.frames:0);
         const voice = c.lane === 'voice';
         const result=MW.Rules.call('cut.trim',{clip:c,frame:target,side:move?'move':dragging.trimSide});
         const start=result.start,end=start+result.frames;
@@ -1424,20 +1475,21 @@
       }
       if (dragging.kind === 'trim') {
         const ppf = pxPerFrame();
-        const bypassSnap = e.ctrlKey || e.metaKey;
+        const bypassSnap = e.altKey;
         if (dragging.trimSide === 'left') {
-          const endF = Math.round((dragging.origLeftPx + dragging.startW) / ppf);
-          const rawStart = Math.max(0, Math.round((dragging.origLeftPx + dx) / ppf));
+          const endF = Math.round(dragging.origStart + dragging.origFrames);
+          const rawStart = Math.max(0, Math.round(dragging.origStart + dx / ppf));
           const snapped = clamp(bypassSnap ? rawStart : snapFrames(rawStart), 0, Math.max(0, endF - 1));
           const newLeft = snapped * ppf;
-          const newW = Math.max(8, (dragging.origLeftPx + dragging.startW) - newLeft);
+          const newEndPx = endF * ppf;
+          const newW = Math.max(8, (newEndPx - newLeft));
           dragging.clip.style.left = newLeft + 'px';
           dragging.clip.style.width = newW + 'px';
           dragging.frames = Math.max(1, endF - snapped);
           dragging.trimStart = snapped;multi.showPreview(dragging,snapped);
           showTip(dragging.clip, '起点 ' + fmtDurationFrames(snapped) + ' · ' + fmtDurationFrames(dragging.frames));
         } else {
-          const rawEnd = Math.max(dragging.origStart + 1, Math.round((dragging.origLeftPx + Math.max(8, dragging.startW + dx)) / ppf));
+          const rawEnd = Math.max(dragging.origStart + 1, Math.round(dragging.origStart + (dragging.origFrames * ppf + dx) / ppf));
           const snappedEnd = Math.max(dragging.origStart + 1, bypassSnap ? rawEnd : snapFrames(rawEnd));
           const w = Math.max(8, (snappedEnd - dragging.origStart) * ppf);
           dragging.clip.style.width = w + 'px';
@@ -1482,37 +1534,75 @@
         showTip(dragging.clip, dragging.trackNew == null ? '拖到某条轨道上' : dragging.trackNew === 0 ? '自动排轨' : '放到轨道 ' + dragging.trackNew);
         return;
       }
-      // 左右拖：改开始时间（写一行 <at>，内核照着排）
+      // 左右拖：默认顺延/收拢主线（Ctrl = 自由摆放只挪这一句）；拖动过程只改视觉预览，松手一次提交
       dragging.vertical = false;
-      dragging.clip.style.transform = `translateX(${dx}px)`;
-      const start = (MW.stmtOfLine(dragging.dragLine || dragging.line) || {}).start || 0;
-      const target = start + xToFrame(dx);
-      const delta = ((e.ctrlKey||e.metaKey) ? target : snapFrames(target,dragging.origFrames)) - start;
-      dragging.clip.style.transform='translateX('+frameToX(delta)+'px)';
-      showTip(dragging.clip, (dragging.copy ? '复制 ' : '') + (delta >= 0 ? '+' : '') + delta + 'f');
+      const startF = dragging.origStart || 0;
+      const rawTarget = startF + xToFrame(dx);
+      const target = dragging.free ? rawTarget : snapFrames(rawTarget, dragging.origFrames);
+      const delta = Math.round(target - startF);
+      // 预览：先清掉上次预览加在其它片段上的位移标记，再按当前 delta 应用整链位移
+      for (const c of lanesEl.querySelectorAll('.clip[data-flow-ghost]')) {
+        c.style.transform = '';
+        c.removeAttribute('data-flow-ghost');
+      }
+      if (dragging.flowSession) {
+        const targets = computeFlowTargets(dragging.flowSession, delta);
+        for (const [ln, ns] of targets) {
+          if (ln === (dragging.dragLine || dragging.line)) continue;
+          if (ns == null) continue;
+          const origRow = dragging.flowSession.rows.find(r => r.line === ln);
+          if (!origRow) continue;
+          const shiftPx = frameToX(ns - origRow.start);
+          if (Math.abs(shiftPx) < 0.5) continue;
+          for (const el of lanesEl.querySelectorAll(`.clip[data-line="${ln}"]`)) {
+            el.style.transform = `translateX(${Math.round(shiftPx)}px)`;
+            el.setAttribute('data-flow-ghost', '1');
+          }
+        }
+      }
+      // 当前拖动片段自身位移
+      const selfShift = frameToX(startF + delta - (MW.stmtOfLine(dragging.dragLine || dragging.line)?.start ?? startF));
+      dragging.clip.style.transform = `translateX(${Math.round(selfShift)}px)`;
+      const modeTag = dragging.free ? '只挪本句' : '顺延·后句跟随';
+      showTip(dragging.clip, `${(delta >= 0 ? '+' : '') + delta}f · ${modeTag}`);
       dragging.frameNew = delta;
     });
     const cancelTimelineDrag = () => {
       multi.hidePreview();
       if (!dragging) return;
-      if (dragging.clip) {
-        dragging.clip.style.transform = '';
+      if (dragging.kind === 'seek' || dragging.kind === 'lane-seek') { dragging = null; return; }
+      // 用原始快照找到可能已被重绘替换的片段元素，清理视觉偏移
+      const liveClip = (dragging.line && lanesEl.querySelector(`.clip[data-line="${dragging.line}"]`)) || dragging.clip;
+      if (liveClip) {
+        liveClip.style.transform = '';
         if (dragging.kind === 'trim' || dragging.independent) {
-          dragging.clip.style.left = dragging.origLeftPx + 'px';
-          dragging.clip.style.width = dragging.origWidthPx + 'px';
+          liveClip.style.left = (dragging.origLeftPx || 0) + 'px';
+          liveClip.style.width = (dragging.origWidthPx || liveClip.getBoundingClientRect().width) + 'px';
         }
       }
-      dragging = null; hideTip(); hideSnapLine(); lanesEl._content = null; render();
+      endFlowSession(); dragging = null; hideTip(); hideSnapLine(); lanesEl._content = null; render();
     };
+    // 注意：不监听 lostpointercapture 来取消拖拽！浏览器在元素重绘/释放捕获时会触发 lostpointercapture，
+    // 旧实现一收到它就 cancelTimelineDrag，导致拖到一半片段「自己弹回去」。只在 pointercancel / Esc 时取消。
     lanesEl.addEventListener('pointercancel', cancelTimelineDrag);
-    lanesEl.addEventListener('lostpointercapture', cancelTimelineDrag);
+    window.addEventListener('keydown', (e) => {
+      if (e.shiftKey && !e.ctrlKey && !e.altKey && String(e.key).toLowerCase() === 'p' && !e.target.closest?.('input,textarea')) {
+        e.preventDefault(); MW.Timeline?.clearManualPan?.(); MW.emit('tl-back-to-head'); return;
+      }
+      if (e.key === 'Escape' && dragging && dragging.kind !== 'seek' && dragging.kind !== 'lane-seek') {
+        e.preventDefault(); e.stopPropagation(); cancelTimelineDrag();
+      }
+    }, true);
     lanesEl.addEventListener('pointerleave', () => {
       if (window.__tlRazorLine) { window.__tlRazorLine.remove(); window.__tlRazorLine = null; }
     });
     lanesEl.addEventListener('pointerup', async (e) => {
       if (!dragging) return;
+      e.__tlHandled = true;
       const d = dragging; dragging = null;multi.hidePreview();
-      if(d.operation){hideTip();hideSnapLine();return audioTools.commit(d);}
+      for (const c of lanesEl.querySelectorAll('.clip[data-flow-ghost]')) { c.style.transform = ''; c.removeAttribute('data-flow-ghost'); }
+      if (!d.moved) { endFlowSession(); }
+      if(d.operation){endFlowSession();hideTip();hideSnapLine();return audioTools.commit(d);}
       if(d.rolling){hideTip();hideSnapLine();lanesEl._content=null;try{await multi.commitRoll(d);}finally{render();}return;}
       hideTip();
       hideSnapLine();
@@ -1638,10 +1728,22 @@
         return;
       }
       if (d.vertical && d.trackNew != null && d.trackNew !== d.track && !TrackState.isLocked(d.trackNew)) { setLineTrack(targetLine, d.trackNew); return; }
-      if (!d.vertical && d.frameNew) { try{await moveLineStart(targetLine, d.frameNew);}catch(err){MW.toast(err.message,'warn');render();} return; }
+      if (!d.vertical && d.frameNew) {
+        try {
+          if (d.free) await moveLineStart(targetLine, d.frameNew);
+          else await flowMoveLineStart(targetLine, d.frameNew, d.flowSession || undefined);
+        } catch(err) { MW.toast(err.message,'warn'); render(); }
+        finally { endFlowSession(); }
+        return;
+      }
       render();
     });
 
+    window.addEventListener('pointerup', (e) => {
+      // 兜底：拖出时间轴区域后松手，lanesEl 收不到 pointerup 时由 window 统一收尾提交/清理
+      if (e.__tlHandled || !dragging || dragging.kind === 'seek' || dragging.kind === 'lane-seek') return;
+      lanesEl.dispatchEvent(new PointerEvent('pointerup', { pointerId: e.pointerId, clientX: e.clientX, clientY: e.clientY, bubbles: false, button: 0 }));
+    });
     lanesEl.addEventListener('dblclick', (e) => {
       const clip = e.target.closest('.clip');
       if (!clip || clip.hasAttribute('data-sequence') || clip.hasAttribute('data-global-line')) return;
@@ -2088,7 +2190,7 @@
   }
 
   MW.Timeline = {
-    init, render, tick, setZoom, fit, enterSequence, layoutChanged, rulerWindow, openAddVideo, trimLine, moveLineStart, setLineTrack,
+    init, render, tick, setZoom, fit, enterSequence, layoutChanged, rulerWindow, openAddVideo, trimLine, moveLineStart, flowMoveLineStart, setLineTrack,
     TrackState,
     splitSelectedClip, deleteSelectedClip, addEditAtPlayhead, duplicateSelection,
     finishReview: review.finish,prReport:reviewTools.prReport,
@@ -2099,6 +2201,10 @@
     markers: markersOf, addMarkerAt, jumpToMarker, jumpMarker, editMarker, updateMarker, removeMarker,
     quickJump, openClipEditor, registerLaneProvider,
     toolRail: toolRailCtrl,
+    review, reviewTools,
+    getDragging: () => dragging,
+    manualPanActive: () => manualPan,
+    clearManualPan: () => { manualPan = false; scrollToTime(false); },
     get zoom() { return zoom; },
   };
 })();

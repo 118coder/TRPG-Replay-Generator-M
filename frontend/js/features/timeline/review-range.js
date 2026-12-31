@@ -22,7 +22,7 @@
         bar=document.createElement('div'); bar.className='tl-review-band';
         bar.setAttribute('aria-hidden','true');ruler.appendChild(bar);
       }
-      bar.style.left=frameToX(r.start)+'px';bar.style.width=Math.max(2,frameToX(r.end-r.start))+'px';
+      bar.style.left=frameToX(r.start)+'px';bar.style.width=Math.max(2,frameToX(r.end-r.start))+'px';    MW.Features?.TimelinePolish?.syncIoBand?.();
     }
     function cancel() {
       if (!playing) return;
@@ -110,6 +110,15 @@
       if(k===' '&&e.target.closest?.('button:focus-visible'))return false;
       e.preventDefault();e.stopPropagation();if(!e.repeat)run(action);return true;
     }
-    return {init,key,paint,finish};
+    // 供 timeline-polish 的可拖 I/O 条直接调用：不打开菜单即可设置入点/出点或播放范围
+    function setBound(which, frame) {
+      const totalN = total(); if (!totalN) return;
+      const f = Math.max(0, Math.min(totalN - 1, Math.round(frame)));
+      const r = range ? { ...range } : { start: Math.min(f, totalN - 1), end: Math.min(totalN, f + 1) };
+      if (which === 'in') { r.start = Math.max(0, Math.min(f, r.end - 1)); }
+      else { r.end = Math.max(r.start + 1, Math.min(totalN, f + 1)); }
+      cancel(); range = r; paint();
+    }
+    return {init,key,paint,finish,run,setBound,getRange:()=>range};
   };
 })(window.MW);

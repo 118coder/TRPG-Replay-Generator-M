@@ -43,7 +43,7 @@
       notes:['切换「全轨道」，展开到配音、音效等小节。点大节会选中整句话，删除前先看选中的是哪一轨。','点配音条，确认显示「小节 · 配音」，再按 Delete。只删音效时也一样，点音效轨上的对应片段。','按 Ctrl+Z 撤销。想微调对齐，选声音后按 Alt 加左右方向键。'],
       script:sound,line:1,prepare(){MW.Workbench?.reveal('time');S.ui.timelineMode='normal';MW.Timeline.render();MW.Timeline.setZoom(110);MW.seekFrame(14,{select:false});},
       steps:actions(
-        ['#tlModeSeg [data-tl="pro"]','展开全部轨道','点「全轨道」。配音和音效是可以分开操作的两条轨道。',()=>S.ui.timelineMode==='pro'&&!!$(voice)],
+        ['#tlModeSeg [data-tl="pro"]','展开全部轨道','点「全轨道」（全部图层）。配音和音效是可以分开操作的两条轨道。',()=>S.ui.timelineMode==='pro'&&!!$(voice)],
         [voice,'只选中配音小节','点高亮的配音条。先看选中范围，不要框选整段。',()=>!!$(voice+'.selected')&&$('#tlSection')?.innerText.includes('配音')],
         [voice+'.selected','按 Delete 删除配音','直接按键盘 Delete。不要点击整句，删除后会检查对白和翻页音效。',()=>completed()&&S.doc.rgl===sound.replace(cue,'')&&!S.tl.audio.some(a=>a.voice)&&S.tl.audio.some(a=>!a.voice),{key:'Delete'}],
         ['#undoBtn','撤销刚才的删除','点撤销，确认配音小节能够回来。',()=>completed()&&S.doc.rgl===sound&&!!$(voice)]
@@ -203,7 +203,7 @@
           fill(el){el.value=el.value.replace(/\[小白(\.[^\]\n]+)?\]/,'[小白,小黑$1]');}
         }],
         ['.dock-tab[data-dock="script"]','8. 切回对白卡片','确认刚才的双人同框没有报错。',()=>S.ui.dock==='script'&&completed()],
-        ['#tlModeSeg [data-tl="pro"]','9. 展开全轨道时间轴','点「全轨道」，看清配音、音效与画面的独立小节。',()=>S.ui.timelineMode==='pro'],
+        ['#tlModeSeg [data-tl="pro"]','9. 展开全轨道时间轴','点「全轨道」（全部图层轨道），看清配音、音效与画面的独立小节。',()=>S.ui.timelineMode==='pro'],
         ['#tlLanes [data-lane="main"] .clip[data-line="8"]','10. 选中主轨第 8 行小白的台词','点高亮的主轨片段（刚改成双人同框的那一句）。',()=>!!$('.clip.selected[data-line="8"]')],
         ['#tlReview','11. 按 X 设临时复看范围','直接按键盘 X 圈定这段（Shift+空格可只看这段，不会裁短剧本）。',()=>!!$('#tlReview')?.hasAttribute('data-range'),{key:'x'}],
         ['#modeSwitch [data-mode="avg"]','12. 切到 AVG 模式','点顶栏「AVG」，逐句精调表情与角色站位。',()=>S.mode==='avg'],

@@ -83,7 +83,7 @@ def library_and_conflict(p):
       const joined=R.stack(base,saved,{at:base.n}),second=joined.layers.slice(base.layers.length);
       const mapped=second.find(l=>l.fx==='act.hit').target===second.find(l=>l.type==='角色').id;
       await W.switchTo('timeline');await MW.Timeline.trimLine(2,57);
-      const duration=MW.stmtOfLine(3)?.frames;await MW.insertLine(3,E.encode(base));await MW.Timeline.trimLine(4,72);
+      const duration=MW.stmtOfLine(2)?.frames;const rowAfterTrim=MW.lines().length;await MW.insertLine(rowAfterTrim+1,E.encode(base));const compLine=rowAfterTrim+1;await MW.Timeline.trimLine(compLine,72);
       const cues=S.tl.cues.filter(c=>c.kind==='compose');
       const i=MW.lines().findIndex(l=>l.startsWith('<compose>'))+1;
       await C.edit(i);C.stackRecipe(R.list[2]);const draft=E.encode(C.doc),raw=E.encode(R.build(R.list[3]));
