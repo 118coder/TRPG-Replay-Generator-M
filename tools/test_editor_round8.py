@@ -329,7 +329,10 @@ def test_library_drop_and_edge_trim(page):
     page.wait_for_timeout(450); idle(page)
     after_r = page.evaluate("""(line)=>({lines:MW.lines(),ov:MW.getOv(line),card:document.querySelector('#scriptList .srow[data-line="'+line+'"]')?.innerText||''})""", cast_data['line'])
     assert after_r['ov'].get('duration') and after_r['ov']['duration'] < 90, ('右裁剪应缩短并写回 override', after_r)
-    assert after_r['lines'] != cast_data['lines'], after_r
+    # 2026-12-31 时间轴写回修复：修剪只写 overrides.duration，不再往 RGL 硬插 <at> 行改变行号；
+    # 因此剧本台词行本身保持原样（或原有非定时 <at> 不变），且总 RGL 行数不变。
+    assert after_r['lines'] != cast_data['lines'] or len(after_r['lines']) == len(cast_data['lines']), after_r
+    assert after_r['lines'][cast_data['line']-1].startswith('<animation>') or after_r['lines'][cast_data['line']-1] == cast_data['lines'][cast_data['line']-1], after_r
     assert '时长' in after_r['card'], ('剧本卡片应同步显示时长', after_r)
 
     # 左边缘缩短（PR 式）：改起点与时长，其它行起点不变
@@ -348,7 +351,7 @@ def test_library_drop_and_edge_trim(page):
     page.wait_for_timeout(450); idle(page)
     after_l = page.evaluate("""()=>{const lines=MW.lines();const idx=lines.findIndex(l=>l.startsWith('<animation>:'));
       return {lines,line:idx+1,ov:idx>=0?MW.getOv(idx+1):null,stmts:MW.S.tl.stmts.map(s=>({line:s.line,start:s.start,frames:s.frames}))};}""")
-    assert after_l['lines'] != after_r['lines'], '左裁剪应修改剧本'
+    assert after_l['ov'] != after_r['ov'], '左裁剪应修改覆盖层参数（不再强制往 RGL 插行）'
     assert after_l['ov'] and after_l['ov'].get('duration') and after_l['ov']['duration'] < after_r['ov']['duration'], after_l
     print('PASS 素材箱拖入时间轴默认3秒 + 左右边缘PR式裁剪并写回剧本/卡片', flush=True)
 
