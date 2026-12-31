@@ -43,7 +43,7 @@ FILES += [
     'tools/test_particle_rendering.py', 'tools/test_rust_fx_movie.py',
     'tools/test_particle_picker.py', 'tools/test_battle_draw.py',
     'tools/fixtures/battle-draw.js', 'tools/test_battle_atmosphere.py',
-    'tools/test_guide_preview.py', 'tools/test_window_bar.py', 'tools/test_timeline_polish.py',
+    'tools/test_guide_preview.py', 'tools/test_window_bar.py', 'tools/test_timeline_polish.py', 'tools/test_script_avatar_drop.py',
 ]
 # 明确退役并需从远端基线树删除的旧文件（仅在 publish 时对 base_tree 中仍存在的项发 sha=null）
 REMOVED = {'frontend/js/dubbing.js', 'tools/test_round114_full_archive.py', 'tools/test_round115_archive_chunk.py',

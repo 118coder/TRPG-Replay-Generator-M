@@ -348,6 +348,7 @@
     const nextTabs = `<div class="avg-toolbar">
         <div class="avg-viewseg" role="group" aria-label="卡片视图">${VIEWS.slice(0,2).map((v) => `<button data-view="${v.id}" class="${A.view === v.id ? 'active' : ''}" aria-pressed="${A.view === v.id}">${v.name}</button>`).join('')}</div>
         ${followBtnHTML()}
+        <button type="button" class="avg-gear-btn icon-btn" data-avg-gear title="剧本显示设置" aria-label="剧本显示设置" aria-haspopup="menu">${MW.Atelier.svg('settings')}</button>
         <span class="sp"></span>
         ${continuous ? '<button data-avg-act="cont-exit">结束连写</button>' : '<button id="swCompose" title="选择人物，一次写多句">写对白</button>'}
         <button data-avg-act="insert" data-avg-write="1" title="Tab · 插入卡片">＋ 插入</button>
@@ -438,15 +439,18 @@
           <div class="blk-progress" hidden><i></i></div>
         </div>`;
       }
+      const mForAv = b.model || b;
+      const showAv = !!(mForAv && mForAv.isDialog && MW.ScriptCard.avatarSettings().cardAvatar);
       const header = MW.ScriptCard.headerHTML(b.model || b, {
         time: fmtTime(b.start, S.tl ? S.tl.fps : 30),
+        avatar: showAv ? MW.ScriptCard.avatarHTML(mForAv, { cls: 'mw-card-av-in' }) : '',
       });
       // 小图标 / 正文富文本 / 内联编辑全部走共享 ScriptCard，与专业模式保持一致。
       const lead = MW.ScriptCard.leadHTML(b.model || b);
       const rich = b.kind === 'dialog' || b.kind === 'narration'
         ? MW.ScriptCard.bodyHTML(b.model || b, { cls: 'blk-text blk-rich', title: MW.CommandZh.show(b.raw), editable: !A.debug })
         : '';
-      return `<article class="avg-blk mw-card kind-${esc(b.kind)} ${sel ? 'selected' : ''} ${contNext} ${lead ? 'has-lead' : ''}" data-blk="${esc(b.id)}" data-line="${b.line}" tabindex="0" role="option" aria-selected="${sel}">
+      return `<article class="avg-blk mw-card kind-${esc(b.kind)} ${sel ? 'selected' : ''} ${contNext} ${lead ? 'has-lead' : ''} ${showAv ? 'has-card-avatar' : ''}" data-blk="${esc(b.id)}" data-line="${b.line}" tabindex="0" role="option" aria-selected="${sel}">
         ${A.debug ? '' : `<div class="avg-card-actions" role="group" aria-label="卡片操作">
           <button type="button" class="icon-btn" data-avg-card-act="up" data-line="${b.line}" title="上移" aria-label="上移"><svg><use href="#i-arrow-up"/></svg></button>
           <button type="button" class="icon-btn" data-avg-card-act="down" data-line="${b.line}" title="下移" aria-label="下移"><svg><use href="#i-arrow-down"/></svg></button>
@@ -1096,6 +1100,7 @@
 
   MW.AVG = {
     init,
+    render: (opts) => { buildModel(); renderSoon(opts || {}); },
     enter: (preserve=false) => {
       if (!built) init();
       buildModel();

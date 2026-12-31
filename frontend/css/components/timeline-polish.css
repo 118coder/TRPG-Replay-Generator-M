@@ -115,3 +115,59 @@
   body[data-mode="pro"] #tlGutter .lane-label .lane-solo { margin-left: auto; }
   body[data-mode="pro"] #tlGutter .lane-label .trk-ctl + .lane-solo { margin-left: 0; }
 }
+
+@layer components {
+  /* 时间轴片段立绘头像：媒体库同款方形头部裁切，位于片段左端把手右侧 */
+  #tlLanes .clip > .tl-cast-av {
+    position: absolute; left: 11px; top: 50%; transform: translateY(-50%);
+    width: 22px; height: 22px; border-radius: var(--r-1); overflow: hidden;
+    display: grid; place-items: center; z-index: 1; pointer-events: none;
+    background: var(--bg-surface); border: 1px solid var(--line-1);
+    box-shadow: var(--shadow-1);
+  }
+  #tlLanes .clip > .tl-cast-av img {
+    width: 100%; height: 100%; object-fit: cover; object-position: 50% 15%; transform: scale(1.12);
+  }
+  #tlLanes .clip > .tl-cast-av .ph {
+    font-family: var(--font-display); font-size: var(--fs-2); color: var(--fg-2); line-height: 1;
+  }
+  /* 有头像的片段：文字往右让开头像位置（窄片靠既有 narrow-clip 规则隐藏文字） */
+  #tlLanes .clip.dialog:has(> .tl-cast-av) > .cl-label,
+  #tlLanes .tl-lane[data-lane="main"] .clip:has(> .tl-cast-av) > .cl-label {
+    padding-left: 36px;
+  }
+  /* 同时避免原有 .cl-label 半透明底把头像挡住 */
+  #timelineWrap.tl-hide-avatars #tlLanes .clip > .tl-cast-av { display: none; }
+}
+
+@layer components {
+  #tlLanes .clip.dialog:has(> .tl-cast-av) > .cl-label:not(:only-child),
+  #tlLanes .tl-lane[data-lane="main"] .clip:has(> .tl-cast-av) > .cl-label:not(:only-child) {
+    top: 50%; bottom: auto; transform: translateY(-50%); padding: 0 4px 0 0; margin-left: 0;
+  }
+}
+
+@layer components {
+  /* 修正：片段带立绘头像时，文字左边缘对齐头像右侧 36px，避免压住头像 */
+  #tlLanes .clip.dialog:has(> .tl-cast-av) > .cl-label:not(:only-child),
+  #tlLanes .tl-lane[data-lane="main"] .clip:has(> .tl-cast-av) > .cl-label:not(:only-child) {
+    position: absolute; left: 38px; right: 8px; top: 50%; bottom: auto; transform: translateY(-50%);
+    padding: 0 2px; margin-left: 0; width: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  body[data-mode="pro"] #tlLanes .clip.dialog.narrow-clip:has(> .tl-cast-av) > .cl-label,
+  body[data-mode="pro"] #tlLanes .tl-lane[data-lane="main"] .clip.narrow-clip:has(> .tl-cast-av) > .cl-label {
+    font-size: 0;
+  }
+}
+
+@layer components {
+  body[data-mode="pro"] #tlLanes .clip.dialog:has(> .tl-cast-av) > .cl-label,
+  body[data-mode="pro"] #tlLanes .tl-lane[data-lane="main"] .clip:has(> .tl-cast-av) > .cl-label {
+    position: absolute; left: 38px; right: 8px; top: 50%; bottom: auto; transform: translateY(-50%);
+    padding: 0 2px; margin-left: 0; max-width: calc(100% - 42px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  body[data-mode="pro"] #tlLanes .clip.dialog.narrow-clip:has(> .tl-cast-av) > .cl-label,
+  body[data-mode="pro"] #tlLanes .tl-lane[data-lane="main"] .clip.narrow-clip:has(> .tl-cast-av) > .cl-label {
+    font-size: 0;
+  }
+}

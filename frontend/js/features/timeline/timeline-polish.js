@@ -121,48 +121,42 @@
     thumbRaf = requestAnimationFrame(() => { thumbRaf = 0; paintThumbs(); applyRowHeights(); markSoloButtons(); paintWaves(); });
   }
 
+  function syncClipAvatars() {
+    const show = MW.ScriptCard ? MW.ScriptCard.avatarSettings().timelineAvatar : true;
+    document.getElementById('timelineWrap')?.classList.toggle('tl-hide-avatars', !show);
+    const clips = document.querySelectorAll('#tlLanes .clip[data-line]');
+    for (const el of clips) {
+      const lane = el.closest('[data-lane]')?.dataset.lane || '';
+      const isDialog = el.classList.contains('dialog') || lane === 'main';
+      const w = parseFloat(el.style.width) || el.getBoundingClientRect().width;
+      el.classList.toggle('narrow-clip', w < 22);
+      // 只给对白片段加立绘头像角标，不再铺整张立绘当底图
+      let av = el.querySelector(':scope > .tl-cast-av');
+      if (!isDialog || !show) { if (av) av.remove(); continue; }
+      if (w < 30) { if (av) av.remove(); continue; }
+      if (!av) {
+        av = document.createElement('span');
+        av.className = 'tl-cast-av';
+        av.setAttribute('aria-hidden', 'true');
+        el.insertBefore(av, el.firstChild);
+      }
+      const first = MW.ScriptCard ? MW.ScriptCard.speakerOfLine(Number(el.dataset.line)) : null;
+      const sig = (first ? first.name + '.' + (first.subtype || 'default') : '') + '|' + (first && MW.charInfo ? (MW.charInfo(first.name, first.subtype || 'default') || {}).portraitKey || '' : '');
+      if (av.dataset.sig !== sig) {
+        av.dataset.sig = sig;
+        av.innerHTML = MW.ScriptCard ? MW.ScriptCard.avatarInnerHTML(Number(el.dataset.line), first) : '';
+        if (MW.hydrateWildcardImgs) MW.hydrateWildcardImgs(av);
+      }
+    }
+  }
+
   function paintThumbs() {
     if (MW.S.mode !== 'pro') return;
     const scrollEl = document.getElementById('tlScroll');
     if (!scrollEl) return;
-    const vLeft = scrollEl.scrollLeft, vRight = vLeft + scrollEl.clientWidth;
-    // 只处理当前视口内的片段（即使全片 2000 句也只画屏幕里这十几个）
-    const clips = document.querySelectorAll('#tlLanes .clip[data-line]');
-    for (const el of clips) {
-      const r = el.getBoundingClientRect();
-      if (r.right < -60 || r.left > window.innerWidth + 60 || el.hidden) continue;
-      const w = parseFloat(el.style.width) || r.width;
-      el.classList.toggle('narrow-clip', w < 22);
-      if (w < 56 || !el.classList.contains('dialog') && !el.classList.contains('bg')) {
-        // 背景片段已有色块也补缩略底图
-        if (!el.classList.contains('bg') || w < 56) continue;
-      }
-      if (w < 56) continue;
-      let cv = el.querySelector(':scope > canvas.mw-p-thumb');
-      const url = previewUrlForClip(el);
-      if (!url) { if (cv && !el.querySelector(':scope > canvas:not(.mw-p-thumb)')) cv.remove(); continue; }
-      if (!cv) {
-        // 移除模板里未绘制的空 canvas，换用自己的统一 class 方便管理
-        el.querySelectorAll(':scope > canvas:not(.clip-wave-canvas)').forEach((c) => c.remove());
-        cv = document.createElement('canvas');
-        cv.className = 'mw-p-thumb';
-        cv.width = 160; cv.height = 90;
-        cv.style.cssText = 'position:absolute;left:2px;top:2px;width:38px;height:calc(100% - 4px);max-height:30px;object-fit:cover;border-radius:3px;pointer-events:none;opacity:.9;z-index:0;';
-        el.prepend(cv);
-        const lbl = el.querySelector(':scope > .cl-label');
-        if (lbl) lbl.style.cssText = 'position:relative;z-index:1;padding-left:44px;text-shadow:0 1px 2px rgba(255,255,255,.85);';
-      }
-      const img = cachedImg(url);
-      if (img) {
-        const g = cv.getContext('2d');
-        g.clearRect(0, 0, cv.width, cv.height);
-        // cover 填充
-        const ir = img.width / img.height, cr = cv.width / cv.height;
-        let sx = 0, sy = 0, sw = img.width, sh = img.height;
-        if (ir > cr) { sw = sh * cr; sx = (img.width - sw) / 2; } else { sh = sw / cr; sy = (img.height - sh) / 2; }
-        try { g.drawImage(img, sx, sy, sw, sh, 0, 0, cv.width, cv.height); cv.dataset.url = url; } catch (_) {}
-      }
-    }
+    // 清理早期遗留或 clip-render 模板自带的 16:9 空 canvas，统一只展示立绘头像角标
+    document.querySelectorAll('#tlLanes .clip canvas.mw-p-thumb').forEach((cv) => cv.remove());
+    syncClipAvatars();
   }
 
   /* ==================== 3. 轨道独奏 Solo（会话级试听过滤） ==================== */
@@ -627,6 +621,7 @@
     }
     MW.on('tick', () => { syncBackToHeadBtn(); });
     MW.on('playing', () => { if (MW.S.playing) { const b = document.getElementById('tlBackToHead'); if (b) b.hidden = true; } else syncBackToHeadBtn(); });
+    MW.on('avatar-pref-change', () => { if (MW.S.mode === 'pro') paintThumbs(); });
 
     // 滚动时也刷新视口内缩略图
     document.getElementById('tlScroll')?.addEventListener('scroll', scheduleThumbPaint, { passive: true });
