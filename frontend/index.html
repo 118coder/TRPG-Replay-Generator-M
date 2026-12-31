@@ -86,6 +86,7 @@
 <link rel="stylesheet" href="css/components/stage-layout.css">
 <link rel="stylesheet" href="css/components/guide.css">
 <link rel="stylesheet" href="css/components/battle-editor.css">
+<link rel="stylesheet" href="css/components/timeline-polish.css">
 <link rel="stylesheet" href="css/components/battle-workbench.css">
 <link rel="stylesheet" href="css/components/battle-scenery.css">
 <link rel="stylesheet" href="css/components/battle-presets.css">
@@ -817,23 +818,30 @@
           <span data-source-note aria-live="polite">建立自由编排后，剧本与时间轴可分别修改</span>
           <button type="button" class="btn small ghost" data-show-hub="templates">演出模板</button><button type="button" class="btn small ghost" data-show-hub="dialogue">多人互动</button>
         </div>
-        <div class="tl-head">
-          <div class="tl-title"><svg><use href="#i-film"/></svg>时间轴</div>
-          <div class="seg" id="tlModeSeg">
-            <button data-tl="normal" class="active">普通</button>
-            <button data-tl="pro">全轨道</button>
+        <div class="tl-freedom-banner" id="tlFreedomBanner" hidden>
+          <span class="tl-fb-icon">●</span>
+          <span class="tl-fb-text">正在自由编排（与剧本互不同步）</span>
+          <button type="button" class="tl-fb-btn" id="tlFreedomMerge" title="把当前自由编排内容写回剧本并退出自由编排">合并回剧本</button>
+          <button type="button" class="tl-fb-btn" id="tlFreedomSync" title="放弃独立副本的改动，从原剧本重新复制一份">从剧本重置</button>
+          <button type="button" class="tl-fb-btn ghost" id="tlFreedomBack" title="保留独立副本，切回原剧本继续编辑">返回剧本</button>
+        </div>
+        <div class="tl-head" id="tlHeadRow1">
+          <div class="tl-title"><svg><use href="#i-film"/></svg><span class="tl-title-txt">时间轴</span></div>
+          <div class="seg" id="tlModeSeg" title="精简轨道：把同类图层合并成少量轨道便于浏览；全部图层：展开全部独立轨道便于逐层微调">
+            <button data-tl="normal" class="active" title="精简轨道（合并同类轨道）">精简</button>
+            <button data-tl="pro" title="全部图层轨道（展开所有独立图层）">全轨道</button>
           </div>
-          <button class="btn small ghost" id="tlSequence">总剪辑台</button>
+          <button class="btn small ghost tl-prio-3" id="tlSequence">总剪辑台</button>
           <button class="btn small ghost" id="tlSequenceScope" hidden>收起剧本</button>
-          <select id="tlFilter" aria-label="时间轴轨道筛选" class="btn small ghost"><option value="">全部轨道</option><option value="main,dialog,voice">对白配音</option><option value="cast,location,bg">角色与常驻</option><option value="event,video,global.video,global.marker">演出视频</option><option value="audio,voice,global.music,global.subtitle">声音字幕</option></select>
+          <select id="tlFilter" aria-label="时间轴轨道筛选" title="按类别筛选轨道" class="btn small ghost"><option value="">全部轨道</option><option value="main,dialog,voice">对白配音</option><option value="cast,location,bg">角色与常驻</option><option value="event,video,global.video,global.marker">演出视频</option><option value="audio,voice,global.music,global.subtitle">声音字幕</option></select>
           <select id="tlLayerMode" aria-label="图层轨道显示方式" class="btn small ghost" title="图层轨道：全部 / 隐藏常驻辅助层 / 只看某一层" hidden><option value="all">全部图层</option><option value="hide">隐藏辅助层</option></select>
-          <button class="btn small ghost" id="tlMarkBtn" title="在播放头打标记（M）；双击标尺也能打标；Shift+M 下一处">打标</button>
           <input id="tlJump" type="text" autocomplete="off" placeholder="时间 / 行 / 标记 / 搜索" aria-label="定位时间、行、标记或对白" title="按 / 搜索。输入 +12f、-1.5s 相对定位，或 02:15、00:02:15:12、#48、150f、标记名称或台词、角色、地点、待配音。Enter 下一处，Shift + Enter 上一处">
-          <button class="btn small ghost" id="tlFocus" title="将选中片段放大到窗口">选段</button>
           <div class="tl-tools">
-            <button class="icon-btn" id="snapBtn" data-tip="吸附" aria-label="吸附"><svg><use href="#i-pin"/></svg></button>
-            <button class="icon-btn" id="tlVoiceStudio" data-tip="录音与人声剪辑" aria-label="录音与人声剪辑" title="录音与人声剪辑"><svg><use href="#i-audio-lines"/></svg></button>
-            <button class="icon-btn" id="rippleBtn" data-tip="波纹编辑" aria-label="波纹编辑"><svg><use href="#i-arrow-down"/></svg></button>
+            <button class="btn small ghost tl-prio-3" id="tlMarkBtn" title="在播放头打标记（M）；双击标尺也能打标；Shift+M 下一处">打标</button>
+            <button class="btn small ghost tl-prio-2" id="tlFocus" title="将选中片段放大到窗口">选段</button>
+            <button class="btn small ghost" id="snapBtn" data-tip="吸附" aria-label="吸附" title="吸附：靠近片段首尾、播放头与标记自动对齐（快捷键 S）"><svg><use href="#i-pin"/></svg><span class="tl-btn-txt">磁吸</span></button>
+            <button class="btn small ghost" id="rippleBtn" data-tip="波纹编辑" aria-label="波纹编辑" title="波纹删除选中的主轨大节（Shift+Delete），后句自动收拢"><svg><use href="#i-arrow-down"/></svg><span class="tl-btn-txt">波纹</span></button>
+            <button class="icon-btn tl-prio-2" id="tlVoiceStudio" data-tip="录音与人声剪辑" aria-label="录音与人声剪辑" title="录音与人声剪辑"><svg><use href="#i-audio-lines"/></svg></button>
             <span class="divider vert"></span>
             <button class="icon-btn" id="tlZoomOut" data-tip="缩小" aria-label="时间轴缩小"><svg><use href="#i-zoom-out"/></svg></button>
             <div class="tl-zoom"><input type="range" id="tlZoom" aria-label="每秒像素数（对数缩放）" min="0" max="1000" step="1" value="880"><span class="v" id="tlZoomVal">64</span></div>
@@ -841,17 +849,30 @@
             <button class="btn small ghost" id="tlFit">适应</button>
           </div>
         </div>
-        <div class="tl-map">
+        <div class="tl-map" id="tlHeadRow2">
           <select id="tlChapters" aria-label="按章节定位" title="按章节定位（同名按行号区分）"><option value="">全片导航</option></select>
-          <select id="tlMarkList" aria-label="按标记定位" title="按标记快速跳转（M 打标 · Shift+M 下一处 · Ctrl+Shift+M 上一处）"><option value="">标记跳转</option></select>
-          <button type="button" id="tlQuickJumpBtn" class="tl-qj-btn" title="快速定位目标轨道（Alt+G）" aria-haspopup="dialog" aria-expanded="false">定位轨道</button>
+          <select id="tlMarkList" class="tl-prio-3" aria-label="按标记定位" title="按标记快速跳转（M 打标 · Shift+M 下一处 · Ctrl+Shift+M 上一处）"><option value="">标记跳转</option></select>
+          <button type="button" id="tlQuickJumpBtn" class="tl-qj-btn tl-prio-3" title="快速定位目标轨道（Alt+G）" aria-haspopup="dialog" aria-expanded="false">定位轨道</button>
           <div class="tl-overview-track" title="拖动定位 · Shift 拖动框选放大 · 双击适应全片">
             <div id="tlViewport" aria-hidden="true"></div>
             <input id="tlOverview" aria-label="拖动定位全片，Shift 拖动框选放大，双击适应全片" type="range" min="0" max="1" value="0">
           </div>
           <button type="button" id="tlReview" class="btn small ghost" aria-haspopup="menu" title="预览范围 · I / O 定点 · X 取选段">范围</button>
-          <button type="button" id="tlSection" class="btn small ghost" title="点主轨选大节，点下方轨道只选一个小节" disabled>点选片段</button>
-          <button id="tlBack" title="恢复框选前的时间轴视野" disabled>返回视野</button>
+          <button type="button" id="tlSection" class="btn small ghost tl-prio-3" title="点主轨选大节，点下方轨道只选一个小节" disabled>小节</button>
+          <button type="button" id="tlProblems" class="btn small ghost tl-problems-btn" title="扫描缺失配音/图片等素材并一键只看问题行" aria-pressed="false">问题</button>
+          <select id="tlLaneHeight" aria-label="轨道高度档位" title="轨道行高：紧凑 24px / 标准 34px / 舒展 46px（Alt+滚轮也可调）" class="tl-lane-h-select">
+            <option value="24">行高 紧凑</option>
+            <option value="34" selected>行高 标准</option>
+            <option value="46">行高 舒展</option>
+          </select>
+          <button id="tlBack" class="tl-prio-3" title="恢复框选前的时间轴视野" disabled>返回视野</button>
+        </div>
+        <div class="tl-io-band" id="tlIoBand" hidden>
+          <span class="tl-io-label">预览范围</span>
+          <div class="tl-io-track" id="tlIoTrack"><div class="tl-io-fill" id="tlIoFill"></div><div class="tl-io-handle l" id="tlIoIn" title="拖动改入点（I）"></div><div class="tl-io-handle r" id="tlIoOut" title="拖动改出点（O）"></div></div>
+          <span class="tl-io-text" id="tlIoText"></span>
+          <button type="button" class="tl-io-play" id="tlIoPlay" title="复看预览范围（Shift+空格）">复看</button>
+          <button type="button" class="tl-io-clear" id="tlIoClear" title="清除预览范围（Alt+X）">清除</button>
         </div>
         <div class="tl-body">
           <aside class="tl-tool-rail" id="tlToolRail" role="toolbar" aria-orientation="vertical" aria-label="时间轴工具栏" title="右键自定义工具栏"></aside>
@@ -869,6 +890,7 @@
             </div>
           </div>
         </div>
+        <button type="button" id="tlBackToHead" class="tl-back-to-head" hidden title="恢复跟随播放头并定位到当前帧（快捷键 Shift+P）">◎ 回到播放头</button>
       </div>
     </section>
 
@@ -1019,6 +1041,7 @@
 <script src="js/features/timeline/clip-clipboard.js"></script>
 <script src="js/features/timeline/review-range.js"></script>
 <script src="js/timeline.js"></script>
+<script src="js/features/timeline/timeline-polish.js"></script>
 <script src="js/features/editor/sound-chips.js"></script>
 <script src="js/editor.js"></script>
 <script src="js/features/library/library-files.js"></script>

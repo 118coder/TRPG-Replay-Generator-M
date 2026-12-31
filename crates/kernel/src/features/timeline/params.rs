@@ -508,7 +508,7 @@ pub(super) fn stmt_frames(
             }
         }
     };
-    let explicit = hold.or(ov.duration);
+    let explicit = ov.duration.or(hold);
     // 背景切换 / 音乐默认持续到下一次切换（0 帧）；但时间轴拖入或裁剪给出显式 hold/duration 时，
     // 允许它们作为固定时长的片段占位（其它 0 帧控制行仍保持 0，避免改变既有 Echo 计时语义）。
     let allow_zero_hold = matches!(

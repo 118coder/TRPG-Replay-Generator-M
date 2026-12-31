@@ -396,7 +396,7 @@ fn plan_pass(
         } = &stmt.kind
         {
             if let Some(f) = pending_tr.take() {
-                frames = at.hold.or(ov.duration).unwrap_or(f.max(1));
+                frames = ov.duration.or(at.hold).unwrap_or(f.max(1));
             }
         }
         if let Some(("transition", body)) = ext {
