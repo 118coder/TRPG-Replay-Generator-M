@@ -6,9 +6,17 @@ B. 创意工坊弹窗：删除「现成模板」大卡片画廊（与回声工�
 C. 新建工程对话框：新增「起始模板」下拉（空白 + 内建 + 已发布合并为一个列表，仿 GUI_NewProject.get_all_name），
    选中模板显示说明；创建时剧本内容/角色取自模板，画布/帧率/图层/名称仍以表单为准。
 """
+import os
 import tempfile
+from pathlib import Path
+
 from playwright.sync_api import sync_playwright
-from test_round62_stage_station_ae_entry import start_server, idle
+from test_round62_stage_station_ae_entry import ROOT, start_server, idle
+
+# 截图统一写进仓库 .build-tmp（gitignored、可移植；CI 与本机均可写），交接文档里的验收图由本机复制过去
+SHOT = ROOT / '.build-tmp' / 'shots-workshop-template-flow'
+SHOT.mkdir(parents=True, exist_ok=True)
+os.environ['TEMP'] = os.environ['TMP'] = str(SHOT)
 
 
 def main():
@@ -49,7 +57,7 @@ def main():
                 assert st['bg'] in ('rgba(0, 0, 0, 0)', 'transparent'), ('按钮背景应透明，不再浅粉块', st)
                 assert st['badgeOut'], ('角标应悬出按钮边缘', st)
                 assert not st['overlapIcon'], ('角标不应遮挡警告图标', st)
-                page.screenshot(path=r'E:\网页小工具\摸工坊\交接文档\验收-20270101-工坊改版与问题角标\01-问题按钮-图标变红角标悬出.png', clip={'x': 0, 'y': 0, 'width': 90, 'height': 940})
+                page.screenshot(path=str(SHOT / '01-问题按钮-图标变红角标悬出.png'), clip={'x': 0, 'y': 0, 'width': 90, 'height': 940})
                 print('PASS 问题按钮：图标变红、背景透明、角标悬出右上角且不遮图标', flush=True)
 
                 # 干净状态角标隐藏
@@ -74,7 +82,7 @@ def main():
                 assert not ws['grid'] and not ws['card'], ws
                 assert ws['publish'], ws
                 assert '新建工程' in ws['empty'], ws
-                page.screenshot(path=r'E:\网页小工具\摸工坊\交接文档\验收-20270101-工坊改版与问题角标\02-创意工坊-无卡片画廊.png')
+                page.screenshot(path=str(SHOT / '02-创意工坊-无卡片画廊.png'))
                 page.keyboard.press('Escape')
                 idle(page, 200)
                 print('PASS 创意工坊弹窗：卡片画廊已删除，保留发布入口', flush=True)
@@ -111,7 +119,7 @@ def main():
                 page.wait_for_function('()=>document.querySelectorAll(".ws-row").length===1', timeout=15000)
                 row = page.evaluate('()=>({name:document.querySelector(".ws-row-name")?.textContent, del:!!document.querySelector("[data-ws=del]")})')
                 assert row['name'] == '我的模板' and row['del'], row
-                page.screenshot(path=r'E:\网页小工具\摸工坊\交接文档\验收-20270101-工坊改版与问题角标\03-创意工坊-发布并出现在已发布列表.png')
+                page.screenshot(path=str(SHOT / '03-创意工坊-发布并出现在已发布列表.png'))
                 page.evaluate('()=>{ MW.native.confirm = async () => true; }')
                 page.click('[data-ws="del"]')
                 page.wait_for_function('()=>document.querySelectorAll(".ws-row").length===0', timeout=15000)
