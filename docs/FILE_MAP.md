@@ -346,11 +346,11 @@
 | `frontend/skins/macos/components.css` | 皮肤 components（`@layer skin`） | 毛玻璃/圆角/控件/侧栏等视觉 | tokens | 只改视觉/半透明层次 |
 | `frontend/skins/macos/README.md` | docs | macOS 皮肤设计特点/文件/维护说明 | — | — |
 | `frontend/skins/studio/skin.json` | config | 剪辑台（PR/AE）皮肤元数据（enhance true、light/dark） | — | 唯一启用 enhance 的皮肤 |
-| `frontend/skins/studio/skin.css` | 皮肤入口 | import `tokens.css` → `parts/daybreak.css` → `parts/cutroom.css` → `components.css` | — | 合并旧晴窗/暗房组件层以保证 AVG/演出台布局 |
-| `frontend/skins/studio/tokens.css` | 皮肤 tokens | PR/AE 色板与旧别名 `--cut-*`/`--sw-*` | — | 近黑分隔/实心灰按钮/近方角 |
-| `frontend/skins/studio/components.css` | 皮肤 components（`@layer skin`） | 剪辑台视觉/密度/焦点/滚动条/控件 | tokens | — |
-| `frontend/skins/studio/parts/daybreak.css` | 皮肤（历史层） | 旧「晴窗」组件层合并（含 AVG/演出台网格，避免改布局） | tokens | 历史兼容，改时注意与 `components.css` 顺序 |
-| `frontend/skins/studio/parts/cutroom.css` | 皮肤（历史层） | 旧「暗房」组件层补充（焦点线/时间轴片段色标等） | tokens | 历史兼容 |
+| `frontend/skins/studio/skin.css` | 皮肤入口 | import `tokens.css` → `components.css` | — | v3 起自包含，不再引入旧晴窗/暗房部件 |
+| `frontend/skins/studio/tokens.css` | 皮肤 tokens | Spectrum 官方蓝灰阶 + `--pr-*` 工作台色板与旧别名 `--cut-*`/`--sw-*` | — | 1px 暗缝/平面灰按钮/4px 小圆角 |
+| `frontend/skins/studio/components.css` | 皮肤 components（`@layer skin`） | 剪辑台视觉/密度/焦点/滚动条/控件（含普通/AVG/演出台/弹窗全覆盖） | tokens | 自包含实现 |
+| `frontend/skins/studio/parts/daybreak.css` | 皮肤（归档留存） | 旧「晴窗」组件层 | tokens | v3 起不再被 `skin.css` 引入，文件保留供旧测试路径引用 |
+| `frontend/skins/studio/parts/cutroom.css` | 皮肤（归档留存） | 旧「暗房」组件层 | tokens | v3 起不再被 `skin.css` 引入，文件保留供旧测试路径引用 |
 | `frontend/skins/studio/enhance.js` | 皮肤脚本（infra/UI） | `MW.Skin.define` 增强器：studio 提示浮层（悬停延迟/键盘聚焦立即/不抢焦点） | `MW.Skin`、DOM | mount 返回清理函数；只在 `enhance:true` 皮肤加载 |
 
 ## 七、工具脚本：`tools/`
