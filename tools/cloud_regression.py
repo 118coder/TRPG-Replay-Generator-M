@@ -78,7 +78,7 @@ def main():
         check('node', 'tools/test_battle_projection.mjs')
         check('node', 'tools/test_particle_abi.mjs')
         tests('battle_fx particle_rendering')
-        tests('round91_pro round91_stage round90_interactions round89_editing round88_sections richtext_rules_ui stage_coordinates bubble_echo_parity stage_editing free_workspace drag_gpu scene_ui round87_interactions shaders_and_fx')
+        tests('round91_pro round91_stage round90_interactions round89_editing round88_sections richtext_rules_ui stage_coordinates bubble_echo_parity stage_editing free_workspace drag_gpu scene_ui round87_interactions shaders_and_fx composer_record')
         with launch() as url:
             os.environ['MW_RULES_URL'] = url
             check('node', 'tools/test_kernel_rules.mjs')

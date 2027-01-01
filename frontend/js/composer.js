@@ -607,7 +607,7 @@
     selected=l.id;render();$(`[data-row="${l.id}"]`)?.scrollIntoView({block:'nearest',inline:'nearest'});
   }
   function backLayer(l,d=doc){d.layers.splice(d.layers.indexOf(l),1);d.layers.splice(d.layers.findLastIndex(x=>x.type==='场景')+1,0,l);}
-  function stop(){playing=false;mark();}
+  function stop(){if(rec)recEnd();playing=false;mark();}
   function seek(t,full=true){stop();head=E.frame(t,doc.n);if(full)inspector();sync();}
   function play(single=false){
     once=single;
@@ -616,6 +616,84 @@
     if(wa&&(head<wa.in||head>=wa.out-1))head=wa.in;
     else if(head>=doc.n-1)head=0;
     MW.Sound.unlock();playing=true;origin=performance.now()-(head-(wa?wa.in:0))*1000/(doc.fps*playSpeed);sync();
+  }
+  /* ---------------- 关键帧录制：拖拽即关键帧 ----------------
+   * 开始录制 = 关掉循环并从当前播放头开始播放；随后直接在预览画布拖动元件（拖动不会暂停播放），
+   * 位置/缩放/旋转按实时播放头写入逐属性关键帧（x/y/s/r/o；旧联合关键帧动作先迁移成属性轨道，
+   * 与码表 seed 同语义），不透明度等数值在检查器调整时也会打点。
+   * 停止录制（再点按钮 / 播放到结尾 / 任何打断播放的操作 / Esc）后自动精简冗余关键帧，效果不变。 */
+  let rec=null; // {touched:Set(layerId), uniq:Set('layer|prop@t')}
+  function recBegin(){
+    if(!doc||page!=='edit'||!$('#cmCanvas'))return MW.toast('先在演出台编辑页载入草稿，再录制关键帧','warn');
+    if(rec)return recEnd();
+    stop();loop=false;$('[data-cm="loop"]')?.classList.remove('on');
+    rec={touched:new Set(),uniq:new Set()};
+    play();
+    MW.toast('录制中：直接在预览窗口拖动元件，位置/缩放/旋转会随播放头写入关键帧；播放结束或再点一次自动保存并精简','ok',4600);
+    sync();
+  }
+  function recEnd(){
+    if(!rec)return;
+    const {touched,uniq}=rec;rec=null;
+    stop();
+    const before=uniq.size;let after=before;
+    if(PT&&touched.size&&MW.Rules?.ready){
+      const rule=(k,a)=>MW.Rules.call(k,a);
+      const TOL={x:3,y:3,s:2,r:2,o:2};
+      let removed=0;
+      for(const l of doc.layers){
+        if(!touched.has(l.id))continue;
+        for(const p of PT.TRANSFORM){
+          const tr=PT.entryOf(l,p,null);
+          if(tr&&tr.keys.length>2)removed+=recThin(tr,TOL[p],rule);
+        }
+      }
+      after=before-removed;
+    }
+    MW.toast(after<before?`录制完成：捕捉 ${before} 点自动精简为 ${after} 个关键帧（${touched.size} 个图层），效果不变`:(before?`录制完成：${after} 个关键帧写入 ${touched.size} 个图层`:'录制已停止：没有捕捉到元件操作'),before?'ok':'warn',4200);
+    queueMicrotask(()=>{if(active&&doc&&page==='edit')render();});
+  }
+  /** 删掉冗余中间关键帧：逐个尝试移除内部键，移除后按同一插值器采样对比，误差都在容差内才删；
+   *  删除后若「平滑」缓动复现不了原轨迹，再尝试把合并段改成「匀速」验证（等速手绘段可大幅合并）；
+   *  首尾键保留，效果不变。 */
+  function recThin(track,tol,rule){
+    if(!track||!Array.isArray(track.keys)||track.keys.length<3)return 0;
+    let removed=0,progress=true;
+    while(progress){
+      progress=false;
+      const keys=track.keys;
+      for(let i=1;i<keys.length-1;i++){
+        const a=keys[i-1],b=keys[i],c=keys[i+1];
+        const oldE=a.e;
+        let done=false;
+        for(const mode of [oldE,'匀速']){
+          a.e=mode;
+          let ok=true;
+          for(let s=1;s<=7;s++){
+            const t=Math.round(a.t+(c.t-a.t)*s/8);
+            const keep=keys.filter(k=>k!==b);
+            const diff=Math.abs(PT.evalTrack(track,t,rule)-PT.evalTrack({keys:keep},t,rule));
+            if(!(diff<=tol)){ok=false;break;}
+          }
+          if(ok){keys.splice(i,1);removed++;done=true;progress=true;break;}
+        }
+        if(!done)a.e=oldE;
+        if(progress)break;
+      }
+    }
+    return removed;
+  }
+  /** 录制打点：把图层指定属性在实时帧写成逐属性关键帧；同一帧重复写入自动合并（setKey 覆盖）。 */
+  function recKey(l,values,t){
+    if(!rec||!l||l.lock||!PT)return;
+    t=clamp(Math.round(t??here(l)),l.a,l.b-1);
+    for(const [p,v] of Object.entries(values)){
+      if(!Number.isFinite(v))continue;
+      if(!PT.has(l,p,null))propsTools().seed({kind:'prop',owner:l,prop:p},t);
+      PT.setKey(l,p,null,t,v,undefined,E.newId);
+      rec.touched.add(l.id);rec.uniq.add(l.id+'|'+p+'@'+t);
+    }
+    dirty=true;
   }
   function select(l,at){
     if(!l)return;selectedPropKeys.clear();stop();selected=l.id;selectedIds=new Set([l.id]);
@@ -663,15 +741,20 @@
     if(el.hasAttribute('data-track-input')){
       const owner=doc.layers.find(x=>x.id===+el.dataset.owner),tr=propsTools().parseToken(el.dataset.token);
       if(!owner||owner.lock||!tr)return;
-      stop();setTrackValue(owner,tr,val);sync();return;
+      if(!rec)stop();
+      if(rec&&tr.kind==='prop')recKey(owner,{[tr.prop]:val});else setTrackValue(owner,tr,val);
+      sync();return;
     }
     if(el.hasAttribute('data-fx-param')){
       const [fid,key]=String(el.dataset.fxParam).split(':');const f=doc.layers.find(x=>x.id===+fid);
-      if(!f||f.lock)return;stop();setFxParamValue(f,key,val,true);sync();return;
+      if(!f||f.lock)return;if(!rec)stop();setFxParamValue(f,key,val,true);sync();return;
     }
     if(!l||l.lock)return;
-    if(el.hasAttribute('data-pose')&&el.dataset.pose!=='e'){stop();keyframe(l,{[el.dataset.pose]:val});sync();return;}
-    if(el.hasAttribute('data-param')){stop();setFxParamValue(l,el.dataset.param,val,true);sync();return;}
+    if(el.hasAttribute('data-pose')&&el.dataset.pose!=='e'){
+      if(rec)recKey(l,{[el.dataset.pose]:val});else{stop();keyframe(l,{[el.dataset.pose]:val});}
+      sync();return;
+    }
+    if(el.hasAttribute('data-param')){if(!rec)stop();setFxParamValue(l,el.dataset.param,val,true);sync();return;}
   }
   let scrubBound=false;
   function bindScrub(){
@@ -799,6 +882,8 @@
     const tfBtn=$('#cmTimeFmtBtn');if(tfBtn)tfBtn.textContent=timeFmt==='tc'?'时间码':timeFmt==='frame'?'帧号':'秒';
     $('#cmFrame').value=now();$('#cmFrame').max=doc.n-1;if($('#cmPlay').dataset.play!==String(playing)){$('#cmPlay').dataset.play=playing;$('#cmPlay').innerHTML=icon(playing?'pause':'play');}$('#cmPlay').title=playing?'暂停':'播放 · 空格';
     $('#cmPlay').setAttribute('aria-label',playing?'暂停':'播放');
+    const recBtn=$('#cmRecord');
+    if(recBtn){const on=!!rec;if(recBtn.dataset.rec!==String(on))recBtn.dataset.rec=String(on);recBtn.setAttribute('aria-pressed',String(on));recBtn.setAttribute('aria-label',on?'停止录制关键帧':'开始录制关键帧');recBtn.title=on?`停止录制关键帧（已捕捉 ${rec.uniq.size} 点 · 播放结束或按 Esc 停止）`:'录制关键帧：从当前帧开始播放，直接在预览窗口拖动元件，自动写成关键帧并精简';}
     const needleLeft=`calc(var(--cm-label) + 10px + (100% - var(--cm-label) - 20px) * ${timePos(head)/100})`;
     const needleEl=$('#cmNeedle');if(needleEl)needleEl.style.left=needleLeft;
     const scrubGrip=$('#cmScrubGrip');if(scrubGrip)scrubGrip.style.left=needleLeft;
@@ -1255,7 +1340,7 @@
         </div>
         <i class="cm-pl-sep" aria-hidden="true"></i>
         <div class="cm-pl-group cm-pl-transport">
-          ${btn('seekFirst','|‹','','','第一帧 · Home')}${btn('prev','','prev','','上一帧 · ←')}<button id="cmPlay" data-cm="play" class="primary"></button>${btn('next','','next','','下一帧 · →')}${btn('seekLast','›|','','','最后一帧 · End')}${btn('loop','','loop','on','循环播放')}
+          ${btn('seekFirst','|‹','','','第一帧 · Home')}${btn('prev','','prev','','上一帧 · ←')}<button id="cmPlay" data-cm="play" class="primary"></button><button id="cmRecord" data-cm="record" aria-pressed="false" title="录制关键帧：从当前帧开始播放，直接在预览窗口拖动元件，位置/缩放/旋转/不透明度自动写成关键帧；停止后自动精简冗余关键帧"></button>${btn('next','','next','','下一帧 · →')}${btn('seekLast','›|','','','最后一帧 · End')}${btn('loop','','loop','on','循环播放')}
         </div>
         <i class="cm-pl-sep" aria-hidden="true"></i>
         <div class="cm-pl-group cm-pl-view">
@@ -1764,7 +1849,7 @@
     selected:()=>selected,picked:()=>pickedIds(selected),doc:()=>doc,defs:()=>defs,panels:AePanels,ops:aeOps,
     item:i=>cat?.items?.[i],preset:id=>aeFxPanel?.getPreset(id),insert:insertEffect,applyPreset,
     ready:()=>active&&doc&&page==='edit'&&!playing&&!drag,active:()=>active,
-    position(l,values){const at=head;try{keyframe(l,values,here(l));}finally{head=at;}},
+    position(l,values){const at=head;try{if(rec)recKey(l,values);else keyframe(l,values,here(l));}finally{head=at;}},
     locate(l,t,expand=false,token=''){tlFilter='';tlCat='all';showShy=true;showFxRows=true;
       if(expand){expanded.add(l.id);transformClosed.delete(l.id);inspTab='props';keyBench.clearSolo();aeGraph?.toggle(false);}
       if(page!=='edit'){page='edit';render();}select(l,t);
@@ -1854,7 +1939,8 @@
     if(canvas && dirty)draw();
     const rect=(track||$('#cmCanvas')).getBoundingClientRect();
     if(!rect.width||!rect.height)return;
-    stop();
+    // 录制中画布拖动不暂停播放：拖动期间关键帧按实时播放头连续打点；时间轴等其它操作照旧结束录制
+    if(!(rec&&canvas))stop();
     let mode,l,k;
     if(canvas&&(e.ctrlKey||e.metaKey)&&desk.hitMenu(...point(e,rect),e))return;
     if(handle){l=current();mode=handle;}else if(canvas){
@@ -1910,7 +1996,8 @@
     drag={mode,rect,start,copy:e.altKey,stageStart:canvas&&point(e,rect),box:canvas&&boxes.find(b=>b.id===l?.id),x:e.clientX,y:e.clientY,l,k,base:l&&structuredClone(l),time,moved:false,id:e.pointerId};
     if(mode==='seek')document.body.classList.add('cm-scrubbing');
     // 按下时尚不知道是单击还是拖动。时间尺/空白即刻定位，片段、裁边和点等松手再判定。
-    if(canvas||mode==='seek'){seek(l&&canvas?clamp(time,l.a,l.b-1):time);if(l)timeline();}
+    // 录制中画布按下不做 seek（seek 会 stop 打断播放）：拖动期间播放头继续走，关键帧按实时帧写入。
+    if(canvas||mode==='seek'){if(!(rec&&canvas))seek(l&&canvas?clamp(time,l.a,l.b-1):time);if(l)timeline();}
     motion.fine(drag);
   });
   window.addEventListener('pointermove',e=>{
@@ -1939,26 +2026,33 @@
     }
     if(mode==='propdot'&&PT){keyBench.drag(d,e,dx);timeline();sync();return;}
     if(mode==='anchor'){
-      const p=E.pose(base,d.time),sc=Math.max(0.01,(p.s||100)/100),rad=p.r*Math.PI/180;
+      const rt=rec?here(l):d.time;
+      const p=E.pose(base,rt),sc=Math.max(0.01,(p.s||100)/100),rad=p.r*Math.PI/180;
       const vx=dx*1920/rect.width,vy=dy*1080/rect.height;
       const lx=(vx*Math.cos(rad)+vy*Math.sin(rad))/(sc*(l.flip?-1:1));
       const ly=(-vx*Math.sin(rad)+vy*Math.cos(rad))/(sc*(l.flipY?-1:1));
       const a0=base.extra?.anchor||{x:0,y:0};
       l.extra={...(l.extra||{}),anchor:{x:Math.round((a0.x||0)+lx),y:Math.round((a0.y||0)+ly)}};
-      keyframe(l,{x:Math.round(p.x+vx),y:Math.round(p.y+vy)},d.time);
+      rec?recKey(l,{x:Math.round(p.x+vx),y:Math.round(p.y+vy)},rt):keyframe(l,{x:Math.round(p.x+vx),y:Math.round(p.y+vy)},rt);
       sync();dirty=true;return;
     }
     if(['scale','rotate','nw','n','ne','e','se','s','sw','w'].includes(mode)){
-      const p=d.box||E.pose(base,d.time),[x,y]=point(e,$('#cmCanvas').getBoundingClientRect()),[x0,y0]=d.stageStart;
-      const key=E.pose(base,d.time);
+      const rt=rec?here(l):d.time;
+      const p=d.box||E.pose(base,rt),[x,y]=point(e,$('#cmCanvas').getBoundingClientRect()),[x0,y0]=d.stageStart;
+      const key=E.pose(base,rt);
       const ratio=Math.hypot(x-p.x,y-p.y)/Math.max(1,Math.hypot(x0-p.x,y0-p.y));
       const angle=Math.atan2(y-p.y,x-p.x)-Math.atan2(y0-p.y,x0-p.x);
-      keyframe(l,mode==='rotate'?{r:clamp(Math.round(key.r+Math.atan2(Math.sin(angle),Math.cos(angle))*180/Math.PI),-3600,3600)}:{s:clamp(Math.round(key.s*ratio),1,1000)},d.time);
+      const vals=mode==='rotate'?{r:clamp(Math.round(key.r+Math.atan2(Math.sin(angle),Math.cos(angle))*180/Math.PI),-3600,3600)}:{s:clamp(Math.round(key.s*ratio),1,1000)};
+      rec?recKey(l,vals,rt):keyframe(l,vals,rt);
     }else if(mode==='pose'&&selectedIds.size>1){
       desk.move(d,dx*1920/rect.width,dy*1080/rect.height);
     }else if(mode==='pose'){
-      const p=E.pose(base,d.time),m=d.box?.parentMatrix?.inverse(),v={x:dx*1920/rect.width,y:dy*1080/rect.height,w:0},move=m?m.transformPoint(v):v;
-      if(Number.isFinite(move.x)&&Number.isFinite(move.y))keyframe(l,{x:clamp(Math.round(p.x+move.x),-9999,9999),y:clamp(Math.round(p.y+move.y),-9999,9999)},d.time);
+      const rt=rec?here(l):d.time;
+      const p=E.pose(base,rt),m=d.box?.parentMatrix?.inverse(),v={x:dx*1920/rect.width,y:dy*1080/rect.height,w:0},move=m?m.transformPoint(v):v;
+      if(Number.isFinite(move.x)&&Number.isFinite(move.y)){
+        const vals={x:clamp(Math.round(p.x+move.x),-9999,9999),y:clamp(Math.round(p.y+move.y),-9999,9999)};
+        rec?recKey(l,vals,rt):keyframe(l,vals,rt);
+      }
     }else{
       Object.assign(l,structuredClone(base));
       if(mode==='move')moveLayer(l,delta);
@@ -2701,6 +2795,7 @@
         const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([checkedLine()],{type:'text/plain;charset=utf-8'}));link.download=doc.name.replace(/[\\/:*?"<>|]/g,'_')+'.rgl';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),3000);return;
       }
       case 'play':return play();case 'loop':loop=!loop;$('[data-cm="loop"]').classList.toggle('on',loop);return;
+      case 'record':return recBegin();
       case 'resetView':view.zoom=1;view.x=0;view.y=0;applyView();return;
       case 'prev':case 'next':{const was=now();seek(head+(cmd==='next'?1:-1));motion.scrubbed(was,now());return;}
       case 'undo':case 'redo':return history(cmd==='undo');
@@ -3420,7 +3515,9 @@
     if(el.hasAttribute('data-track-input')&&doc){
       const owner=doc.layers.find(x=>x.id===+el.dataset.owner),tr=propsTools().parseToken(el.dataset.token);
       if(!owner||owner.lock||!tr)return;
-      stop();remember();setTrackValue(owner,tr,number);
+      // 录制中松手提交不打断播放：拖动过程已按实时帧打过点，这里只把最终值落在当前帧
+      if(rec){if(tr.kind==='prop')recKey(owner,{[tr.prop]:number});else setTrackValue(owner,tr,number);}
+      else{stop();remember();setTrackValue(owner,tr,number);}
       const st=$('.cm-state');if(st){st.textContent='有修改';st.dataset.state='dirty';}MW.$('#undoBtn').disabled=false;MW.$('#redoBtn').disabled=true;
       timeline();sync();return;
     }
@@ -3593,6 +3690,7 @@
     if(k==='escape'){
       const openPop=root.querySelector('.cm-fx-menu[open], .cm-fxp-menu[open]');
       if(openPop){e.preventDefault();openPop.open=false;return true;}
+      if(rec){e.preventDefault();recEnd();return true;}
       if(page==='edit'&&selectedPropKeys.size){e.preventDefault();selectedPropKeys.clear();timeline();return true;}
       if(page==='rack'){
         const hasFilter=!!(rack.hasFilter?.());
@@ -3699,7 +3797,7 @@
     compTabs?.openMain(doc?.name || info.name || '主演出');
     render();
   }
-  MW.Composer={stop,currentBattle,loadSavedBattle,battleSource,persistDraft:()=>keepDraft(true),stackRecipe(recipe,after=false,preview){
+  MW.Composer={stop,recBegin:()=>recBegin(),recEnd:()=>recEnd(),get recording(){return !!(rec&&rec.uniq!==undefined&&rec);},get recStats(){return rec?{keys:rec.uniq.size,layers:rec.touched.size}:null;},currentBattle,loadSavedBattle,battleSource,persistDraft:()=>keepDraft(true),stackRecipe(recipe,after=false,preview){
     if(!doc||!recipe)throw Error('请先打开演出台和模板');
     const at=after?Math.max(0,...doc.layers.filter(l=>!l.off).map(l=>l.b)):now();
     const draft=MW.ShowRecipes.stack(doc,recipe,{at,preview,selected:current()?.id});checkedLine(draft);
