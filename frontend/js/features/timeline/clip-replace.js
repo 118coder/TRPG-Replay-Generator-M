@@ -89,7 +89,7 @@
           MW.setOv(target, {placedVariant}, {label:'替换立绘差分'});
         } else {
           MW.mutateScript(lines => { lines[target-1]=next; }, '从素材箱中替换', {
-            relocate:n=>n, afterApply:()=>{
+            edits:[{op:'replace',from:target-1,to:target-1,lines:[next]}], afterApply:()=>{
               const ov=MW.ensureOv(target);
               if (placedVariant) ov.placedVariant=placedVariant; else delete ov.placedVariant;
             },

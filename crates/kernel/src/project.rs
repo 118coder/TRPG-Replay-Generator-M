@@ -63,55 +63,9 @@ fn merge(dst: &mut Diagnostics, src: Diagnostics) {
     dst.warnings.extend(src.warnings);
 }
 
-/// 增量编辑时迁移覆盖层：以旧/新剧本行做 LCS 对齐，尽量把调整留在原台词上。
+/// 增量编辑时迁移覆盖层：行对齐与界面共用 `script_edit::align`，尽量把调整留在原台词上。
 pub fn remap_overrides(old: &str, new: &str, overrides: &Overrides) -> Overrides {
-    let old_lines: Vec<&str> = old.lines().collect();
-    let new_lines: Vec<&str> = new.lines().collect();
-    let pairs = align_lines(&old_lines, &new_lines);
-    let mut out = Overrides {
-        global: overrides.global.clone(),
-        line_conflicts: overrides.line_conflicts.clone(),
-        lines: BTreeMap::new(),
-        markers: overrides.markers.clone(),
-    };
-    for (oi, ni) in pairs {
-        if let Some(v) = overrides.lines.get(&(oi + 1).to_string()) {
-            out.lines.insert((ni + 1).to_string(), v.clone());
-        }
-    }
-    out
-}
-
-fn align_lines(a: &[&str], b: &[&str]) -> Vec<(usize, usize)> {
-    // LCS（长度上限 4000，超出则退化为同位映射）
-    if a.len() * b.len() > 4_000_000 {
-        return (0..a.len().min(b.len())).map(|i| (i, i)).collect();
-    }
-    let (n, m) = (a.len(), b.len());
-    let mut dp = vec![vec![0u16; m + 1]; n + 1];
-    for i in (0..n).rev() {
-        for j in (0..m).rev() {
-            dp[i][j] = if a[i].trim() == b[j].trim() {
-                dp[i + 1][j + 1] + 1
-            } else {
-                dp[i + 1][j].max(dp[i][j + 1])
-            };
-        }
-    }
-    let (mut i, mut j) = (0, 0);
-    let mut out = vec![];
-    while i < n && j < m {
-        if a[i].trim() == b[j].trim() {
-            out.push((i, j));
-            i += 1;
-            j += 1;
-        } else if dp[i + 1][j] >= dp[i][j + 1] {
-            i += 1;
-        } else {
-            j += 1;
-        }
-    }
-    out
+    crate::script_edit::remap_overrides(old, new, overrides)
 }
 
 pub fn sample_doc() -> ProjectDoc {

@@ -1693,7 +1693,7 @@
           await MW.mutateScript((arr) => {
             if (targetLine > d.line) { arr[targetLine - 1] = nextTarget; arr[d.line - 1] = nextOld; }
             else { arr[d.line - 1] = nextOld; arr[targetLine - 1] = nextTarget; }
-          }, '移动音效时间', { select: targetLine, relocate:n=>n });
+          }, '移动音效时间', { select: targetLine, edits: [{op:'replace',from:targetLine-1,to:targetLine-1,lines:[nextTarget]},{op:'replace',from:d.line-1,to:d.line-1,lines:[nextOld]}] });
           sections.selectSound(targetLine,'sfx',soundBoxes(nextTarget).length-1);
           MW.toast(`已把音效移到第 ${targetLine} 句${newDelay ? '（延迟 ' + newDelay + ' 帧）' : ''}`, 'ok', 1700);
           render();

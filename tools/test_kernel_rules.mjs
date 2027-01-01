@@ -41,6 +41,21 @@ for(const formula of call('catalog').echoFormulas){
 assert.equal(MW.Rules.echoAlpha({method:'delay_static',frames:5},4,10),0);
 assert.equal(MW.Rules.echoAlpha({method:'cross_pass',formula:'linear',frames:5},2,11),.5);
 assert.equal(MW.Rules.echoSample('unknown',0,1,5,2),.5);
+// 图层顺序真值在 Rust domain/layers.rs；前端 echo-order.js 只缓存这些 op 的结果，不再自算。
+const expand=n=>Array.from({length:n},(_,i)=>i+1);
+assert.deepEqual(call('layers.effective',{zorder:[]}),['BG2','BG1','Am10','Am9','Am8','Am7','Am6','Am5','Am4','Am3','Am2','Am1',...expand(8).map(i=>'AmS'+i),'Bb',...expand(8).map(i=>'BbS'+i)]);
+const explicit=call('layers.effective',{zorder:[' BG1 ','AmS','AmS2','BbS']});
+assert.deepEqual(explicit.slice(0,3),['BG1','AmS1','AmS2']);assert.equal(explicit.length,3+8);
+const phases=call('layers.stagePhases',{zorder:['Bb','Am1','weird']});
+assert.deepEqual(phases,[{key:'Bb',index:0},{key:'Am10',index:1},{key:'Am9',index:2},{key:'Am8',index:3},{key:'Am7',index:4},{key:'Am6',index:5},{key:'Am5',index:6},{key:'Am4',index:7},{key:'Am1',index:8}]);
+assert.deepEqual(call('layers.preview',{zorder:['Bb','Am1']}),['bubble','char']);assert.deepEqual(call('layers.preview',{zorder:[]}),['char','bubble']);
+const kinds=call('layers.classify',{layers:['X12','X','Am1','Am01','BbS','BG2','am1']});
+assert.deepEqual(kinds.map(k=>k.known),[true,false,true,false,true,true,false]);
+assert.deepEqual([kinds[0].custom,kinds[2].dynamic,kinds[3].dynamic,kinds[4].persistentBubble,kinds[4].bubble,kinds[5].actor], [true,1,0,1,true,false]);
+assert.deepEqual(call('layers.catalog'),{default:['BG2','BG1','Am3','Am2','Am1','AmS','Bb','BbS'],maxDynamic:10,maxPersistentSprites:8,maxPersistentBubbles:8});
+assert.throws(()=>call('layers.classify',{}));assert.throws(()=>call('layers.nope',{}));
+const layerCases=[{op:'layers.effective',zorder:['BG1','AmS','AmS2','BbS']},{op:'layers.stagePhases',zorder:['Bb','Am1','weird']},{op:'layers.classify',layers:['X12','Am1','nope']},{op:'layers.preview',zorder:['Bb','Am1']},{op:'layers.catalog'}];
+console.log('PASS layers.* effective/stagePhases/preview/classify/catalog (custom X layers, strict slots)');
 console.log('PASS Echo 7 curves, random frame, cut, alpha and single-frame edges');
 // 3D LUT / film_color parity between Rust kernel/WASM and frontend bridge
 const filmSrc=fs.readFileSync(new URL('../frontend/js/film-color.js',import.meta.url),'utf8');
@@ -80,5 +95,5 @@ const vsOut=call('film.vectorscope',{rgbaB64:wbPx.toString('base64')});
 assert.equal(vsOut.size,32);
 assert.equal(vsOut.grid.length,1024);
 console.log('PASS Rust film_color 28 looks, basic/CDL 3D LUT, .cube, histogram, AWB & vectorscope parity');
-let parity=0;if(process.env.MW_RULES_URL){for(const request of [...transitionCases,geometry,{op:'catalog'},{op:'film.looks'},{op:'film.lookTable',look:'青橙电影'},{op:'film.exportCube',look:'克苏鲁幽绿'},{op:'film.histogram',rgbaB64:histPx.toString('base64')},{op:'film.autoWhiteBalance',rgbaB64:wbPx.toString('base64')},{op:'film.cdlTable',gainR:1.25,gainB:0.75,contrast:1.1},{op:'film.vectorscope',rgbaB64:wbPx.toString('base64')},{op:'decode',line:call('encode',{doc})},{op:'pose',layer:doc.layers[0],t:9.5},{op:'sampleLayers',layers:doc.layers,t:9.5},{op:'retime',doc,n:40},{op:'textStyle',type:'StrokeText',args:{edge_width:3}},{op:'richText',text:'[b]同一解析[/b]'}]){const response=await fetch(process.env.MW_RULES_URL+'/api/rules',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(request)});const native=await response.json();assert.equal(response.ok,true);assert.deepEqual(native.value,JSON.parse(JSON.stringify(call(request.op,request))));parity++;}}
+let parity=0;if(process.env.MW_RULES_URL){for(const request of [...transitionCases,geometry,...layerCases,{op:'catalog'},{op:'film.looks'},{op:'film.lookTable',look:'青橙电影'},{op:'film.exportCube',look:'克苏鲁幽绿'},{op:'film.histogram',rgbaB64:histPx.toString('base64')},{op:'film.autoWhiteBalance',rgbaB64:wbPx.toString('base64')},{op:'film.cdlTable',gainR:1.25,gainB:0.75,contrast:1.1},{op:'film.vectorscope',rgbaB64:wbPx.toString('base64')},{op:'decode',line:call('encode',{doc})},{op:'pose',layer:doc.layers[0],t:9.5},{op:'sampleLayers',layers:doc.layers,t:9.5},{op:'retime',doc,n:40},{op:'textStyle',type:'StrokeText',args:{edge_width:3}},{op:'richText',text:'[b]同一解析[/b]'}]){const response=await fetch(process.env.MW_RULES_URL+'/api/rules',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(request)});const native=await response.json();assert.equal(response.ok,true);assert.deepEqual(native.value,JSON.parse(JSON.stringify(call(request.op,request))));parity++;}}
 console.log('PASS Rust source revision, text appearance, rich tags, compatibility, validation and native/WASM parity',parity);
