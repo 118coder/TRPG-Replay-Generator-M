@@ -8,8 +8,8 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-REPO = '118coder/echo-workshop-m'
-PATCH_REPO = '118coder/echo-workshop-m-patches'
+REPO = '118coder/TRPG-Replay-Generator-M'
+PATCH_REPO = '118coder/TRPG-Replay-Generator-M-patches'
 ROOT = Path(__file__).resolve().parents[1]
 EXE = 'MoWorkshop-portable.exe'
 TOOLS = ('ffmpeg.exe', 'ffprobe.exe', 'FFMPEG-LICENSE.txt')

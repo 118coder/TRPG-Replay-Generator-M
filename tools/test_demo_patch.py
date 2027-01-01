@@ -70,8 +70,8 @@ def fixture(work):
     assert not list(dist.glob('*single*'))
     # 验证补丁仓库 URL 与最近 10 次保留上限
     assert dp.KEEP == 10
-    assert dp.PATCH_REPO == '118coder/echo-workshop-m-patches'
-    assert dp.REPO == '118coder/echo-workshop-m'
+    assert dp.PATCH_REPO == '118coder/TRPG-Replay-Generator-M-patches'
+    assert dp.REPO == '118coder/TRPG-Replay-Generator-M'
     print('PASS 旧清单过渡、复用、热补丁、相同内容跳过、跨版本、工程排除')
 
 

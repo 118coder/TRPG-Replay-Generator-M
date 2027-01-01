@@ -12,12 +12,12 @@ use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const PATCH_LATEST: &str =
-    "https://raw.githubusercontent.com/118coder/echo-workshop-m-patches/main/update-manifest.json";
+    "https://raw.githubusercontent.com/118coder/TRPG-Replay-Generator-M-patches/main/update-manifest.json";
 const MAIN_LATEST: &str =
-    "https://github.com/118coder/echo-workshop-m/releases/latest/download/update-manifest.json";
+    "https://github.com/118coder/TRPG-Replay-Generator-M/releases/latest/download/update-manifest.json";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
-const PATCH_API: &str = "https://api.github.com/repos/118coder/echo-workshop-m-patches/releases";
-const MAIN_API: &str = "https://api.github.com/repos/118coder/echo-workshop-m/releases";
+const PATCH_API: &str = "https://api.github.com/repos/118coder/TRPG-Replay-Generator-M-patches/releases";
+const MAIN_API: &str = "https://api.github.com/repos/118coder/TRPG-Replay-Generator-M/releases";
 static PENDING: Mutex<Option<PathBuf>> = Mutex::new(None);
 
 #[derive(Debug, Serialize, Default)]
@@ -175,7 +175,7 @@ pub fn check() -> UpdateInfo {
 }
 
 fn download(c: &reqwest::blocking::Client, a: &Asset, dst: &Path) -> Result<()> {
-    let api_base = if a.url.contains("/echo-workshop-m-patches/") {
+    let api_base = if a.url.contains("/TRPG-Replay-Generator-M-patches/") {
         PATCH_API
     } else {
         MAIN_API

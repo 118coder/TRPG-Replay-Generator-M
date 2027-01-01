@@ -26,7 +26,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCAL_FRONTEND = ROOT / 'frontend'
-REPO = '118coder/echo-workshop-m'
+REPO = '118coder/TRPG-Replay-Generator-M'
 API = 'https://api.github.com'
 WORKFLOW_PATH = '.github/workflows/frontend-hot.yml'
 ARTIFACT_NAME = 'MoWorkshop-Frontend'

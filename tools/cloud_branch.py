@@ -17,7 +17,7 @@ import urllib.request
 from datetime import datetime, timezone
 
 ROOT = Path(__file__).resolve().parents[1]
-REPO = '118coder/echo-workshop-m'
+REPO = '118coder/TRPG-Replay-Generator-M'
 BASE = 'tauri2'
 FILES = '''Cargo.toml Cargo.lock .gitignore README.md .github/workflows/codex-windows.yml .github/workflows/ci.yml .github/workflows/build-tauri.yml .github/workflows/frontend-hot.yml .github/workflows/hot-patch.yml
 src-tauri/Cargo.toml src-tauri/Cargo.lock src-tauri/build.rs src-tauri/capabilities/default.json

@@ -357,7 +357,7 @@
       MW.S.ready = true;
       MW.Home.enter();
 
-      document.title = `${isDesktop ? 'Echo Workshop: M · ' : ''}${r.doc.meta.name} · 回声工坊：M`;
+      document.title = `${isDesktop ? 'TRPG-Replay-Generator-M · ' : ''}${r.doc.meta.name} · 回声工坊：M`;
       await MW.compileNow();
       MW.Stage.prepare();
       applyURL();
@@ -707,7 +707,7 @@
     });
     MW.on('history', () => updateChrome());
     MW.on('save-state', () => updateChrome());
-    MW.on('meta', () => { const pn = $('#projectName'); if (pn) { pn.textContent = MW.S.doc.meta.name; pn.title = MW.S.doc.meta.name; } document.title = (new URLSearchParams(location.search).get('desktop') === '1' ? 'Echo Workshop: M · ' : '') + MW.S.doc.meta.name + ' · 回声工坊：M'; });
+    MW.on('meta', () => { const pn = $('#projectName'); if (pn) { pn.textContent = MW.S.doc.meta.name; pn.title = MW.S.doc.meta.name; } document.title = (new URLSearchParams(location.search).get('desktop') === '1' ? 'TRPG-Replay-Generator-M · ' : '') + MW.S.doc.meta.name + ' · 回声工坊：M'; });
     let allowUnload = false;
     window.addEventListener('beforeunload', (e) => {
       if (allowUnload) return;

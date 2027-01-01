@@ -21,7 +21,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 PARITY = Path(__file__).resolve().parent
 LEDGER = PARITY / "fuzz_ledger.json"
-REPO = "118coder/echo-workshop-m"
+REPO = "118coder/TRPG-Replay-Generator-M"
 WORKFLOW = "parity.yml"
 API = "https://api.github.com"
 

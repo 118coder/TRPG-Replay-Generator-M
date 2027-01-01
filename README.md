@@ -1,15 +1,15 @@
-# 回声工坊：M（Echo Workshop: M）
+# 回声工坊：M（TRPG-Replay-Generator-M）
 
 > 面向跑团 / TRPG Replay 创作者的本地视频制作工作台 · **Rust 内核 + 原生静态前端 + Tauri 2 桌面宿主**
 
-[![Version](https://img.shields.io/badge/version-0.2.1-0f766e.svg)](https://github.com/118coder/echo-workshop-m/releases)
-[![Patches](https://img.shields.io/badge/hot%20patches-latest%2010-2563eb.svg)](https://github.com/118coder/echo-workshop-m-patches)
+[![Version](https://img.shields.io/badge/version-0.2.1-0f766e.svg)](https://github.com/118coder/TRPG-Replay-Generator-M/releases)
+[![Patches](https://img.shields.io/badge/hot%20patches-latest%2010-2563eb.svg)](https://github.com/118coder/TRPG-Replay-Generator-M-patches)
 [![License](https://img.shields.io/badge/license-GPL--3.0--or--later-64748b.svg)](https://www.gnu.org/licenses/gpl-3.0.html)
 
 **回声工坊：M**（原「摸工坊 MoWorkshop」）是一款纯视频制作工具，兼容回声工坊 `.rgpj` / `.rgl` 工程（默认只读、显式写回先备份），同时提供多轨时间轴、AVG 卡片工作台、AE 风格演出台、战斗剧本排演与离线逐帧出片能力。
 
-- 🏠 主仓库：[118coder/echo-workshop-m](https://github.com/118coder/echo-workshop-m)（正式版本发布 / 完整便携包）
-- ⚡ 热更新补丁仓库：[118coder/echo-workshop-m-patches](https://github.com/118coder/echo-workshop-m-patches)（**仅保留最近 10 次补丁**，发版后 3 小时内自动生成并推送）
+- 🏠 主仓库：[118coder/TRPG-Replay-Generator-M](https://github.com/118coder/TRPG-Replay-Generator-M)（正式版本发布 / 完整便携包）
+- ⚡ 热更新补丁仓库：[118coder/TRPG-Replay-Generator-M-patches](https://github.com/118coder/TRPG-Replay-Generator-M-patches)（**仅保留最近 10 次补丁**，发版后 3 小时内自动生成并推送）
 - 📦 当前版本：**`0.2.1`**（Demo 阶段仅发布免安装便携版）
 
 ---
@@ -43,13 +43,13 @@
 - **声音与多语言指令**：支持阿里云云端语音配置试听、22 款跑团变声预设与 18 款节奏音；指令支持原生英文及简中 / 繁中 / 日 / 韩五语互译与 Tab 补全。
 - **离线逐帧出片**：内置 FFmpeg / ffprobe，支持整集或选段 MP4、原视频 + 黑白蒙版双导出、PNG 单帧、音频与 SRT 字幕，支持 Voukoder 专业预设与 GPU 硬编自动探测回退。
 - **自动化与 AI**：31 个 MCP 工具 + CLI（校验 / 编译 / 出片 / 素材找回 / 智能建项），支持自定义兼容 API 与离线规则兜底。
-- **独立热更新补丁**：每次主仓库发版后 3 小时内自动编译生成增量热补丁并分发至 [echo-workshop-m-patches](https://github.com/118coder/echo-workshop-m-patches)（滚动保留最近 10 次补丁）。
+- **独立热更新补丁**：每次主仓库发版后 3 小时内自动编译生成增量热补丁并分发至 [TRPG-Replay-Generator-M-patches](https://github.com/118coder/TRPG-Replay-Generator-M-patches)（滚动保留最近 10 次补丁）。
 
 ---
 
 ## 快速开始
 
-1. 前往 [Releases](https://github.com/118coder/echo-workshop-m/releases/latest) 下载最新的 `MoWorkshop-<版本>-portable.zip` 并**完整解压**到新文件夹。
+1. 前往 [Releases](https://github.com/118coder/TRPG-Replay-Generator-M/releases/latest) 下载最新的 `MoWorkshop-<版本>-portable.zip` 并**完整解压**到新文件夹。
 2. 双击运行目录内的 `MoWorkshop-portable.exe`（需系统已安装 WebView2，勿单独移动 EXE）。
 3. 后续更新请在软件内打开 **「设置 → 关于 → 检查更新」**，自动匹配最小补丁下载校验并重启替换。
 
@@ -60,15 +60,15 @@
 ## 热更新架构
 
 ```
-主仓库 (echo-workshop-m) 发版
+主仓库 (TRPG-Replay-Generator-M) 发版
   └─ release published / 每 2 小时兜底巡检 (.github/workflows/hot-patch.yml)
        └─ 计算文件 SHA-256 差异，生成增量热补丁 ZIP
-            └─ 推送到公开补丁仓库 (echo-workshop-m-patches)
+            └─ 推送到公开补丁仓库 (TRPG-Replay-Generator-M-patches)
                  ├─ 仅保留最近 10 个补丁 Release 与 Tag（超出自动清理）
                  └─ 刷新 update-manifest.json 与 README 索引
 ```
 
-- 桌面端更新器优先从 `echo-workshop-m-patches` 拉取清单与增量补丁，完整便携包回退下载指向 `echo-workshop-m` 主仓库。
+- 桌面端更新器优先从 `TRPG-Replay-Generator-M-patches` 拉取清单与增量补丁，完整便携包回退下载指向 `TRPG-Replay-Generator-M` 主仓库。
 - 详见 [docs/云端流程.md](docs/云端流程.md)。
 
 ---

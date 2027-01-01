@@ -3,8 +3,8 @@
 """回声工坊：M · 热更新补丁仓库同步与裁剪工具。
 
 职责：
-1. 读取主仓库（118coder/echo-workshop-m）最新已发布 Release 的 update-manifest.json。
-2. 将增量热补丁同步/发布到独立公开补丁仓库（118coder/echo-workshop-m-patches），每个补丁独立一个 Release：
+1. 读取主仓库（118coder/TRPG-Replay-Generator-M）最新已发布 Release 的 update-manifest.json。
+2. 将增量热补丁同步/发布到独立公开补丁仓库（118coder/TRPG-Replay-Generator-M-patches），每个补丁独立一个 Release：
    tag_name = patch-<base>-to-<target>
    附带该补丁 ZIP 与最新的 update-manifest.json。
 3. 严格裁剪：仅保留最近 10 次补丁 Release 与对应 Git Tag，超出自动删除旧 Release 与 Tag。
@@ -51,7 +51,7 @@ def token():
 def api(path, tok='', method='GET', body=None, accept='application/vnd.github+json', raw=False):
     headers = {
         'Accept': accept,
-        'User-Agent': 'echo-workshop-m-patch-publisher',
+        'User-Agent': 'TRPG-Replay-Generator-M-patch-publisher',
     }
     if tok:
         headers['Authorization'] = 'token ' + tok
@@ -72,7 +72,7 @@ def api(path, tok='', method='GET', body=None, accept='application/vnd.github+js
 
 
 def download_url(url, dst: Path, tok=''):
-    headers = {'User-Agent': 'echo-workshop-m-patch-publisher'}
+    headers = {'User-Agent': 'TRPG-Replay-Generator-M-patch-publisher'}
     if tok and url.startswith(API):
         headers['Authorization'] = 'token ' + tok
         headers['Accept'] = 'application/octet-stream'
@@ -100,7 +100,7 @@ def fetch_patch_manifest(tok=''):
         raw = urllib.request.urlopen(
             urllib.request.Request(
                 f'{RAW}/{PATCH_REPO}/main/{MANIFEST}',
-                headers={'User-Agent': 'echo-workshop-m-patch-publisher', 'Cache-Control': 'no-cache'},
+                headers={'User-Agent': 'TRPG-Replay-Generator-M-patch-publisher', 'Cache-Control': 'no-cache'},
             ),
             timeout=30,
         ).read()
@@ -160,7 +160,7 @@ def upload_release_asset(repo, release_id, path: Path, tok):
     req = urllib.request.Request(url, data=path.read_bytes(), method='POST', headers={
         'Authorization': 'token ' + tok,
         'Accept': 'application/vnd.github+json',
-        'User-Agent': 'echo-workshop-m-patch-publisher',
+        'User-Agent': 'TRPG-Replay-Generator-M-patch-publisher',
         'Content-Type': 'application/octet-stream',
     })
     with urllib.request.urlopen(req, timeout=300) as r:
@@ -216,7 +216,7 @@ def render_patch_readme(manifest):
     portable_line = f'[{portable["name"]}]({portable["url"]})（{format_size(portable.get("size", 0))}）' if portable else f'[主仓库 Releases](https://github.com/{REPO}/releases/latest)'
     return f'''# 回声工坊：M · 热更新补丁仓库
 
-本仓库专门用于分发 **[回声工坊：M（Echo Workshop: M）](https://github.com/{REPO})** 的增量热更新补丁，由主仓库在每次发版后 **3 小时内自动编译并推送**。
+本仓库专门用于分发 **[回声工坊：M（TRPG-Replay-Generator-M）](https://github.com/{REPO})** 的增量热更新补丁，由主仓库在每次发版后 **3 小时内自动编译并推送**。
 
 > **保留策略**：本仓库**仅保留最近 {KEEP} 次补丁**，超过 {KEEP} 次的历史补丁 Release 与 Tag 会自动清理。
 

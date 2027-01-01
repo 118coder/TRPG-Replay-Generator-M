@@ -10,9 +10,9 @@ pub const STATE: &str = "frontend/.mw-version.json";
 pub const EXE: &str = "MoWorkshop-portable.exe";
 const TOOLS: [&str; 3] = ["ffmpeg.exe", "ffprobe.exe", "FFMPEG-LICENSE.txt"];
 const LIMIT: u64 = 512 * 1024 * 1024;
-pub const SOURCE: &str = "https://github.com/118coder/echo-workshop-m/releases/download/v";
+pub const SOURCE: &str = "https://github.com/118coder/TRPG-Replay-Generator-M/releases/download/v";
 pub const PATCH_SOURCE: &str =
-    "https://github.com/118coder/echo-workshop-m-patches/releases/download/";
+    "https://github.com/118coder/TRPG-Replay-Generator-M-patches/releases/download/";
 pub const KEEP_PATCHES: usize = 10;
 pub type Result<T> = std::result::Result<T, String>;
 
@@ -176,7 +176,9 @@ impl Manifest {
                 tag.bytes().all(|c| c.is_ascii_digit() || c == b'.')
                     && a.url == format!("{SOURCE}{tag}/{}", a.name)
             };
-            if !(a.name.starts_with("MoWorkshop-") || a.name.starts_with("EchoWorkshopM-"))
+            if !(a.name.starts_with("MoWorkshop-")
+                || a.name.starts_with("TRPG-Replay-Generator-M-")
+                || a.name.starts_with("EchoWorkshopM-"))
                 || !a.name.ends_with(".zip")
                 || !a
                     .name
