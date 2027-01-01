@@ -6,7 +6,7 @@ members = ["crates/kernel", "crates/server", "crates/cli", "crates/desktop", "cr
 version = "0.2.1"
 edition = "2021"
 license = "GPL-3.0-or-later"
-authors = ["摸工坊 contributors"]
+authors = ["回声工坊：M contributors"]
 
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }

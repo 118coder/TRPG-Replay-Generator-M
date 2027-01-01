@@ -10,7 +10,10 @@ pub const STATE: &str = "frontend/.mw-version.json";
 pub const EXE: &str = "MoWorkshop-portable.exe";
 const TOOLS: [&str; 3] = ["ffmpeg.exe", "ffprobe.exe", "FFMPEG-LICENSE.txt"];
 const LIMIT: u64 = 512 * 1024 * 1024;
-pub const SOURCE: &str = "https://github.com/118coder/moworkshop-tauri/releases/download/v";
+pub const SOURCE: &str = "https://github.com/118coder/echo-workshop-m/releases/download/v";
+pub const PATCH_SOURCE: &str =
+    "https://github.com/118coder/echo-workshop-m-patches/releases/download/";
+pub const KEEP_PATCHES: usize = 10;
 pub type Result<T> = std::result::Result<T, String>;
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -140,7 +143,7 @@ impl Manifest {
         let mut steps = Vec::new();
         let mut id = current.id();
         let mut size = 0u64;
-        for a in self.assets.iter().filter(|a| a.kind == "patch").take(8) {
+        for a in self.assets.iter().filter(|a| a.kind == "patch").take(KEEP_PATCHES) {
             if a.base != id {
                 continue;
             }
@@ -155,19 +158,31 @@ impl Manifest {
             steps = vec![full];
         }
         for a in &steps {
-            let tag = if a.kind == "patch" {
-                a.target.split_once("-r").ok_or("补丁编号错误")?.0
+            let valid_url = if a.kind == "patch" {
+                let tag = a.target.split_once("-r").ok_or("补丁编号错误")?.0;
+                let safe_id = |s: &str| {
+                    !s.is_empty()
+                        && s.bytes()
+                            .all(|c| c.is_ascii_alphanumeric() || b"-._".contains(&c))
+                };
+                let patch_tag = format!("patch-{}-to-{}", a.base, a.target);
+                (tag.bytes().all(|c| c.is_ascii_digit() || c == b'.')
+                    && a.url == format!("{SOURCE}{tag}/{}", a.name))
+                    || (safe_id(&a.base)
+                        && safe_id(&a.target)
+                        && a.url == format!("{PATCH_SOURCE}{patch_tag}/{}", a.name))
             } else {
-                self.state.version.as_str()
+                let tag = self.state.version.as_str();
+                tag.bytes().all(|c| c.is_ascii_digit() || c == b'.')
+                    && a.url == format!("{SOURCE}{tag}/{}", a.name)
             };
-            if !tag.bytes().all(|c| c.is_ascii_digit() || c == b'.')
-                || !a.name.starts_with("MoWorkshop-")
+            if !(a.name.starts_with("MoWorkshop-") || a.name.starts_with("EchoWorkshopM-"))
                 || !a.name.ends_with(".zip")
                 || !a
                     .name
                     .bytes()
                     .all(|c| c.is_ascii_alphanumeric() || b"-._".contains(&c))
-                || a.url != format!("{SOURCE}{tag}/{}", a.name)
+                || !valid_url
                 || !valid_hash(&a.sha256)
                 || a.size == 0
                 || a.size > LIMIT

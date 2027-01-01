@@ -185,7 +185,7 @@ async fn update_install(ticket: String) -> Result<String, String> {
             .filter(|p| p.is_file() && try_lock_exclusive(p).is_none())
             .take(2).count();
         if active > 1 {
-            return Err("请先保存并关闭其他摸工坊窗口，再点更新。".into());
+            return Err("请先保存并关闭其他回声工坊：M 窗口，再点更新。".into());
         }
     }
     tauri::async_runtime::spawn_blocking(move || updater::install(ticket))
@@ -536,9 +536,9 @@ fn main() {
             std::thread::spawn(move || moworkshop_server::run_on(listener, frontend, projects, open));
             let url = tauri::Url::parse(&format!("http://127.0.0.1:{port}/?desktop=1&tauri=1"))?;
             let title = if slot_index == 1 {
-                "摸工坊".to_string()
+                "回声工坊：M".to_string()
             } else {
-                format!("摸工坊 · 实例 {slot_index}")
+                format!("回声工坊：M · 实例 {slot_index}")
             };
             let mut builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
                 .title(title).inner_size(1480.0, 880.0).min_inner_size(900.0, 560.0)
@@ -585,7 +585,7 @@ fn main() {
         if let Ok(exe) = std::env::current_exe() {
             let _ = std::fs::write(
                 exe.with_file_name("启动异常.txt"),
-                format!("摸工坊无法启动：{e}"),
+                format!("回声工坊：M 无法启动：{e}"),
             );
         }
     }

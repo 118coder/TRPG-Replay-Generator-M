@@ -8,7 +8,8 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-REPO = '118coder/moworkshop-tauri'
+REPO = '118coder/echo-workshop-m'
+PATCH_REPO = '118coder/echo-workshop-m-patches'
 ROOT = Path(__file__).resolve().parents[1]
 EXE = 'MoWorkshop-portable.exe'
 TOOLS = ('ffmpeg.exe', 'ffprobe.exe', 'FFMPEG-LICENSE.txt')
@@ -16,7 +17,7 @@ WASM = 'frontend/assets/moworkshop-rules.wasm'
 # 旧便携版更新器只复制程序、工具和 frontend，版本记录要随 frontend 一起迁移。
 STATE = 'frontend/.mw-version.json'
 MANIFEST = 'update-manifest.json'
-KEEP = 8
+KEEP = 10
 
 
 def sha256(path):
@@ -82,9 +83,11 @@ def package_portable(artifacts, version, out_dir=None, state=None):
     return pack(dest / f'MoWorkshop-{version}-portable.zip', artifacts, state['files'], state)
 
 
-def asset(path, version, kind, **extra):
+def asset(path, version, kind, repo=None, tag=None, **extra):
+    target_repo = repo or REPO
+    target_tag = tag or f'v{version}'
     return dict(kind=kind, name=path.name, size=path.stat().st_size, sha256=sha256(path),
-                url=f'https://github.com/{REPO}/releases/download/v{version}/{path.name}', **extra)
+                url=f'https://github.com/{target_repo}/releases/download/{target_tag}/{path.name}', **extra)
 
 
 def build_release(art, dist, version, notes, previous, native):

@@ -1,4 +1,4 @@
-/* 摸工坊 · 启动与外壳交互 */
+/* 回声工坊：M · 启动与外壳交互 */
 (function () {
   'use strict';
   const MW = window.MW;
@@ -357,7 +357,7 @@
       MW.S.ready = true;
       MW.Home.enter();
 
-      document.title = `${isDesktop ? 'MoWorkshop · ' : ''}${r.doc.meta.name} · 摸工坊`;
+      document.title = `${isDesktop ? 'Echo Workshop: M · ' : ''}${r.doc.meta.name} · 回声工坊：M`;
       await MW.compileNow();
       MW.Stage.prepare();
       applyURL();
@@ -377,7 +377,7 @@
       if(MW.DevPosition){await MW.DevPosition();return;}
       if (isDesktop && r.source && MW.S.episodes.length > 1 && !['line','frame','time','shot','selftest'].some(k=>q0.has(k))) MW.Dialogs.openEpisodes();
       else if (r.source) MW.toast(`已载入回声工坊工程 · ${r.source.episode}`, 'ok', 3200);
-      else MW.toast('摸工坊已就绪 · 示例工程', 'ok', 2200);
+      else MW.toast('回声工坊：M 已就绪 · 示例工程', 'ok', 2200);
       if (!r.source && !localStorage.getItem('mw.tourDone') && !/[?&](?:shot|freeze|audit|selftest)(?:=|&|$)/.test(location.search)) {
         setTimeout(() => { if (MW.S.doc===r.doc && !MW.S.ui.dirty && !localStorage.getItem('mw.tourDone') && document.activeElement === document.body && !$('#modalRoot.open')) MW.Atelier.start(); }, 650);
       }
@@ -406,7 +406,7 @@
   function fatal(e) {
     const raw = String(e?.message || e || '未知错误');
     const offline = e?.status === 0 || /(failed to fetch|networkerror|econnrefused|连不上|无法连接)/i.test(raw);
-    const title = offline ? '没有连上摸工坊内核。' : '摸工坊启动时遇到问题。';
+    const title = offline ? '没有连上回声工坊：M 内核。' : '回声工坊：M 启动时遇到问题。';
     const hint = offline
       ? '先启动：moworkshop-server.exe --port 8787，再刷新；或双击启动脚本。'
       : '工程内容没有被改写。可以先重试；如果某个工程打不开，请到「恢复点」找回之前的版本，或导出诊断日志。';
@@ -707,7 +707,7 @@
     });
     MW.on('history', () => updateChrome());
     MW.on('save-state', () => updateChrome());
-    MW.on('meta', () => { const pn = $('#projectName'); if (pn) { pn.textContent = MW.S.doc.meta.name; pn.title = MW.S.doc.meta.name; } document.title = (new URLSearchParams(location.search).get('desktop') === '1' ? 'MoWorkshop · ' : '') + MW.S.doc.meta.name + ' · 摸工坊'; });
+    MW.on('meta', () => { const pn = $('#projectName'); if (pn) { pn.textContent = MW.S.doc.meta.name; pn.title = MW.S.doc.meta.name; } document.title = (new URLSearchParams(location.search).get('desktop') === '1' ? 'Echo Workshop: M · ' : '') + MW.S.doc.meta.name + ' · 回声工坊：M'; });
     let allowUnload = false;
     window.addEventListener('beforeunload', (e) => {
       if (allowUnload) return;

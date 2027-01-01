@@ -111,6 +111,19 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python -B tools/release_update.py --artifacts-dir artifacts --dist-dir dist --previous previous.json
 
+      - name: Sync hot patch to public patch repo (keep latest 10)
+        if: ${{ success() }}
+        shell: pwsh
+        env:
+          PATCH_REPO_TOKEN: ${{ secrets.PATCH_REPO_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if ($env:PATCH_REPO_TOKEN) {
+            python -B tools/publish_hot_patch.py --sync
+          } else {
+            Write-Host "未配置 PATCH_REPO_TOKEN，跳过跨仓库热补丁即时同步（hot-patch.yml 也会定时兜底）。"
+          }
+
       - name: Upload artifacts（便携版、补丁和清单）
         uses: actions/upload-artifact@v4
         with:

@@ -10,7 +10,7 @@ import urllib.request
 import uuid
 from pathlib import Path
 
-from demo_patch import REPO, MANIFEST, build_release, native_key, package_portable, prepare, sha256
+from demo_patch import REPO, PATCH_REPO, MANIFEST, build_release, native_key, package_portable, prepare, sha256
 
 # Windows CI 控制台默认 cp1252，print 中文会抛 charmap 编码错误。
 try:
@@ -65,8 +65,13 @@ def ensure_release(tag: str, version: str, token: str, notes: str) -> dict:
             raise
     return api(f'/repos/{REPO}/releases', token, 'POST', {
         'tag_name': tag,
-        'name': f'摸工坊 {version}',
-        'body': f'摸工坊 {version}\n\n{notes}\n\n- 首次使用请完整解压 portable.zip，双击 MoWorkshop-portable.exe。\n- 后续可在「设置 → 关于」检查更新。补丁由程序选择，请勿手动解压覆盖。',
+        'name': f'回声工坊：M {version}',
+        'body': (
+            f'## 回声工坊：M {version}\n\n{notes}\n\n'
+            f'- 首次使用请完整解压 portable.zip，双击 `MoWorkshop-portable.exe`。\n'
+            f'- 后续可在「设置 → 关于 → 检查更新」检查更新，补丁由程序自动选择，请勿手动解压覆盖。\n'
+            f'- 热更新补丁仓库：https://github.com/{PATCH_REPO}（仅保留最近 10 次补丁）。'
+        ),
         'draft': True,
         'prerelease': False,
     })

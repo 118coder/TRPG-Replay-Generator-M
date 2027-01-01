@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" type="image/svg+xml" href="assets/moworkshop-echo-m-small.svg">
 <link rel="alternate icon" type="image/png" href="assets/moworkshop-echo-m.png">
-<title>摸工坊 · 跑团 Replay 工作台</title>
-<meta name="description" content="摸工坊：把跑团日志变成有画面的视频。五种模式（普通 / 专业 / AVG / 演出台 / 战斗剧本）、实时预览、时间轴、AI 与 MCP。">
+<title>回声工坊：M · 跑团 Replay 工作台</title>
+<meta name="description" content="回声工坊：M：把跑团日志变成有画面的视频。五种模式（普通 / 专业 / AVG / 演出台 / 战斗剧本）、实时预览、时间轴、AI 与 MCP。">
 <!-- GPU 加速模式默认全程开启：首帧绘制前就挂上，避免启动时先按软件合成画一遍 -->
 <script>try{document.documentElement.dataset.gpu=localStorage.getItem('mw.gpuMode')==='0'?'0':'1';}catch(e){document.documentElement.dataset.gpu='1';}</script>
 <script>try{if(location.protocol.startsWith('http')){window.__mwEarlyBoot=fetch('/api/bootstrap',{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null);window.__mwEarlyWasm=fetch('assets/moworkshop-rules.wasm',{cache:'no-cache'}).catch(()=>null);window.__mwEarlyCatalog=fetch('/api/perf/catalog',{cache:'no-cache'}).catch(()=>null);window.__mwEarlyRules=fetch('/api/rules',{method:'POST',headers:{'Content-Type':'application/json'},body:'{"op":"catalog"}'}).catch(()=>null);}}catch(e){}</script>
@@ -589,9 +589,9 @@
 <main id="projectHome" aria-label="项目首页"><aside id="homeChangelogRail" class="cl-home-rail" aria-label="更新记录预览"></aside><div class="home-main-col">
   <section>
     <div class="home-head">
-      <img class="home-logo" src="assets/moworkshop-echo-m.png" alt="摸工坊" draggable="false">
+      <img class="home-logo" src="assets/moworkshop-echo-m.png" alt="回声工坊：M" draggable="false">
       <div>
-        <h1>摸工坊</h1>
+        <h1>回声工坊：M</h1>
         <p class="home-sub">纯视频制作工作台 · 兼容回声工坊 .rgpj（默认只读，不破坏原工程）</p>
       </div>
     </div>
@@ -606,15 +606,15 @@
   </section>
 </div>
   <footer class="home-status" aria-label="版本和语音合成状态">
-    <button type="button" id="homeUpdateStrip" class="cl-home-strip" title="查看更新记录"><span>摸工坊</span><span id="homeVersion"></span><span class="cl-strip-more">更新记录 →</span></button>
+    <button type="button" id="homeUpdateStrip" class="cl-home-strip" title="查看更新记录"><span>回声工坊：M</span><span id="homeVersion"></span><span class="cl-strip-more">更新记录 →</span></button>
     <button type="button" id="homeVoiceStatus" data-state="checking" title="重新检测本机语音合成"><span aria-live="polite">正在检测本机语音合成…</span></button>
   </footer>
 </main>
 <div id="app">
   <!-- 回声工坊风格：左侧深灰图标栏（点击委托到已有功能，不改原 JS） -->
   <nav class="echo-rail" id="echoRail" aria-label="主导航">
-    <div class="rail-logo" data-hit="#projectChip" title="摸工坊 · 工程">
-      <img class="brand-icon" src="assets/moworkshop-echo-m-small.svg" alt="摸工坊" draggable="false">
+    <div class="rail-logo" data-hit="#projectChip" title="回声工坊：M · 工程">
+      <img class="brand-icon" src="assets/moworkshop-echo-m-small.svg" alt="回声工坊：M" draggable="false">
     </div>
     <button class="rail-btn active" data-mode="normal" data-hit="#modeSwitch" title="普通模式 · 工作台">
       <span class="echo-ico" data-ico="project"></span>

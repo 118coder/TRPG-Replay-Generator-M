@@ -1,4 +1,4 @@
-/* 摸工坊 · 前端内核（状态 / API / 剧本编辑 / 撤销 / 诊断） */
+/* 回声工坊：M · 前端内核（状态 / API / 剧本编辑 / 撤销 / 诊断） */
 (function () {
   'use strict';
   const MW = (window.MW = window.MW || {});
@@ -23,7 +23,7 @@
       queue = task.catch(() => {});
       return task;
     }
-    function showOne({ title = '摸工坊', message = '', defaultValue = null, kind = 'confirm', canOverwrite = false }) {
+    function showOne({ title = '回声工坊：M', message = '', defaultValue = null, kind = 'confirm', canOverwrite = false }) {
       return new Promise((resolve) => {
         const root = host();
         const promptMode = kind === 'prompt';
@@ -1579,7 +1579,7 @@
       S.episodes=r.episodes;
       S.localBundle={name:r.name,title:r.title,path:r.path,episode:r.episode,episodes:r.episodes};
       MW.Home?.remember({name:r.name,title:r.title,kind:'local',path:r.path},r.renamedFrom);
-      if(r.detached){document.title=owner.meta.name+' · 摸工坊';MW.emit('doc');}
+      if(r.detached){document.title=owner.meta.name+' · 回声工坊：M';MW.emit('doc');}
       if(edited){S.ui.dirty=true;MW.autosave();if(!silent)MW.toast('上一次已保存，新修改还未保存','warn');return r;}
       S.ui.dirty = false;
       savedSig = docSignature(owner);

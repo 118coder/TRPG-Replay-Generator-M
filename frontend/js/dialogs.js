@@ -1,4 +1,4 @@
-/* 摸工坊 · 弹窗：导入 / 导出 / 问题 / 历史 / 设置 / AI / MCP / 工程 / 引导 */
+/* 回声工坊：M · 弹窗：导入 / 导出 / 问题 / 历史 / 设置 / AI / MCP / 工程 / 引导 */
 (function () {
   'use strict';
   const MW = window.MW;
@@ -148,7 +148,7 @@
     const def = fileName(picked || cur.path || MW.Atelier?.pref('lastRgpj','') || '');
     const episodes = picked?[]:MW.S.episodes || [];
     open({
-      title: '打开工程文件', eyebrow: '摸工坊 · .emprojects / 回声工坊 · .rgpj', size: 'wide',
+      title: '打开工程文件', eyebrow: '回声工坊：M · .emprojects / 回声工坊 · .rgpj', size: 'wide',
       sub: '两种工程都支持，按文件内容自动识别。读取剧本、媒体、角色表与立绘路径；只读原文件。',
       body: `
         <div class="field"><label>工程文件路径（.emprojects / .rgpj）</label>
@@ -1137,7 +1137,7 @@
                 <button class="btn small ghost" id="aiPresetBailian" type="button" title="填入阿里云百炼兼容地址与 deepseek-v4.1-flash-1214，需自行粘贴 API Key">填入阿里云百炼</button>
                 <span class="form-note" id="aiTestOut" role="status"></span>
               </div>
-              <div class="form-note">配置只保存在本机浏览器存储；API Key 只随请求经本机服务发送到你填写的接口，不经过摸工坊服务器，也不写入工程或日志。AI 支持直接插入、替换润色与删除行，应用前会展示改动 Diff 且随时可 Ctrl+Z 撤销；未配置、停用或调用失败时自动使用离线规则。</div>
+              <div class="form-note">配置只保存在本机浏览器存储；API Key 只随请求经本机服务发送到你填写的接口，不经过回声工坊：M 服务器，也不写入工程或日志。AI 支持直接插入、替换润色与删除行，应用前会展示改动 Diff 且随时可 Ctrl+Z 撤销；未配置、停用或调用失败时自动使用离线规则。</div>
             </div>
           </div>
           <div class="settings-pane" data-pane="voice">${MW.Preferences.voicePaneHTML()}</div>
@@ -1161,8 +1161,8 @@
             <div class="form-note">外部工具编辑的是工程快照，不会自动改动当前窗口。保留修改请保存为副本，再打开核对。</div>
           </div>
           <div class="settings-pane" data-pane="about">
-            <div class="welcome-hero" style="padding:6px 0 0"><div class="mark"><img class="brand-icon" src="assets/moworkshop-echo-m.png" alt="摸工坊" draggable="false"></div>
-              <h2>摸工坊</h2><p>跑团 Replay 工作台 · ${esc(MW.PRODUCT_VERSION)}<br>Rust 内核 · 四种工作模式 · 兼容回声工坊 .rgl / .rgpj</p></div>
+            <div class="welcome-hero" style="padding:6px 0 0"><div class="mark"><img class="brand-icon" src="assets/moworkshop-echo-m.png" alt="回声工坊：M" draggable="false"></div>
+              <h2>回声工坊：M</h2><p>跑团 Replay 工作台 · ${esc(MW.PRODUCT_VERSION)}<br>Rust 内核 · 五种工作模式 · 兼容回声工坊 .rgl / .rgpj</p></div>
             <div class="setting-actions" style="justify-content:center;margin-top:12px"><button class="btn small" type="button" data-open-preview="1">UI 样式预览与导出模式</button>
               <button class="btn small" type="button" id="aboutLogs">运行日志与导出日志</button>
               <button class="btn small primary" type="button" id="aboutCheckUpdate">检查更新</button></div>
@@ -1504,7 +1504,7 @@
         }
         items.push({ sep: true });
         if (document.body.dataset.changelog === '1') items.push({ label: '返回首页', kbd: 'Esc', icon: 'exit', action: () => MW.Features?.Changelog?.close?.() });
-        else items.push({ label: '返回摸工坊', kbd: 'Esc', icon: 'exit', action: () => MW.Guide?.close?.() });
+        else items.push({ label: '返回回声工坊：M', kbd: 'Esc', icon: 'exit', action: () => MW.Guide?.close?.() });
         showContext(x, y, items);
         return;
       }

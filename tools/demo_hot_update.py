@@ -26,7 +26,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCAL_FRONTEND = ROOT / 'frontend'
-REPO = '118coder/moworkshop-tauri'
+REPO = '118coder/echo-workshop-m'
 API = 'https://api.github.com'
 WORKFLOW_PATH = '.github/workflows/frontend-hot.yml'
 ARTIFACT_NAME = 'MoWorkshop-Frontend'
@@ -165,7 +165,7 @@ def main():
     action = '将' if args.dry_run else '已'
     print(f'{action}同步 frontend → {dst_dir}')
     print(f'{action}更新 {copied} 个文件，{action}删除 {removed} 个旧文件，未变化 {skipped} 个')
-    print('现在重启演示目录里的摸工坊 EXE 即可看到效果（单文件版会优先读同目录 frontend/）。')
+    print('现在重启演示目录里的回声工坊：M EXE 即可看到效果（单文件版会优先读同目录 frontend/）。')
 
 
 if __name__ == '__main__':

@@ -52,11 +52,24 @@ body[data-home] #projectHome{--home-status-height:28px;bottom:var(--home-status-
 /* 分类标签 & 当前版本小标 */
 .cl-now{padding:0 5px;border:1px solid color-mix(in srgb,var(--ok) 36%,transparent);border-radius:var(--r-1);background:var(--ok-soft);color:var(--ok-ink);font-size:10.5px;font-style:normal;font-weight:700;line-height:1.5}
 .cl-cat{flex:none;padding:1px 5px;border-radius:var(--r-1);background:var(--bg-sunken);color:var(--fg-2);font-size:10.5px;font-weight:600;line-height:1.4;white-space:nowrap}
+.cl-cat[data-cat=summary]{background:var(--accent-soft);color:var(--accent-ink);border:1px solid var(--accent-line)}
 .cl-cat[data-cat=feature]{background:var(--info-soft);color:var(--info-ink)}
 .cl-cat[data-cat=fix]{background:var(--danger-soft);color:var(--danger-ink)}
 .cl-cat[data-cat=optimize]{background:var(--warn-soft);color:var(--warn-ink)}
 .cl-cat[data-cat=docs]{background:var(--ok-soft);color:var(--ok-ink)}
 .cl-cat-lg{padding:2px 8px;font-size:11.5px}
+.cl-row.is-overview{font-weight:700;color:var(--fg-1);background:color-mix(in srgb,var(--accent-soft) 45%,transparent)}
+.cl-row.is-sub{margin-left:10px;width:calc(100% - 10px);border-left:2px solid var(--line-2);border-radius:0 var(--r-2) var(--r-2) 0}
+.cl-row.is-sub.active{border-left-color:var(--accent)}
+.cl-parent-link{display:inline-flex;align-items:center;gap:4px;margin-bottom:10px;padding:3px 9px;border:1px solid var(--accent-line);border-radius:var(--r-pill);background:var(--accent-soft);color:var(--accent-ink);font:inherit;font-size:12px;font-weight:600;cursor:pointer}
+.cl-parent-link:hover{background:var(--accent);color:var(--fg-on-accent)}
+.cl-sub-panel{margin-top:26px}
+.cl-sub-grid{display:flex;flex-direction:column;gap:7px}
+.cl-sub-card{display:flex;align-items:center;gap:9px;width:100%;padding:9px 12px;border:1px solid var(--line-1);border-radius:var(--r-2);background:var(--bg-sunken);color:var(--fg-1);font:inherit;font-size:13px;text-align:left;cursor:pointer;transition:border-color var(--dur-fast) var(--ease-out),background var(--dur-fast) var(--ease-out)}
+.cl-sub-card:hover{border-color:var(--accent-line);background:var(--accent-soft);color:var(--accent-ink)}
+.cl-sub-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.cl-sub-arrow{flex:none;color:var(--fg-3);font-size:12px}
+.cl-sub-card:hover .cl-sub-arrow{color:var(--accent-ink)}
 /* 独立双栏更新公告视图（对照图一布局，完全融合摸工坊主题色） */
 .cl-view{position:fixed;inset:0;z-index:calc(var(--z-modal) - 1);display:flex;background:var(--bg-surface);color:var(--fg-1);user-select:text;-webkit-user-select:text}
 .cl-app{display:flex;flex-direction:column;width:100%;height:100%;min-width:0;min-height:0;background:var(--bg-surface)}

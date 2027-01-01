@@ -1,4 +1,4 @@
-# Windows PowerShell 5.1. Only called for a verified plan staged next to the portable app.
+﻿# Windows PowerShell 5.1. Only called for a verified plan staged next to the portable app.
 param([int]$HostPid, [switch]$NoRestart)
 $ErrorActionPreference = 'Stop'
 $work = [IO.Path]::GetFullPath($PSScriptRoot)
@@ -72,12 +72,12 @@ try {
     }
     if ($restored) {
         [IO.File]::WriteAllText((Join-Path $work 'complete'), 'rolled back')
-        $message = '已保留原版本。请关闭其他摸工坊窗口后重试。' + $message
+        $message = '已保留原版本。请关闭其他回声工坊：M 窗口后重试。' + $message
     } else {
         $message = "还原未完成，请保留备份目录 $backup 。" + $message
     }
     [IO.File]::WriteAllText((Join-Path $work 'error.txt'), $message)
-    if (!$NoRestart) { Add-Type -AssemblyName System.Windows.Forms; [void][Windows.Forms.MessageBox]::Show($message,'摸工坊更新失败') }
+    if (!$NoRestart) { Add-Type -AssemblyName System.Windows.Forms; [void][Windows.Forms.MessageBox]::Show($message,'回声工坊：M 更新失败') }
     if (!$restored) { throw $message }
 } finally {
     if ($gate) { $gate.Dispose() }

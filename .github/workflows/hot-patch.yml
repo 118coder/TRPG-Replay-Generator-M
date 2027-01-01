@@ -1,0 +1,56 @@
+name: Hot Patch Sync (热更新补丁分发)
+
+# 目标：主仓库每次发版后 3 小时内自动生成可更新的热补丁，并推送到公开补丁仓库
+# 118coder/echo-workshop-m-patches（仅保留最近 10 次补丁）。
+# - release published/edited：发版后立即触发（通常几分钟内完成）
+# - schedule 每 2 小时巡检一次：兜底捕获遗漏或失败的补丁生成，确保 ≤ 3 小时 SLA
+# - workflow_dispatch：支持随时手动触发
+on:
+  release:
+    types: [published, edited]
+  schedule:
+    - cron: '17 */2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hot-patch-sync
+  cancel-in-progress: false
+
+env:
+  PYTHONUTF8: '1'
+  PYTHONDONTWRITEBYTECODE: '1'
+
+jobs:
+  publish-patch:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: 检查跨仓库补丁发布密钥
+        id: guard
+        shell: pwsh
+        env:
+          HAS_TOKEN: ${{ secrets.PATCH_REPO_TOKEN != '' }}
+        run: |
+          if ($env:HAS_TOKEN -ne 'true') {
+            Write-Warning "未配置 PATCH_REPO_TOKEN Secret，无法写入公开补丁仓库 echo-workshop-m-patches。请在主仓库 Settings → Secrets and variables → Actions 中添加 PATCH_REPO_TOKEN。"
+            "ready=false" >> $env:GITHUB_OUTPUT
+          } else {
+            "ready=true" >> $env:GITHUB_OUTPUT
+          }
+
+      - name: 校验补丁脚本与契约
+        if: steps.guard.outputs.ready == 'true'
+        run: python -B tools/test_demo_patch.py
+
+      - name: 生成并分发增量热补丁（仅保留最近 10 次）
+        if: steps.guard.outputs.ready == 'true'
+        env:
+          PATCH_REPO_TOKEN: ${{ secrets.PATCH_REPO_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python -B tools/publish_hot_patch.py --sync

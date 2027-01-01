@@ -1,4 +1,4 @@
-/* 摸工坊 · 检查更新（非模态浮窗）
+/* 回声工坊：M · 检查更新（非模态浮窗）
  * 只在 Tauri 桌面宿主启用；浏览器预览静默跳过。
  * 依赖宿主命令：update_check / update_install / update_quit / update_state。
  */

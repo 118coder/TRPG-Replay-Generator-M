@@ -1,144 +1,101 @@
-# 摸工坊 MoWorkshop
+# 回声工坊：M（Echo Workshop: M）
 
-跑团 / TRPG Replay 视频制作工作台。技术栈：**Rust workspace + 原生静态前端 + Tauri 2 桌面宿主**；同一内核同时支撑本地 HTTP 服务、CLI、MCP 与离线出片。
+> 面向跑团 / TRPG Replay 创作者的本地视频制作工作台 · **Rust 内核 + 原生静态前端 + Tauri 2 桌面宿主**
 
-- 许可：GPL-3.0-or-later
-- 定位：**纯视频制作软件**（跑团 / 对话视频制作与出片，不做互动游戏引擎；永久不做分支节点图或 Ren'Py 双向导出）
-- 优先对象：**回声工坊老用户**（打开 `.rgpj` 默认只读，显式写回才改原文件；默认 `echo` 皮肤）
-- 兼容：回声工坊 `.rgpj` / `.rgl` / MediaDef / CharTable，以及摸工坊便携单文件 `.emprojects`（`EMPROJ3`：CRC-32 + gzip + 素材清单四级自动重链）
-- 版本为 **`0.2.1`**。Demo 阶段只发布便携版。首次使用请完整解压 ZIP，运行 `MoWorkshop-portable.exe`。以后在「设置 → 关于 → 检查更新」看补丁编号和下载大小，保存好工程和草稿后再更新。旧单文件版用户请保留原目录，先解压新版到新文件夹。详见 [Demo 更新流程](docs/云端流程.md)。
+[![Version](https://img.shields.io/badge/version-0.2.1-0f766e.svg)](https://github.com/118coder/echo-workshop-m/releases)
+[![Patches](https://img.shields.io/badge/hot%20patches-latest%2010-2563eb.svg)](https://github.com/118coder/echo-workshop-m-patches)
+[![License](https://img.shields.io/badge/license-GPL--3.0--or--later-64748b.svg)](https://www.gnu.org/licenses/gpl-3.0.html)
 
-## 一、它能做什么
+**回声工坊：M**（原「摸工坊 MoWorkshop」）是一款纯视频制作工具，兼容回声工坊 `.rgpj` / `.rgl` 工程（默认只读、显式写回先备份），同时提供多轨时间轴、AVG 卡片工作台、AE 风格演出台、战斗剧本排演与离线逐帧出片能力。
 
-1. **直接打开回声工坊工程**：读取 `.rgpj`，导入 media / 角色表 / 全部剧集，并还原背景、立绘、整图对话框、气泡、语音、BGM、音效、移动与镜头。
-2. **四种工作模式**（快捷键 `1/2/3/4`，切换时保留预览状态；普通 / 专业 / AVG 各自记住停留的那一句和时间帧，切回来还在原地）
-   - **普通**：回声工坊风格工作台（舞台 + 台词卡 + 时间轴 + 媒体/角色/剧本页签）；素材选择走**内置零延迟资源管理器**（快速访问/路径栏/按素材类型筛选/搜索/多选/图片音频预览/键盘操作，也保留系统选择框按钮），媒体库可按素材类型下拉快速筛选；音频页底部保留【音效】【背景音乐】【音效魔术师】，音频属性“音效魔术师→用途”默认【不定义】并按素材记录用途草稿，支持 MP3/WAV/FLAC/OGG/M4A/M4B/AAC/OPUS/WMA/AIFF/AIF 等音频格式；角色差分页对齐回声工坊（列表式差分、绿色标题条、角色/媒体/语音/自定义分组、底部【角色差分】、完整右键菜单）。
-   - **专业**：多轨道时间轴 + 细参数检查器 + 专业画布编辑（坐标可视化、吸附、多选组合变换、图层锁定、副屏工作区）；时间轴音效块按音频实际长度铺开；剧本卡片直接列出本句音效的名称和时长（最多 3 条）；右键「定位剧本位置」直接落到源码并高亮整句（AVG 落到 AVG 自己的源码）；专业素材库可以把窗口外的文件直接拖进对应文件夹（拖错类型会提示「…是音频文件夹，不接收图片」），素材右键可重命名 / 删除；预览倍速最高 3×。
-   - **AVG**：章节 → Fragment → Block 剧本工作台，含多视图、Tab 插入、试播与调试运行；卡片与专业模式共用 `MW.ScriptCard`（正文富文本、左侧分类小图标、内联编辑、统一右键菜单），支持多选后“预览播放所选 N 张”、试播从选中卡片开始、双击已选中卡片取消选中与播放跟随。（素材库支持分类/分组折叠与双列网格；播放时剧本卡片显示当前句进度条）
-   - **演出台**：唯一主界面为容器首页（实体/系统容器与模板）+ AE 风格合成编辑（顶菜单栏、三级级联右键、效果预设树、用户动画预设、双层时间尺、工作区 `B/N`、双模速度/值曲线）+ 我的模板独立页；单句快捷效果已收口为专业模式下的「快捷单句演出条」，不再并列第二套旧舞台视图。内置 42 个预设 + 11 个 `<compose>` 演出模板（标注「内置」，只读可复制，不污染用户预设）；加效果时可打开【结尾还原】。
-3. **所见即所得**：改台词、换立绘、拖气泡、调时长，舞台与时间轴实时刷新；顶栏工程胶囊只显示剧本名（不带 `.rgl`/`.rgpj` 后缀）。
-4. **声音指令与多语言**：音效魔术/节奏音/音效预设同时支持英文原生语法（`<global:beat=名 every=3 first=3 mode=replace>`、`<global:soundmagic=名 mix=90 pitch=0 echo=8>`、`<soundpreset:…>`、行内 `<beat=…>`/`<soundmagic=…>`）与简中/繁中/日/韩五语言互译，原有中文写法继续兼容；内置预设/节奏音/组合名也支持英文与繁/日/韩别名（`robot/forest/…`，用户素材名保持原样）；编辑器 Tab 支持未闭合标签自动补全与 `每`（每隔几句响一次）/`首`（周期第几句先响）/`模式`（替换=只播节奏、叠加=保留原录音再叠加、空白=保留原录音只补无声句）的参数释义，并覆盖注释型/行内声音指令及镜头、粒子、幕布、转场、立绘动作、天气、道具等扩展标签。互动指令支持 `flip/exit/normal/turn2` 等别名与 `seat_system` 席位制设置，参数化方法 `DG45/shake10` 及气泡内嵌方法均可五语言互译。
-5. **演出效果**：天气、镜头（推近/平移/震屏）、调色、暗角、闪白、故障、骰子与血量、标题、道具、字幕、转场与图层顺序；内置 42 个演出预设 + 11 个可套用的 `<compose>` 演出模板（立绘跌倒/入场横移退场/聚集登场/切片特写/受击表情/背景推拉震动/三行屏幕文字等，参数均来自公开播放器行为整理）。第 122–153 轮已扩充为：**60 个 WebGL2 着色器滤镜（含软件回退与 22 组一键组合）、28 款 Rust/WASM 3D LUT（可视化分类图库 + 收藏星标 + 实时 RGB/亮度直方图与自动色阶 Scope + DaVinci 式 ColorLab 三向色轮工作台 / 矢量示波器 / A/B 分屏对比 / 自动白平衡 / CDL 33³ `.cube` 导出）、FX Console 8 类筛选条、28 款程序化跑团背景、36 种转场、39 种粒子、20 种瞬时特效、18 种氛围预设、12 种剧场幕布、20 种立绘动作，以及 22 款跑团变声预设与 18 款节奏音（五语同步）**；并完成**冷启动与运行期性能引擎**（运行期虚拟打包、RAM 缓存 + 强 `ETag`/`304`、`wasm-release` 体积优化 `-28.8%`、`<head>` 并行预取与 WASM 流式编译、演出目录预序列化 `OnceLock` + `ETag`/`304`、惰性 GPU 探测、AVG 去双渲染与画布复用、舞台/工作台/素材库/编辑器防重排、单共享 WebGL2 上下文 + 按模式 GLSL 分支切片编译；热启动 `dcl=85–129ms`、`ready=131–181ms`、总传输仅 `0.02 MB`）。
-6. **容量上限**：同屏最多 **10 个角色**（`Am1`–`Am10`）；**常驻立绘 / 常驻气泡各最多 8 个**同时在线（`AmS1`–`AmS8`、`BbS1`–`BbS8`）。超出分别报 `E_CHAR_MAX` / `E_AMS_MAX` / `E_BBS_MAX`。
-7. **离线出片与导出**：
-   - 整集或选段长片：**MP4**（H.264 + AAC，混入配音/音效/音乐）、**原视频 + MP4 黑白蒙版双导出**（按图层/逐槽位导出白色剪影，一次同时输出原视频与蒙版两个视频，体积远小于 ProRes 4444 MOV，界面已用它替代透明 MOV；旧 CLI/API 的 `format=mov` 仅留兼容）、**PNG 单帧**、独立音频（MP3/WAV）、外置 **SRT**；黑白蒙版与透明 Alpha 轨支持组级/逐槽位勾选，背景默认不勾选。
-   - 导出路径默认是**工程项目本目录**，可自定义完整绝对路径、点「浏览…」选文件夹或一键恢复默认。
-   - 渲染算法可选**回声工坊原生算法**或 **Voukoder 渲染（专业编码）**（H.264 / H.265 现代预设，HEVC 10bit）；勾选 **GPU 高速渲染** 时运行时探测 NVENC/QSV/AMF 自动选可用显卡，不可用自动回退软编码。
-   - 导出弹窗保留：**视频**、**PR 工程 XML**、**回声工坊工程**、**摸工坊工程**、**工程打包（含素材）**；**字幕 SRT 不再单独占卡片**，改为在「视频」或「PR 工程 XML」下方勾选「同时导出字幕 SRT」一并导出。
-   - 右键剧本/卡片「预览第 N 行画面」会自动播放本句台词（有录音播录音，无录音用系统朗读兜底），关闭预览即停；左侧剧本工具栏已移除试听当前台词、配音台、插入指令三个图标（指令插入继续用 Tab 键）。音源选择弹窗按回声工坊布局重做（页签/参数行/测试文本/四等宽按钮）。
-   - 另有 10 秒快速录制（MP4/WebM）作为预览，不是长片方案。
-8. **AI 与自动化**：中文 AI 助手；**31 个 MCP 工具**（以最新 `moworkshop.exe tools` 实际输出为准）；CLI 支持校验/编译/导出/离线出片/素材找回/智能建项/MCP 转发。
+- 🏠 主仓库：[118coder/echo-workshop-m](https://github.com/118coder/echo-workshop-m)（正式版本发布 / 完整便携包）
+- ⚡ 热更新补丁仓库：[118coder/echo-workshop-m-patches](https://github.com/118coder/echo-workshop-m-patches)（**仅保留最近 10 次补丁**，发版后 3 小时内自动生成并推送）
+- 📦 当前版本：**`0.2.1`**（Demo 阶段仅发布免安装便携版）
 
-## 二、运行
+---
 
-### 方式 A：桌面版（推荐，双击即用）
+## 界面展示
 
-下载最新版便携 ZIP 解压整个目录，或运行 NSIS 安装包，双击：
+| 首页与多入口 | 五大模式实时切换 |
+| :---: | :---: |
+| ![回声工坊：M 首页](frontend/guide/zh-CN/assets/normal/home-overview.png) | ![五大模式切换演示](frontend/guide/zh-CN/assets/start/modes-switch-demo.webp) |
+
+| 普通模式（兼容回声工坊习惯） | 专业模式（多轨时间轴与画布编辑） |
+| :---: | :---: |
+| ![普通模式工作台](frontend/guide/zh-CN/assets/normal/overview-1280.png) | ![专业模式工作台](frontend/guide/zh-CN/assets/pro/overview-1280.png) |
+
+| AVG 模式（片段与卡片工作台） | 演出台（AE 化时间轴 & 录制关键帧） |
+| :---: | :---: |
+| ![AVG 模式](frontend/guide/zh-CN/assets/avg/overview-1280.png) | ![演出台录制关键帧](frontend/guide/zh-CN/assets/stage/record-keyframes-timeline.png) |
+
+| 战斗剧本（多机位与手操回合） | 离线使用手册与动图灯箱 |
+| :---: | :---: |
+| ![战斗剧本越肩视角](frontend/guide/zh-CN/assets/stage/battle-camera.png) | ![使用手册动态演示](frontend/guide/zh-CN/assets/start/guide-features-demo.webp) |
+
+---
+
+## 核心特点
+
+- **无缝兼容回声工坊**：直接打开 `.rgpj` / `.rgl` / MediaDef / CharTable；打开原工程默认只读，日常保存写入单文件便携容器 `.emprojects`（`EMPROJ3`：CRC-32 校验 + gzip + 四级素材自动重链）。
+- **五种协同工作模式**（快捷键 `1–5`）：普通 / 专业 / AVG / 演出台 / 战斗剧本，切换保留播放位置与撤销栈，剧本是唯一事实来源。
+- **AE 风格演出台 & 录制关键帧**：双层时间尺、逐属性展开关键帧、调整图层、FX Console 快搜；直接拖动立绘自动录制并精简关键帧。
+- **丰富效果与动态立绘**：内置 60 个 WebGL2 着色器滤镜、28 款 3D LUT、36 种转场、39 种粒子、28 款程序化背景、Spine 3.7–4.3 与 Live2D 立绘，支持同屏最多 **10 个角色** + 常驻立绘/气泡各 **8 槽位**。
+- **声音与多语言指令**：支持阿里云云端语音配置试听、22 款跑团变声预设与 18 款节奏音；指令支持原生英文及简中 / 繁中 / 日 / 韩五语互译与 Tab 补全。
+- **离线逐帧出片**：内置 FFmpeg / ffprobe，支持整集或选段 MP4、原视频 + 黑白蒙版双导出、PNG 单帧、音频与 SRT 字幕，支持 Voukoder 专业预设与 GPU 硬编自动探测回退。
+- **自动化与 AI**：31 个 MCP 工具 + CLI（校验 / 编译 / 出片 / 素材找回 / 智能建项），支持自定义兼容 API 与离线规则兜底。
+- **独立热更新补丁**：每次主仓库发版后 3 小时内自动编译生成增量热补丁并分发至 [echo-workshop-m-patches](https://github.com/118coder/echo-workshop-m-patches)（滚动保留最近 10 次补丁）。
+
+---
+
+## 快速开始
+
+1. 前往 [Releases](https://github.com/118coder/echo-workshop-m/releases/latest) 下载最新的 `MoWorkshop-<版本>-portable.zip` 并**完整解压**到新文件夹。
+2. 双击运行目录内的 `MoWorkshop-portable.exe`（需系统已安装 WebView2，勿单独移动 EXE）。
+3. 后续更新请在软件内打开 **「设置 → 关于 → 检查更新」**，自动匹配最小补丁下载校验并重启替换。
+
+> 不要把补丁 ZIP 手动解压覆盖到程序目录，也不要删除 `frontend/.mw-version.json`。
+
+---
+
+## 热更新架构
 
 ```
-摸工坊.exe
+主仓库 (echo-workshop-m) 发版
+  └─ release published / 每 2 小时兜底巡检 (.github/workflows/hot-patch.yml)
+       └─ 计算文件 SHA-256 差异，生成增量热补丁 ZIP
+            └─ 推送到公开补丁仓库 (echo-workshop-m-patches)
+                 ├─ 仅保留最近 10 个补丁 Release 与 Tag（超出自动清理）
+                 └─ 刷新 update-manifest.json 与 README 索引
 ```
 
-- 桌面宿主为 **Tauri 2**（源码在 `src-tauri/`），运行时读取同目录的 `frontend/` 与内置 `ffmpeg.exe`/`ffprobe.exe`，需要系统安装 WebView2；请勿单独移动 `摸工坊.exe`。关闭窗口即退出。
-- 当前最新规划与 Demo `0.2.0` 验收标准见 [docs/Demo稳定版总策划案-20261225.md](docs/Demo稳定版总策划案-20261225.md)。
-- 旧的“Rust 服务 + 系统 Edge 应用窗口”兼容入口（`crates/desktop`）仅保留历史脚本兼容，不在用户指引中作为主入口。
+- 桌面端更新器优先从 `echo-workshop-m-patches` 拉取清单与增量补丁，完整便携包回退下载指向 `echo-workshop-m` 主仓库。
+- 详见 [docs/云端流程.md](docs/云端流程.md)。
 
-### 方式 B：开发/调试（浏览器模式）
+---
 
-使用最新云端便携包或自行构建的 `moworkshop-server.exe`，不要混用旧版服务与新版前端：
+## 从源码构建
 
-```bat
-:: 启动服务并自动打开工程（端口可自行改）
-moworkshop-server.exe --port 8799 ^
-  --open "<你的工程>.rgpj" ^
-  --frontend "E:\网页小工具\摸工坊\frontend" ^
-  --projects "E:\网页小工具\摸工坊\projects"
-```
+```powershell
+# 路径含中文时先指定纯 ASCII Cargo 目标目录
+$env:CARGO_TARGET_DIR = "E:\moworkshop-build\target"
 
-浏览器打开 `http://127.0.0.1:8799/` 即可。测试脚本默认也会用 `tools/release_paths.py` 自动选最新的 `bin/摸工坊-*` 发布目录（`MW_TEST_SERVER` / `MW_TEST_FRONTEND` 可覆盖）。
-
-## 三、从源码构建与校验
-
-```bat
-:: 路径含中文时，先指定纯 ASCII 的 Cargo 目标目录
-set CARGO_TARGET_DIR=E:\moworkshop-build\target
-
-:: 原生服务 + CLI + 兼容入口（根 workspace）
+# 原生服务 + CLI + 兼容启动器
 cargo build --release -p moworkshop-server -p moworkshop-cli -p moworkshop-desktop
 
-:: 浏览器共享规则 WASM（写入 frontend/assets/moworkshop-rules.wasm）
-py -3 tools/build_rules.py
+# 浏览器共享规则 WASM
+py -3 -B tools/build_rules.py
 
-:: Tauri 2 桌面宿主（独立 workspace，需 MSVC/Windows 工具链；本机 GNU 工具链请走云端构建）
+# Tauri 2 桌面宿主（建议在 Windows MSVC / GitHub Actions 构建）
 cargo build --release --manifest-path src-tauri\Cargo.toml
 ```
 
-- 根 workspace 产物：`%CARGO_TARGET_DIR%\release\moworkshop-server.exe`、`moworkshop.exe`、`moworkshop-desktop.exe`。
-- 桌面安装包（MSI/NSIS/绿色版）由 GitHub Actions 云端 MSVC 编译，流程见 [docs/云端流程.md](docs/云端流程.md)。
-- 快速静态门禁：`py -3 -B tools/check.py --no-clippy --no-tests`；完整门禁：`py -3 tools/check.py`；实时浏览器回归：`py -3 tools/check.py --live`。
+常用门禁：`py -3 -B tools/check.py --no-clippy --no-tests` · `py -3 -B tools/test_demo_patch.py` · `py -3 -B tools/test_guide_content.py`
 
-## 四、CLI
+---
 
-```bat
-moworkshop.exe serve  [目录] [--port 8787] [--frontend 前端] [--projects 工程目录] [--open 工程.rgpj]
-moworkshop.exe validate <工程> [--episode 集名] [--json]
-moworkshop.exe compile  <工程> [--episode 集名] [--out timeline.json]
-moworkshop.exe export   <工程> --format rgl|rgl-echo|srt|csv|json|manifest|xml [--compat] [--out 文件]
-moworkshop.exe render   <工程> [--episode 集名] [--projects 输出根目录] [--args JSON或@文件]
-                          :: 默认预检；传 generate:true 才出片（format: mp4|matte|mov|audio|png；outDir/renderer/vkCodec/vkPreset/hwaccels）
-moworkshop.exe relink   <工程> [--media-root 素材目录] [--args JSON或@文件] [--copy 新副本名]
-moworkshop.exe smart    <UTF-8 稿件> --projects 目录 --args '{"name":"试映"}' [--template-file main.rgint]
-moworkshop.exe state | call <工具名> | tools | mcp [--project 工程] [--episode 集名] [--projects 副本目录]
-moworkshop.exe episodes <工程.rgpj> | catalog | new <名称> | import-log <文件>
-```
+## 文档与许可
 
-`tools` 返回可机器读取的工具契约、字段类型、枚举与上下限；行号从 1 起、帧从 0 起、时间区间含起点不含终点。完整说明见 [docs/API.md](docs/API.md)。
-
-## 五、MCP
-
-- HTTP 入口：`POST http://127.0.0.1:<port>/api/mcp`（JSON-RPC 2.0）；工具清单：`GET /api/mcp/tools`。
-- 默认 stdio：`moworkshop.exe mcp [--project 工程] [--episode 集名] [--projects 副本目录]`；接入已有服务：`moworkshop.exe mcp --url http://127.0.0.1:8799`。
-- 当前 **31 个工具**（以 `moworkshop.exe tools` / `tools/list` 为准）：状态与读取、单行编辑与覆盖层、编译校验、配音计划与合成、离线出片、素材找回、角色总表批改、智能建项与工程库、`moworkshop_media_semantics` 等。工具分组与参数示例见 [docs/API.md](docs/API.md) 第 6 节。
-
-## 六、目录结构
-
-```
-E:\网页小工具\摸工坊\
-├─ bin\                   发布产物（或云端交付 zip 解压目录）
-├─ crates\
-│  ├─ kernel\             解析 / 编译 / 时间轴 / 导出 / .rgpj 导入（moworkshop-kernel）
-│  ├─ server\             HTTP API + MCP + 离线出片 + 助手（moworkshop-server）
-│  ├─ cli\                命令行（moworkshop）
-│  ├─ desktop\            旧桌面兼容入口（moworkshop-desktop）
-│  └─ rules-wasm\         浏览器共享规则 WASM（与原生 rules 同源）
-├─ src-tauri\             Tauri 2 桌面宿主（独立 workspace）
-├─ frontend\              纯静态原生前端（index.html / movie.html / css / js，无打包器）
-├─ tests\frontend\        前端纯领域 Node 回归
-├─ tools\                 校验门禁 / 无头浏览器回归 / 发布与云端脚本
-├─ skills\                维护技能源（moworkshop-maintenance，可镜像到 ~/.agents/skills）
-├─ docs\                  文档入口（README / API / architecture / FILE_MAP / testing / modules）
-├─ projects\              摸工坊工程库（默认保存为 <工程名>.emprojects 单文件）
-└─ 回声工坊源码参考\       只读参考，不修改
-```
-
-## 七、重要边界（当前版本）
-
-- **`.rgpj` 默认只读**：打开旧 `.rgpj` 后普通保存写入 `projects/<工程名>.emprojects` 便携单文件（`EMPROJ3`：CRC-32 双层校验 + gzip + `assetManifest` 四级自动重链，透明兼容旧版 v1/v2），不会按集拆成多份，也不覆盖原 `.rgpj`；详见 [docs/EMPROJ3单文件便携架构.md](docs/EMPROJ3单文件便携架构.md)。只有显式调用 `/api/rgpj/save` 才写回原路径，写前备份到同级 `backup`，`createOnly` 防覆盖同名剧集。
-- **原工程素材只读**：不复制、不改名、不移动；打包/另存副本按需处理引用，素材找回只写副本。
-- **离线出片已完整实现**：`/api/movie` + `moworkshop render` 支持整集/选段长片渲染、原视频 + MP4 黑白蒙版双导出（按图层/逐槽位，默认不画背景；界面已用它替代透明 MOV，`format=mov` 仅留兼容）、Voukoder 风格 H.264/H.265 专业编码预设、GPU 高速渲染自动探测回退与自定义导出路径（默认工程项目本目录）与 MP4 透明 Alpha 轨（`.alpha.mp4`）；默认使用随包内置的 FFmpeg（便携版同目录 `ffmpeg.exe` / `ffprobe.exe`，安装包在 resources，可用 `MW_FFMPEG` 覆盖，缺省才退回系统 FFmpeg），另需本机 Edge/Chrome（可用 `MW_BROWSER` 指定）。
-- **容量限制**：同屏 10 角色、常驻立绘 8、常驻气泡 8。
-- **桌面版**：主推 Tauri 2（`src-tauri\`，云端 MSVC 构建 MSI/NSIS/绿色版，运行时读外部 `frontend` 目录）；本机 GNU 工具链编不了 Tauri，不要本地硬编。
-- **前后端完全分离**：浏览器模式可直接调试；工具默认路径由 `tools/release_paths.py` 统一解析。
-- `.rgpj` 的 `<move>` 支持绝对坐标 `[x,y]`（含负数）并在后续台词中保持，直到再次移动。
-
-## 八、文档与维护入口
-
-- 文档索引：[docs/README.md](docs/README.md)
-- 接口参考：[docs/API.md](docs/API.md)
-- 架构与分层：[docs/architecture.md](docs/architecture.md)
-- 文件维护地图：[docs/FILE_MAP.md](docs/FILE_MAP.md)
-- 测试地图：[docs/testing.md](docs/testing.md)
-- 模块文档：[docs/modules/](docs/modules/)
-- 长期维护技能：[skills/moworkshop-maintenance/SKILL.md](skills/moworkshop-maintenance/SKILL.md)
-- 工具速查：[tools/README.md](tools/README.md)
-- 历史交接与验收记录：`交接文档/`
+- 文档入口：[docs/README.md](docs/README.md) · 接口参考：[docs/API.md](docs/API.md) · 架构说明：[docs/architecture.md](docs/architecture.md)
+- 云端构建与热补丁流程：[docs/云端流程.md](docs/云端流程.md)
+- 更新记录：[frontend/guide/zh-CN/changelog.json](frontend/guide/zh-CN/changelog.json)（总分结构：每版本一条总更新公告 + 若干分更新记录）
+- 开源协议：**GPL-3.0-or-later**

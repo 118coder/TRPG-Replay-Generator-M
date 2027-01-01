@@ -68,6 +68,10 @@ def fixture(work):
         assert set(z.namelist()) == {dp.EXE, 'frontend/新增.js'}
     assert sum(a['size'] for a in final['assets'][1:]) < final['assets'][0]['size']
     assert not list(dist.glob('*single*'))
+    # 验证补丁仓库 URL 与最近 10 次保留上限
+    assert dp.KEEP == 10
+    assert dp.PATCH_REPO == '118coder/echo-workshop-m-patches'
+    assert dp.REPO == '118coder/echo-workshop-m'
     print('PASS 旧清单过渡、复用、热补丁、相同内容跳过、跨版本、工程排除')
 
 

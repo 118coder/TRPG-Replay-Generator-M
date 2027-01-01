@@ -17,9 +17,9 @@ import urllib.request
 from datetime import datetime, timezone
 
 ROOT = Path(__file__).resolve().parents[1]
-REPO = '118coder/moworkshop-tauri'
+REPO = '118coder/echo-workshop-m'
 BASE = 'tauri2'
-FILES = '''Cargo.toml Cargo.lock .gitignore README.md .github/workflows/codex-windows.yml .github/workflows/ci.yml .github/workflows/build-tauri.yml .github/workflows/frontend-hot.yml
+FILES = '''Cargo.toml Cargo.lock .gitignore README.md .github/workflows/codex-windows.yml .github/workflows/ci.yml .github/workflows/build-tauri.yml .github/workflows/frontend-hot.yml .github/workflows/hot-patch.yml
 src-tauri/Cargo.toml src-tauri/Cargo.lock src-tauri/build.rs src-tauri/capabilities/default.json
 src-tauri/tauri.conf.json src-tauri/src/main.rs src-tauri/src/updater.rs src-tauri/icons/icon.ico src-tauri/icons/icon-moworkshop.ico src-tauri/resources/README.txt frontend/index.html frontend/assets/impact.webm frontend/assets/moworkshop-rules.wasm frontend/assets/moworkshop-echo-m.svg frontend/assets/moworkshop-echo-m-small.svg frontend/assets/moworkshop-echo-m.png
 frontend/assets/echo/icons/save.png frontend/assets/echo/icons/setting.png frontend/assets/echo/icons/template.png frontend/assets/echo/icons/import.png frontend/assets/echo/icons/export.png frontend/assets/echo/icons/close.png frontend/assets/echo/icons/script.png frontend/assets/echo/icons/display.png frontend/assets/echo/icons/project.png frontend/assets/echo/icons/open.png
@@ -30,7 +30,7 @@ if __package__:
     from .builtin_portraits import PORTRAITS, RETIRED, verify
 else:
     from builtin_portraits import PORTRAITS, RETIRED, verify
-FILES += ['tools/demo_patch.py', 'tools/test_demo_patch.py', 'src-tauri/src/updater/patch.rs', 'src-tauri/src/updater/tests.rs', 'src-tauri/src/updater/apply.ps1']
+FILES += ['tools/demo_patch.py', 'tools/test_demo_patch.py', 'tools/publish_hot_patch.py', 'src-tauri/src/updater/patch.rs', 'src-tauri/src/updater/tests.rs', 'src-tauri/src/updater/apply.ps1']
 FILES += list(PORTRAITS) + ['tools/builtin_portraits.py', 'tools/test_round92_layout.py','tools/test_round92_guide.py','tools/test_round92_battle.py','tools/test_round97_battle.py','tools/test_round98_battle.py','tools/test_round99_battle.py','tools/test_round101_battle.py','tools/test_round102_battle.py','tools/test_round104_battle.py','tools/test_round105_battle.py','tools/test_round106_battle.py','tools/test_round108_battle.py','tools/test_round109_recovery.py','tools/test_round111_recovery_pack.py','tools/test_round112_project_guard.py','tools/test_round113_disk_backups.py','tools/test_round116_portable_export.py','tools/test_round156_project_bundle.py','tools/test_round157_conflict_footer.py','tools/test_round92_gestures.py','tools/test_guide_content.py','tools/demo_hot_update.py']
 BUILTIN = ['src-tauri/icons/icon.ico']
 TEXT_SUFFIXES = {'.rs', '.toml', '.md', '.txt', '.js', '.mjs', '.css', '.html', '.json', '.svg', '.yml', '.yaml'}

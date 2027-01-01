@@ -11,10 +11,13 @@ use std::process::Command;
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-const LATEST: &str =
-    "https://github.com/118coder/moworkshop-tauri/releases/latest/download/update-manifest.json";
+const PATCH_LATEST: &str =
+    "https://raw.githubusercontent.com/118coder/echo-workshop-m-patches/main/update-manifest.json";
+const MAIN_LATEST: &str =
+    "https://github.com/118coder/echo-workshop-m/releases/latest/download/update-manifest.json";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
-const API: &str = "https://api.github.com/repos/118coder/moworkshop-tauri/releases";
+const PATCH_API: &str = "https://api.github.com/repos/118coder/echo-workshop-m-patches/releases";
+const MAIN_API: &str = "https://api.github.com/repos/118coder/echo-workshop-m/releases";
 static PENDING: Mutex<Option<PathBuf>> = Mutex::new(None);
 
 #[derive(Debug, Serialize, Default)]
@@ -73,38 +76,56 @@ fn client() -> Result<reqwest::blocking::Client> {
         .map_err(err)
 }
 
-fn asset_request(c: &reqwest::blocking::Client, id: u64) -> reqwest::blocking::RequestBuilder {
-    c.get(format!("{API}/assets/{id}"))
+fn asset_request(
+    c: &reqwest::blocking::Client,
+    api_base: &str,
+    id: u64,
+) -> reqwest::blocking::RequestBuilder {
+    c.get(format!("{api_base}/assets/{id}"))
         .header("Accept", "application/octet-stream")
+}
+
+fn read_manifest_from_api(
+    c: &reqwest::blocking::Client,
+    api_base: &str,
+    deadline: Duration,
+) -> Result<reqwest::blocking::Response> {
+    let rel: serde_json::Value = c
+        .get(format!("{api_base}/latest"))
+        .timeout(deadline)
+        .send()
+        .and_then(|r| r.error_for_status())
+        .and_then(|r| r.json())
+        .map_err(err)?;
+    let id = rel["assets"]
+        .as_array()
+        .and_then(|list| list.iter().find(|a| a["name"] == "update-manifest.json"))
+        .and_then(|a| a["id"].as_u64())
+        .ok_or("发行页还没有更新清单")?;
+    asset_request(c, api_base, id)
+        .timeout(deadline)
+        .send()
+        .and_then(|r| r.error_for_status())
+        .map_err(err)
 }
 
 fn fetch(c: &reqwest::blocking::Client) -> Result<Manifest> {
     let deadline = Duration::from_secs(20);
-    let read_api = || -> Result<reqwest::blocking::Response> {
-        let rel: serde_json::Value = c
-            .get(format!("{API}/latest"))
-            .timeout(deadline)
-            .send()
-            .and_then(|r| r.error_for_status())
-            .and_then(|r| r.json())
-            .map_err(err)?;
-        let id = rel["assets"]
-            .as_array()
-            .and_then(|list| list.iter().find(|a| a["name"] == "update-manifest.json"))
-            .and_then(|a| a["id"].as_u64())
-            .ok_or("发行页还没有更新清单")?;
-        asset_request(c, id)
-            .timeout(deadline)
-            .send()
-            .and_then(|r| r.error_for_status())
-            .map_err(err)
-    };
-    let resp = read_api()
+    let resp = read_manifest_from_api(c, PATCH_API, deadline)
         .or_else(|_| {
-            c.get(LATEST)
+            c.get(PATCH_LATEST)
                 .timeout(deadline)
                 .send()
                 .and_then(|r| r.error_for_status())
+                .map_err(err)
+        })
+        .or_else(|_| read_manifest_from_api(c, MAIN_API, deadline))
+        .or_else(|_| {
+            c.get(MAIN_LATEST)
+                .timeout(deadline)
+                .send()
+                .and_then(|r| r.error_for_status())
+                .map_err(err)
         })
         .map_err(|e| format!("暂时无法读取更新清单 {e}"))?;
     serde_json::from_reader(resp.take(2 * 1024 * 1024)).map_err(|e| format!("更新清单无效 {e}"))
@@ -154,9 +175,14 @@ pub fn check() -> UpdateInfo {
 }
 
 fn download(c: &reqwest::blocking::Client, a: &Asset, dst: &Path) -> Result<()> {
+    let api_base = if a.url.contains("/echo-workshop-m-patches/") {
+        PATCH_API
+    } else {
+        MAIN_API
+    };
     let direct = || c.get(&a.url).send().and_then(|r| r.error_for_status());
     let resp = match a.api_id {
-        Some(id) => asset_request(c, id)
+        Some(id) => asset_request(c, api_base, id)
             .send()
             .and_then(|r| r.error_for_status())
             .or_else(|_| direct()),

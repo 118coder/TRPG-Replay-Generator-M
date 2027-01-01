@@ -11,6 +11,7 @@
   const RAIL_KEY = 'mw.homeChangelogRail';
   const CATS = [
     { id: 'all', label: '全部' },
+    { id: 'summary', label: '版本总览' },
     { id: 'feature', label: '功能添加' },
     { id: 'fix', label: 'BUG修复' },
     { id: 'optimize', label: '体验优化' },
@@ -112,7 +113,7 @@
         if (cntEl) cntEl.textContent = `${cnt} 篇`;
         railList.innerHTML = groups.length ? groups.map(({ version: v, entries }) => `<div class="cl-group">
           <div class="cl-group-head"><b>${esc(v.version)}</b>${v.current ? '<em class="cl-now">当前</em>' : ''}<span>${esc(v.date || '')}</span></div>
-          ${entries.map(({ e, key }) => `<button type="button" class="cl-row${key === lastKey ? ' active' : ''}" data-cl-open="${esc(key)}"><span class="cl-cat" data-cat="${esc(e.category)}">${esc(CAT_LABEL[e.category] || e.category)}</span><span class="cl-row-t">${esc(e.shortTitle || v.title)}</span></button>`).join('')}
+          ${entries.map(({ e, key }) => `<button type="button" class="cl-row${e.isOverview || e.category === 'summary' ? ' is-overview' : ' is-sub'}${key === lastKey ? ' active' : ''}" data-cl-open="${esc(key)}"><span class="cl-cat" data-cat="${esc(e.category)}">${esc(CAT_LABEL[e.category] || e.category)}</span><span class="cl-row-t">${esc(e.shortTitle || v.title)}</span></button>`).join('')}
         </div>`).join('') : '<div class="cl-empty">该分类下暂无更新记录</div>';
         railList.querySelectorAll('[data-cl-open]').forEach(btn => btn.addEventListener('click', () => {
           open(btn.dataset.clOpen, { cat: railCat, scrollTop: railList.scrollTop });
@@ -194,9 +195,22 @@
         </section>`).join('')
       : '<div class="cl-empty">本篇公告中没有匹配「' + esc(query) + '」的条目。</div>';
 
+    const isOverview = !!(e.isOverview || e.category === 'summary');
+    const overviewIdx = (v.entries || []).findIndex(x => x.isOverview || x.category === 'summary');
+    const subEntries = isOverview
+      ? (v.entries || []).map((x, xi) => ({ x, xi })).filter(({ x }) => !(x.isOverview || x.category === 'summary'))
+      : [];
+    const backOverviewHtml = !isOverview && overviewIdx >= 0
+      ? `<button type="button" class="cl-parent-link" data-cl-key="${esc(v.version + ':' + overviewIdx)}">↑ 返回 ${esc(v.version)} 总更新公告</button>`
+      : '';
+    const subIndexHtml = isOverview && !q && subEntries.length
+      ? `<section class="cl-sec cl-sub-panel"><h2>本版分更新记录（${subEntries.length} 条）</h2><div class="cl-sub-grid">${subEntries.map(({ x, xi }) => `<button type="button" class="cl-sub-card" data-cl-key="${esc(v.version + ':' + xi)}"><span class="cl-cat" data-cat="${esc(x.category)}">${esc(CAT_LABEL[x.category] || x.category)}</span><span class="cl-sub-title">${esc(x.shortTitle)}</span><span class="cl-sub-arrow">查看 →</span></button>`).join('')}</div></section>`
+      : '';
+
     return {
       toc: secs.map(({ sec, si, id }) => ({ id, text: `${si + 1}. ${sec.heading}` })),
-      html: `<header class="cl-art-head">
+      html: `<header class="cl-art-head${isOverview ? ' is-overview' : ''}">
+          ${backOverviewHtml}
           <div class="cl-art-title-row">
             <div class="cl-art-title">
               <h1>${esc(v.version)} ${esc(e.shortTitle || v.title)}</h1>
@@ -214,7 +228,7 @@
           </div>
         </header>
         ${heroMediaHtml ? `<div class="cl-hero-media">${heroMediaHtml}</div>` : ''}
-        <div class="cl-art-body">${bodyHtml}</div>`
+        <div class="cl-art-body">${bodyHtml}${subIndexHtml}</div>`
     };
   }
 
@@ -325,7 +339,7 @@
       listEl.innerHTML = slice.length
         ? slice.map(({ version: v, entries }) => `<div class="cl-group">
             <div class="cl-group-head"><b>${esc(v.version)}</b>${v.current ? '<em class="cl-now">当前</em>' : ''}<span>${esc(v.date || '')}</span></div>
-            ${entries.map(({ e, key }) => `<button type="button" class="cl-row${key === curKey ? ' active' : ''}" data-cl-key="${esc(key)}"><span class="cl-cat" data-cat="${esc(e.category)}">${esc(CAT_LABEL[e.category] || e.category)}</span><span class="cl-row-t">${esc(e.shortTitle || v.title)}</span></button>`).join('')}
+            ${entries.map(({ e, key }) => `<button type="button" class="cl-row${e.isOverview || e.category === 'summary' ? ' is-overview' : ' is-sub'}${key === curKey ? ' active' : ''}" data-cl-key="${esc(key)}"><span class="cl-cat" data-cat="${esc(e.category)}">${esc(CAT_LABEL[e.category] || e.category)}</span><span class="cl-row-t">${esc(e.shortTitle || v.title)}</span></button>`).join('')}
           </div>`).join('')
         : '<div class="cl-empty">该分类下暂无更新记录</div>';
 
