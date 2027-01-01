@@ -9,6 +9,8 @@
    附带该补丁 ZIP 与最新的 update-manifest.json。
 3. 严格裁剪：仅保留最近 10 次补丁 Release 与对应 Git Tag，超出自动删除旧 Release 与 Tag。
 4. 自动更新补丁仓库 main 分支的 update-manifest.json 与 README.md（补丁索引表）。
+5. 主仓库 Release 上的 update-manifest.json 是更新器的兜底来源：其中补丁地址若仍是更名前旧地址，
+   用主仓库令牌（GITHUB_TOKEN）改写为补丁仓库地址后回写；已规范时不做任何写操作。
 
 用法：
   py -3 -B tools/publish_hot_patch.py --sync
@@ -27,7 +29,7 @@ import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 
-from demo_patch import KEEP, MANIFEST, PATCH_REPO, REPO, build_id, pack, sha256
+from demo_patch import KEEP, MANIFEST, PATCH_REPO, REPO, build_id, pack, patch_repo_asset, sha256
 
 try:
     sys.stdout.reconfigure(encoding='utf-8')
@@ -46,6 +48,41 @@ def token():
         if v:
             return v
     return ''
+
+
+def main_token():
+    """回写主仓库清单只能用主仓库自己的写权限令牌（PATCH_REPO_TOKEN 仅授权补丁仓库）。"""
+    for key in ('GITHUB_TOKEN', 'GH_TOKEN', 'GITHUB_API_TOKEN'):
+        v = os.environ.get(key, '').strip()
+        if v:
+            return v
+    return ''
+
+
+def normalize_main_manifest(main_manifest):
+    """主仓库清单是更新器的兜底来源，补丁地址同样要过更新器白名单：统一改写为补丁仓库地址。"""
+    return dict(main_manifest, assets=[
+        patch_repo_asset(a) if a.get('kind') == 'patch' else a for a in main_manifest.get('assets', [])
+    ])
+
+
+def refresh_main_manifest(main_rel, main_manifest, tok, work_dir, dry_run=False):
+    fixed = normalize_main_manifest(main_manifest)
+    if fixed == main_manifest:
+        return False
+    if dry_run:
+        print('[DRY-RUN] 主仓库清单存在旧补丁地址，将改写为补丁仓库地址。')
+        return True
+    if not tok:
+        print('缺少主仓库写权限令牌（GITHUB_TOKEN），跳过主仓库清单刷新。')
+        return False
+    out_dir = work_dir / 'main'
+    out_dir.mkdir(parents=True, exist_ok=True)
+    path = out_dir / MANIFEST
+    path.write_bytes((json.dumps(fixed, ensure_ascii=False, separators=(',', ':')) + '\n').encode('utf-8'))
+    upload_release_asset(REPO, main_rel['id'], path, tok)
+    print(f'已刷新主仓库清单的补丁地址：{build_id(fixed)}')
+    return True
 
 
 def api(path, tok='', method='GET', body=None, accept='application/vnd.github+json', raw=False):
@@ -271,6 +308,7 @@ def sync_from_main(tok, work_dir: Path, dry_run=False):
         print('主仓库最新 Release 缺少 update-manifest.json，跳过。')
         return 0
     existing = fetch_patch_manifest(tok)
+    refresh_main_manifest(main_rel, main_manifest, main_token(), work_dir, dry_run)
     main_state = (main_manifest.get('version'), int(main_manifest.get('revision', 0)), main_manifest.get('files', {}))
     cur_state = (existing.get('version'), int(existing.get('revision', 0)), existing.get('files', {}))
     if existing and main_state[0] == cur_state[0] and main_state[1] == cur_state[1] and main_state[2] == cur_state[2]:

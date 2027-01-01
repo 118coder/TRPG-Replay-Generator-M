@@ -59,6 +59,17 @@ def fixture(work):
     with zipfile.ZipFile(second[1]) as z:
         assert z.namelist() == ['frontend/index.html']
     assert not dp.build_release(art, dist, '0.2.1', '', hot, 'native-1')
+    # 沿用的历史补丁必须改写为补丁仓库地址并丢弃主仓库 api_id（更名前旧地址会被更新器白名单拒绝）
+    stale = json.loads(json.dumps(hot))
+    stale['assets'].append(dict(kind='patch', name='MoWorkshop-patch-x.zip', size=1, sha256='0' * 64, api_id=9,
+                                url='https://github.com/118coder/echo-workshop-m/releases/download/v0.2.1/MoWorkshop-patch-x.zip',
+                                base='0.2.1-r0', target='0.2.1-r1'))
+    (art / dp.EXE).write_bytes(b'again-exe')
+    r2, _ = make('0.2.1', stale)
+    carried = next(a for a in r2['assets'] if a['name'] == 'MoWorkshop-patch-x.zip')
+    assert 'api_id' not in carried
+    assert carried['url'] == f'https://github.com/{dp.PATCH_REPO}/releases/download/patch-0.2.1-r0-to-0.2.1-r1/MoWorkshop-patch-x.zip'
+    assert r2['revision'] == 2
     (work / 'hot.json').write_bytes(second[-1].read_bytes())
     (art / dp.EXE).write_bytes(b'updated-exe')
     (art / 'frontend/新增.js').write_bytes(b'new')
@@ -131,6 +142,23 @@ def check_publish(root):
             else:
                 raise AssertionError('清单上传失败应中止发布')
         api.assert_not_called()
+    # 主仓库兜底清单：补丁地址改写后才回写；已规范或无写权限时不上传
+    import publish_hot_patch as php
+    main = dict(version='0.2.1', revision=13, files={}, native='n', notes='', assets=[
+        dict(kind='portable', name='MoWorkshop-0.2.1-portable.zip', url='https://github.com/118coder/TRPG-Replay-Generator-M/releases/download/v0.2.1/MoWorkshop-0.2.1-portable.zip'),
+        dict(kind='patch', name='MoWorkshop-patch-0.2.1-r3-to-0.2.1-r4.zip', url='https://github.com/118coder/moworkshop-tauri/releases/download/v0.2.1/MoWorkshop-patch-0.2.1-r3-to-0.2.1-r4.zip', api_id=979480095, base='0.2.1-r3', target='0.2.1-r4'),
+    ])
+    assert php.normalize_main_manifest(php.normalize_main_manifest(main)) == php.normalize_main_manifest(main)
+    with patch.object(php, 'upload_release_asset') as upload:
+        assert php.refresh_main_manifest(dict(id=7), main, 'gh', root) and upload.call_count == 1
+        assert upload.call_args.args[0] == dp.REPO and upload.call_args.args[1:] == (7, root / 'main' / dp.MANIFEST, 'gh')
+        written = json.loads((root / 'main' / dp.MANIFEST).read_text('utf-8'))
+        assert written['assets'][0] == main['assets'][0]
+        assert 'api_id' not in written['assets'][1] and written['assets'][1]['url'].startswith(f'https://github.com/{dp.PATCH_REPO}/')
+        assert not php.refresh_main_manifest(dict(id=7), written, 'gh', root) and upload.call_count == 1
+        assert not php.refresh_main_manifest(dict(id=7), main, '', root) and upload.call_count == 1
+        assert php.refresh_main_manifest(dict(id=7), main, '', root, True) and upload.call_count == 1
+    print('PASS 主仓库兜底清单补丁地址归一与回写条件')
     print('PASS 模拟发布、清单顺序、临时文件切换及失败还原')
 
 

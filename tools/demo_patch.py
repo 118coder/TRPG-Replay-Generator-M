@@ -90,6 +90,12 @@ def asset(path, version, kind, repo=None, tag=None, **extra):
                 url=f'https://github.com/{target_repo}/releases/download/{target_tag}/{path.name}', **extra)
 
 
+def patch_repo_asset(a):
+    entry = {k: v for k, v in a.items() if k != 'api_id'}
+    entry['url'] = f'https://github.com/{PATCH_REPO}/releases/download/patch-{a["base"]}-to-{a["target"]}/{a["name"]}'
+    return entry
+
+
 def build_release(art, dist, version, notes, previous, native):
     files = inventory(art)
     old = previous.get('files', {})
@@ -109,7 +115,9 @@ def build_release(art, dist, version, notes, previous, native):
         patch = pack(dist / f'MoWorkshop-patch-{base}-to-{target}.zip', art, changed)
         if patch.stat().st_size < full.stat().st_size:
             uploads.append(patch)
-            history = [a for a in previous.get('assets', []) if a.get('kind') == 'patch']
+            # 沿用的历史补丁已镜像进补丁仓库：统一改写为补丁仓库地址，并丢弃主仓库的 api_id，
+            # 否则更名前的旧地址会被更新器的来源白名单拒绝。
+            history = [patch_repo_asset(a) for a in previous.get('assets', []) if a.get('kind') == 'patch']
             assets += history[-(KEEP - 1):]
             assets.append(asset(patch, version, 'patch', base=base, target=target))
             print(f'补丁 {base} → {target}，变更 {len(changed)} 份，退役 {len(old.keys() - files.keys())} 份，{patch.stat().st_size} 字节')
