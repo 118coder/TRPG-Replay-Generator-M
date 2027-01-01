@@ -140,16 +140,17 @@ input[type="text"]:focus, input[type="number"]:focus, select:focus {
 .lib-tab, .dock-tab, .insp-tab {
   border-radius: var(--r-2);
 }
+/* 面板页签：苹果分段控件——激活项是浮起的白片，不描彩边 */
 .lib-tab.active, .dock-tab.active, .insp-tab.active {
-  background: var(--accent-soft);
-  color: var(--accent-ink);
-  box-shadow: inset 0 0 0 1px var(--accent-line);
+  background: var(--bg-surface);
+  color: var(--fg-1);
+  box-shadow: var(--shadow-1);
 }
 
 /* ---------- 浮层 / 弹窗 / 菜单：Apple 毛玻璃层次 ---------- */
+/* 弹窗（sheet）用实底：正文压在模糊内容上会发糊；菜单 / 右键 / 命令面板继续用毛玻璃 */
 .modal {
-  background: var(--mac-popover);
-  backdrop-filter: blur(26px) saturate(180%);
+  background: var(--bg-raised);
   border: 1px solid var(--line-2);
   border-radius: var(--r-5);
   box-shadow: var(--shadow-3);
@@ -173,30 +174,85 @@ input[type="text"]:focus, input[type="number"]:focus, select:focus {
   color: var(--accent-ink);
 }
 
-/* ---------- 工作区 / 时间轴 / AVG：柔和卡片圆角与清晰层次 ---------- */
+/* ---------- 专业工作区：Sequoia 无缝面板 ----------
+   对标 Final Cut / Finder：面板之间只隔一条发丝线，不套盒子边框、不带投影、不做圆角；
+   用 inset 阴影画分隔线，不占布局宽度。 */
 body[data-mode="pro"] #workspace {
-  background: var(--bg-app);
-  gap: 6px;
-  padding: 6px;
+  background: var(--bg-surface);
+  gap: 0;
+  padding: 0;
 }
-body[data-mode="pro"] #workspace > :is(#library, #inspector),
-body[data-mode="pro"] :is(#stageArea, #scriptDock, #timelineWrap, #transport, #proQuick) {
-  border-radius: var(--r-4);
-  border: 1px solid var(--line-1);
-  box-shadow: var(--shadow-1);
-  overflow: hidden;
+body[data-mode="pro"] #workspace > :is(#library, #inspector, #scriptDock, #timelineWrap, #transport, #proQuick) {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+body[data-mode="pro"] #workspace > :is(#library, #scriptDock) {
+  box-shadow: inset -1px 0 var(--line-1);
+}
+body[data-mode="pro"] #workspace > #inspector {
+  box-shadow: inset 1px 0 var(--line-1);
+}
+body[data-mode="pro"] #workspace > :is(#timelineWrap, #transport) {
+  box-shadow: inset 0 1px var(--line-1);
 }
 body[data-mode="pro"] #stageArea {
   background: var(--bg-inverse);
+  border-radius: 0;
+  box-shadow: inset -1px 0 var(--line-1);
+}
+/* 面板标题条：比内容略沉一档的半透明工具条 */
+body[data-mode="pro"] :is(.panel-head, .dock-head, .tl-head) {
+  background: color-mix(in srgb, var(--bg-sunken) 72%, var(--bg-surface));
+  border-bottom: 1px solid var(--line-1);
 }
 body[data-mode="pro"] .clip:not(.thumbnail) {
   border-radius: var(--r-2);
 }
+/* 剧本卡片：收成 2px 低饱和类别线 + 小圆角，选中 = 实心系统蓝 + 白字（Finder / 邮件风格），不再套光环 */
+body[data-mode="pro"] .srow.mw-card {
+  border-radius: var(--r-3);
+  border-left-width: 2px;
+}
+body[data-mode="pro"] .srow.mw-card.kind-dialog { border-left-color: color-mix(in srgb, var(--kind-dialog) 62%, var(--bg-surface)); }
+body[data-mode="pro"] .srow.mw-card.kind-narration { border-left-color: color-mix(in srgb, var(--kind-narration) 62%, var(--bg-surface)); }
+body[data-mode="pro"] .srow.mw-card.kind-scene { border-left-color: color-mix(in srgb, var(--kind-scene) 62%, var(--bg-surface)); }
+body[data-mode="pro"] .srow.mw-card.kind-perf { border-left-color: color-mix(in srgb, var(--kind-perf) 62%, var(--bg-surface)); }
+body[data-mode="pro"] .srow.mw-card.kind-logic { border-left-color: color-mix(in srgb, var(--kind-logic) 62%, var(--bg-surface)); }
+body[data-mode="pro"] .srow.mw-card.kind-music { border-left-color: color-mix(in srgb, var(--kind-music) 62%, var(--bg-surface)); }
+body[data-mode="pro"] .srow.mw-card.kind-sfx { border-left-color: color-mix(in srgb, var(--kind-sfx) 62%, var(--bg-surface)); }
+body[data-mode="pro"] .srow.mw-card.kind-bg { border-left-color: color-mix(in srgb, var(--kind-bg) 62%, var(--bg-surface)); }
+body[data-mode="pro"] .srow.mw-card.kind-fx { border-left-color: color-mix(in srgb, var(--kind-fx) 62%, var(--bg-surface)); }
+body[data-mode="pro"] .srow.mw-card.kind-title { border-left-color: color-mix(in srgb, var(--kind-title) 62%, var(--bg-surface)); }
+body[data-mode="pro"] .srow.mw-card.kind-dice { border-left-color: color-mix(in srgb, var(--kind-dice) 62%, var(--bg-surface)); }
+body[data-mode="pro"] .srow.mw-card.has-error { border-left-color: var(--danger); }
+body[data-mode="pro"] .srow.mw-card.selected {
+  background: var(--accent);
+  border-color: var(--accent);
+  box-shadow: none;
+  color: var(--fg-on-accent);
+}
+body[data-mode="pro"] .srow.mw-card.selected:is(.srow, .srow *) {
+  color: var(--fg-on-accent);
+  opacity: 1;
+}
+body[data-mode="pro"] .srow.mw-card.selected .srow-text :is(.tag-inline, .rt-bg, .rt-fs) {
+  background: rgba(255, 255, 255, .26);
+  color: var(--fg-on-accent);
+}
+body[data-mode="pro"] .srow.mw-card.selected .srow-actions button {
+  background: transparent;
+  border-color: transparent;
+  color: var(--fg-on-accent);
+}
+body[data-mode="pro"] .srow.mw-card.selected .srow-actions button:hover {
+  background: rgba(255, 255, 255, .2);
+}
 
 body[data-mode="avg"] #avgStudio > :is(#avgTree, #avgBlocks, #avgPreview, #avgInspector) {
-  border-radius: var(--r-4);
-  border: 1px solid var(--line-1);
-  box-shadow: var(--shadow-1);
+  border-radius: 0;
+  border: 0;
+  box-shadow: inset -1px 0 var(--line-1);
 }
 body[data-mode="avg"] #avgBlocks .avg-blk {
   border-radius: var(--r-3);
@@ -204,9 +260,9 @@ body[data-mode="avg"] #avgBlocks .avg-blk {
   background: var(--bg-surface);
 }
 body[data-mode="avg"] #avgBlocks .avg-blk.selected {
-  border-color: var(--accent-2);
+  border-color: var(--accent);
   background: var(--accent-soft);
-  box-shadow: 0 0 0 1px var(--accent-line);
+  box-shadow: none;
 }
 body[data-mode="avg"] #avgBlocks .avg-tab.active {
   background: var(--bg-raised);
@@ -306,12 +362,12 @@ body[data-mode="avg"] #avgBlocks .avg-tab.active {
   color: var(--fg-1);
 }
 #echoNormal .en-card.sel {
-  border-color: var(--accent-2);
-  box-shadow: 0 0 0 3px var(--focus);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent);
 }
 #echoNormal .en-card.sel .head {
-  background: var(--accent);
-  color: var(--fg-on-accent);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
 }
 #echoNormal .en-group-head {
   color: var(--accent-ink);
@@ -359,6 +415,35 @@ body[data-mode="avg"] #avgBlocks .avg-tab.active {
   background: var(--accent);
   color: var(--fg-on-accent);
   border-radius: var(--r-2);
+}
+
+/* ---------- 素材库：Finder 来源列表（平铺行，不套小卡片；选中 = 实心蓝）---------- */
+#library .lib-section-head {
+  background: transparent;
+  box-shadow: none;
+  border-bottom: 1px solid var(--line-1);
+}
+#library .cast-card.cast-tree {
+  background: transparent;
+  border: 0;
+  border-radius: var(--r-2);
+  box-shadow: none;
+}
+#library .cast-card.cast-tree:hover {
+  background: var(--hover);
+}
+#library .cast-card.cast-tree:is(.active, .selected),
+#library .cast-card.cast-tree:is(.active, .selected) * {
+  background: var(--accent);
+  color: var(--fg-on-accent);
+}
+#library .cast-card.cast-tree:is(.active, .selected) .cast-kind {
+  background: rgba(255, 255, 255, .24);
+}
+
+/* ---------- 侧栏：半透明磨砂（ vibrancy），与顶栏同一材质 ---------- */
+.echo-rail {
+  backdrop-filter: blur(24px) saturate(160%);
 }
 
 @media (max-width: 1180px) {

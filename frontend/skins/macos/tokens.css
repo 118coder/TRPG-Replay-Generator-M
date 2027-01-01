@@ -1,8 +1,9 @@
 /* ============================================================
    macOS 桌面质感皮肤（Sequoia / Pro Apps 风格 · Tokens）
    ------------------------------------------------------------
-   亮色：Apple 浅灰画布 (#f5f5f7) + 磨砂侧栏 + 纯白浮动面板 + 系统强调蓝
-   深色：深空炭灰 (#161618 / #222226) + 半透明深层叠加 + 柔和亮蓝字色
+   亮色：Apple 浅灰画布 (#f5f5f7) + 半透明磨砂侧栏 + 纯白面板 + 系统强调蓝 (#0071e3，白字 4.7:1)
+   深色：深空炭灰 (#1e1e22 / #28282c) + 半透明深层叠加 + 柔和亮蓝字色
+   面板之间只靠发丝线分隔（无缝），毛玻璃只用在顶栏 / 状态栏 / 侧栏 / 弹窗等外壳层。
    所有文字/底色组合均按 WCAG AA (>= 4.5:1) 校验。
    ============================================================ */
 @layer tokens {
@@ -16,11 +17,11 @@
   --font-mono: "SF Mono", Menlo, "Cascadia Mono", Consolas, monospace;
 
   /* ---------- 表面【必填】---------- */
-  --bg-app: #f2f2f6;
+  --bg-app: #f5f5f7;
   --bg-surface: #ffffff;
-  --bg-sunken: #e9e9ef;
+  --bg-sunken: #ececf1;
   --bg-raised: #ffffff;
-  --bg-rail: #e7e8ee;
+  --bg-rail: rgba(236, 236, 241, .82);
   --fg-rail: #46474d;
   --fg-rail-active: #0058c6;
   --rail-hover: rgba(0, 0, 0, .06);
@@ -30,18 +31,18 @@
   /* ---------- 文字【必填】---------- */
   --fg-1: #1d1d1f;
   --fg-2: #48484d;
-  --fg-3: #636368;
+  --fg-3: #5f5f66;
   --fg-disabled: #8e8e93;
   --fg-on-accent: #ffffff;
 
   /* ---------- 强调色【必填】（#0064d2 在白字与白底上均 >= 5.4:1）---------- */
-  --accent: #0064d2;
+  --accent: #0071e3;
   --accent-2: #007aff;
-  --accent-hover: #0055b8;
-  --accent-press: #004499;
-  --accent-ink: #0050ad;
-  --accent-soft: color-mix(in srgb, #007aff 12%, #ffffff);
-  --accent-line: color-mix(in srgb, #007aff 34%, transparent);
+  --accent-hover: #0077ed;
+  --accent-press: #006edb;
+  --accent-ink: #0066cc;
+  --accent-soft: color-mix(in srgb, #0a84ff 10%, #ffffff);
+  --accent-line: color-mix(in srgb, #0a84ff 38%, transparent);
   --accent-2-soft: color-mix(in srgb, #5856d6 13%, #ffffff);
 
   /* ---------- 状态色【必填】---------- */
@@ -59,12 +60,12 @@
   --info-soft: color-mix(in srgb, #007aff 12%, #ffffff);
 
   /* ---------- 线条 / 交互罩【必填】---------- */
-  --line-1: #dcdce2;
-  --line-2: #c7c7d1;
-  --hover: rgba(0, 0, 0, .048);
+  --line-1: rgba(0, 0, 0, .085);
+  --line-2: rgba(0, 0, 0, .18);
+  --hover: rgba(0, 0, 0, .045);
   --press: rgba(0, 0, 0, .09);
   --selected: color-mix(in srgb, #007aff 14%, #ffffff);
-  --focus: rgba(0, 122, 255, .36);
+  --focus: rgba(0, 122, 255, .30);
   --selection: rgba(0, 122, 255, .20);
   --highlight: rgba(255, 255, 255, .32);
   --scrim: rgba(18, 20, 28, .38);
@@ -86,11 +87,11 @@
 
   /* ---------- 形状 / 阴影 / 动效（Apple 连续大圆角 + 层次投影）---------- */
   --r-1: 5px;
-  --r-2: 7px;
-  --r-3: 9px;
-  --r-4: 13px;
-  --r-5: 18px;
-  --shadow-1: 0 1px 2px rgba(0, 0, 0, .05), 0 3px 8px -3px rgba(0, 0, 0, .08);
+  --r-2: 6px;
+  --r-3: 8px;
+  --r-4: 10px;
+  --r-5: 14px;
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, .06), 0 1px 1px rgba(0, 0, 0, .04);
   --shadow-2: 0 4px 10px rgba(0, 0, 0, .07), 0 14px 32px -10px rgba(0, 0, 0, .18);
   --shadow-3: 0 8px 18px rgba(0, 0, 0, .09), 0 28px 64px -16px rgba(0, 0, 0, .30);
   --shadow-accent: 0 4px 12px -4px rgba(0, 100, 210, .42);
@@ -101,7 +102,7 @@
   --dur-slow: 280ms;
 
   /* ---------- macOS 皮肤自有变量 ---------- */
-  --mac-chrome: color-mix(in srgb, #f8f8fb 84%, transparent);
+  --mac-chrome: rgba(246, 246, 249, .78);
   --mac-popover: color-mix(in srgb, #ffffff 88%, transparent);
   --mac-border-glass: rgba(255, 255, 255, .65);
   --mac-seg-active-bg: #ffffff;
@@ -109,16 +110,16 @@
   --mac-switch-on: #1e8738;
   --mac-code-bg: #1e1f24;
   --mac-code-fg: #ebedf0;
-  --mac-bg-app: #f2f2f6;
+  --mac-bg-app: #f5f5f7;
   --mac-bg-surface: #ffffff;
-  --mac-bg-sunken: #e9e9ef;
+  --mac-bg-sunken: #ececf1;
   --mac-fg-1: #1d1d1f;
   --mac-fg-2: #48484d;
-  --mac-fg-3: #636368;
-  --mac-accent: #0064d2;
-  --mac-accent-ink: #0050ad;
-  --mac-line-1: #dcdce2;
-  --mac-line-2: #c7c7d1;
+  --mac-fg-3: #5f5f66;
+  --mac-accent: #0071e3;
+  --mac-accent-ink: #0066cc;
+  --mac-line-1: rgba(0, 0, 0, .085);
+  --mac-line-2: rgba(0, 0, 0, .18);
 
   /* 兼容工作台别名 */
   --cut-bar: var(--bg-surface);
@@ -138,11 +139,11 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
 
-  --bg-app: #151518;
-  --bg-surface: #222226;
-  --bg-sunken: #19191d;
-  --bg-raised: #2b2b30;
-  --bg-rail: #1c1c20;
+  --bg-app: #1b1b1f;
+  --bg-surface: #28282c;
+  --bg-sunken: #202024;
+  --bg-raised: #35353b;
+  --bg-rail: rgba(30, 30, 34, .82);
   --fg-rail: #a2a2aa;
   --fg-rail-active: #ffffff;
   --rail-hover: rgba(255, 255, 255, .08);
@@ -151,18 +152,18 @@
 
   --fg-1: #f5f5f7;
   --fg-2: #d1d1d6;
-  --fg-3: #aeaeb6;
+  --fg-3: #a8a8b0;
   --fg-disabled: #6e6e76;
   --fg-on-accent: #ffffff;
 
-  --accent: #0064d2;
-  --accent-2: #4da3ff;
-  --accent-hover: #0a74e6;
-  --accent-press: #004ea8;
-  --accent-ink: #64b5ff;
-  --accent-soft: color-mix(in srgb, #0a84ff 16%, #222226);
+  --accent: #1a6fe0;
+  --accent-2: #409cff;
+  --accent-hover: #2a7bea;
+  --accent-press: #1560c6;
+  --accent-ink: #6db2ff;
+  --accent-soft: color-mix(in srgb, #0a84ff 18%, #28282c);
   --accent-line: color-mix(in srgb, #4da3ff 42%, transparent);
-  --accent-2-soft: color-mix(in srgb, #5e5ce6 22%, #222226);
+  --accent-2-soft: color-mix(in srgb, #5e5ce6 22%, #28282c);
 
   --ok: #30d158;
   --warn: #ff9f0a;
@@ -177,9 +178,9 @@
   --danger-soft: color-mix(in srgb, #ff453a 18%, #222226);
   --info-soft: color-mix(in srgb, #0a84ff 18%, #222226);
 
-  --line-1: rgba(255, 255, 255, .10);
-  --line-2: rgba(255, 255, 255, .18);
-  --hover: rgba(255, 255, 255, .07);
+  --line-1: rgba(255, 255, 255, .09);
+  --line-2: rgba(255, 255, 255, .17);
+  --hover: rgba(255, 255, 255, .06);
   --press: rgba(255, 255, 255, .13);
   --selected: color-mix(in srgb, #0a84ff 16%, #222226);
   --focus: rgba(77, 163, 255, .44);
@@ -205,24 +206,24 @@
   --shadow-3: 0 10px 22px rgba(0, 0, 0, .55), 0 32px 68px -16px rgba(0, 0, 0, .82);
   --shadow-accent: 0 4px 14px -4px rgba(10, 132, 255, .45);
 
-  --mac-chrome: color-mix(in srgb, #242429 82%, transparent);
-  --mac-popover: color-mix(in srgb, #2b2b30 88%, transparent);
+  --mac-chrome: rgba(40, 40, 44, .78);
+  --mac-popover: color-mix(in srgb, #35353b 90%, transparent);
   --mac-border-glass: rgba(255, 255, 255, .12);
   --mac-seg-active-bg: #3a3a42;
   --mac-seg-active-fg: #ffffff;
   --mac-switch-on: #269c46;
   --mac-code-bg: #1b1b1f;
   --mac-code-fg: #f5f5f7;
-  --mac-bg-app: #151518;
-  --mac-bg-surface: #222226;
-  --mac-bg-sunken: #19191d;
+  --mac-bg-app: #1b1b1f;
+  --mac-bg-surface: #28282c;
+  --mac-bg-sunken: #202024;
   --mac-fg-1: #f5f5f7;
   --mac-fg-2: #d1d1d6;
-  --mac-fg-3: #aeaeb6;
-  --mac-accent: #0064d2;
-  --mac-accent-ink: #64b5ff;
-  --mac-line-1: rgba(255, 255, 255, .10);
-  --mac-line-2: rgba(255, 255, 255, .18);
+  --mac-fg-3: #a8a8b0;
+  --mac-accent: #1a6fe0;
+  --mac-accent-ink: #6db2ff;
+  --mac-line-1: rgba(255, 255, 255, .09);
+  --mac-line-2: rgba(255, 255, 255, .17);
 }
 
 }

@@ -187,6 +187,10 @@ body[data-mode=pro] .stage-topbar .stage-badge :is(span,b){color:var(--pr-stage-
 #echoNormal .en-right .en-group-head{color:var(--accent-ink);font-weight:650;border-bottom:1.5px solid var(--accent)}
 #echoNormal .en-row{border-bottom:1px solid color-mix(in srgb,var(--line-1) 82%,transparent)}
 #echoNormal .en-row>label{color:var(--fg-3)}
+/* 类型列表里的英文备注靠透明度变淡，11px 亮色下不够读：改为直接用弱文字色 */
+#echoNormal .en-type :is(em,i.c){opacity:1;color:var(--fg-2)}
+#echoNormal .en-type.active :is(em,i.c){color:inherit}
+#app #swOrigin{color:var(--fg-3)}
 #echoNormal .en-row .val{color:var(--fg-1)}
 #echoNormal .en-row .val:not(.plain){border:1px solid var(--pr-field-border);border-radius:var(--r-3);background-color:var(--pr-field-bg);padding-inline:8px}
 #echoNormal .en-row .val:not(.plain):hover{border-color:var(--pr-field-hover);background-color:var(--accent-soft)}
@@ -328,7 +332,7 @@ body[data-mode=pro] .stage-topbar .stage-badge :is(span,b){color:var(--pr-stage-
    ===================================================================== */
 
 /* ---------- 外壳 ---------- */
-#app .topbar{background:var(--pr-bar);border-bottom:1px solid var(--bg-app);box-shadow:none}
+#app .topbar{background:var(--pr-bar);border-bottom:1px solid var(--pr-edge);box-shadow:none}
 #app .statusbar{background:var(--pr-status-bg);border-top:1px solid var(--bg-app)}
 #app .echo-rail{border-right:1px solid var(--bg-app)}
 #echoRail .rail-btn{border-radius:var(--r-2)}
@@ -349,36 +353,36 @@ body[data-mode=pro] .stage-topbar .stage-badge :is(span,b){color:var(--pr-stage-
 :is(#app,#modalRoot) .seg button.active,:is(#app,#modalRoot) .seg button.on{border-radius:var(--r-1);background:var(--pr-btn);border-color:var(--pr-btn-edge);box-shadow:none}
 
 /* ---------- 面板标题与标签 ---------- */
-#app :is(.panel-head,.dock-head,.tl-head,.cm-insp-title,.cm-tabs,.avg-head,.avg-toolbar,.wb-head){background:var(--pr-panel-head);border-bottom:1px solid var(--bg-app)}
+#app :is(.panel-head,.dock-head,.tl-head,.cm-insp-title,.cm-tabs,.avg-head,.avg-toolbar,.wb-head){background:var(--pr-panel-head);border-bottom:1px solid var(--pr-edge)}
 #libTabs .lib-tab.active{background:var(--pr-tab);color:var(--fg-1);box-shadow:inset 0 2px var(--accent)}
 #composer .cm-tabs button.on{background:var(--pr-tab);color:var(--fg-1);box-shadow:inset 0 2px var(--accent)}
 #composer .cm-tabs button{border-radius:0}
 
 /* ---------- 专业工作区：面板之间用黑线相接，不留空隙 ---------- */
 body[data-mode=pro] #workspace{gap:0;padding:0}
-body[data-mode=pro] #workspace>:is(#library,#inspector,#stageArea,#scriptDock,#timelineWrap,#transport,#proQuick){border:1px solid var(--bg-app);border-radius:0;box-shadow:none}
+body[data-mode=pro] #workspace>:is(#library,#inspector,#stageArea,#scriptDock,#timelineWrap,#transport,#proQuick){border:1px solid var(--pr-edge);border-radius:0;box-shadow:none}
 body[data-mode=pro] #stageArea{background:var(--pr-stage)}
-body[data-mode=pro] .stage-topbar{background:var(--pr-panel-head);color:var(--fg-1);border-bottom:1px solid var(--bg-app)}
+body[data-mode=pro] .stage-topbar{background:var(--pr-panel-head);color:var(--fg-1);border-bottom:1px solid var(--pr-edge)}
 body[data-mode=pro] .stage-topbar :is(button,.chip,#fitChip,.stage-badge){border-color:var(--pr-btn-edge);background:var(--pr-btn);color:var(--fg-1)}
 body[data-mode=pro] .stage-topbar :is(button,.chip,#fitChip,.stage-badge):hover{border-color:var(--pr-btn-edge);background:var(--pr-btn-hover)}
 body[data-mode=pro] .stage-topbar .stage-badge :is(span,b){color:var(--fg-1)}
 
 /* ---------- 时间轴：轨道交替深浅、标尺压暗、选中片段亮边 ---------- */
-#timelineWrap .tl-lane{background:var(--pr-lane);border-bottom:1px solid var(--bg-app)}
+#timelineWrap .tl-lane{background:var(--pr-lane);border-bottom:1px solid var(--pr-edge)}
 #timelineWrap .tl-lane:nth-child(even){background:var(--pr-lane-alt)}
-#timelineWrap #tlRuler,#tlGutter .ruler-spacer{background:var(--pr-ruler);border-bottom:1px solid var(--bg-app)}
+#timelineWrap #tlRuler,#tlGutter .ruler-spacer{background:var(--pr-ruler);border-bottom:1px solid var(--pr-edge)}
 #timelineWrap .tl-gutter{border-right:1px solid var(--bg-app)}
-#timelineWrap .tl-map{background:var(--pr-ruler);border-color:var(--bg-app)}
+#timelineWrap .tl-map{background:var(--pr-ruler);border-color:var(--pr-edge)}
 #timelineWrap .clip{border-radius:0}
 #timelineWrap .clip.selected{outline:2px solid var(--fg-1);outline-offset:-2px}
 #tlJump,#cmClock,.frame-tag,#badgeTime{color:var(--pr-timecode)}
 
 /* ---------- 弹窗与浮层：方角、黑边 ---------- */
-#modalRoot .modal{border-color:var(--bg-app);border-radius:var(--r-5)}
+#modalRoot .modal{border-color:var(--pr-edge);border-radius:var(--r-5)}
 #modalRoot .modal-head{background:var(--pr-panel-head)}
 #modalRoot .modal-body{background:var(--bg-raised)}
-.ctx-menu,.cmdk-box,.toast-root .toast{border-color:var(--bg-app);border-radius:var(--r-3)}
-#studioTip{border-color:var(--bg-app);border-radius:var(--r-2)}
+.ctx-menu,.cmdk-box,.toast-root .toast{border-color:var(--pr-edge);border-radius:var(--r-3)}
+#studioTip{border-color:var(--pr-edge);border-radius:var(--r-2)}
 /* ---------- 收编归档皮肤后遗留的两处写死颜色 ---------- */
 /* 普通模式源码编辑器：归档皮肤把强调字写死成浅粉，亮色下与选中底几乎同色。改回跟随本皮肤色板。 */
 #echoNormal .rgl-editor{--echo-pink:var(--kind-music);--echo-white:var(--pr-stage-ink)}
