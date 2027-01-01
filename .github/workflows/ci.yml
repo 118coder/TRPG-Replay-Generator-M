@@ -44,6 +44,9 @@ jobs:
       - name: Kernel tests (单元测试，不依赖本地工程样例)
         run: cargo test -p moworkshop-kernel --lib
 
+      - name: Server unit tests (单元测试，不依赖外部网络)
+        run: cargo test -p moworkshop-server --lib
+
       - name: Build server (release)
         run: cargo build --release -p moworkshop-server
 

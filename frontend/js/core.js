@@ -407,6 +407,7 @@
   const API = (MW.api = {
     health: () => request('/api/health', undefined, 5000),
     voiceStatus: () => request('/api/voice/status', undefined, 5000),
+    voiceAliyunPreview: (payload) => request('/api/voice/aliyun-preview', payload, 60000),
     bootstrap: async () => {
       const early=window.__mwEarlyBoot;delete window.__mwEarlyBoot;
       const data=await early;

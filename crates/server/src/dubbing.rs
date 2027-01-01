@@ -621,44 +621,41 @@ fn synth_azure(client: &dyn HttpClient, req: &CloudSynthReq<'_>) -> Result<Vec<u
     audio_ops::slice_and_balance_wav(&resp.body, balance, trim_silence)
 }
 
-fn synth_aliyun(client: &dyn HttpClient, req: &CloudSynthReq<'_>) -> Result<Vec<u8>, String> {
-    let voice = req.spec;
-    let args = req.args;
-    let text = req.text;
-    let sr_offset = req.sr_offset;
-    let pr_offset = req.pr_offset;
-    let explicit_balance = req.explicit_balance;
-    let trim_silence = req.trim_silence;
-    let keys = &args["ttsKeys"]["aliyun"];
-    let appkey = keys["appkey"]
+fn aliyun_key_field<'a>(keys: &'a Value, field: &str, label: &str) -> Result<&'a str, String> {
+    keys[field]
         .as_str()
         .map(str::trim)
         .filter(|s| !s.is_empty())
-        .ok_or("阿里云 BYOK AppKey 未填写")?;
-    let akid = keys["akid"]
-        .as_str()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .ok_or("阿里云 BYOK AccessKeyId 未填写")?;
-    let aksecret = keys["aksecret"]
-        .as_str()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .ok_or("阿里云 BYOK AccessKeySecret 未填写")?;
-    let token = cached_aliyun_token(client, akid, aksecret)?;
-    let balance = explicit_balance
-        .or_else(|| cloud_voice_entry("Aliyun", voice).map(|c| c.balance_db))
+        .ok_or_else(|| format!("阿里云 BYOK {label} 未填写"))
+}
+
+struct AliyunSynthParams<'a> {
+    appkey: &'a str,
+    akid: &'a str,
+    aksecret: &'a str,
+    voice: &'a str,
+    text: &'a str,
+    sr_offset: i64,
+    pr_offset: i64,
+    explicit_balance: Option<f64>,
+    trim_silence: bool,
+}
+
+fn synth_aliyun_wav(client: &dyn HttpClient, p: &AliyunSynthParams<'_>) -> Result<Vec<u8>, String> {
+    let token = cached_aliyun_token(client, p.akid, p.aksecret)?;
+    let balance = p.explicit_balance
+        .or_else(|| cloud_voice_entry("Aliyun", p.voice).map(|c| c.balance_db))
         .unwrap_or(0.0);
     let body = serde_json::to_vec(&json!({
-        "appkey": appkey,
+        "appkey": p.appkey,
         "token": token,
-        "text": text,
+        "text": p.text,
         "format": "wav",
         "sample_rate": 16000,
-        "voice": voice,
+        "voice": p.voice,
         "volume": 100,
-        "speech_rate": sr_offset.clamp(-500, 500),
-        "pitch_rate": pr_offset.clamp(-500, 500),
+        "speech_rate": p.sr_offset.clamp(-500, 500),
+        "pitch_rate": p.pr_offset.clamp(-500, 500),
     }))
     .unwrap_or_default();
     let resp = client.request(
@@ -674,7 +671,105 @@ fn synth_aliyun(client: &dyn HttpClient, req: &CloudSynthReq<'_>) -> Result<Vec<
             String::from_utf8_lossy(&resp.body)
         ));
     }
-    audio_ops::slice_and_balance_wav(&resp.body, balance, trim_silence)
+    audio_ops::slice_and_balance_wav(&resp.body, balance, p.trim_silence)
+}
+
+fn synth_aliyun(client: &dyn HttpClient, req: &CloudSynthReq<'_>) -> Result<Vec<u8>, String> {
+    let voice = req.spec;
+    let keys = &req.args["ttsKeys"]["aliyun"];
+    let appkey = aliyun_key_field(keys, "appkey", "AppKey")?;
+    let akid = aliyun_key_field(keys, "akid", "AccessKeyId")?;
+    let aksecret = aliyun_key_field(keys, "aksecret", "AccessKeySecret")?;
+    synth_aliyun_wav(client, &AliyunSynthParams {
+        appkey, akid, aksecret, voice, text: req.text,
+        sr_offset: req.sr_offset, pr_offset: req.pr_offset,
+        explicit_balance: req.explicit_balance, trim_silence: req.trim_silence,
+    })
+}
+
+/// 把阿里云 SDK 原始报错 JSON 转成简短可读的中文原因，避免把大段签名原文刷到设置界面。
+fn friendly_aliyun_err(raw: &str) -> String {
+    let mut msg = raw.to_string();
+    if let Some(pos) = raw.find('{') {
+        if let Ok(v) = serde_json::from_str::<Value>(&raw[pos..]) {
+            if let Some(m) = v["Message"].as_str().or_else(|| v["message"].as_str()) {
+                msg = m.to_string();
+            }
+        }
+    }
+    let low = msg.to_ascii_lowercase();
+    let reason = if low.contains("signature is not matched") || low.contains("signaturedoesnotmatch") {
+        "AccessKey Secret 不正确（阿里云签名校验失败，请检查是否多复制了字符）".to_string()
+    } else if low.contains("access key is not found") || low.contains("invalidaccesskeyid") {
+        "AccessKey ID 不存在或已被删除，请到阿里云 AccessKey 管理重新核对".to_string()
+    } else if low.contains("disabled") && low.contains("key") {
+        "AccessKey 已被禁用，请在阿里云控制台启用或更换".to_string()
+    } else if low.contains("appkey") {
+        format!("AppKey 无效或不属于当前智能语音交互项目（{msg}）")
+    } else if low.contains("throttl") || low.contains("flow control") || low.contains("qps") {
+        "请求过于频繁触发限流，请稍等几秒再试".to_string()
+    } else if low.contains("arrearage") || low.contains("balance") || low.contains("quota") {
+        "阿里云账户余额不足或免费额度已用完，请充值或领取试用额度后再试".to_string()
+    } else {
+        let short: String = msg.chars().take(90).collect();
+        short
+    };
+    if raw.contains("获取 Token") {
+        format!("连接阿里云鉴权失败：{reason}")
+    } else {
+        format!("阿里云语音合成失败：{reason}")
+    }
+}
+
+/// 阿里云连通测试与音色试听：只当次合成并返回 base64 WAV，不写磁盘、不改剧本。
+fn aliyun_preview_with_client(
+    args: &Value,
+    client: &dyn HttpClient,
+) -> Result<Value, String> {
+    let keys = &args["ttsKeys"]["aliyun"];
+    let appkey = aliyun_key_field(keys, "appkey", "AppKey")?;
+    let akid = aliyun_key_field(keys, "akid", "AccessKeyId")?;
+    let aksecret = aliyun_key_field(keys, "aksecret", "AccessKeySecret")?;
+    if appkey.len() > 128 || akid.len() > 128 || aksecret.len() > 256 {
+        return Err("阿里云密钥长度超出正常范围，请检查是否多粘贴了内容".into());
+    }
+    let voice = args["voice"].as_str().map(str::trim).unwrap_or("xiaoyun");
+    let voice = if voice.is_empty() { "xiaoyun" } else { voice };
+    if voice.len() > 64
+        || !voice
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+    {
+        return Err(format!("非法的阿里云音色标识：{voice}"));
+    }
+    let default_text = "云端语音连接正常，欢迎使用摸工坊。";
+    let text = args["text"].as_str().map(str::trim).unwrap_or(default_text);
+    let text = if text.is_empty() { default_text } else { text };
+    if text.chars().count() > 120 {
+        return Err("试听文本请控制在 120 字以内，避免产生不必要费用".into());
+    }
+    let sr_offset = args["speechRate"].as_i64().unwrap_or(0).clamp(-500, 500);
+    let pr_offset = args["pitchRate"].as_i64().unwrap_or(0).clamp(-500, 500);
+    let explicit_balance = args["balanceDb"].as_f64().map(|v| v.clamp(-40.0, 40.0));
+    let trim_silence = args["trimSilence"].as_bool().unwrap_or(true);
+    let wav = synth_aliyun_wav(client, &AliyunSynthParams {
+        appkey, akid, aksecret, voice, text,
+        sr_offset, pr_offset, explicit_balance, trim_silence,
+    })
+    .map_err(|e| friendly_aliyun_err(&e))?;
+    let seconds = wave_seconds(&wav)?;
+    Ok(json!({
+        "ok": true,
+        "engine": "Aliyun",
+        "voice": voice,
+        "seconds": seconds,
+        "bytes": wav.len(),
+        "audioBase64": B64.encode(&wav),
+    }))
+}
+
+pub fn aliyun_preview(args: &Value) -> Result<Value, String> {
+    aliyun_preview_with_client(args, &audio_ops::CurlHttpClient)
 }
 
 fn synth_tencent(
@@ -1064,5 +1159,72 @@ mod tests {
         assert_eq!(tct_res["generated"], true);
 
         let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn aliyun_preview_validates_and_returns_base64_wav() {
+        // 缺密钥直接拒绝，不发网络请求
+        let err = aliyun_preview_with_client(&json!({"ttsKeys":{}}), &MockHttp {
+            handler: |_m, _u, _h, _b| panic!("missing key must not call network"),
+        })
+        .unwrap_err();
+        assert!(err.contains("AppKey"));
+
+        // 超长文本与非法音色名拒绝
+        let long_text = "字".repeat(121);
+        let keys = json!({"ttsKeys":{"aliyun":{"appkey":"app","akid":"ak_prev_test","aksecret":"sk_prev_test"}}});
+        assert!(aliyun_preview_with_client(&json!({
+            "ttsKeys": keys["ttsKeys"], "text": long_text
+        }), &MockHttp {
+            handler: |_m, _u, _h, _b| panic!("too long text must not call network"),
+        }).is_err());
+        assert!(aliyun_preview_with_client(&json!({
+            "ttsKeys": keys["ttsKeys"], "voice": "xiaoyun::bad"
+        }), &MockHttp {
+            handler: |_m, _u, _h, _b| panic!("bad voice must not call network"),
+        }).is_err());
+
+        // 正常路径：CreateToken → stream/v1/tts → 重编码 WAV → base64
+        let mock = MockHttp {
+            handler: |_m, url, _hdrs, body| {
+                if url.contains("CreateToken") {
+                    return Ok(audio_ops::HttpResponse {
+                        status: 200,
+                        body: br#"{"Token":{"Id":"tok_preview","ExpireTime":4102444800}}"#.to_vec(),
+                    });
+                }
+                assert!(url.contains("nls-gateway-cn-shanghai.aliyuncs.com/stream/v1/tts"));
+                let req_body = String::from_utf8_lossy(body.unwrap_or(&[]));
+                assert!(req_body.contains("\"voice\":\"ruoxi\""));
+                assert!(req_body.contains("\"appkey\":\"app\""));
+                let pcm = audio_ops::synthesize_beat_unit("kakaka");
+                Ok(audio_ops::HttpResponse {
+                    status: 200,
+                    body: audio_ops::encode_wav_pcm16(16000, 1, &pcm),
+                })
+            },
+        };
+        let res = aliyun_preview_with_client(&json!({
+            "ttsKeys": {"aliyun": {"appkey": "app", "akid": "ak_prev_test_2", "aksecret": "sk_prev_test"}},
+            "voice": "ruoxi",
+            "text": "你好，摸工坊"
+        }), &mock).unwrap();
+        assert_eq!(res["ok"], true);
+        assert_eq!(res["voice"], "ruoxi");
+        let wav = B64.decode(res["audioBase64"].as_str().unwrap()).unwrap();
+        assert!(wav.starts_with(b"RIFF"));
+        assert!(res["seconds"].as_f64().unwrap() > 0.0);
+    }
+
+    #[test]
+    fn friendly_aliyun_err_summarizes_common_causes() {
+        let sig = "阿里云获取 Token 失败 HTTP 400：{\"RequestId\":\"x\",\"Message\":\"Specified signature is not matched with our calculation. server string to sign is:GET&...\"}";
+        let s = friendly_aliyun_err(sig);
+        assert!(s.contains("Secret 不正确"), "{s}");
+        assert!(!s.contains("RequestId"), "{s}");
+        let ak = friendly_aliyun_err("{\"Message\":\"Specified access key is not found.\"}");
+        assert!(ak.contains("AccessKey ID 不存在"), "{ak}");
+        let app = friendly_aliyun_err("阿里云 TTS 失败 HTTP 403：{\"Message\":\"Appkey not exists\"}");
+        assert!(app.contains("AppKey"), "{app}");
     }
 }

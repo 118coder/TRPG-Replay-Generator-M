@@ -104,6 +104,8 @@
       <div class="pref-ops"><input hidden id="prefFile" type="file" accept="application/json,.json"><button class="btn primary" id="prefOpen">选择文件</button><button class="btn" id="prefExport">导出本机偏好</button><button class="btn" id="prefReset">恢复默认…</button><button disabled class="btn" id="prefUndo">撤销</button></div>
       <div role="status" id="prefStatus"></div><div id="prefChanges"></div>
     </section>
+    <h3>语音合成</h3>
+    <div class="pref-line"><span>云端语音接口（阿里云 AppKey / AccessKey 与试听测试）</span><button type="button" class="btn small" id="prefGoVoice">前往「语音接口」设置 →</button></div>
     <h3>检定与血量 (BIA)</h3>${['diceMode','diceThreshold','biaSize','heartGap','biaFont','heartPic','heartShape'].map(control).join('')}
     <p class="form-note">剧本写几就出几。默认两端各 5%，百面骰的 1–5 和 96–100 标为大成功或大失败。支持自定义字体、实心/空心或贴图血条。</p>
     <h3>预览、语言与工坊</h3>${['lang','performanceMode','gpuMode','workshopPath','progress','showFps'].map(control).join('')}
@@ -198,7 +200,92 @@
       },40);
     };
     box.querySelector('.settings-nav button[data-pane="replay"]')?.addEventListener('click',refreshGpuNote,{once:true});
+    const goVoice=$('#prefGoVoice');
+    if(goVoice)goVoice.onclick=()=>box.querySelector('.settings-nav button[data-pane="voice"]')?.click();
     sync();
+  }
+  const ALI_VOICES=[
+    ['xiaoyun','小云 · 标准女声'],['ruoxi','若兮 · 温柔女声'],['sijia','思佳 · 标准女声'],['siqi','思琪 · 温柔女声'],
+    ['xiaomei','小美 · 甜美女声'],['xiaogang','小刚 · 标准男声'],['sicheng','思诚 · 标准男声'],['ailun','艾伦 · 悬疑解说'],
+  ];
+  const aliVoiceLabel=v=>(ALI_VOICES.find(x=>x[0]===v)||['',''])[1].split(' · ')[0]||v;
+  function voicePaneHTML(){
+    return `<div class="ai-cfg-card" data-voice-pane-card>
+      <div class="ai-cfg-head">
+        <span class="ai-cfg-cube"><svg><use href="#i-volume"/></svg></span>
+        <div class="ai-cfg-title"><b>云端语音合成（阿里云）</b><span id="vcCfgSub">智能语音交互 · 华东2（上海） · 未配置</span></div>
+      </div>
+      <div class="ai-cfg-field">
+        <label for="vcAliAppKey">AppKey</label>
+        <input class="input" id="vcAliAppKey" data-vc-ali="appkey" spellcheck="false" autocomplete="off" placeholder="智能语音交互项目的 AppKey">
+      </div>
+      <div class="ai-cfg-field">
+        <label for="vcAliAkId">AccessKey ID</label>
+        <input class="input" id="vcAliAkId" data-vc-ali="akid" spellcheck="false" autocomplete="off" placeholder="LTAI 开头的 AccessKey ID">
+      </div>
+      <div class="ai-cfg-field">
+        <label for="vcAliAkSecret">AccessKey Secret</label>
+        <div class="ai-key-wrap">
+          <input class="input" id="vcAliAkSecret" data-vc-ali="aksecret" type="password" spellcheck="false" autocomplete="off" placeholder="AccessKey Secret" aria-label="阿里云 AccessKey Secret">
+          <button type="button" class="ai-key-eye" id="vcAliKeyEye" aria-label="显示 AccessKey Secret" title="显示 / 隐藏 AccessKey Secret"><svg><use href="#i-eye"/></svg></button>
+        </div>
+      </div>
+      <div class="ai-cfg-field">
+        <label for="vcAliVoice">试听音色</label>
+        <select class="select" id="vcAliVoice">${ALI_VOICES.map(([v,l])=>`<option value="${v}">${l}</option>`).join('')}</select>
+      </div>
+      <div class="ai-cfg-foot">
+        <button class="btn small primary" id="vcAliTest" type="button">测试连接并试听</button>
+        <button class="btn small ghost" id="vcAliClear" type="button">清除密钥</button>
+        <span class="form-note" id="vcAliStatus" data-ali-status role="status"></span>
+      </div>
+      <div class="form-note">获取方式：阿里云控制台 →「智能语音交互」创建项目获得 AppKey，在 AccessKey 管理中创建 AccessKey ID / Secret（需已开通智能语音交互且有额度）。密钥只保存在这台电脑的本地浏览器存储里，不随偏好迁移导入/导出、不写进工程或日志；填好后在角色「选择音源」里选「阿里云」即可点试听播放云端真声（按字符计费）。</div>
+    </div>`;
+  }
+  function mountVoicePane(box){
+    const $=q=>box.querySelector(q);
+    if(!$('#vcAliTest'))return null;
+    const status=$('#vcAliStatus'),testBtn=$('#vcAliTest'),clearBtn=$('#vcAliClear'),eye=$('#vcAliKeyEye'),sub=$('#vcCfgSub'),secret=$('#vcAliAkSecret');
+    const inputs=()=>{const o={};box.querySelectorAll('[data-vc-ali]').forEach(el=>{o[el.dataset.vcAli]=el.value.trim();});return o;};
+    const ready=a=>!!(a&&a.appkey&&a.akid&&a.aksecret);
+    const syncSub=a=>{if(sub)sub.textContent=`智能语音交互 · 华东2（上海） · ${ready(a)?'已配置密钥':'未配置密钥'}`;};
+    const saveKeys=a=>{
+      const all=ttsKeys();
+      if(ready(a))all.aliyun={appkey:a.appkey,akid:a.akid,aksecret:a.aksecret};else delete all.aliyun;
+      saveTtsKeys(all);syncSub(a);
+      window.dispatchEvent(new CustomEvent('mw:tts-keys'));
+    };
+    const fill=()=>{const a=ttsKeys().aliyun||{};box.querySelectorAll('[data-vc-ali]').forEach(el=>{el.value=a[el.dataset.vcAli]||'';});syncSub(a);};
+    fill();
+    box.querySelectorAll('[data-vc-ali]').forEach(el=>el.addEventListener('change',()=>{
+      const a=inputs();
+      if(ready(a)){saveKeys(a);status.textContent='已自动保存到本机。';}
+      else if(!a.appkey&&!a.akid&&!a.aksecret){saveKeys({});status.textContent='密钥已清空。';}
+      else status.textContent='三项密钥填完整后才会保存生效。';
+    }));
+    eye.addEventListener('click',()=>{
+      const show=secret.type==='password';secret.type=show?'text':'password';
+      eye.setAttribute('aria-label',show?'隐藏 AccessKey Secret':'显示 AccessKey Secret');
+    });
+    clearBtn.addEventListener('click',()=>{
+      box.querySelectorAll('[data-vc-ali]').forEach(el=>{el.value='';});
+      saveKeys({});stopPreview();status.textContent='已清除本机保存的阿里云密钥。';
+    });
+    testBtn.addEventListener('click',async()=>{
+      const a=inputs();
+      if(!ready(a)){status.textContent='请先填完整 AppKey、AccessKey ID、AccessKey Secret 三项再测试。';return;}
+      saveKeys(a);
+      const voice=$('#vcAliVoice')?.value||'xiaoyun';
+      testBtn.disabled=true;clearBtn.disabled=true;
+      status.textContent='正在连接阿里云并合成试听（会播放声音）…';
+      try{
+        const r=await previewAliyun({voice,text:'云端语音连接正常，欢迎使用摸工坊。'});
+        status.textContent=`连接正常 · 音色 ${aliVoiceLabel(r.voice)}（${r.voice}） · 音频 ${Number(r.seconds||0).toFixed(1)} 秒，已播放试听。`;
+      }catch(e){
+        status.textContent='连接或合成失败：'+(e?.message||String(e))+'（请核对 AppKey 是否与该 AccessKey 同属一个已开通智能语音交互的账号）';
+      }finally{testBtn.disabled=false;clearBtn.disabled=false;}
+    });
+    return ()=>{stopPreview();};
   }
   function ttsKeys(){
     try{return JSON.parse(localStorage.getItem('mw.ttsKeys')||'{}')||{};}catch{return {};}
@@ -206,5 +293,23 @@
   function saveTtsKeys(obj){
     try{localStorage.setItem('mw.ttsKeys',JSON.stringify(obj||{}));}catch{}
   }
-  MW.Preferences={pane,mount,reading,inspect,ttsKeys,saveTtsKeys,get current(){return current;},rules:()=>({diceMode:current.diceMode,diceThreshold:current.diceThreshold})};
+  let previewAudio=null,previewUrl='';
+  function stopPreview(){
+    if(previewAudio){try{previewAudio.pause();}catch{}previewAudio=null;}
+    if(previewUrl){try{URL.revokeObjectURL(previewUrl);}catch{}previewUrl='';}
+  }
+  async function previewAliyun(opts){
+    const r=await MW.api.voiceAliyunPreview(Object.assign({},opts,{ttsKeys:ttsKeys()}));
+    if(!r||!r.audioBase64)throw Error('服务端未返回试听音频');
+    stopPreview();
+    const bin=atob(r.audioBase64),bytes=new Uint8Array(bin.length);
+    for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
+    previewUrl=URL.createObjectURL(new Blob([bytes],{type:'audio/wav'}));
+    previewAudio=new Audio(previewUrl);
+    const v=Number(MW.S?.volume);
+    previewAudio.volume=Number.isFinite(v)&&v>=0?(v>1?Math.min(1,v/100):v):1;
+    await previewAudio.play().catch(()=>{});
+    return r;
+  }
+  MW.Preferences={pane,mount,reading,inspect,ttsKeys,saveTtsKeys,previewAliyun,stopPreview,voicePaneHTML,mountVoicePane,get current(){return current;},rules:()=>({diceMode:current.diceMode,diceThreshold:current.diceThreshold})};
 })();

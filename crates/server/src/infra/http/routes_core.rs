@@ -3,7 +3,7 @@ use super::super::super::*;
 use std::time::Instant;
 
 pub(crate) fn owns(path: &str) -> bool {
-    matches!(path, "/api/voice/edit" | "/api/pr/handoff" | "/api/dev/ready" | "/api/media/relink" | "/api/movie" | "/api/rules" | "/api/compile" | "/api/export" | "/api/export/save" | "/api/frame-manifest" | "/api/encode" | "/api/video-to-mp4" | "/api/project/pack")
+    matches!(path, "/api/voice/edit" | "/api/voice/aliyun-preview" | "/api/pr/handoff" | "/api/dev/ready" | "/api/media/relink" | "/api/movie" | "/api/rules" | "/api/compile" | "/api/export" | "/api/export/save" | "/api/frame-manifest" | "/api/encode" | "/api/video-to-mp4" | "/api/project/pack")
 }
 
 pub(crate) fn handle(
@@ -15,6 +15,9 @@ pub(crate) fn handle(
     match path {
         "/api/voice/edit" => match voice_edit::run(app,req) {
             Ok(r)=>json_ok(r),Err(e)=>json_err(400,"E_VOICE_EDIT",e),
+        },
+        "/api/voice/aliyun-preview" => match dubbing::aliyun_preview(req) {
+            Ok(r)=>json_ok(r),Err(e)=>json_err(400,"E_ALIYUN_TTS",e),
         },
         "/api/pr/handoff" => match pr_handoff::run(app,req) {
             Ok(r)=>json_ok(r),Err(e)=>json_err(400,"E_PR",e),

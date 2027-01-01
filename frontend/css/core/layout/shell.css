@@ -39,6 +39,26 @@
   display: none;
 }
 
+/* 无边框窗口：平时窗控留在主顶栏 flex 槽位内（不挤压顶栏按钮）；仅整窗手册/公告打开时浮动到 body 右上角 */
+body[data-frameless][data-win-floating] #winControls.win-controls {
+  position: fixed;
+  top: 0;
+  right: 0;
+  height: var(--top-h);
+  margin-left: 0;
+  padding: 0 6px;
+  z-index: calc(var(--z-modal) + 2);
+}
+body[data-frameless][data-win-floating] #winControls .win-btn {
+  width: var(--ctl-h);
+  height: var(--ctl-h);
+  flex: none;
+}
+body[data-frameless][data-win-floating] #winControls .win-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
 .project-chip {
   display: flex;
   align-items: center;

@@ -725,6 +725,22 @@
     if (!isTauri || !wrap) return;
     document.body.dataset.frameless = '1';
     wrap.hidden = false;
+    // 平时窗控留在主顶栏原槽位（不动顶栏 flex 排布与皮肤 padding）；仅手册/公告整窗覆盖时移到 body 顶层，
+    // 脱离 #app 的 z-index:1 层叠上下文，使右上角最小化/最大化/关闭在覆盖层上依然可见可点。
+    const slot = document.createComment('win-controls-slot');
+    wrap.parentNode.insertBefore(slot, wrap);
+    const syncWinFloating = () => {
+      const needFloat = !!document.querySelector('#guideView:not([hidden]), #changelogView');
+      if (needFloat && wrap.parentElement !== document.body) {
+        document.body.appendChild(wrap);
+        document.body.dataset.winFloating = '1';
+      } else if (!needFloat && wrap.parentElement === document.body && slot.parentNode) {
+        slot.parentNode.insertBefore(wrap, slot.nextSibling);
+        delete document.body.dataset.winFloating;
+      }
+    };
+    syncWinFloating();
+    if (window.MutationObserver) new MutationObserver(syncWinFloating).observe(document.body, { childList: true });
 
     const minBtn = $('#winMinBtn');
     const maxBtn = $('#winMaxBtn');
