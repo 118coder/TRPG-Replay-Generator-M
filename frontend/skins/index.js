@@ -7,8 +7,8 @@ window.MOW_SKINS = {
   default: "echo",
   skins: [
     { id: "echo", name: "回声工坊主题", accent: "#158cba", schemes: ["light", "dark"], enhance: false, desc: "回声工坊（RplGen Studio）源码风格的桌面主题：浅灰容器 + 白底输入框、蓝色主操作、深灰导航栏带蓝色选中竖条、实心色块标签。界面字体为思源黑体。默认主题。", entry: "skin.css", preview: {"app": "#f0f0f0", "surface": "#f0f0f0", "accent": "#158cba", "ink": "#3b3b3b"} },
-    { id: "macos", name: "macOS · 桌面质感", accent: "#0064d2", schemes: ["light", "dark"], enhance: false, desc: "仿 macOS Sequoia / Final Cut Pro 的无缝面板风格：面板之间只隔发丝线、不套盒子；顶栏 / 侧栏 / 菜单毛玻璃，Finder 式实心系统蓝选中，系统强调蓝 #0071e3，浅色与深空灰双主题。", entry: "skin.css", preview: {"app": "#f5f5f7", "surface": "#ffffff", "accent": "#0071e3", "ink": "#1d1d1f"} },
-    { id: "studio", name: "剪辑台 · PR/AE 风格", accent: "#4069fd", schemes: ["light", "dark"], enhance: true, desc: "对标 Premiere Pro / After Effects 的工作台外观：配色取自 Adobe Spectrum 2 官方色阶（暗色 #1b1b1b / #222 / #2c2c2c，亮色白灰阶），面板之间暗线分隔、实心灰按钮、小圆角、Spectrum 蓝强调色。面向专业、AVG 与演出台，普通模式只换视觉。", entry: "skin.css", preview: {"app": "#e9e9e9", "surface": "#f8f8f8", "accent": "#3b63fb", "ink": "#131313"} }
+    { id: "macos", name: "macOS · 桌面质感", accent: "#007aff", schemes: ["light", "dark"], enhance: false, desc: "贴近 macOS Sequoia / AppKit 的原生桌面质感：浅灰窗口画布配白色面板、半透明磨砂侧栏与源列表、圆角矩形分段控件、系统绿开关与白钮滑杆、Mac 推式白按钮；监看器采用深色外框，弹窗为白底圆角 Sheet 配柔和阴影。", entry: "skin.css", preview: {"app": "#ececee", "surface": "#ffffff", "accent": "#006ee6", "ink": "#1d1d1f"} },
+    { id: "studio", name: "剪辑台 · PR/AE 风格", accent: "#3b63fb", schemes: ["light", "dark"], enhance: true, desc: "对标 Premiere Pro / After Effects 的现代 Spectrum 桌面工作台：紧凑 38px 顶栏工作区标签、深石墨图标轨、1px 暗缝无缝 dock 面板、亮暗一致的深色监看工具条；按钮为平面灰块，输入框暗内凹，配色取自 Adobe Spectrum 官方蓝灰阶。", entry: "skin.css", preview: {"app": "#d4d4d4", "surface": "#ececec", "accent": "#3b63fb", "ink": "#1f1f1f"} }
   ]
 };
 

@@ -1,1 +1,12 @@
-{"id": "macos", "name": "macOS · 桌面质感", "version": "2.0.0", "author": "摸工坊", "desc": "仿 macOS Sequoia / Final Cut Pro 的无缝面板风格：面板之间只隔发丝线、不套盒子；顶栏 / 侧栏 / 菜单毛玻璃，Finder 式实心系统蓝选中，系统强调蓝 #0071e3，浅色与深空灰双主题。", "accent": "#0064d2", "schemes": ["light", "dark"], "default": false, "enhance": false, "entry": "skin.css"}
+{
+  "id": "macos",
+  "name": "macOS · 桌面质感",
+  "version": "3.0.0",
+  "author": "摸工坊",
+  "desc": "贴近 macOS Sequoia / AppKit 的原生桌面质感：浅灰窗口画布配白色面板、半透明磨砂侧栏与源列表、圆角矩形分段控件、系统绿开关与白钮滑杆、Mac 推式白按钮；监看器采用深色外框，弹窗为白底圆角 Sheet 配柔和阴影。",
+  "accent": "#007aff",
+  "schemes": ["light", "dark"],
+  "default": false,
+  "enhance": false,
+  "entry": "skin.css"
+}

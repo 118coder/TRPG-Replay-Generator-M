@@ -1,204 +1,254 @@
+/* ============================================================
+   剪辑台 · PR / AE 桌面风格 Tokens v3（Adobe Spectrum 官方色阶 + Premiere 工作台骨架）
+   ------------------------------------------------------------
+   色值来源：@adobe/spectrum-tokens 15.9.1（color-palette.json，官方值转 hex）。
+   灰阶   暗 #111(25) #1b1b1b(50) #222(75) #2c2c2c(100) #323232(200) #393939(300) #444(400) #6d6d6d(500) #8a8a8a(600) #afafaf(700) #dbdbdb(800) #f2f2f2(900)
+          亮 #fff(25) #f8f8f8(50) #f3f3f3(75) #e9e9e9(100) #e1e1e1(200) #dadada(300) #c6c6c6(400) #8f8f8f(500) #717171(600) #505050(700) #292929(800) #131313(900)
+   蓝阶   亮 #cbe2fe(300) #4b75ff(800) #3b63fb(900) #274dea(1000)
+          暗 #345bf8(700) #4069fd(800) #5681ff(900) #6995fe(1000)，文字亮蓝 #8eb9fc(500)
+   设计要点：Adobe 亮色也是中浅灰面板 (#ececec) 配白输入框，而不是纯白网页；
+            白字实心蓝按钮统一用 blue-900 #3b63fb（4.81:1），亮 hover #274dea（加深）、暗 hover #345bf8；
+            --bg-inverse 亮暗都保持深色（监视器/字幕衬底），杜绝暗色预览出现亮灰竖柱。
+   ============================================================ */
 @layer tokens {
-/* 剪辑台 · PR/AE 风格（Adobe Spectrum 2 官方色阶）
-   取向：Premiere Pro / After Effects 的工作台——面板之间用暗线分隔、按钮是实心灰、
-   小圆角、面板本身不带阴影。字号与外壳尺寸沿用原值：普通模式的排版和布局不动。
-   色值来源：@adobe/spectrum-tokens 15.9.1（color-palette.json），括号里是官方阶名。
-   灰阶   暗色 #111(25) #1b1b1b(50) #222(75) #2c2c2c(100) #323232(200) #393939(300) #444(400) #6d6d6d(500) #8a8a8a(600) #afafaf(700) #dbdbdb(800) #f2f2f2(900)
-          亮色 #fff(25) #f8f8f8(50) #f3f3f3(75) #e9e9e9(100) #e1e1e1(200) #dadada(300) #c6c6c6(400) #8f8f8f(500) #717171(600) #505050(700) #292929(800) #131313(900)
-   强调色 Spectrum 默认：亮 blue-900 #3b63fb / 暗 blue-800 #4069fd；文字版取 blue-600。
-   --pr-* 是本皮肤自己的色板；--cut-* / --sw-* 是旧工作台和剪辑台还在读的别名。 */
 :root {
-  color-scheme:light;
-  --font-ui:"Adobe Clean","Segoe UI Variable Text","Segoe UI","Microsoft YaHei UI","PingFang SC",sans-serif;
-  --font-display:var(--font-ui);
-  --font-mono:"Source Code Pro","Cascadia Mono",Consolas,"Microsoft YaHei UI",monospace;
-  --fs-1:11px;--fs-2:12px;--fs-3:13px;--fs-4:15px;--fs-5:19px;--fs-6:22px;
-  --fw-medium:500;--fw-semibold:600;--fw-bold:700;
-  --top-h:48px;--status-h:25px;--rail-w:48px;--bar-h:34px;--bar-h-lg:42px;
-  --ctl-h:28px;--ctl-h-sm:24px;--ctl-h-lg:32px;
-  /* Spectrum 2 的小圆角：控件 4px，面板 2px，弹窗 8px */
-  --r-1:2px;--r-2:4px;--r-3:4px;--r-4:6px;--r-5:8px;
-  --dur-fast:90ms;--dur:150ms;--dur-slow:240ms;
-  --ease-out:cubic-bezier(.2,.8,.2,1);
+  color-scheme: light;
+  --font-ui: "Adobe Clean", "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", sans-serif;
+  --font-display: var(--font-ui);
+  --font-mono: "Source Code Pro", "Cascadia Mono", "JetBrains Mono", Consolas, "Microsoft YaHei UI", monospace;
 
-  --bg-app:#e9e9e9;
-  --bg-surface:#f8f8f8;
-  --bg-sunken:#f3f3f3;
-  --bg-raised:#ffffff;
-  --bg-rail:#e9e9e9;
-  --fg-rail:#505050;
-  --fg-rail-active:#131313;
-  --rail-hover:#dadada;
-  --bg-inverse:#292929;
-  --fg-inverse:#f2f2f2;
+  /* 紧凑 NLE 桌面密度：38px 顶栏、44px 深石墨左轨、30px 面板头、25px 标准控件 */
+  --fs-1: 11px; --fs-2: 12px; --fs-3: 13px; --fs-4: 14px; --fs-5: 18px; --fs-6: 21px;
+  --lh-tight: 1.25; --lh: 1.45;
+  --fw-medium: 500; --fw-semibold: 600; --fw-bold: 700;
+  --top-h: 38px; --status-h: 22px; --rail-w: 44px; --bar-h: 30px; --bar-h-lg: 36px;
+  --ctl-h: 25px; --ctl-h-sm: 22px; --ctl-h-lg: 28px;
+  --lane-h: 24px; --ruler-h: 26px;
+  --insp-w: 276px;
+  --dur-fast: 90ms; --dur: 140ms; --dur-slow: 200ms;
+  --ease-out: cubic-bezier(.2, .8, .2, 1);
 
-  --fg-1:#131313;
-  --fg-2:#505050;
-  --fg-3:#636363;
-  --fg-disabled:#8f8f8f;
-  --fg-on-accent:#ffffff;
+  --r-1: 2px; --r-2: 3px; --r-3: 4px; --r-4: 4px; --r-5: 6px;
 
-  --accent:#3b63fb;
-  --accent-hover:#4b75ff;
-  --accent-press:#5d89ff;
-  --accent-2:#7155fa;
-  --accent-ink:#2f52e8;
-  --accent-soft:color-mix(in srgb,#cbe2fe 55%,#ffffff);
-  --accent-line:color-mix(in srgb,#4b75ff 48%,transparent);
-  --ok:#408111;--ok-soft:color-mix(in srgb,#9df75c 32%,#ffffff);--ok-ink:#3a7410;
-  --warn:#c24e00;--warn-soft:color-mix(in srgb,#ffda9e 42%,#ffffff);--warn-ink:#b04600;
-  --danger:#d73220;--danger-soft:color-mix(in srgb,#ffbcb4 40%,#ffffff);--danger-ink:#c22c1c;
-  --info:#3b63fb;--info-soft:color-mix(in srgb,#cbe2fe 55%,#ffffff);--info-ink:#2f52e8;
+  --bg-app: #d4d4d4;
+  --bg-surface: #ececec;
+  --bg-sunken: #e2e2e2;
+  --bg-raised: #f6f6f6;
+  --bg-rail: #1b1b1b;
+  --fg-rail: #a3a3a3;
+  --fg-rail-active: #ffffff;
+  --rail-hover: #2c2c2c;
+  --bg-inverse: #181818;
+  --fg-inverse: #f2f2f2;
 
-  --line-1:#e1e1e1;
-  --line-2:#c6c6c6;
-  --hover:#0000000f;
-  --press:#0000001f;
-  --selected:color-mix(in srgb,#cbe2fe 55%,#ffffff);
-  --focus:#3b63fb;
-  --selection:rgba(75,117,255,.30);
-  --highlight:#ffffff66;
-  --scrim:rgba(17,17,17,.48);
+  --fg-1: #1f1f1f;
+  --fg-2: #3d3d3d;
+  --fg-3: #595959;
+  --fg-disabled: #8f8f8f;
+  --fg-on-accent: #ffffff;
 
-  --kind-dialog:#3b63fb;--kind-narration:#9a47e2;--kind-scene:#07816d;
-  --kind-perf:#c24e00;--kind-logic:#408111;--kind-music:#9a47e2;
-  --kind-sfx:#07816d;--kind-bg:#7155fa;--kind-fx:#d92361;
-  --kind-title:#c24e00;--kind-dice:#d73220;
-  --playhead:#f03823;--wave:var(--accent-2);
+  --accent: #3b63fb;
+  --accent-hover: #274dea;
+  --accent-press: #2549e5;
+  --accent-2: #274dea;
+  --accent-ink: #2549e5;
+  --accent-soft: #e0e7fd;
+  --accent-line: #8eb9fc;
+  --accent-2-soft: #e0e7fd;
 
-  --shadow-1:none;
-  --shadow-2:0 6px 20px #00000033;
-  --shadow-3:0 18px 56px #00000059;
-  --shadow-accent:none;
+  --ok: #05834e; --ok-soft: #d7f7e1; --ok-ink: #036e45;
+  --warn: #c24e00; --warn-soft: #ffeccf; --warn-ink: #a73e00;
+  --danger: #d73220; --danger-soft: #ffebe8; --danger-ink: #b72818;
+  --info: #3b63fb; --info-soft: #e0e7fd; --info-ink: #2549e5;
 
-  --pr-edge:#c6c6c6;
-  --pr-bar:#f3f3f3;
-  --pr-panel-head:#f3f3f3;
-  --pr-status-bg:#f3f3f3;
-  --pr-status-fg:#505050;
-  --pr-field-bg:#ffffff;
-  --pr-field-border:#c6c6c6;
-  --pr-field-hover:#8f8f8f;
-  --pr-stage:#1b1b1b;
-  --pr-stagebar:#2c2c2c;
-  --pr-stage-ink:#f2f2f2;
-  --pr-stage-muted:#afafaf;
-  --pr-card:#ffffff;
-  --pr-card-hover:#f8f8f8;
-  --pr-tab:#f8f8f8;
-  --pr-rail-strong:#c6c6c6;
-  --pr-scroll:#c6c6c6;
-  --pr-scroll-hover:#8f8f8f;
-  --pr-split:#c6c6c6;
-  --pr-btn:#ffffff;
-  --pr-btn-hover:#f3f3f3;
-  --pr-btn-press:#e9e9e9;
-  --pr-btn-edge:#c6c6c6;
-  --pr-lane:#f3f3f3;
-  --pr-lane-alt:#f8f8f8;
-  --pr-ruler:#e9e9e9;
-  --pr-clip-edge:#00000040;
-  --pr-clip-top:#ffffff80;
-  --pr-timecode:#2f52e8;
-  --pr-accent:#3b63fb;
-  --pr-accent-ink:#2f52e8;
-  /* 兼容旧工作台和剪辑台读取的皮肤别名，值仍由本套语义 token 决定。 */
-  --cut-bar:var(--pr-bar);
-  --cut-edge:var(--line-2);
-  --cut-cta:var(--accent);
-  --cut-on:var(--fg-on-accent);
-  --cut-ring:var(--focus);
-  --cut-track:var(--bg-sunken);
-  --sw-desk:var(--pr-stage);
-  --sw-sun:#ffa213;
-  --sw-night:#1b1b1b;
-  --sw-frost:var(--bg-sunken);
-  --sw-chip:var(--accent-soft);
-  --sw-edge:var(--line-1);
+  --line-1: #d5d5d5;
+  --line-2: #bebebe;
+  --hover: rgba(0, 0, 0, .06);
+  --press: rgba(0, 0, 0, .12);
+  --selected: #e0e7fd;
+  --focus: #3b63fb;
+  --selection: rgba(59, 99, 251, .24);
+  --highlight: rgba(255, 255, 255, .22);
+  --scrim: rgba(17, 17, 17, .48);
+
+  /* 时间轴 / 卡片分类色：PR 标签色系（蓝、紫、青、橙、绿、品红） */
+  --kind-dialog: #2f6fd6; --kind-narration: #8256c9; --kind-scene: #0e8074;
+  --kind-perf: #b85b18; --kind-logic: #47801f; --kind-music: #9b3aa8;
+  --kind-sfx: #14789e; --kind-bg: #3b63fb; --kind-fx: #b8437c;
+  --kind-title: #a86210; --kind-dice: #c93628;
+  --playhead: #3b63fb;
+  --wave: #3b63fb;
+
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, .10);
+  --shadow-2: 0 6px 20px rgba(0, 0, 0, .18), 0 2px 6px rgba(0, 0, 0, .10);
+  --shadow-3: 0 20px 54px rgba(0, 0, 0, .30), 0 4px 14px rgba(0, 0, 0, .14);
+  --shadow-accent: none;
+
+  /* ---------- 剪辑台自有 --pr-* 色板 ---------- */
+  --pr-edge: #c6c6c6;
+  --pr-bar: #e2e2e2;
+  --pr-panel-head: #e4e4e4;
+  --pr-status-bg: #dcdcdc;
+  --pr-status-fg: #4a4a4a;
+  --pr-field-bg: #ffffff;
+  --pr-field-border: #c2c2c2;
+  --pr-field-hover: #8f8f8f;
+  --pr-btn: #dedede;
+  --pr-btn-hover: #d2d2d2;
+  --pr-btn-press: #c6c6c6;
+  --pr-btn-active-bg: #d4d4d4;
+  --pr-btn-edge: #c2c2c2;
+  --pr-card: #f7f7f7;
+  --pr-card-hover: #ffffff;
+  --pr-tab: #ececec;
+  --pr-stage: #151515;
+  --pr-stagebar: #232323;
+  --pr-stage-btn: rgba(255, 255, 255, .08);
+  --pr-stage-btn-hover: rgba(255, 255, 255, .16);
+  --pr-stage-line: rgba(255, 255, 255, .11);
+  --pr-stage-active: #3d3d44;
+  --pr-stage-ink: #ececec;
+  --pr-stage-muted: #b4b4b4;
+  --pr-stage-blue: #8eb9fc;
+  --pr-lane: #e0e0e0;
+  --pr-lane-alt: #e8e8e8;
+  --pr-ruler: #e2e2e2;
+  --pr-scroll: #b2b2b2;
+  --pr-scroll-hover: #8a8a8a;
+  --pr-timecode: #2549e5;
+  --pr-accent: #3b63fb;
+  --pr-accent-ink: #2549e5;
+  --pr-btn-solid: #dedede;
+  --pr-code-bg: #1b1b1b;
+  --pr-code-fg: #ececec;
+  --pr-code-gutter: #252525;
+
+  /* 演出台 AE 工作台辅助色 */
+  --cm-pasteboard: #d6d6d6;
+  --cm-scrub: #3b63fb;
+  --cm-kf-blue: #3b63fb;
+  --cm-kf-ease: #fc7d00;
+  --cm-panel-bar: #e2e2e2;
+  --cm-well: #dcdcdc;
+  --cm-row-alt: #ececec;
+  --cm-row-child: #e3e3e3;
+  --cm-row-sel: #d6e0fc;
+
+  --cut-bar: var(--pr-bar);
+  --cut-edge: var(--pr-edge);
+  --cut-cta: var(--accent);
+  --cut-on: var(--fg-on-accent);
+  --cut-ring: var(--focus);
+  --cut-track: var(--bg-sunken);
+  --sw-desk: var(--pr-stage);
+  --sw-sun: #ffa213;
+  --sw-night: #181818;
+  --sw-frost: var(--bg-sunken);
+  --sw-chip: var(--accent-soft);
+  --sw-edge: var(--line-1);
 }
 
 :root[data-theme="dark"] {
-  color-scheme:dark;
-  --bg-app:#111111;
-  --bg-surface:#222222;
-  --bg-sunken:#1b1b1b;
-  --bg-raised:#2c2c2c;
-  --bg-rail:#1b1b1b;
-  --fg-rail:#afafaf;
-  --fg-rail-active:#ffffff;
-  --rail-hover:#323232;
-  --bg-inverse:#dbdbdb;
-  --fg-inverse:#131313;
+  color-scheme: dark;
 
-  --fg-1:#f2f2f2;
-  --fg-2:#c8c8c8;
-  --fg-3:#9c9c9c;
-  --fg-disabled:#6d6d6d;
-  --fg-on-accent:#ffffff;
+  --bg-app: #141414;
+  --bg-surface: #232323;
+  --bg-sunken: #1a1a1a;
+  --bg-raised: #2b2b2b;
+  --bg-rail: #181818;
+  --fg-rail: #a3a3a3;
+  --fg-rail-active: #ffffff;
+  --rail-hover: #2a2a2a;
+  --bg-inverse: #111111;
+  --fg-inverse: #f2f2f2;
 
-  --accent:#4069fd;
-  --accent-hover:#5681ff;
-  --accent-press:#345bf8;
-  --accent-2:#745bfc;
-  --accent-ink:#86b3ff;
-  --accent-soft:color-mix(in srgb,#4069fd 18%,#222222);
-  --accent-line:color-mix(in srgb,#5681ff 50%,transparent);
-  --ok:#428612;--ok-soft:color-mix(in srgb,#6ece2a 15%,#222222);--ok-ink:#6ece2a;
-  --warn:#c75200;--warn-soft:color-mix(in srgb,#fc7d00 16%,#222222);--warn-ink:#fc7d00;
-  --danger:#df3422;--danger-soft:color-mix(in srgb,#ff7665 14%,#222222);--danger-ink:#ff7665;
-  --info:#4069fd;--info-soft:color-mix(in srgb,#4069fd 18%,#222222);--info-ink:#86b3ff;
+  --fg-1: #ececec;
+  --fg-2: #c4c4c4;
+  --fg-3: #a0a0a0;
+  --fg-disabled: #6d6d6d;
+  --fg-on-accent: #ffffff;
 
-  --line-1:#323232;
-  --line-2:#444444;
-  --hover:#ffffff10;
-  --press:#ffffff20;
-  --selected:color-mix(in srgb,#4069fd 18%,#222222);
-  --focus:#5681ff;
-  --selection:rgba(86,129,255,.38);
-  --highlight:#ffffff16;
-  --scrim:#000000b3;
+  --accent: #3b63fb;
+  --accent-hover: #345bf8;
+  --accent-press: #2549e5;
+  --accent-2: #6995fe;
+  --accent-ink: #8eb9fc;
+  --accent-soft: #29314f;
+  --accent-line: rgba(110, 149, 254, .45);
+  --accent-2-soft: #29314f;
 
-  --kind-dialog:#729efd;--kind-narration:#ad69e9;--kind-scene:#5ce1c2;
-  --kind-perf:#fc7d00;--kind-logic:#6ece2a;--kind-music:#d549eb;
-  --kind-sfx:#8077fe;--kind-bg:#5681ff;--kind-fx:#ff4885;
-  --kind-title:#ffa213;--kind-dice:#ff513d;
-  --playhead:#ff7665;--wave:var(--accent-2);
+  --ok: #4e9a17; --ok-soft: #123325; --ok-ink: #6be3a2;
+  --warn: #e86a00; --warn-soft: #3d2408; --warn-ink: #ffa213;
+  --danger: #df3422; --danger-soft: #3b1a17; --danger-ink: #ff7665;
+  --info: #3b63fb; --info-soft: #29314f; --info-ink: #8eb9fc;
 
-  --shadow-1:none;
-  --shadow-2:0 6px 20px #00000080;
-  --shadow-3:0 18px 56px #000000b3;
-  --shadow-accent:none;
+  --line-1: #333333;
+  --line-2: #484848;
+  --hover: rgba(255, 255, 255, .06);
+  --press: rgba(255, 255, 255, .12);
+  --selected: #29314f;
+  --focus: #5681ff;
+  --selection: rgba(86, 129, 255, .34);
+  --highlight: rgba(255, 255, 255, .14);
+  --scrim: rgba(0, 0, 0, .66);
 
-  --pr-edge:#111111;
-  --pr-bar:#1b1b1b;
-  --pr-panel-head:#1b1b1b;
-  --pr-status-bg:#1b1b1b;
-  --pr-status-fg:#afafaf;
-  --pr-field-bg:#1b1b1b;
-  --pr-field-border:#6d6d6d;
-  --pr-field-hover:#afafaf;
-  --pr-stage:#161616;
-  --pr-stagebar:#2c2c2c;
-  --pr-stage-ink:#f2f2f2;
-  --pr-stage-muted:#afafaf;
-  --pr-card:#2c2c2c;
-  --pr-card-hover:#323232;
-  --pr-tab:#2c2c2c;
-  --pr-rail-strong:#111111;
-  --pr-scroll:#6d6d6d;
-  --pr-scroll-hover:#8a8a8a;
-  --pr-split:#323232;
-  --pr-btn:#323232;
-  --pr-btn-hover:#393939;
-  --pr-btn-press:#2c2c2c;
-  --pr-btn-edge:#444444;
-  --pr-lane:#1b1b1b;
-  --pr-lane-alt:#222222;
-  --pr-ruler:#1b1b1b;
-  --pr-clip-edge:#00000080;
-  --pr-clip-top:#ffffff2e;
-  --pr-timecode:#86b3ff;
-  --pr-accent:#4069fd;
-  --pr-accent-ink:#86b3ff;
+  --kind-dialog: #729efd; --kind-narration: #ad69e9; --kind-scene: #4fd1b5;
+  --kind-perf: #ffa213; --kind-logic: #81d43b; --kind-music: #d66ae8;
+  --kind-sfx: #4cb8e6; --kind-bg: #5d89ff; --kind-fx: #ff7aa8;
+  --kind-title: #ffc15e; --kind-dice: #ff7665;
+  --playhead: #5681ff;
+  --wave: #5d89ff;
+
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, .35);
+  --shadow-2: 0 8px 24px rgba(0, 0, 0, .45), 0 2px 6px rgba(0, 0, 0, .30);
+  --shadow-3: 0 24px 64px rgba(0, 0, 0, .60), 0 4px 16px rgba(0, 0, 0, .35);
+
+  --pr-edge: #121212;
+  --pr-bar: #1e1e1e;
+  --pr-panel-head: #1f1f1f;
+  --pr-status-bg: #181818;
+  --pr-status-fg: #b4b4b4;
+  --pr-field-bg: #191919;
+  --pr-field-border: #3d3d3d;
+  --pr-field-hover: #6d6d6d;
+  --pr-btn: #333333;
+  --pr-btn-hover: #3e3e3e;
+  --pr-btn-press: #2a2a2a;
+  --pr-btn-active-bg: #3a3a3a;
+  --pr-btn-edge: #454545;
+  --pr-card: #2b2b2b;
+  --pr-card-hover: #323232;
+  --pr-tab: #232323;
+  --pr-stage: #141414;
+  --pr-stagebar: #232323;
+  --pr-stage-btn: rgba(255, 255, 255, .08);
+  --pr-stage-btn-hover: rgba(255, 255, 255, .16);
+  --pr-stage-line: rgba(255, 255, 255, .11);
+  --pr-stage-active: #3d3d44;
+  --pr-stage-ink: #ececec;
+  --pr-stage-muted: #b4b4b4;
+  --pr-stage-blue: #8eb9fc;
+  --pr-lane: #1b1b1b;
+  --pr-lane-alt: #202020;
+  --pr-ruler: #1e1e1e;
+  --pr-scroll: #555555;
+  --pr-scroll-hover: #8a8a8a;
+  --pr-timecode: #8eb9fc;
+  --pr-accent: #3b63fb;
+  --pr-accent-ink: #8eb9fc;
+  --pr-btn-solid: #333333;
+  --pr-code-bg: #181818;
+  --pr-code-fg: #ececec;
+  --pr-code-gutter: #1f1f1f;
+
+  --cm-pasteboard: #181818;
+  --cm-scrub: #8eb9fc;
+  --cm-kf-blue: #5d89ff;
+  --cm-kf-ease: #ffa213;
+  --cm-panel-bar: #1f1f1f;
+  --cm-well: #181818;
+  --cm-row-alt: #272727;
+  --cm-row-child: #1f1f1f;
+  --cm-row-sel: #29314f;
 }
 }
