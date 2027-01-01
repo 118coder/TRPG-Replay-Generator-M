@@ -1,7 +1,9 @@
 /* Layer: feature (echo-normal)
  * Responsibility: Character table (TSV) row lookup/edit/add/delete operations; state access and rows callback are injected.
- * Depends on: injected { MW, S, charsRows } from echo-normal controller.
- * Exposes: MW.Features.EchoNormal.createCharOps(ctx) -> { charTableLines, charTableHead, commitChars, charRowIndex, ensureCharHead, setCharCell, addChar, addDiff, deleteCharOrDiff }.
+ *   纯 split 的查表函数（charTableLines/charTableHead/charRowIndex/ensureCharHead）留在本地；
+ *   写操作全部下沉为 Rust 规则 op（chars.patchCell/addRow/deleteRows/addColumn/deleteColumn），这里只负责副作用（mark/compile/emit/portraits 清理）。
+ * Depends on: injected { MW, S, charsRows } from echo-normal controller; MW.Rules (WASM 规则内核).
+ * Exposes: MW.Features.EchoNormal.createCharOps(ctx) -> { charTableLines, charTableHead, commitChars, charRowIndex, ensureCharHead, setCharCell, addChar, addDiff, deleteCharOrDiff, addCustomColumn, deleteCustomColumn }.
  */
 (function () {
   'use strict';
@@ -13,16 +15,17 @@
     const MW = ctx.MW || window.MW;
     const S = ctx.S || {};
     const charsRows = () => (typeof ctx.charsRows === 'function' ? ctx.charsRows() : []);
+    const call = (op, args) => MW.Rules.call(op, args);
 
     function commitChars(lines) {
       if (!MW.S.doc) return;
-      MW.S.doc.chars = lines.join('\n');
+      MW.S.doc.chars = Array.isArray(lines) ? lines.join('\n') : String(lines);
       MW.S.ui.dirty = true;
       if (MW.compileNow) MW.compileNow();
       if (MW.emit) MW.emit('doc');
     }
 
-    /* ===== CharTable 写回（官方 CharTable.new_subtype / delete / rename） ===== */
+    /* ===== CharTable 查表（纯 split，不是规则） ===== */
     function charTableLines() {
       return String((MW.S.doc && MW.S.doc.chars) || '').replace(/\r/g, '').split('\n').filter((l) => l.length);
     }
@@ -60,73 +63,43 @@
       lines[0] = head.join('\t');
       return head;
     }
+
+    /* ===== CharTable 写回（官方 CharTable.new_subtype / delete / rename）：TSV 文本运算在 Rust chars.* op ===== */
     function setCharCell(name, subtype, key, value) {
       const lines = charTableLines();
       if (!lines.length) return false;
-      const head = ensureCharHead(lines);
-      let ci = head.indexOf(key);
-      if (ci < 0) {
-        head.push(key); ci = head.length - 1;
-        for (let i = 1; i < lines.length; i++) {
-          const c = lines[i].split('\t');
-          while (c.length < head.length - 1) c.push('');
-          c.push('');
-          lines[i] = c.join('\t');
-        }
-        lines[0] = head.join('\t');
-      }
-      let ri = charRowIndex(name, subtype);
-      if (ri < 0) return false;
-      const cells = lines[ri].split('\t');
-      while (cells.length < head.length) cells.push('');
-      cells[ci] = value == null ? '' : String(value);
-      lines[ri] = cells.join('\t');
+      ensureCharHead(lines);
+      const r = call('chars.patchCell', { text: lines.join('\n'), name, subtype: subtype == null ? null : subtype, key, value: value == null ? null : value });
+      if (!r.ok) return false;
       if (MW.mark) MW.mark('修改角色表');
-      commitChars(lines);
+      commitChars(r.text);
       return true;
     }
     function addChar(name) {
       const lines = charTableLines();
-      const head = ensureCharHead(lines);
+      ensureCharHead(lines);
       const exists = charsRows().some((r) => r.Name === name);
       if (exists) return name;
-      const row = {};
-      head.forEach((h) => {
-        row[h] = h === 'Name' ? name : h === 'Subtype' ? 'default' : (h === 'Animation' || h === 'Bubble' || h === 'Voice') ? 'NA' : (h === 'SpeechRate' || h === 'PitchRate') ? '0' : 'init';
-      });
+      const r = call('chars.addRow', { text: lines.join('\n'), name, subtype: 'default' });
       if (MW.mark) MW.mark('新增角色');
-      lines.push(head.map((h) => row[h]).join('\t'));
-      commitChars(lines);
+      commitChars(r.text);
       return name;
     }
     function addDiff(name, subtype) {
       const lines = charTableLines();
-      const head = ensureCharHead(lines);
+      ensureCharHead(lines);
       let sub = subtype || '新建差分';
       while (charsRows().some((r) => r.Name === name && r.Subtype === sub)) sub += '_new';
-      const row = {};
-      head.forEach((h) => {
-        row[h] = h === 'Name' ? name : h === 'Subtype' ? sub : (h === 'Animation' || h === 'Bubble' || h === 'Voice') ? 'NA' : (h === 'SpeechRate' || h === 'PitchRate') ? '0' : 'init';
-      });
+      const r = call('chars.addRow', { text: lines.join('\n'), name, subtype: sub });
       if (MW.mark) MW.mark('新增差分');
-      lines.push(head.map((h) => row[h]).join('\t'));
-      commitChars(lines);
+      commitChars(r.text);
       return sub;
     }
     function deleteCharOrDiff(name, subtype, wholeChar) {
-      const lines = charTableLines();
-      const head = lines[0].split('\t').map((h) => h.trim());
-      const ni = Math.max(0, head.indexOf('Name'));
-      const si = Math.max(0, head.indexOf('Subtype'));
-      const keep = lines.filter((l, i) => {
-        if (i === 0) return true;
-        const c = l.split('\t');
-        if (wholeChar) return (c[ni] || '') !== name;
-        return !((c[ni] || '') === name && (c[si] || 'default') === (subtype || 'default'));
-      });
-      if (keep.length === lines.length) return false;
+      const r = call('chars.deleteRows', { text: charTableLines().join('\n'), name, subtype: subtype == null ? null : subtype, whole: !!wholeChar });
+      if (!r.ok) return false;
       if (MW.mark) MW.mark('删除角色');
-      commitChars(keep);
+      commitChars(r.text);
       const p = MW.S.doc.portraits || {};
       if (wholeChar) delete p[name];
       else if (p[name]) delete p[name][subtype || 'default'];
@@ -141,34 +114,19 @@
       const lines = charTableLines();
       const head = ensureCharHead(lines);
       if (STD_COLS.includes(name) || head.includes(name)) return { ok: false, error: '这个列名已经使用过了！' };
-      head.push(name);
-      lines[0] = head.join('\t');
-      for (let i = 1; i < lines.length; i++) {
-        const c = lines[i].split('\t');
-        while (c.length < head.length - 1) c.push('');
-        c.push('init');
-        lines[i] = c.join('\t');
-      }
+      const r = call('chars.addColumn', { text: lines.join('\n'), name });
+      if (!r.ok) return r;
       if (MW.mark) MW.mark('新增自定义列');
-      commitChars(lines);
+      commitChars(r.text);
       return { ok: true, column: name };
     }
     function deleteCustomColumn(colname) {
       const name = String(colname == null ? '' : colname).trim();
-      const lines = charTableLines();
-      if (!lines.length) return { ok: false, error: '角色表为空' };
-      const head = lines[0].split('\t').map((h) => h.trim());
       if (STD_COLS.includes(name)) return { ok: false, error: '固定列不能删除' };
-      const ci = head.indexOf(name);
-      if (ci < 0) return { ok: false, error: '没有这个自定义列' };
-      const out = [head.filter((_, i) => i !== ci).join('\t')];
-      for (let i = 1; i < lines.length; i++) {
-        const c = lines[i].split('\t');
-        c.splice(ci, 1);
-        out.push(c.join('\t'));
-      }
+      const r = call('chars.deleteColumn', { text: charTableLines().join('\n'), name });
+      if (!r.ok) return r;
       if (MW.mark) MW.mark('删除自定义列');
-      commitChars(out);
+      commitChars(r.text);
       return { ok: true, column: name };
     }
 

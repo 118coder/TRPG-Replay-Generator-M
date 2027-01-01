@@ -230,7 +230,9 @@ def test_composer_corrupt_preset_guard_and_offline_updater(page):
         MW.toast = toast;
       }
     }""")
-    assert result == {'res': None, 'messages': [], 'calls': ['update_check']}, result
+    # 非手动检查失败：不弹 toast，但返回可重试的错误信息（def2be3 之后的 Updater.check 契约）。
+    assert result == {'res': {'error': 'HTTP 403 rate limit', 'hasUpdate': False, 'retryable': True},
+                      'messages': [], 'calls': ['update_check']}, result
     print('PASS test_composer_corrupt_preset_guard_and_offline_updater', flush=True)
 
 

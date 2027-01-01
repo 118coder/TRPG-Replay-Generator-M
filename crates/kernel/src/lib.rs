@@ -15,6 +15,7 @@ pub mod importer;
 pub mod interactive;
 pub mod layout;
 pub mod media;
+pub mod media_edit;
 pub mod builtin_cast;
 pub mod model;
 pub mod motion;
@@ -31,6 +32,7 @@ pub mod rules;
 pub mod cut_rules;
 pub mod smart;
 pub mod snippets;
+pub mod script_edit;
 pub mod syntax;
 pub mod timeline;
 
