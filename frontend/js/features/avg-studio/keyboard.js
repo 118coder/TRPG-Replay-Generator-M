@@ -82,8 +82,23 @@
       if (e.altKey && e.key === 'ArrowUp') { e.preventDefault(); ctx.moveBlock(-1); return true; }
       if (e.altKey && e.key === 'ArrowDown') { e.preventDefault(); ctx.moveBlock(1); return true; }
       const inBlocks = !!(e.target && e.target.closest && e.target.closest('#avgBlocks'));
-      if (e.key === 'Tab' && inBlocks) { e.preventDefault(); const r = ctx.getBlocksEl().getBoundingClientRect(); ctx.openInsertMenu(r.left + 24, r.top + 90); return true; }
-      if (inBlocks && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); ctx.navBlock(e.key === 'ArrowDown' ? 1 : -1); return true; }
+      const inList = !!(e.target && e.target.closest && e.target.closest('.avg-block-list'));
+      if (e.key === 'Tab' && !e.shiftKey && !mod && !e.altKey) {
+        const t = e.target;
+        // 正在输入（行内改台词 / 源码行输入框 / 内联编辑）不劫持 Tab，保留原生光标与焦点行为
+        const typing = !!(t && (t.matches?.('input,textarea,select,[contenteditable="true"]') || t.closest?.('input,textarea,select,[contenteditable="true"],.inline-edit')));
+        const atBlank = !t || t === document.body || t === document.documentElement;
+        if (!typing && (inList || (atBlank && A.selected.length))) {
+          e.preventDefault();
+          // 卡片视图：选中卡片按 Tab 弹出与专业模式一致的快捷选项菜单；无选中卡片时保留原插入菜单
+          if (A.view === 'card' && ctx.openCardTabMenu && ctx.openCardTabMenu(inList ? t : null)) return true;
+          const r = ctx.getBlocksEl().getBoundingClientRect();
+          ctx.openInsertMenu(r.left + 24, r.top + 90);
+          return true;
+        }
+      }
+      const inBlocksNav = inBlocks && !(e.target && e.target.closest('.avg-toolbar, .avg-tabs'));
+      if (inBlocksNav && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); ctx.navBlock(e.key === 'ArrowDown' ? 1 : -1); return true; }
       if (e.key === 'Delete' || e.key === 'Backspace') {
         if (!inBlocks && !A.selected.length) return false;
         e.preventDefault(); ctx.deleteSelected(); return true;

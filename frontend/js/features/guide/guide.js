@@ -3,7 +3,7 @@
   'use strict';
   const {esc}=MW, $=s=>document.querySelector(s), seen='mw.guide.completed.v1';
   const ico=(name,size=16,cls='')=>MW.Features?.GuideIcons?.svg?MW.Features.GuideIcons.svg(name,size,cls):'';
-  let busy=false, active=null, view=null, corpusCache=null;
+  let busy=false, active=null, view=null, corpusCache=null, returnFocus=null, railPrevFocus=null;
   const runtime=()=>MW.GuideLessons||[];
   const runtimeById=id=>runtime().find(l=>l.id===id);
   const fmt=(s,vars={})=>String(s||'').replace(/\{(\w+)\}/g,(m,k)=>k in vars?String(vars[k]):m);
@@ -71,7 +71,7 @@
         </div>
         <div class="mg-top-actions">
           <button type="button" class="mg-panel-open" id="guideTocOpen" aria-label="${esc(t.expandToc||'展开标题目录')}" title="${esc(t.expandToc||'展开标题目录')}" hidden>${ico('toc',14)}${esc(t.headingToc||'标题目录')}</button>
-          <button type="button" class="btn mg-practice" id="guidePractice">${ico('practice',13)}<span>${esc(t.freePractice)}</span></button>
+          <button type="button" class="btn mg-practice" id="guidePractice"${MW.Home.active?'':' disabled title="跟练会打开练习副本：请先返回首页，再从「引导与文档」开始"'}>${ico('practice',13)}<span>${esc(t.freePractice)}</span></button>
           <button type="button" class="mg-arrow" data-guide-back disabled aria-label="${esc(t.back)}" title="${esc(t.back)}">${ico('back',15)}</button>
           <button type="button" class="mg-arrow" data-guide-forward disabled aria-label="${esc(t.forward)}" title="${esc(t.forward)}">${ico('forward',15)}</button>
           <button type="button" class="mg-exit" id="guideExit" aria-label="${esc(t.backToWorkshop||'返回摸工坊')}" title="${esc(t.backToWorkshop||'返回摸工坊')}">${ico('exit',14)}<span>${esc(t.backToWorkshop||'返回摸工坊')}</span></button>
@@ -171,6 +171,8 @@
     box.innerHTML=shellHTML(c);
     document.body.append(box);
     document.body.dataset.guide='1';
+    setBackgroundInert(true);
+    syncRail();
     const app=box.querySelector('#guideCatalog'),main=box.querySelector('#guideScroll'),tree=box.querySelector('#guideTree'),side=box.querySelector('.mg-side'),searchInput=box.querySelector('#guideSearch'),searchClear=box.querySelector('#guideSearchClear'),panel=box.querySelector('#guideSearchResults'),pop=box.querySelector('#guideTermPop'),aside=box.querySelector('#guideAside'),headingsBox=box.querySelector('#guideHeadings');
     const sideHideBtn=box.querySelector('#guideSideHide'),tocHideBtn=box.querySelector('#guideTocHide'),sideOpenBtn=box.querySelector('#guideSideOpen'),tocOpenBtn=box.querySelector('#guideTocOpen');
     const lb=box.querySelector('#guideLightbox'),lbImg=box.querySelector('#guideLbImg'),lbTitle=box.querySelector('#guideLbTitle'),lbBadge=box.querySelector('#guideLbBadge'),lbFmt=box.querySelector('#guideLbFmt'),lbZoom=box.querySelector('#guideLbZoom'),lbClose=box.querySelector('#guideLbClose'),lbStage=box.querySelector('#guideLbStage');
@@ -231,7 +233,7 @@
     },opts);
     const route={history:[{doc:null,volume:null,term:null,anchor:''}],index:0,doc:null,volume:null,term:null,anchor:'',section:null};
     MW.Features.GuideLinkPreview.bind({app,main,c,route,pop,signal:ac.signal});
-    const destroy=()=>{ac.abort();clearTimeout(hideTimer);if(tocTick)cancelAnimationFrame(tocTick);if(popBtn)popBtn.setAttribute('aria-expanded','false');pop.hidden=true;pop.innerHTML='';closeLb();box.remove();delete document.body.dataset.guide;if(view?.box===box)view=null;};
+    const destroy=()=>{ac.abort();clearTimeout(hideTimer);if(tocTick)cancelAnimationFrame(tocTick);if(popBtn)popBtn.setAttribute('aria-expanded','false');pop.hidden=true;pop.innerHTML='';closeLb();box.remove();delete document.body.dataset.guide;setBackgroundInert(false);if(view?.box===box)view=null;syncRail();};
     state={box,cleanup:destroy};
     view={box,cleanup:destroy};
     const setTocActive=id=>{if(tocActive===id)return;tocActive=id;headingsBox.querySelectorAll('.mg-heading-link').forEach(b=>b.classList.toggle('active',b.dataset.guideAnchor===id));};
@@ -427,26 +429,75 @@
     tree.innerHTML=treeHTML(c,null);app.querySelectorAll('.mg-tree-link').forEach(b=>b.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();navigate(b.dataset.guideDoc,'',true);},{signal:ac.signal}));
     route.history=[{doc:null,anchor:''}];route.index=0;const startRoute=routeFor(c,startDoc||'home');if(startRoute.doc){route.history.push({doc:startRoute.doc,anchor:startAnchor||''});route.index=1;}renderRoute();
   }
+  /** 手册盖在工作区/首页上时，把背后的界面设为 inert：焦点、点击、读屏都留在手册里，界面本身不卸载、状态不丢 */
+  function setBackgroundInert(on){
+    for(const sel of ['#app','#projectHome']){
+      const el=$(sel);if(!el)continue;
+      if(on){if(!el.inert){el.inert=true;el.__mwGuideInert=true;}}
+      else if(el.__mwGuideInert){el.inert=false;delete el.__mwGuideInert;}
+    }
+  }
+  /** 左侧栏「?」帮助按钮：手册展开时同步高亮/展开态 */
+  function syncRail(){
+    const btn=$('#guideBtn');
+    if(!btn)return;
+    const box=document.getElementById('guideView');
+    const on=!!(box&&!box.hidden);
+    btn.classList.toggle('active',on);
+    btn.setAttribute('aria-expanded',String(on));
+    btn.setAttribute('aria-pressed',String(on));
+  }
+  function bindRail(){
+    const btn=$('#guideBtn');
+    if(!btn||btn.__mwGuideBound)return;
+    btn.__mwGuideBound=true;
+    // 鼠标按下「?」之前，记住工作区里原本的焦点（通常是当前卡片或空白处，不是「?」按钮本身）
+    btn.addEventListener('pointerdown',()=>{
+      const a=document.activeElement;
+      railPrevFocus=(a&&a!==document.body&&a!==document.documentElement&&a!==btn&&!btn.contains(a))?a:null;
+    });
+    btn.addEventListener('click',()=>{ if(view&&view.box&&!view.box.hidden) close(); else void open(); });
+  }
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bindRail);else bindRail();
   function close(){
     if(!view)return;
-    const box=view.box;
+    const box=view.box, back=returnFocus;
+    returnFocus=null;
     view.cleanup?.();
     if(view?.box===box)view=null;
-    $('#homeDemo')?.focus({preventScroll:true});
+    syncRail();
+    // 返回摸工坊：首页→回到「引导与文档」按钮；工作区→回到原来聚焦的卡片/控件，否则把焦点还给工作区（不落回「?」按钮，避免按空格又误触重开手册）
+    const guideBtn=$('#guideBtn');
+    const backOk=back&&back.isConnected&&back!==guideBtn&&back!==document.body&&back.getClientRects?.().length;
+    const target=backOk?back:(MW.Home.active?$('#homeDemo'):null);
+    try{target?.focus?.({preventScroll:true});}catch{}
   }
   async function open(target='home',anchor=''){
-    if(busy||active||!MW.Home.active)return;
+    if(busy||active)return;
+    // 首页可打开手册；已在工作区时也可随时打开（覆盖在工作区上方，不卸载当前工程界面）
+    if(!MW.Home.active&&!(MW.S&&MW.S.doc))return;
+    const activeEl=document.activeElement;
+    const onRail=activeEl===document.getElementById('guideBtn');
+    returnFocus=onRail?railPrevFocus:((activeEl&&activeEl!==document.body&&activeEl!==document.documentElement)?activeEl:null);
+    railPrevFocus=null;
     busy=true;
-    try{const c=await loadCorpus();if(!MW.Home.active)return;showCenter(c,target,anchor);}
+    try{
+      if(!MW.Home.active)try{MW.pause?.();}catch{}
+      const c=await loadCorpus();if(!MW.Home.active&&!(MW.S&&MW.S.doc))return;showCenter(c,target,anchor);
+    }
     catch(err){MW.toast((corpusCache?.ui?.loadError||'使用手册加载失败：{msg}').replace('{msg}',err.message||String(err)),'err',5200);}
     finally{busy=false;}
   }
   async function start(lesson,replay=false){
-    if(busy||active||!MW.Home.active)return;
+    if(busy||active)return;
+    // 跟练课会切到练习副本；在工作区查阅手册时不抢当前工程，提示先回首页再开课。
+    if(!MW.Home.active){MW.toast?.('跟练课程会打开练习副本：请先保存并返回首页，再从「引导与文档」开始','warn',3400);return;}
     busy=true;
     const guideBox=$('#guideView'),catalog=guideBox?.querySelector('#guideCatalog');
     if(catalog)catalog.inert=true;
     if(guideBox)guideBox.hidden=true;
+    setBackgroundInert(false);
+    syncRail();
     let owner;
     try{
       const stillOpen=()=>MW.Home.active&&(replay?!$('#guideView:not([hidden])'):catalog&&catalog.isConnected);
@@ -457,7 +508,7 @@
     }catch(err){
       active?.destroy();if(owner&&lesson)await MW.Atelier.endLesson(owner);
       MW.toast(`练习没有打开：${err.message}`,'err');
-    }finally{busy=false;if(catalog?.isConnected)catalog.inert=false;if(!owner&&guideBox?.isConnected)guideBox.hidden=false;}
+    }finally{busy=false;if(catalog?.isConnected)catalog.inert=false;if(!owner&&guideBox?.isConnected){guideBox.hidden=false;setBackgroundInert(true);syncRail();}}
   }
   function coach(lesson,owner){
     const overlay=document.createElement('div');overlay.id='guideCoach';overlay.dataset.lesson=lesson.id;
@@ -514,5 +565,5 @@
     tip.addEventListener('click',e=>{const act=e.target.closest('[data-guide-action]')?.dataset.guideAction;if(!act)return;if(act!=='fill'){leave(act);return;}const el=target,s=step();if(!el||!s?.example)return;el.focus({preventScroll:true});if(s.fill)s.fill(el);else el.value=s.example;el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));el.blur();});
     window.addEventListener('resize',()=>{scrolled=false;tick();},opts);timer=setInterval(tick,100);show();
   }
-  MW.Guide={open,close,get active(){return !!active;},get isOpen(){return !!view&&!view.box.hidden;}};
+  MW.Guide={open,close,toggle(){if(view&&view.box&&!view.box.hidden)close();else return open();},get active(){return !!active;},get isOpen(){return !!view&&!view.box.hidden;}};
 })(window.MW);

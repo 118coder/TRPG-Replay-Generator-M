@@ -2581,7 +2581,7 @@
 
   /* ---------------- 键盘 ---------------- */
   async function onKey(e) {
-    if (e.defaultPrevented || e.isComposing || e.keyCode===229 || e.target.closest?.('.rgl-rail,.rgl-popup,.rgl-findbar')) return;
+    if (e.defaultPrevented || e.isComposing || e.keyCode===229 || document.body.dataset.guide==='1' || e.target.closest?.('.rgl-rail,.rgl-popup,.rgl-findbar')) return;
     if (!root || MW.Home.active || MW.S.mode !== 'normal') return;
     if(document.querySelector('#modalRoot.open, #nativeDialogRoot .native-dialog, #attrDlgHost:not([hidden]):not(:empty), #mwRelink[open], [data-modal-overlay]'))return;
     const t0 = activeTab();

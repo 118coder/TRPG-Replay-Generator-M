@@ -414,6 +414,89 @@
   }
 
   /**
+   * 卡片 Tab 快捷选项菜单：专业模式与 AVG 卡片视图共用同一套条目与顺序。
+   * 鼠标点选卡片按 Tab、卡片聚焦按 Tab 或双击卡片非正文区时弹出。
+   * ctx: line, rect, editText(line), previewFrame(line), insertAbove(line,text,label),
+   *      insertBelow(line,text,label), addFx(line), locate(line), duplicate(line),
+   *      move(line,dir), remove(line), replaceSpeaker(line,next,label), speaker(), bgName()
+   */
+  function quickMenu(ctx) {
+    const c = ctx || {};
+    const line = Number(c.line) || 0;
+    if (!line) return [];
+    const raw = (MW.getLine ? MW.getLine(line) : '') || '';
+    const p = raw && MW.parseLine ? MW.parseLine(raw) : { type: 'raw' };
+    const isDialog = p.type === 'dialog';
+    const r = c.rect || { left: 220, right: 420, bottom: 200, top: 160 };
+    const previewAt = (n) => (c.previewFrame ? c.previewFrame(n) : MW.Stage?.showLinePreview?.(n, { x: r.left + 14, y: r.bottom + 6, pinned: true, playVoice: true }));
+    const insertBefore = (text, label) => (c.insertAbove ? c.insertAbove(line, text, label) : MW.insertLineBefore(line, text, label));
+    const insertAfter = (text, label) => (c.insertBelow ? c.insertBelow(line, text, label) : MW.insertLine(line, text, label));
+    const speaker = c.speaker ? c.speaker() : ((MW.uniqueCharNames?.()?.[0]) || '旁白');
+    const bgName = c.bgName ? c.bgName() : ((MW.S?.summary?.mediaByType?.Background?.[0]) || 'black');
+    const items = [];
+
+    if (isDialog) {
+      items.push({ label: '编辑台词', icon: 'write', kbd: 'Tab', action: () => c.editText?.(line) });
+      // 换角色立绘（角色 -> 差分二级菜单），直接复用拖拽换立绘共享的替换逻辑
+      const names = MW.uniqueCharNames ? MW.uniqueCharNames() : [];
+      const subsMap = (name) => (MW.variantsOf ? MW.variantsOf(name) : ['default']);
+      items.push({
+        label: '换角色立绘', icon: 'user',
+        children: names.slice(0, 30).map((name) => {
+          const subs = subsMap(name);
+          return {
+            label: name,
+            children: subs.map((sub) => ({
+              label: sub === 'default' ? `${name}（默认立绘）` : `${name} · ${sub}`,
+              action: async () => {
+                const cur = MW.getLine(line);
+                const next = replaceSpeakerInRaw(cur, { name, subtype: sub });
+                if (next && next !== cur) {
+                  if (c.replaceSpeaker) await c.replaceSpeaker(line, next, `换立绘为「${name}」`);
+                  else await MW.replaceLine(line, next, `换立绘为「${name}」`);
+                }
+              },
+            })),
+          };
+        }),
+      });
+      items.push({
+        label: '录音与人声剪辑…', icon: 'volume',
+        action: () => {
+          if (MW.Features?.Timeline?.openVoiceStudio) MW.Features.Timeline.openVoiceStudio(line);
+          else MW.toast('录音与人声剪辑需在专业模式时间轴中打开', 'warn');
+        },
+      });
+    }
+
+    items.push({ label: '预览此句画面', icon: 'eye', action: () => previewAt(line) });
+    items.push({
+      label: '上方插入', icon: 'plus',
+      children: [
+        { label: '台词', icon: 'bubble', action: () => insertBefore(`[${speaker}]:新台词`, '上方插入台词') },
+        { label: '旁白', icon: 'text', action: () => insertBefore('[旁白]:新旁白', '上方插入旁白') },
+        { label: '背景切换', icon: 'image', action: () => insertBefore(`<background>:${bgName}`, '上方插入背景') },
+        { label: '天气', icon: 'weather', action: () => insertBefore('<fx:weather.rain>:amount=(1,1)', '上方插入天气') },
+        { label: '镜头', icon: 'camera', action: () => insertBefore('<fx:camera.push>:time=(0,30),amount=(1.12,1.12)', '上方插入镜头') },
+        { label: '等待', icon: 'clock', action: () => insertBefore('<wait>:30', '上方插入等待') },
+      ],
+    });
+    items.push({ label: '下方插入新台词', icon: 'bubble', action: () => insertAfter(`[${speaker}]:新台词`, '下方插入台词') });
+    items.push({
+      label: '给这行加效果', icon: 'wand',
+      action: () => (c.addFx ? c.addFx(line) : (MW.Perf && MW.Perf.openAt ? MW.Perf.openAt(line) : MW.Dialogs.openFxPalette(line))),
+    });
+    items.push({ sep: true });
+    items.push({ label: '定位剧本位置', icon: 'crosshair', action: () => (c.locate ? c.locate(line) : MW.locateScriptLine?.(line)) });
+    items.push({ label: '创建副本', icon: 'copy', action: () => (c.duplicate ? c.duplicate(line) : MW.duplicateLine(line)) });
+    items.push({ label: '上移', icon: 'arrow-up', kbd: 'Alt+↑', action: () => (c.move ? c.move(line, -1) : MW.moveLine(line, -1)) });
+    items.push({ label: '下移', icon: 'arrow-down', kbd: 'Alt+↓', action: () => (c.move ? c.move(line, 1) : MW.moveLine(line, 1)) });
+    items.push({ sep: true });
+    items.push({ label: '删除这行', icon: 'trash', danger: true, kbd: 'Del', action: () => (c.remove ? c.remove(line) : MW.deleteLine(line)) });
+    return items;
+  }
+
+  /**
    * 卡片右键菜单：专业模式与 AVG 共用同一套条目，差异通过回调或 middle 扩展项注入。
    * ctx: line/lines, previewPlay, previewFrame, locate, insertLine, insertBg, fx,
    *      middle[], duplicate(duplicateKbd), move(moveKbd), copyProps/pasteProps/pasteDisabled,
@@ -586,5 +669,6 @@
     bodyHTML,
     inlineEdit,
     menuItems,
+    quickMenu,
   };
 })();

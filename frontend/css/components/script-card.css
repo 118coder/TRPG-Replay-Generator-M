@@ -333,8 +333,22 @@
     opacity: .85; font-weight: 400; letter-spacing: 0;
   }
   #scriptList .srow.selected:hover .mw-card-head::after,
-  #scriptList .srow.mw-tab-menu-owner .mw-card-head::after {
+  #scriptList .srow.mw-tab-menu-owner .mw-card-head::after,
+  #avgBlocks .avg-blk.selected:hover .mw-card-title::after,
+  #avgBlocks .avg-blk.mw-tab-menu-owner .mw-card-title::after {
     color: var(--accent-ink); border-color: var(--accent-line); background: var(--accent-soft); opacity: 1;
   }
   #scriptList .srow.selected .srow-top .meta { flex-wrap: wrap; }
+
+  /* AVG 卡片视图：选中卡片同样提示可按 Tab 呼出卡片选项（与专业模式同一套菜单）。
+     徽标紧跟标题（不贴右上角），避开悬停时浮在卡片右上角的 上移/下移/更多 按钮组。 */
+  #avgBlocks .avg-blk.selected { position: relative; }
+  #avgBlocks .avg-blk.selected .mw-card-title::after {
+    content: 'Tab 选项';
+    display: inline-block; vertical-align: middle;
+    font-size: 10px; line-height: 1; padding: 2px 5px; margin-left: 6px;
+    color: var(--fg-3); background: var(--bg-sunken); border: 1px solid var(--line-1); border-radius: var(--r-1);
+    opacity: .85; font-weight: 400; letter-spacing: 0;
+  }
+  body[data-avg-view="debug"] #avgBlocks .avg-blk.selected .mw-card-title::after { content: none; }
 }

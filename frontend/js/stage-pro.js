@@ -1001,7 +1001,7 @@
     return false;
   }
   document.addEventListener('keydown', (e) => {
-    if (e.defaultPrevented || e.isComposing || isTyping(e)) return;
+    if (e.defaultPrevented || e.isComposing || isTyping(e) || document.body.dataset.guide === '1') return;
     if (document.getElementById('modalRoot')?.classList.contains('open')) return;
     if ((e.key === 'l' || e.key === 'L') && !e.ctrlKey && !e.metaKey && !e.altKey) {
       if (S.mode !== 'pro' || !sel.length) return;

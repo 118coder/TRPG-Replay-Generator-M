@@ -1589,6 +1589,7 @@
     // 旧实现一收到它就 cancelTimelineDrag，导致拖到一半片段「自己弹回去」。只在 pointercancel / Esc 时取消。
     lanesEl.addEventListener('pointercancel', cancelTimelineDrag);
     window.addEventListener('keydown', (e) => {
+      if (document.body.dataset.guide === '1') return;
       if (e.shiftKey && !e.ctrlKey && !e.altKey && String(e.key).toLowerCase() === 'p' && !e.target.closest?.('input,textarea')) {
         e.preventDefault(); MW.Timeline?.clearManualPan?.(); MW.emit('tl-back-to-head'); return;
       }

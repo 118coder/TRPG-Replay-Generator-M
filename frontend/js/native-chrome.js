@@ -101,6 +101,7 @@
   if (enabled) {
     // window 冒泡：document 上的业务 handler 已先跑完，defaultPrevented 可信
     window.addEventListener('keydown', (e) => {
+      if (document.body.dataset.guide === '1') return;
       const label = chromeKey(e);
       if (!label) return;
       e.preventDefault();

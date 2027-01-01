@@ -71,7 +71,7 @@
     window.addEventListener('keydown', (e) => {
       if (e.key !== 'Tab' || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.defaultPrevented || e.isComposing || e.keyCode === 229) return;
-      if (MW.S.mode !== 'pro' || MW.S.ui.dock !== 'script') return;
+      if (MW.S.mode !== 'pro' || MW.S.ui.dock !== 'script' || document.body.dataset.guide === '1') return;
       if (editing || document.querySelector('#ctxRoot .ctx-menu, #modalRoot.open, #rglPopup:not([hidden]), #tlClipPop:not([hidden]), .inline-edit, #rglEditor:focus-within, dialog[open]')) return;
       const t = e.target;
       if (!t || t === document.body || t === document.documentElement || t.id === 'scriptList' || t.classList?.contains('srow')) {
@@ -847,77 +847,22 @@
     openRowMenu({ getBoundingClientRect: () => ({ left: e.clientX, bottom: e.clientY }) }, line);
   }
 
-  /** 卡片快捷选项菜单：鼠标点选卡片按 Tab、卡片聚焦按 Tab、或双击非正文区时弹出 */
-  function cardMenuItems(line, anchorRect) {
-    const raw = MW.getLine(line) || '';
-    const p = raw ? MW.parseLine(raw) : { type: 'raw' };
-    const isDialog = p.type === 'dialog';
+  /** 卡片快捷选项菜单：鼠标点选卡片按 Tab、卡片聚焦按 Tab、或双击非正文区时弹出（条目与 AVG 共用 ScriptCard.quickMenu） */
+  const cardMenuItems = (line, anchorRect) => {
     const r = anchorRect || { left: 220, right: 420, bottom: 200, top: 160 };
-    const previewAt = (n) => MW.Stage.showLinePreview?.(n, { x: r.left + 14, y: r.bottom + 6, pinned: true, playVoice: true });
-    const items = [];
-
-    if (isDialog) {
-      items.push({
-        label: '编辑台词', icon: 'write', kbd: 'Tab', action: () => {
-          const row = document.querySelector(`#scriptList .srow[data-line="${line}"] .srow-text`)
-            || document.querySelector(`#scriptList .srow[data-line="${line}"]`);
-          if (row) startTextEdit(row);
-        },
-      });
-      // 换角色立绘（角色 -> 差分二级菜单），直接复用拖拽换立绘共享的替换逻辑
-      const names = MW.uniqueCharNames ? MW.uniqueCharNames() : [];
-      const subsMap = (name) => (MW.variantsOf ? MW.variantsOf(name) : ['default']);
-      items.push({
-        label: '换角色立绘', icon: 'user',
-        children: names.slice(0, 30).map((name) => {
-          const subs = subsMap(name);
-          return {
-            label: name,
-            children: subs.map((sub) => ({
-              label: sub === 'default' ? `${name}（默认立绘）` : `${name} · ${sub}`,
-              action: async () => {
-                const next = MW.ScriptCard.replaceSpeakerInRaw(MW.getLine(line), { name, subtype: sub });
-                if (next && next !== MW.getLine(line)) await MW.replaceLine(line, next, `换立绘为「${name}」`);
-              },
-            })),
-          };
-        }),
-      });
-      items.push({
-        label: '录音与人声剪辑…', icon: 'volume',
-        action: () => {
-          if (MW.Features?.Timeline?.openVoiceStudio) MW.Features.Timeline.openVoiceStudio(line);
-          else MW.toast('录音与人声剪辑需在专业模式时间轴中打开', 'warn');
-        },
-      });
-    }
-
-    items.push({ label: '预览此句画面', icon: 'eye', action: () => previewAt(line) });
-    items.push({
-      label: '上方插入', icon: 'plus',
-      children: [
-        { label: '台词', icon: 'bubble', action: () => MW.insertLineBefore(line, `[${defaultSpeaker()}]:新台词`, '上方插入台词') },
-        { label: '旁白', icon: 'text', action: () => MW.insertLineBefore(line, '[旁白]:新旁白', '上方插入旁白') },
-        { label: '背景切换', icon: 'image', action: () => MW.insertLineBefore(line, `<background>:${defaultBg()}`, '上方插入背景') },
-        { label: '天气', icon: 'weather', action: () => MW.insertLineBefore(line, '<fx:weather.rain>:amount=(1,1)', '上方插入天气') },
-        { label: '镜头', icon: 'camera', action: () => MW.insertLineBefore(line, '<fx:camera.push>:time=(0,30),amount=(1.12,1.12)', '上方插入镜头') },
-        { label: '等待', icon: 'clock', action: () => MW.insertLineBefore(line, '<wait>:30', '上方插入等待') },
-      ],
+    return MW.ScriptCard.quickMenu({
+      line,
+      rect: r,
+      editText: (n) => {
+        const row = document.querySelector(`#scriptList .srow[data-line="${n}"] .srow-text`)
+          || document.querySelector(`#scriptList .srow[data-line="${n}"]`);
+        if (row) startTextEdit(row);
+      },
+      previewFrame: (n) => MW.Stage.showLinePreview?.(n, { x: r.left + 14, y: r.bottom + 6, pinned: true, playVoice: true }),
+      speaker: defaultSpeaker,
+      bgName: defaultBg,
     });
-    items.push({ label: '下方插入新台词', icon: 'bubble', action: () => MW.insertLine(line, `[${defaultSpeaker()}]:新台词`, '下方插入台词') });
-    items.push({
-      label: '给这行加效果', icon: 'wand',
-      action: () => (MW.Perf && MW.Perf.openAt ? MW.Perf.openAt(line) : MW.Dialogs.openFxPalette(line)),
-    });
-    items.push({ sep: true });
-    items.push({ label: '定位剧本位置', icon: 'crosshair', action: () => MW.locateScriptLine(line) });
-    items.push({ label: '创建副本', icon: 'copy', action: () => MW.duplicateLine(line) });
-    items.push({ label: '上移', icon: 'arrow-up', kbd: 'Alt+↑', action: () => MW.moveLine(line, -1) });
-    items.push({ label: '下移', icon: 'arrow-down', kbd: 'Alt+↓', action: () => MW.moveLine(line, 1) });
-    items.push({ sep: true });
-    items.push({ label: '删除这行', icon: 'trash', danger: true, kbd: 'Del', action: () => MW.deleteLine(line) });
-    return items;
-  }
+  };
 
   function openCardTabMenu(rowEl, line) {
     if (!line || !rowEl || typeof MW.showContext !== 'function') return;
