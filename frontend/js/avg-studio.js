@@ -351,7 +351,7 @@
         <button type="button" class="avg-gear-btn icon-btn" data-avg-gear title="剧本显示设置" aria-label="剧本显示设置" aria-haspopup="menu">${MW.Atelier.svg('settings')}</button>
         <span class="sp"></span>
         ${continuous ? '<button data-avg-act="cont-exit">结束连写</button>' : '<button id="swCompose" title="选择人物，一次写多句">写对白</button>'}
-        <button data-avg-act="insert" data-avg-write="1" title="Tab · 插入卡片">＋ 插入</button>
+        <button data-avg-act="insert" data-avg-write="1" title="插入卡片（选中卡片按 Tab 打开快捷选项）">＋ 插入</button>
         <button id="avgPreviewPlay" data-avg-act="preview" aria-pressed="false" title="在右侧画面试播当前本段">${MW.Atelier.svg('play')}试播</button>
         <details id="swMore"><summary aria-label="更多视图与快捷键">${MW.Atelier.svg('more')}</summary><div>
           <div class="avg-more-note">线性视频剧本（非游戏引擎）</div>
@@ -663,6 +663,73 @@
       remove: () => deleteSelected(),
     });
     MW.showContext(x, y, items);
+  }
+  /** 卡片快捷选项菜单（与专业模式同一套条目）：卡片视图选中一张卡片按 Tab 弹出，返回 true 表示已消费 */
+  function openCardTabMenuAvg(targetEl) {
+    if (!built || S.mode !== 'avg' || A.debug || A.view !== 'card') return false;
+    if (typeof MW.showContext !== 'function') return false;
+    if (document.querySelector('#ctxRoot .ctx-menu')) return true;
+    const list = $('.avg-block-list', blocksEl) || blocksEl;
+    let el = targetEl && targetEl.closest ? targetEl.closest('.avg-blk') : null;
+    if (!el) el = list.querySelector('.avg-blk.selected');
+    // 没有选中任何卡片时不抢 Tab：交回键盘层走原来的「插入菜单」分支
+    if (!el) return false;
+    const blkId = el.dataset.blk;
+    const blk = blockOf(blkId) || blockByLine(Number(el.dataset.line));
+    if (!blk) return false;
+    const line = blk.line;
+    // 点选/键盘焦点落在未选中卡片上时，先同步选中态（不整表重绘，保留当前滚动位置与菜单锚点）
+    if (!A.selected.includes(blkId)) {
+      A.selected = [blkId]; A.anchor = A.preview.blockId = blkId;
+      list.querySelectorAll('.avg-blk.selected').forEach((x) => { x.classList.remove('selected'); x.setAttribute('aria-selected', 'false'); });
+      el.classList.add('selected'); el.setAttribute('aria-selected', 'true');
+      renderInspector();
+    }
+    if (S.selection.line !== line) MW.selectLine(line, { seek: false });
+    const r = el.getBoundingClientRect();
+    const x = Math.max(r.left + 40, r.right - 190);
+    const y = r.bottom - 4;
+    el.classList.add('mw-tab-menu-owner');
+    const cleanup = () => {
+      el.classList.remove('mw-tab-menu-owner');
+      document.removeEventListener('pointerdown', onDocDown, true);
+    };
+    const onDocDown = (ev) => {
+      if (!document.getElementById('ctxRoot')?.contains(ev.target)) cleanup();
+    };
+    setTimeout(() => document.addEventListener('pointerdown', onDocDown, true), 0);
+    const items = MW.ScriptCard.quickMenu({
+      line,
+      rect: r,
+      editText: (n) => {
+        const card = list.querySelector(`.avg-blk[data-blk="${blkId}"]`) || el;
+        const text = card && card.querySelector('.mw-card-text');
+        const target = blockByLine(n) || blk;
+        if (text && target) startTextEditAvg(text, target);
+        else {
+          const field = card && card.querySelector('[data-edit], [data-edit-raw], [data-avg-raw], .blk-blank');
+          if (field) field.focus();
+        }
+      },
+      previewFrame: (n) => MW.Stage?.showLinePreview?.(n, { x: r.left + 14, y: r.bottom + 6, pinned: true, playVoice: true }),
+      insertAbove: (n, text, label) => MW.insertLineBefore(n, text, label).then(() => { if (S.mode === 'avg') MW.AVG.enter(); }),
+      insertBelow: (n, text, label) => MW.insertLine(n, text, label).then(() => { if (S.mode === 'avg') { MW.AVG.enter(); MW.selectLine(n + 1, { seek: false }); } }),
+      duplicate: () => duplicateSelected(),
+      move: (n, dir) => moveBlock(dir),
+      remove: () => deleteSelected(),
+      speaker: () => firstCast(),
+      bgName: () => (S.summary?.mediaByType?.Background?.[0] || 'black'),
+    });
+    MW.showContext(x, y, items);
+    // 聚焦第一项（编辑台词），按 Tab 弹出后可直接 ↑↓/Tab 移动、Enter 立即执行
+    const focusFirstItem = () => {
+      if (!document.querySelector('#ctxRoot .ctx-menu')) return;
+      const first = document.querySelector('#ctxRoot .ctx-menu button.ctx-item:not([disabled])');
+      if (first && first.isConnected && !first.disabled) first.focus({ preventScroll: true });
+    };
+    focusFirstItem();
+    setTimeout(focusFirstItem, 50);
+    return true;
   }
   /** 「定位剧本位置」：切到 AVG 自己的源码视图，打开这一句所在的页签，滚过去并把整句高亮 */
   function locateSource(line) {
@@ -1057,6 +1124,7 @@
     setLayout: actions.setLayout, moveBlock: blockOps.moveBlock, openInsertMenu: insertUI.openInsertMenu,
     navBlock: blockOps.navBlock, deleteSelected: blockOps.deleteSelected,
     setDebug: debugActions.setDebug, setPerf: debugActions.setPerf,
+    openCardTabMenu: openCardTabMenuAvg,
     closeMenus: insertUI.closeMenus, drawInsertMenu: insertUI.drawInsertMenu, doInsert,
     renderSoon, getBlocks: () => blocks, getBlocksEl: () => blocksEl, getMenu: () => insertMenu,
     getContinuous: () => continuous, setContinuous: (v) => { continuous = v; },

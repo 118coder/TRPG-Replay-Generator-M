@@ -837,7 +837,8 @@
   }
 
   function onKey(e) {
-    if(MW.Home.active)return;
+    // 使用手册覆盖在工作区上方时，键盘事件交给手册自己处理，工作区快捷键不穿透
+    if(MW.Home.active||document.body.dataset.guide==='1')return;
     const tag = (e.target.tagName || '').toLowerCase();
     const typing = ['input', 'textarea', 'select'].includes(tag) || e.target.isContentEditable;
     const mod = e.ctrlKey || e.metaKey;

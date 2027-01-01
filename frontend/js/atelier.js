@@ -217,7 +217,7 @@
     }
   }
   document.addEventListener('keydown',e=>{
-    if(e.isComposing)return;
+    if(e.isComposing||document.body.dataset.guide==='1')return;
     if(e.key==='Escape'){dismiss();if(shown){helpOff();e.preventDefault();e.stopImmediatePropagation();return;}}
     if(e.target?.matches?.('textarea,select,input,[contenteditable=true]')||$('#modalRoot.open')||$('#wbMenu'))return;
     if(e.key==='?'){e.preventDefault();e.stopImmediatePropagation();if(!shown)helpOn();}
