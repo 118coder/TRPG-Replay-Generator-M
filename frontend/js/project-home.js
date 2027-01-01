@@ -150,7 +150,7 @@
     voiceRequest++;
     home.inert=true;
     delete document.body.dataset.home;
-    document.title=(S.doc.meta.name||'未命名工程')+' · 摸工坊';
+    document.title=(S.doc.meta.name||'未命名工程')+' · 回声工坊：M';
     if(S.source?.path)remember({path:S.source.path,episode:S.source.episode,title:S.doc.meta.name});
   }
   async function close(){
@@ -175,6 +175,7 @@
   const homeDemo=$('#homeDemo');
   if(homeDemo)homeDemo.onclick=()=>MW.Guide.open();
   $('#homeRecovery')?.addEventListener('click',()=>MW.Recovery?.openAll());
+  $('#homeSettings')?.addEventListener('click',()=>MW.Dialogs?.openSettings?.());
   $('#clearRecent').onclick=()=>{store([]);draw();};
   $('#recentList').onclick=async e=>{
     const b=e.target.closest('[data-recent]');if(!b)return;
