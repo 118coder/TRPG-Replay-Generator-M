@@ -104,6 +104,15 @@
       <div class="pref-ops"><input hidden id="prefFile" type="file" accept="application/json,.json"><button class="btn primary" id="prefOpen">选择文件</button><button class="btn" id="prefExport">导出本机偏好</button><button class="btn" id="prefReset">恢复默认…</button><button disabled class="btn" id="prefUndo">撤销</button></div>
       <div role="status" id="prefStatus"></div><div id="prefChanges"></div>
     </section>
+    <h3>云端语音（阿里云 BYOK）</h3>
+    <section class="pref-box" data-ali-box>
+      <p>填入阿里云「智能语音交互」的 AppKey 与 AccessKey 后，角色音色弹窗选「阿里云」即可试听云端真声。密钥只保存在这台电脑的本地浏览器存储里，不写进工程、不随偏好导出、不自动联网扣费。</p>
+      <div class="pref-line"><span>AppKey</span><input class="input" data-ali-key="appkey" aria-label="阿里云 AppKey" placeholder="智能语音交互项目的 AppKey" autocomplete="off" spellcheck="false"></div>
+      <div class="pref-line"><span>AccessKey ID</span><input class="input" data-ali-key="akid" aria-label="阿里云 AccessKey ID" placeholder="LTAI 开头的 AccessKey ID" autocomplete="off" spellcheck="false"></div>
+      <div class="pref-line"><span>AccessKey Secret</span><span style="display:flex;gap:6px;align-items:center"><input class="input" type="password" data-ali-key="aksecret" aria-label="阿里云 AccessKey Secret" placeholder="AccessKey Secret（默认隐藏显示）" autocomplete="off" spellcheck="false"><button type="button" class="btn small" data-ali-toggle>显示</button></span></div>
+      <div class="pref-ops" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn primary" id="aliSave">保存到本机</button><button type="button" class="btn" id="aliTest">测试连接并试听</button><button type="button" class="btn" id="aliClear">清除密钥</button></div>
+      <div role="status" class="form-note" data-ali-status>尚未测试连接。</div>
+    </section>
     <h3>检定与血量 (BIA)</h3>${['diceMode','diceThreshold','biaSize','heartGap','biaFont','heartPic','heartShape'].map(control).join('')}
     <p class="form-note">剧本写几就出几。默认两端各 5%，百面骰的 1–5 和 96–100 标为大成功或大失败。支持自定义字体、实心/空心或贴图血条。</p>
     <h3>预览、语言与工坊</h3>${['lang','performanceMode','gpuMode','workshopPath','progress','showFps'].map(control).join('')}
@@ -198,6 +207,45 @@
       },40);
     };
     box.querySelector('.settings-nav button[data-pane="replay"]')?.addEventListener('click',refreshGpuNote,{once:true});
+    // 阿里云 BYOK：读写本机 ttsKeys，测试与试听共用 previewAliyun。
+    const aliStatus=$('[data-ali-status]'),aliTest=$('#aliTest'),aliSave=$('#aliSave'),aliClear=$('#aliClear'),aliToggle=$('[data-ali-toggle]');
+    const aliInputs=()=>{const o={};box.querySelectorAll('[data-ali-key]').forEach(el=>{o[el.dataset.aliKey]=el.value.trim();});return o;};
+    const fillAli=()=>{const a=ttsKeys().aliyun||{};box.querySelectorAll('[data-ali-key]').forEach(el=>{el.value=a[el.dataset.aliKey]||'';});};
+    const aliReady=a=>!!(a&&a.appkey&&a.akid&&a.aksecret);
+    const saveAliKeys=a=>{
+      const all=ttsKeys();
+      if(aliReady(a))all.aliyun={appkey:a.appkey,akid:a.akid,aksecret:a.aksecret};else delete all.aliyun;
+      saveTtsKeys(all);
+      window.dispatchEvent(new CustomEvent('mw:tts-keys'));
+    };
+    fillAli();
+    aliToggle?.addEventListener('click',()=>{
+      const inp=box.querySelector('[data-ali-key="aksecret"]');
+      const show=inp.type==='password';inp.type=show?'text':'password';aliToggle.textContent=show?'隐藏':'显示';
+    });
+    aliSave?.addEventListener('click',()=>{
+      const a=aliInputs();
+      if(![a.appkey,a.akid,a.aksecret].some(Boolean)){saveAliKeys(a);aliStatus.textContent='三项都为空，未写入密钥。';return;}
+      if(!aliReady(a)){aliStatus.textContent='请把 AppKey、AccessKey ID、AccessKey Secret 三项都填完整再保存。';return;}
+      saveAliKeys(a);aliStatus.textContent='已保存到本机（仅当前浏览器存储），角色音色选阿里云即可试听。';
+    });
+    aliClear?.addEventListener('click',()=>{
+      box.querySelectorAll('[data-ali-key]').forEach(el=>{el.value='';});
+      saveAliKeys({});stopPreview();aliStatus.textContent='已清除本机保存的阿里云密钥。';
+    });
+    aliTest?.addEventListener('click',async()=>{
+      const a=aliInputs();
+      if(!aliReady(a)){aliStatus.textContent='请先填完整 AppKey、AccessKey ID、AccessKey Secret 三项再测试。';return;}
+      saveAliKeys(a);
+      aliTest.disabled=true;aliSave.disabled=true;
+      aliStatus.textContent='正在连接阿里云并合成短句（会播放试听声音）…';
+      try{
+        const r=await previewAliyun({voice:'xiaoyun',text:'云端语音连接正常，欢迎使用摸工坊。'});
+        aliStatus.textContent=`连接正常 · 音色 ${r.voice}（小云） · 音频 ${Number(r.seconds||0).toFixed(1)} 秒，已播放试听。`;
+      }catch(e){
+        aliStatus.textContent='连接或合成失败：'+(e?.message||String(e))+'（请核对 AppKey 是否属于该 AccessKey 所在账号、智能语音交互服务是否已开通且有额度）';
+      }finally{aliTest.disabled=false;aliSave.disabled=false;}
+    });
     sync();
   }
   function ttsKeys(){
@@ -206,5 +254,23 @@
   function saveTtsKeys(obj){
     try{localStorage.setItem('mw.ttsKeys',JSON.stringify(obj||{}));}catch{}
   }
-  MW.Preferences={pane,mount,reading,inspect,ttsKeys,saveTtsKeys,get current(){return current;},rules:()=>({diceMode:current.diceMode,diceThreshold:current.diceThreshold})};
+  let previewAudio=null,previewUrl='';
+  function stopPreview(){
+    if(previewAudio){try{previewAudio.pause();}catch{}previewAudio=null;}
+    if(previewUrl){try{URL.revokeObjectURL(previewUrl);}catch{}previewUrl='';}
+  }
+  async function previewAliyun(opts){
+    const r=await MW.api.voiceAliyunPreview(Object.assign({},opts,{ttsKeys:ttsKeys()}));
+    if(!r||!r.audioBase64)throw Error('服务端未返回试听音频');
+    stopPreview();
+    const bin=atob(r.audioBase64),bytes=new Uint8Array(bin.length);
+    for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
+    previewUrl=URL.createObjectURL(new Blob([bytes],{type:'audio/wav'}));
+    previewAudio=new Audio(previewUrl);
+    const v=Number(MW.S?.volume);
+    previewAudio.volume=Number.isFinite(v)&&v>=0?(v>1?Math.min(1,v/100):v):1;
+    await previewAudio.play().catch(()=>{});
+    return r;
+  }
+  MW.Preferences={pane,mount,reading,inspect,ttsKeys,saveTtsKeys,previewAliyun,stopPreview,get current(){return current;},rules:()=>({diceMode:current.diceMode,diceThreshold:current.diceThreshold})};
 })();

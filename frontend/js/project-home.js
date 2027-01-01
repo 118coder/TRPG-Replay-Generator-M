@@ -20,11 +20,15 @@
     showStatus('checking','正在检测本机语音合成…','检测系统音源，不调用云端服务');
     const result=await MW.api.voiceStatus().catch(()=>null);
     if(id!==voiceRequest || !homeActive())return;
-    if(result?.state==='online')showStatus('online','本机语音合成已上线',`检测到 ${result.count} 个系统音源`);
+    const ali=MW.Preferences?.ttsKeys?.()?.aliyun||{},aliReady=!!(ali.appkey&&ali.akid&&ali.aksecret);
+    if(result?.state==='online'&&aliReady)showStatus('online','本机语音已上线 · 阿里云已配置',`检测到 ${result.count} 个系统音源；已填写阿里云密钥。云端请到 设置 → 回声偏好 测试连接（不自动扣费合成）`);
+    else if(result?.state==='online')showStatus('online','本机语音合成已上线',`检测到 ${result.count} 个系统音源`);
+    else if(aliReady)showStatus('online','阿里云语音已配置',`已填写阿里云密钥（本机语音未就绪：${result?.reason||'未知'}）。请到 设置 → 回声偏好 测试云端连接`);
     else if(result?.state==='offline')showStatus('offline','本机语音合成未上线',result.reason);
     else showStatus('unavailable','本机语音合成检测失败',result?.reason||'暂时无法读取系统音源');
   }
   voice?.addEventListener('click',refreshVoice);
+  window.addEventListener('mw:tts-keys',()=>{if(homeActive())void refreshVoice();});
   let recent=null;
   try{
     const saved=JSON.parse(localStorage.getItem(key));

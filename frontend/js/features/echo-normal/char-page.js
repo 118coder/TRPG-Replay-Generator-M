@@ -497,6 +497,7 @@
       if (key(s)) key(s).textContent = cur;
       notice.textContent = s === 'System' ? '系统音源：试听使用本机语音，不连接外部配音服务。'
         : s === 'Beats' ? '节奏音：使用内置节奏音或音效名；语速、语调固定。'
+        : s === 'Aliyun' ? '阿里云音源：点「试听」直接合成云端真声（按字数计费）。密钥在 设置 → 回声偏好 → 云端语音 中配置。'
         : '当前引擎保存音源与参数；试听使用本机系统语音，不连接外部配音服务。';
     };
     host.querySelectorAll('[data-vc-svc]').forEach(b => b.onclick = () => clickSvc(b.dataset.vcSvc));
@@ -551,6 +552,7 @@
       synth?.removeEventListener?.('voiceschanged', refreshSystem);
       document.removeEventListener('keydown', onKey, true);
       if (played) MW.Sound?.cancelSpeak?.();
+      MW.Preferences?.stopPreview?.();
       host.remove();
     };
     document.addEventListener('keydown', onKey, true);
@@ -566,11 +568,35 @@
       const v = build() || cur;
       copyText([v, tab(svc)?.querySelector('[data-vc-rate-num]')?.value || 0, tab(svc)?.querySelector('[data-vc-pitch-num]')?.value || 0].join('\t'));
     };
-    host.querySelector('[data-vc-play]').onclick = () => {
+    host.querySelector('[data-vc-play]').onclick = async () => {
       const text = host.querySelector('[data-vc-sample]').value.trim();
       if (!text) return notice.textContent = '请先填写试听内容。';
       if (!MW.S.sound || !MW.S.volume) return notice.textContent = '请先打开声音并调高音量。';
       if (MW.S.playing) MW.pause();
+      if (svc === 'Aliyun') {
+        const k = MW.Preferences?.ttsKeys?.()?.aliyun || {};
+        if (!k.appkey || !k.akid || !k.aksecret) {
+          notice.textContent = '尚未配置阿里云密钥。即将打开 设置 → 回声偏好，请在「云端语音」中填好三项密钥后重试。';
+          MW.Dialogs?.openSettings?.('replay');
+          return;
+        }
+        const btn = host.querySelector('[data-vc-play]'), t = tab('Aliyun');
+        btn.disabled = true;
+        notice.textContent = '正在请求阿里云云端合成试听…';
+        try {
+          const r = await MW.Preferences.previewAliyun({
+            voice: sel('Aliyun')?.value || 'xiaoyun',
+            text,
+            speechRate: parseInt(t?.querySelector('[data-vc-rate-num]')?.value, 10) || 0,
+            pitchRate: parseInt(t?.querySelector('[data-vc-pitch-num]')?.value, 10) || 0,
+          });
+          played = true;
+          notice.textContent = `阿里云试听已播放 · ${r.voice} · ${Number(r.seconds || 0).toFixed(1)} 秒，不会写入剧本。`;
+        } catch (e) {
+          notice.textContent = '阿里云试听失败：' + (e?.message || e) + '（可到 设置 → 回声偏好 检查密钥与额度）';
+        } finally { btn.disabled = false; }
+        return;
+      }
       const local = svc === 'System', voice = local ? sel('System')?.value : '';
       played = !!MW.Sound.speak(text, name, parseInt(tab(svc)?.querySelector('[data-vc-rate-num]')?.value, 10) || 0, 0, local ? voice : '', true);
       notice.textContent = played ? '试听已提交 · ' + (local && voice ? voice : '系统默认语音') + '，不会写入剧本。' : '系统语音不可用，请检查本机语音设置。';
