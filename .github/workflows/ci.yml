@@ -84,3 +84,5 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node tools/test_scene_flip.mjs
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -B tools/check_revision_sources.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }

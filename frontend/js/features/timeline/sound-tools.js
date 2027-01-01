@@ -122,7 +122,9 @@
         raw=ctx.setShowTime(a.prefix+fields.join(','),time.start,frames);
       }
       lines[s.line-1]=raw;
-      await MW.mutateScript(()=>lines,'调整独立素材',{forceMove:true,relocate:n=>n,afterApply(){Object.assign(MW.ensureOv(s.line),{duration:frames,editStart:start});}});
+      const edits=[];if(at)edits.push({op:'replace',from:at.idx,to:at.idx,lines:[lines[at.idx]]});
+      edits.push({op:'replace',from:s.line-1,to:s.line-1,lines:[raw]});
+      await MW.mutateScript(()=>lines,'调整独立素材',{forceMove:true,edits,afterApply(){Object.assign(MW.ensureOv(s.line),{duration:frames,editStart:start});}});
     }
     async function commit(d){
       try{

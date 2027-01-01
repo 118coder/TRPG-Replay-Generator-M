@@ -520,7 +520,7 @@
       const raw=before.slice(0,before.indexOf('<compose>'))+value+(before.endsWith('\r')?'\r':'');
       const bound=instance;
       writing=true;
-      const p=MW.mutateScript(rows=>{rows[line-1]=raw;return rows;},`调整演出：${doc.name}`,{select:line,relocate:n=>n});
+      const p=MW.mutateScript(rows=>{rows[line-1]=raw;return rows;},`调整演出：${doc.name}`,{select:line,edits:[{op:'replace',from:line-1,to:line-1,lines:[raw]}]});
       if(MW.getLine(line)!==raw)throw Error('剧本行写入失败，请保存模板后再试');
       Object.assign(bound,{line,raw,baseline:value,warning:''});
       pendingWrite=p;
@@ -2159,7 +2159,7 @@
       while(idx>0&&/^(?:#e\b|<at>)/.test(lines[idx-1].trim()))idx--;
     }
     const owner=S.doc, template=doc;
-    const p=MW.mutateScript(a=>{a.splice(idx,0,raw);return a;},'插入演出模板',{select:idx+1,relocate:n=>n>idx?n+1:n});
+    const p=MW.mutateScript(a=>{a.splice(idx,0,raw);return a;},'插入演出模板',{select:idx+1,edits:[{op:'insert',at:idx,lines:raw.split('\n')}]});
     instance=connect(idx+1,raw);render();
     await p;
     if(owner!==S.doc||template!==doc)return;

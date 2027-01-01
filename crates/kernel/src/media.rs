@@ -4,7 +4,7 @@ use crate::model::*;
 use regex::Regex;
 use std::sync::OnceLock;
 
-fn re_def() -> &'static Regex {
+pub(crate) fn re_def() -> &'static Regex {
     static R: OnceLock<Regex> = OnceLock::new();
     R.get_or_init(|| Regex::new(r"^([^=\s]+)\s*=\s*([A-Za-z]+)\((.*)\)$").unwrap())
 }
@@ -248,30 +248,58 @@ fn instance_syntax(s: &str) -> Option<(&str, &str)> {
     Some((name, &s[open + 1..s.len() - 1]))
 }
 
-/// 解析实参列表（位置参数按 `type_keyword_position` 映射，关键字参数保持书写顺序）。
-fn parse_args_body(
+/// 实参列表的逐项视图（编辑器 `media.*` op 用）；`parse_args_body` 只取 `named`，
+/// 编译与编辑器共用同一套分词与取值。
+pub(crate) struct ArgItem<'a> {
+    /// 关键字参数名；位置参数已按 `type_keyword_position` 映射，Pos/FreePos 与超出的位置参数为 None
+    pub key: Option<&'a str>,
+    /// 原文（已 trim），是 `body` 的子切片，可按 `as_ptr()` 差值算偏移
+    pub raw: &'a str,
+    pub value: serde_json::Value,
+}
+pub(crate) struct ArgsView<'a> {
+    pub items: Vec<ArgItem<'a>>,
+    pub named: serde_json::Map<String, serde_json::Value>,
+}
+
+pub(crate) fn scan_args(
     media_type: &str,
     body: &str,
     diag: &mut Diagnostics,
     line: usize,
     depth: u8,
-) -> serde_json::Map<String, serde_json::Value> {
-    let mut args = serde_json::Map::new();
+) -> ArgsView<'_> {
+    let mut view = ArgsView {
+        items: vec![],
+        named: serde_json::Map::new(),
+    };
     let is_pos_type = media_type == "Pos" || media_type == "FreePos";
     let keywords = type_keyword_position(media_type);
     let mut pos_items: Vec<serde_json::Value> = vec![];
     let mut positional = 0usize;
     let mut allow_positional = true;
-    for part in split_top_level(body, ',') {
+    for part in parts(body, ',') {
         if part.is_empty() {
             continue;
         }
-        if let Some((key, val)) = keyword(&part) {
+        if let Some((key, val)) = keyword(part) {
             allow_positional = false;
-            args.insert(key.to_owned(), parse_value_with(val, diag, line, depth));
+            let value = parse_value_with(val, diag, line, depth);
+            view.named.insert(key.to_owned(), value.clone());
+            view.items.push(ArgItem {
+                key: Some(key),
+                raw: val,
+                value,
+            });
         } else if is_pos_type {
             // Pos/FreePos：原版走特殊分支，位置参数收进 pos 数组
-            pos_items.push(parse_value_with(&part, diag, line, depth));
+            let value = parse_value_with(part, diag, line, depth);
+            pos_items.push(value.clone());
+            view.items.push(ArgItem {
+                key: None,
+                raw: part,
+                value,
+            });
         } else {
             if !allow_positional {
                 diag.warn(
@@ -286,7 +314,8 @@ fn parse_args_body(
                 );
             }
             // 其他类型：位置参数按 type_keyword_position 顺序映射成正式关键字
-            let key = match keywords.get(positional) {
+            let mapped = keywords.get(positional).copied();
+            let key = match mapped {
                 Some(k) => (*k).to_string(),
                 None => {
                     diag.warn(
@@ -303,14 +332,32 @@ fn parse_args_body(
                     format!("${}", positional)
                 }
             };
-            args.insert(key, parse_value_with(&part, diag, line, depth));
+            let value = parse_value_with(part, diag, line, depth);
+            view.named.insert(key, value.clone());
+            view.items.push(ArgItem {
+                key: mapped,
+                raw: part,
+                value,
+            });
             positional += 1;
         }
     }
-    if is_pos_type && (!pos_items.is_empty() || !args.contains_key("pos")) {
-        args.insert("pos".into(), serde_json::Value::Array(pos_items));
+    if is_pos_type && (!pos_items.is_empty() || !view.named.contains_key("pos")) {
+        view.named
+            .insert("pos".into(), serde_json::Value::Array(pos_items));
     }
-    args
+    view
+}
+
+/// 解析实参列表（位置参数按 `type_keyword_position` 映射，关键字参数保持书写顺序）。
+fn parse_args_body(
+    media_type: &str,
+    body: &str,
+    diag: &mut Diagnostics,
+    line: usize,
+    depth: u8,
+) -> serde_json::Map<String, serde_json::Value> {
+    scan_args(media_type, body, diag, line, depth).named
 }
 
 /// 嵌套实例化：`Pos(100)` / `Text(fontsize=30)` -> 与 Echo `instance_parser` 同构的
@@ -340,7 +387,7 @@ fn parse_instance(
 }
 
 /// 原版 `MediaDef.value_export`：引用去 `$`、布尔大写、字符串加引号、纯数值用圆括号。
-fn value_to_string(v: &serde_json::Value) -> String {
+pub(crate) fn value_to_string(v: &serde_json::Value) -> String {
     match v {
         serde_json::Value::Null => "None".into(),
         serde_json::Value::Bool(b) => {
@@ -702,30 +749,28 @@ pub fn parse_char_table_tsv(text: &str) -> EfResult<CharacterTable> {
         .next()
         .ok_or_else(|| EfError::new("E_CHAR_TABLE", "角色表为空"))?;
     let columns: Vec<String> = header.split('\t').map(|s| s.trim().to_string()).collect();
+    // Name/Subtype 按表头列名定位，表头没有这两列时才回退到第 0/1 列；列顺序调换不错位。
+    let col = |name: &str, fallback: usize| {
+        columns
+            .iter()
+            .position(|c| c == name)
+            .unwrap_or(fallback)
+    };
+    let (ni, si) = (col("Name", 0), col("Subtype", 1));
     let mut rows = vec![];
-    for (i, line) in lines.enumerate() {
+    for line in lines {
         let cells: Vec<&str> = line.split('\t').collect();
-        if cells.len() < 2 {
-            return Err(
-                EfError::new("E_CHAR_TABLE", format!("角色表第{}列数不足", i + 2)).at(i + 2),
-            );
-        }
-        let name = cells[0].trim().to_string();
-        let subtype = cells
-            .get(1)
-            .copied()
-            .unwrap_or("default")
-            .trim()
-            .to_string();
+        // 编译路径保持原有宽松 trim；短行缺失的单元格补空串，不再报错（只有整表为空才报错）。
+        // 编辑器要的原值保留在 `media_edit.rs` 的 `chars.*` op 里，两条路各取所需。
+        let cell = |i: usize| cells.get(i).copied().unwrap_or("").trim().to_string();
         let mut fields = std::collections::BTreeMap::new();
         for (j, col) in columns.iter().enumerate() {
-            fields.insert(
-                col.clone(),
-                cells.get(j).copied().unwrap_or("").trim().to_string(),
-            );
+            fields.insert(col.clone(), cell(j));
         }
+        // 空/缺失的 Subtype 与前端 `[角色]` 的默认差分一致，统一落到 default。
+        let subtype = { let s = cell(si); if s.is_empty() { "default".to_string() } else { s } };
         rows.push(CharRow {
-            name,
+            name: cell(ni),
             subtype,
             fields,
         });
@@ -827,6 +872,26 @@ mod tests {
             Some("果汁")
         );
         assert!(export_char_table_tsv(&t).starts_with("Name\tSubtype"));
+    }
+
+    #[test]
+    fn char_table_locates_columns_by_header_and_tolerates_short_rows() {
+        // 列顺序打乱（Subtype 在前）、单元格带空格、短行：按表头名定位、trim 保持原行为、缺失补空串。
+        let tsv = "Subtype\tVoice\tName\tBubble\n害怕\t 气泡左 \t小白\n小白\n";
+        let t = parse_char_table_tsv(tsv).unwrap();
+        assert_eq!(t.columns, ["Subtype", "Voice", "Name", "Bubble"]);
+        assert_eq!(t.rows.len(), 2);
+        assert_eq!(t.rows[0].name, "小白");
+        assert_eq!(t.rows[0].subtype, "害怕");
+        assert_eq!(t.rows[0].get("Voice"), Some("气泡左"));
+        assert_eq!(t.rows[0].get("Bubble"), Some(""));
+        assert_eq!(t.rows[1].name, "", "短行缺的 Name 补空串而不是错位");
+        assert_eq!(t.rows[1].subtype, "小白");
+        assert!(parse_char_table_tsv("\n \n").is_err(), "整表为空才报错");
+        let legacy = parse_char_table_tsv("A\tB\n甲\t默认\n").unwrap();
+        assert_eq!((legacy.rows[0].name.clone(), legacy.rows[0].subtype.clone()), ("甲", "默认"));
+        let no_subtype = parse_char_table_tsv("Name\tVoice\n甲\tv\n").unwrap();
+        assert_eq!(no_subtype.rows[0].subtype, "default", "空/缺失 Subtype 回退 default");
     }
 
     #[test]

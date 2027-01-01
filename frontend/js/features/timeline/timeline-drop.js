@@ -81,12 +81,20 @@
       const removed=[...(plan?.remove||[])],before=n=>removed.filter(x=>x<n).length;
       const relocate=n=>plan?.remove.has(n)?0:n-before(n)+(n>=beforeLine?added:0);
       const targetLine = beforeLine - before(beforeLine) + (opts.contentOffset != null ? opts.contentOffset : added - 1);
+      // 结构化改动：plan 改过的行原位替换、被覆盖的行从后往前删、最后在落点前插入新行；与 relocate 表逐行等价。
+      const edits=()=>{
+        const out=[],old=MW.lines(),keep=plan?.lines;
+        if(keep)for(let i=0;i<old.length&&i<keep.length;i++)if(!plan.remove.has(i+1)&&keep[i]!==old[i])out.push({op:'replace',from:i,to:i,lines:[keep[i]]});
+        for(let i=old.length-1;i>=0;i--)if(plan?.remove.has(i+1))out.push({op:'delete',from:i,to:i});
+        out.push({op:'insert',at:beforeLine-1-before(beforeLine),lines:linesToInsert.join('\n').split('\n')});
+        return out;
+      };
       await MW.mutateScript((arr) => {
         const lines=plan?plan.lines.filter((_,i)=>!plan.remove.has(i+1)):arr;
         lines.splice(beforeLine-1-before(beforeLine),0,...linesToInsert);return lines;
       }, opts.label || '拖入素材', {
         select: targetLine,
-        relocate,
+        edits,
         afterApply: () => {
           const doc = MW.S.doc; if (!doc) return;
           const ovs = (doc.overrides = doc.overrides || { lines: {} });
@@ -161,7 +169,7 @@
         const next = LD.appendSfxToLine(raw, res.sfx.name, delay);
         if (!next) { MW.toast('无法把音效挂到这一行', 'warn'); return false; }
         if (next === raw) { MW.toast('这一行同一位置已经有这个音效', 'ok', 1500); return true; }
-        if(plan){plan.guard();plan.lines[targetLine-1]=next;await MW.mutateScript(()=>plan.lines,'拖入音效',{relocate:n=>n});}
+        if(plan){plan.guard();plan.lines[targetLine-1]=next;await MW.mutateScript(()=>plan.lines,'拖入音效',{edits:()=>MW.lines().flatMap((raw,i)=>plan.lines[i]===raw?[]:[{op:'replace',from:i,to:i,lines:[plan.lines[i]]}])});}
         else await MW.replaceLine(targetLine, next, '拖入音效');
         expandedNodes.set('root', true); expandedNodes.set('sfx', true);
         MW.seekFrame(frame, { select: false });

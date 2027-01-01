@@ -530,7 +530,7 @@
       }else{
         let at=clamp(MW.S.selection.line||lines.length,0,lines.length);
         while(at>0&&/^(?:#e\b|<at>)/.test(lines[at-1].trim()))at--;
-        await MW.mutateScript(a=>{a.splice(at,0,line);return a;},`写入系统设置：${l.name}`,{select:at+1,relocate:n=>n>at?n+1:n});
+        await MW.mutateScript(a=>{a.splice(at,0,line);return a;},`写入系统设置：${l.name}`,{select:at+1,edits:[{op:'insert',at,lines:line.split('\n')}]});
         for(const s of systems)if(s!==l&&s.line>at)s.line++;
         Object.assign(l,{line:at+1,raw:line,auto:false});
         MW.toast(`已写入第 ${at+1} 行：${l.name}`,'ok');

@@ -739,74 +739,46 @@
   MW.undo = undo; MW.redo = redo;
   MW.mark = pushUndo;
 
-  // 同一套行号迁移服务于文本编辑、卡片和时间轴。同步提交，避免连续输入时旧响应覆盖新行。
-  function applyScript(text, relocation) {
+  // 行号迁移（内容对齐 / 结构化 edits / 显式 map）只在 Rust 规则内核里算一份，界面与 MCP/CLI 不再各算一套。同步提交，避免连续输入时旧响应覆盖新行。
+  let warnedRelocate = false, warnedMismatch = false;
+  function applyScript(text, opts) {
     const doc = S.doc, old = doc.rgl;
-    if (old === text && !relocation) return text;
-    const ov = doc.overrides?.lines || {};
+    if (typeof opts === 'function') opts = { relocation: opts };
+    const o = opts || {}, structured = o.edits || o.map || o.relocation;
+    if (old === text && !structured) return text;
+    const ov = doc.overrides?.lines || {}, hasOv = Object.keys(ov).length > 0;
     const refs=lineRefs.get(doc);
-    if (refs?.size || old.includes('mw-pos:') || old.includes('机位:') || Object.keys(ov).length) {
-      const a = old.split('\n'), b = text.split('\n');
-      const ambiguous = new Set();
-      if (!relocation) {
-        // 一次统计，长剧本编辑不能为每行重新扫描全文。
-        const counts = rows => {
-          const result = new Map();
-          for (const raw of rows) result.set(raw, (result.get(raw) || 0) + 1);
-          return result;
-        };
-        const after = counts(b);
-        for (const [raw, count] of counts(a)) {
-          const remaining = after.get(raw) || 0;
-          if (count !== remaining && Math.max(count, remaining) > 1) ambiguous.add(raw);
-        }
+    if (refs?.size || old.includes('mw-pos:') || old.includes('机位:') || hasOv) {
+      const a = old.split('\n'), b = text.split('\n'), req = { old, next: text };
+      const edits = typeof o.edits === 'function' ? o.edits(b) : o.edits;
+      if (edits?.length) req.edits = edits;
+      if (o.map) req.map = o.map;
+      else if (o.relocation) {
+        // 过渡：仍以闭包表达行号的调用点，对每个旧行求值成显式映射表。
+        if (!warnedRelocate) { warnedRelocate = true; console.warn('[applyScript] 仍有调用点用 relocate 闭包迁移行号，请改用 edits/map', o.relocation); }
+        req.map = a.map((_, i) => o.relocation(i + 1) | 0);
       }
-      const map = new Map(), queue = new Map(), taken = new Set();
-      const pair = (i,j) => { map.set(i+1,j+1); taken.add(j); };
-      let l=0, i=a.length-1, j=b.length-1;
-      while (l<=i && l<=j && a[l]===b[l]) { pair(l,l); l++; }
-      while (i>=l && j>=l && a[i]===b[j]) pair(i--,j--);
-      for (let k=j;k>=l;k--) { if (!queue.has(b[k])) queue.set(b[k],[]); queue.get(b[k]).push(k); }
-      for (let k=l;k<=i;k++) { const q=queue.get(a[k]); if (q?.length) pair(k,q.pop()); }
-      // 同一行改字、改角色、改时长仍保留本行参数。
-      for (let k=l;k<=Math.min(i,j);k++) if (!map.has(k+1) && !taken.has(k)) pair(k,k);
-      if (refs?.size) {
-        const updated=new Map();
-        for(const [source,ref] of refs){
-          const dest=relocation ? relocation(source) : map.get(source);
-          if(!dest || dest>b.length) continue;
-          // 自由文本若同时增删相同副本，错认行的代价高于断开。不猜哪一条是原件。
-          if(!relocation && ambiguous.has(a[source-1]))continue;
-          updated.set(dest,ref);
+      // 行锚靠对象身份认行，内核只拿序号，这里用原对象重建。
+      const list = refs?.size ? [...refs] : null;
+      if (list) req.refs = list.map(([source], i) => [source, i]);
+      if (hasOv) { req.overrides = doc.overrides; req.oldDialog = a.map(x => !!dialogParts(x)); }
+      if (old.includes('mw-pos:') || old.includes('机位:')) { req.marks = true; req.nextDialog = b.map(x => parseLine(x).type === 'dialog'); }
+      const res = MW.Rules.call('script.edit', req);
+      if (list) lineRefs.set(doc, new Map(res.refs.map(([dest, i]) => [dest, list[i][1]])));
+      const added = res.conflictsAdded | 0, conflicts = res.overrides?.lineConflicts || [];
+      if (res.overrides && doc.overrides) { doc.overrides.lines = res.overrides.lines || {}; doc.overrides.lineConflicts = conflicts; }
+      if (added) {
+        // 内核不造随机 id：新增冲突在这里补上稳定身份，并同步到暂存的覆盖数据。
+        for (const item of conflicts.slice(-added)) if (!item.id) {
+          const id = newLineIdentity(); item.id = id;
+          if (item.overrideData) { item.overrideData.id = id; if (item.overrideData.fade) item.overrideData.fade = { ...item.overrideData.fade, id }; }
         }
-        lineRefs.set(doc,updated);
-      }
-      const next={}, conflicts=[...(doc.overrides?.lineConflicts||[])];
-      const destination=n=>relocation?relocation(n):map.get(n);
-      let newlyConflicted=0;
-      for (const [key,value] of Object.entries(ov)) {
-        const source=Number(key),raw=Number.isInteger(source)?a[source-1]:null;
-        if(!relocation && ambiguous.has(raw) && MW.dialogParts(raw) && value && Object.keys(value).length){
-          const id=value.id||newLineIdentity(),saved=clone(value);
-          saved.id=id;if(saved.fade)saved.fade={...saved.fade,id};
-          conflicts.push({id,sourceLine:source,raw,overrideData:saved});newlyConflicted++;continue;
-        }
-        const n=destination(source);if(n>0&&n<=b.length)next[n]=value;
-      }
-      if (doc.overrides) {doc.overrides.lines=next;doc.overrides.lineConflicts=conflicts;}
-      if(newlyConflicted){
-        doc.rgl=text;
+        doc.rgl = text = res.text;
         MW.emit('line-conflicts',{count:conflicts.length});
-        MW.toast(`检测到 ${newlyConflicted} 条重复对白的覆盖属性无法安全匹配，已暂存；请在剧本栏恢复绑定或撤销本次文本编辑。`,'warn');
+        MW.toast(`检测到 ${added} 条重复对白的覆盖属性无法安全匹配，已暂存；请在剧本栏恢复绑定或撤销本次文本编辑。`,'warn');
       }
-      const marks=new Set(a.filter(x=>/^\s*#\s*(?:mw-pos|机位):/.test(x)));
-      for (let k=0;k<b.length;k++) if (marks.has(b[k])) {
-        const n=Number(b[k].match(/(?:mw-pos|机位):(\d+)/)?.[1]);
-        if (!n) continue;
-        const dest=destination(n);
-        b[k]=dest && MW.parseLine(b[dest-1]).type==='dialog' ? b[k].replace(/(mw-pos|机位):\d+/,(_,kind)=>`${kind}:${dest}`) : '';
-      }
-      text=b.join('\n');
+      if (res.editsMismatch && !warnedMismatch) { warnedMismatch = true; console.warn('[applyScript] edits 与实际文本不一致，已退回内容对齐', edits); }
+      text = res.text;
     }
     doc.rgl=text; S.ui.dirty=true; return text;
   }
@@ -815,7 +787,7 @@
     const start=input.selectionStart, end=input.selectionEnd;
     const st=input.scrollTop, sl=input.scrollLeft;
     const source=MW.CommandZh.source(input);
-    const next=applyScript(source,relocate);
+    const next=applyScript(source, relocate ? {relocation: relocate} : undefined);
     if (next!==source) {
       MW.CommandZh.load(input,next);
       input.setSelectionRange(start,end);
@@ -825,11 +797,13 @@
   async function mutateScript(fn, label, opts = {}) {
     const old = S.doc.rgl, before=S.selection.line;
     const arr = lines();
-    const newRgl = (fn(arr) || arr).join('\n');
+    const result = fn(arr) || arr;
+    const newRgl = result.join('\n');
     if (newRgl === old && !opts.forceMove) { MW.scheduleCompile(0); return; }
     const after=opts.select ?? S.selection.line;
     S.selection.line=before; pushUndo(label);
-    applyScript(newRgl,opts.relocate);
+    // edits 可以是函数：fn 跑完才知道实际下标，这时再取（此时 doc.rgl 仍是旧文本）。
+    applyScript(newRgl, { edits: typeof opts.edits === 'function' ? opts.edits(result) : opts.edits, map: opts.map, relocation: opts.relocate });
     if (typeof opts.afterApply === 'function') opts.afterApply();
     S.selection.line=clamp(after,1,lines().length);
     MW.emit('doc',{willCompile:true});
@@ -850,7 +824,7 @@
       inserted=idx; a.splice(idx, 0, text);
       S.selection.line = idx + 1;
       return a;
-    }, label, {relocate: n=>n>inserted?n+text.split('\n').length:n});
+    }, label, {edits: () => [{op:'insert', at: inserted, lines: text.split('\n')}]});
   };
   MW.insertLineBefore = (line, text, label = '插入') => {
     const at = clamp(line || 1, 1, lines().length + 1);
@@ -858,10 +832,10 @@
       a.splice(at - 1, 0, text);
       S.selection.line = at;
       return a;
-    }, label, { select: at, relocate:n=>n>=at?n+text.split('\n').length:n });
+    }, label, { select: at, edits:[{op:'insert', at: at - 1, lines: text.split('\n')}] });
   };
   MW.deleteLine = (line, label = '删除该行') => {
-    const last=line;
+    const last=line; let removed;
     return mutateScript((a) => {
     if (line < 1 || line > a.length) return a;
     // 删除片段时一起去掉它的排程，避免下一句意外换轨。
@@ -869,9 +843,10 @@
       a.splice(line-2,1); line--;
     }
     a.splice(line - 1, 1);
+    removed = {op:'delete', from: line - 1, to: last - 1};
     S.selection.line = Math.max(1, Math.min(line, a.length));
     return a;
-    }, label, {relocate:n=>n<line?n:n<=last?0:n-(last-line+1)});
+    }, label, {edits: () => removed ? [removed] : []});
   };
   MW.copyScriptLine=raw=>{
     if(/^\s*<compose>:/.test(raw)){
@@ -888,13 +863,13 @@
     try{const data=JSON.parse(match[2]);data.id=newLineIdentity();return match[1]+JSON.stringify(data);}catch{return raw;}
   };
   MW.duplicateLine = (line) => {
-    const copied=clone(MW.getOv(line));
+    const copied=clone(MW.getOv(line)); let added;
     return mutateScript((a) => {
       if (line < 1 || line > a.length) return a;
-      a.splice(line, 0, MW.copyScriptLine(a[line - 1]));
+      added=MW.copyScriptLine(a[line - 1]); a.splice(line, 0, added);
       S.selection.line = line + 1;
       return a;
-    }, '复制该行',{select:line+1,relocate:n=>n>line?n+1:n,afterApply:()=>MW.cloneLineOverrideTo(line+1,copied)});
+    }, '复制该行',{select:line+1,edits:()=>added?[{op:'insert',at:line,lines:[added]}]:[],afterApply:()=>MW.cloneLineOverrideTo(line+1,copied)});
   };
   MW.moveLine = (line, dir) => {
     if (!Number.isInteger(line) || ![-1,1].includes(dir) || line<1 || line>lines().length || line+dir<1 || line+dir>lines().length) return;
@@ -904,7 +879,7 @@
     [a[i], a[j]] = [a[j], a[i]];
     S.selection.line = j + 1;
     return a;
-  }, dir < 0 ? '上移' : '下移',{relocate:n=>n===line?line+dir:n===line+dir?line:n,forceMove:true});
+  }, dir < 0 ? '上移' : '下移',{edits:[{op:'move', from: line-1, to: line-1+dir}],forceMove:true});
   };
 
   /** 只改正文，保留说话人、方法与音效 */
@@ -923,7 +898,7 @@
   };
   MW.replaceLine = (line, text, label = '编辑') => {
     if (MW.getLine(line) === text) return;
-    return mutateScript((a) => { if (line >= 1 && line <= a.length) a[line - 1] = text; return a; }, label, {relocate:n=>n>line?n+text.split('\n').length-1:n});
+    return mutateScript((a) => { if (line >= 1 && line <= a.length) a[line - 1] = text; return a; }, label, {edits:[{op:'replace', from: line-1, to: line-1, lines: text.split('\n')}]});
   };
 
   /* ---------------- 富文本 ---------------- */
