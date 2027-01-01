@@ -72,7 +72,7 @@
           const changed = setShowTime(raw, cur.start, dur);
           if (changed != null && changed !== raw) {
             await MW.mutateScript(arr => { arr[line - 1] = changed; }, label, {
-              forceMove: true, relocate: n => n, select: line,
+              forceMove: true, edits: [{op:'replace',from:line-1,to:line-1,lines:[changed]}], select: line,
               afterApply: () => {
                 const prev = MW.getOv(line);
                 MW.S.doc.overrides.lines[String(line)] = { ...prev, ...patch };
@@ -105,23 +105,19 @@
         return !(eq && (eq[0].trim() === 'track' || eq[0].trim() === '轨道'));
       });
       if (!nonTrack.length && (!value || value === 0)) nextAt = [];
-      const atIdx = at ? at.idx : line - 1, atLineNo = atIdx + 1;
-      let index = line, delta = 0, removedLine = 0;
+      const atIdx = at ? at.idx : line - 1;
+      let index = line, edit;
       await MW.mutateScript(arr => {
         if (nextAt.length) {
           const text = '<at>:' + nextAt.join(',');
-          if (at) arr[atIdx] = text;
-          else { arr.splice(atIdx, 0, text); delta = 1; index++; }
+          if (at) { arr[atIdx] = text; edit = {op:'replace', from: atIdx, to: atIdx, lines: [text]}; }
+          else { arr.splice(atIdx, 0, text); edit = {op:'insert', at: atIdx, lines: [text]}; index++; }
         } else if (at) {
-          arr.splice(atIdx, 1); delta = -1; removedLine = atLineNo; index--;
+          arr.splice(atIdx, 1); edit = {op:'delete', from: atIdx, to: atIdx}; index--;
         }
         MW.S.selection.line = index;
       }, label, {
-        relocate: n => {
-          if (delta === 1) return n >= atLineNo ? n + 1 : n;
-          if (delta === -1) return n === removedLine ? 0 : n > removedLine ? n - 1 : n;
-          return n;
-        },
+        edits: () => edit ? [edit] : [],
       });
       MW.selectLine(index, { seek: false });
     }
@@ -147,7 +143,7 @@
         const newRaw = setShowTime(raw0, cur.start, wantFrames);
         if (newRaw && newRaw !== raw0) {
           await MW.mutateScript(arr => { arr[line - 1] = newRaw; }, '左裁片段', {
-            forceMove: true, relocate: n => n, select: line,
+            forceMove: true, edits: [{op:'replace',from:line-1,to:line-1,lines:[newRaw]}], select: line,
             afterApply: () => {
               const prev = MW.getOv(line);
               const next = { ...prev, duration: wantFrames };
@@ -185,15 +181,12 @@
       return rep;
     }
 
-    /** 用「逐行映射表」提交一次剧本事务，relocate 严格按映射表查询，绝不靠下标心算。 */
+    /** 用「逐行映射表」提交一次剧本事务：映射表按旧行号逐行查，表内为新行号，查不到的行视为已删除（0）。 */
     async function commitWithMap(nextLines, oldToNew, label, selectNewLine, afterFn) {
+      const map = MW.lines().map((_, i) => oldToNew.get(i + 1) || 0);
       await MW.mutateScript(() => nextLines.slice(), label, {
         forceMove: true,
-        relocate: (n) => {
-          if (oldToNew.has(n)) return oldToNew.get(n);
-          for (let k = n - 1; k >= 1; k--) if (oldToNew.has(k)) return oldToNew.get(k);
-          return nextLines.length;
-        },
+        map,
         select: Math.max(1, Math.min(nextLines.length, selectNewLine || 1)),
         afterApply: afterFn,
       });
@@ -343,7 +336,7 @@
       // 用一次 mutateScript（fn 返回原数组 = 不改 RGL 文本）统一 pushUndo + 原子提交 overrides + compileNow
       const snapCopy = new Map(targets);
       await MW.mutateScript(arr => arr, '顺延移动片段', {
-        forceMove: true, relocate: n => n, select: line,
+        forceMove: true, select: line,
         afterApply: () => { applyFlowTargetsToDoc(snapCopy, '顺延移动片段'); },
       });
       const appliedStart = MW.stmtOfLine(line)?.start ?? Math.max(0, st.start + Math.round(delta));
