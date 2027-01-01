@@ -172,14 +172,20 @@ pub(crate) fn route_get(raw_path: &str, app: &App) -> (u16, &'static str, Vec<u8
                 let doc = bundle.doc.clone();
                 let (root, source) = project_source_path(&app.projects, &name);
                 if let Some(root) = canonical(&root) {
+                    // 每个文档只收集一次媒体引用；通配目录先去重再登记根目录，避免重复 canonicalize
+                    let mut wildcard_dirs = std::collections::BTreeSet::new();
                     for d in bundle.docs.values() {
-                        relink::register(app, d);
-                        for link in media_links::collect(d).into_iter().filter(|l|has_wildcard(&l.value)) {
-                            let p=Path::new(&link.value);
-                            if let Some(parent)=p.parent().filter(|p|p.is_absolute() && p.parent().is_some()) {
-                                add_asset_root(app,parent);
+                        let links = media_links::collect(d);
+                        relink::register_links(app, &links);
+                        for link in links.iter().filter(|l| has_wildcard(&l.value)) {
+                            let p = Path::new(&link.value);
+                            if let Some(parent) = p.parent().filter(|p| p.is_absolute() && p.parent().is_some()) {
+                                wildcard_dirs.insert(parent.to_path_buf());
                             }
                         }
+                    }
+                    for dir in wildcard_dirs {
+                        add_asset_root(app, &dir);
                     }
                     if !read_only {
                         if let Ok(mut cur) = app.current_root.lock() {

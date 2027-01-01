@@ -45,8 +45,12 @@
       const zorder = ['BG2', 'BG1', 'Am3', 'Am2', 'Am1', 'AmS', 'Bb', 'BbS'];
       open({
         title: '新建空白工程', eyebrow: 'New Project', size: '',
-        sub: '名称、画布、帧率、图层；不复制示例内容。',
+        sub: '名称、画布、帧率、图层；可选起始模板（与回声工坊一致：内建 + 创意工坊合并为一个下拉列表）。',
         body: `<div class="form-grid">
+          <div class="field" style="grid-column:1/-1"><label for="npTpl">起始模板</label><select class="select" id="npTpl">
+            <option value="">空白剧本 · 从零开始写</option>
+          </select></div>
+          <div class="form-note" id="npTplInfo" style="grid-column:1/-1" hidden></div>
           <div class="field"><label>工程名</label><input class="input" id="npName" value="未命名工程"></div>
           <div class="field"><label>作者</label><input class="input" id="npAuthor" value=""></div>
           <div class="field" style="grid-column:1/-1"><label>封面路径（可选）</label><input class="input" id="npCover" placeholder="填写本机图片路径，留空则不设封面"></div>
@@ -61,6 +65,25 @@
           <div class="right"><button class="btn primary" id="npOk">创建并打开</button></div>`,
         mount(box) {
           MW.EchoOrder?.mountZorderPreview?.(box.querySelector('#npZ'), box.querySelector('#npZPreview'));
+          /* 起始模板下拉（仿回声工坊）：内建 + 创意工坊已发布模板合并为一个列表，选中后显示模板说明 */
+          const tplSel = box.querySelector('#npTpl'), tplInfo = box.querySelector('#npTplInfo');
+          const tplMeta = new Map();
+          MW.api.workshopList().then((data) => {
+            if (!tplSel.isConnected) return;
+            for (const t of (data && data.templates) || []) {
+              if (!t || !t.id) continue;
+              const m = t.meta || {};
+              tplMeta.set(t.id, m);
+              tplSel.insertAdjacentHTML('beforeend', `<option value="${esc(t.id)}">${esc(m.name || t.id)}${t.builtin ? ' · 内建' : ''}</option>`);
+            }
+          }).catch(() => { /* 列表加载失败时只保留空白模板，不阻塞创建 */ });
+          tplSel.onchange = () => {
+            const m = tplSel.value ? tplMeta.get(tplSel.value) : null;
+            if (m && (m.describe || m.author)) {
+              tplInfo.textContent = `${m.describe || '没有描述'}${m.author ? ' — ' + m.author : ''}`;
+              tplInfo.hidden = false;
+            } else tplInfo.hidden = true;
+          };
           box.querySelector('#npOk').onclick = async () => {
             const name = box.querySelector('#npName').value.trim() || '未命名工程';
             const w = Math.round(Number(box.querySelector('#npW').value));
@@ -69,28 +92,39 @@
             if (!(w > 0 && w % 2 === 0 && h > 0 && h % 2 === 0)) return MW.toast('画布宽高必须是正偶数', 'warn');
             if (!(fps >= 1 && fps <= 120)) return MW.toast('帧率范围 1-120', 'warn');
             if (!await confirmDiscard()) return;
-            const doc = {
-              meta: { name, author: box.querySelector('#npAuthor').value.trim(), cover: box.querySelector('#npCover').value.trim(), describe: '新建空白工程', licence: '', look: 'ink' },
-              config: { width: w, height: h, frameRate: fps, zorder: box.querySelector('#npZ').value.split(',').map((s) => s.trim()).filter(Boolean) },
-              media: '',
-              chars: 'Name\tSubtype\tAnimation\tBubble\tVoice\tSpeechRate\tPitchRate',
-              portraits: {},
-              rgl: '# ' + name,
-              overrides: { lines: {} },
-            };
-            if(purpose==='avg'){doc.rgl='#s 开场\n[KP]:第一句话';doc.chars+='\nKP\tdefault\tNA\tNA\tNA\t220\t0';}
-            const create=box.querySelector('#npOk');
-            create.disabled=true;
+            const create = box.querySelector('#npOk');
+            create.disabled = true;
             try {
-              const r=await MW.saveWithChoice(name,doc,null,{action:'save'});
-              if(!r || !await MW.replaceProject(()=>MW.api.load(r.name,r.episode),{focus:purpose}))return;
-              MW.S.ui.lastSaved=Date.now();MW.emit('save-state');
+              let doc;
+              const tplId = box.querySelector('#npTpl').value;
+              if (tplId) {
+                // 起始模板：剧本内容/角色/媒体取自模板（仿回声工坊「导入模板素材」），画布/帧率/图层/名称仍以表单为准
+                const tpl = await MW.api.workshopApply(tplId);
+                doc = tpl && tpl.doc;
+                if (!doc) throw new Error('模板内容为空');
+                doc.meta = { ...doc.meta, name, author: box.querySelector('#npAuthor').value.trim(), cover: box.querySelector('#npCover').value.trim(), licence: doc.meta?.licence || '' };
+                doc.config = { ...doc.config, width: w, height: h, frameRate: fps, zorder: box.querySelector('#npZ').value.split(',').map((s) => s.trim()).filter(Boolean) };
+              } else {
+                doc = {
+                  meta: { name, author: box.querySelector('#npAuthor').value.trim(), cover: box.querySelector('#npCover').value.trim(), describe: '新建空白工程', licence: '', look: 'ink' },
+                  config: { width: w, height: h, frameRate: fps, zorder: box.querySelector('#npZ').value.split(',').map((s) => s.trim()).filter(Boolean) },
+                  media: '',
+                  chars: 'Name\tSubtype\tAnimation\tBubble\tVoice\tSpeechRate\tPitchRate',
+                  portraits: {},
+                  rgl: '# ' + name,
+                  overrides: { lines: {} },
+                };
+                if(purpose==='avg'){doc.rgl='#s 开场\n[KP]:第一句话';doc.chars+='\nKP\tdefault\tNA\tNA\tNA\t220\t0';}
+              }
+              const r = await MW.saveWithChoice(name, doc, null, { action: 'save' });
+              if (!r || !await MW.replaceProject(() => MW.api.load(r.name, r.episode), { focus: purpose })) return;
+              MW.S.ui.lastSaved = Date.now(); MW.emit('save-state');
               close();
-              MW.Home?.remember({name:r.name,title:r.title,kind:'local',path:r.path});
+              MW.Home?.remember({ name: r.name, title: r.title, kind: 'local', path: r.path });
               await MW.Atelier.focusPurpose(purpose);
               MW.toast('已创建「' + r.name + '」');
-            }catch(e){MW.toast('新建工程失败：'+e.message,'err');}
-            finally{create.disabled=false;}
+            } catch (e) { MW.toast('新建工程失败：' + e.message, 'err'); }
+            finally { create.disabled = false; }
           };
         },
       });
@@ -136,30 +170,28 @@
       });
     }
 
-    /* ---------------- 创意工坊：预设模板包 ---------------- */
+    /* ---------------- 创意工坊：预设模板包 ----------------
+     * 仿回声工坊（GUI_NewProject.get_all_name）：内建模板与工坊目录合并成一个列表，
+     * 模板选择发生在「新建工程」的下拉框里；这里只保留「发布当前工程为模板」与已发布模板的管理。 */
     async function openWorkshop() {
       let data;
       try { data = await MW.api.workshopList(); }
       catch (e) { return MW.toast('打不开创意工坊：' + e.message, 'warn'); }
-      const list = data.templates || [];
-      const card = (t) => {
-        const m = t.meta || {}, id = t.id || '';
-        const cover = m.cover ? `<img src="${esc(m.cover)}" alt="" onerror="this.style.display='none'">` : `<div class="ws-cover-ph"><svg><use href="#i-wand"/></svg></div>`;
-        return `<div class="ws-card" data-id="${esc(id)}">
-          <div class="ws-cover">${cover}</div>
-          <div class="ws-body"><div class="ws-name">${esc(m.name || '未命名')}${t.builtin ? '<span class="ws-tag">内建</span>' : ''}</div>
-          <div class="ws-desc">${esc(m.describe || '没有描述')}</div>
-          <div class="ws-meta">${esc(m.author || '佚名')}${m.licence ? ' · ' + esc(m.licence) : ''}</div>
-          <div class="ws-actions"><button class="btn small primary" data-ws="apply" data-id="${esc(id)}">套用</button>
-          ${t.builtin ? '' : `<button class="btn small ghost" data-ws="del" data-id="${esc(id)}">删除</button>`}</div></div>
+      const mine = (data.templates || []).filter((t) => t && !t.builtin);
+      const row = (t) => {
+        const m = t.meta || {};
+        return `<div class="ws-row" data-id="${esc(t.id)}">
+          <span class="ws-row-name">${esc(m.name || '未命名')}</span>
+          <span class="ws-row-desc">${esc(m.describe || '没有描述')}</span>
+          <button class="btn small ghost" data-ws="del" data-id="${esc(t.id)}">删除</button>
         </div>`;
       };
       open({
-        title: '创意工坊', eyebrow: 'Workshop', size: 'wide',
-        sub: '预设模板包：一键套用现成的剧本骨架，或把当前工程发布成模板。仿回声工坊的工坊模板机制。',
-        body: `<div class="ws-bar"><div class="ws-bar-title">现成模板 <span class="pf-count">${list.length}</span></div>
+        title: '创意工坊', eyebrow: 'Workshop', size: '',
+        sub: '把当前工程发布成模板；模板会在「新建工程」的「起始模板」下拉里选择（内建 + 已发布合并为一个列表，与回声工坊一致）。',
+        body: `<div class="ws-bar"><div class="ws-bar-title">已发布模板 <span class="pf-count">${mine.length}</span></div>
             <button class="btn small" id="wsPublish">发布当前工程为模板</button></div>
-          <div class="ws-grid">${list.map(card).join('') || '<div class="pf-empty">还没有模板</div>'}</div>
+          ${mine.length ? `<div class="ws-rows">${mine.map(row).join('')}</div>` : '<div class="pf-empty">还没有发布过模板。内建模板在「新建工程」的「起始模板」下拉里选择。</div>'}
           <div class="ws-publish" id="wsPublishPane" hidden>
             <div class="form-grid">
               <div class="field"><label>模板名</label><input class="input" id="wsName" placeholder="给模板起个名字"></div>
@@ -182,19 +214,12 @@
               close(); openWorkshop();
             } catch (e) { MW.toast('发布失败：' + e.message, 'warn'); }
           };
-          box.querySelectorAll('[data-ws]').forEach((b) => b.onclick = async (e) => {
-            e.stopPropagation();
+          box.querySelectorAll('[data-ws="del"]').forEach((b) => b.onclick = async () => {
             const id = b.dataset.id;
-            if (!await MW.native.confirm(`确定${b.dataset.ws === 'apply' ? '套用这个模板（会替换当前剧本/媒体/角色表）' : '删除这个模板'}？`, '工作区模板')) return;
+            if (!await MW.native.confirm('确定删除这个模板？', '工作区模板')) return;
             try {
-              if (b.dataset.ws === 'del') {
-                await MW.api.workshopDelete(id);
-                MW.toast('模板已删除', 'ok'); close(); openWorkshop();
-              } else {
-                if(!await confirmDiscard()||!await MW.replaceProject(()=>MW.api.workshopApply(id),{dirty:true}))return;
-                close();
-                MW.toast('已套用模板', 'ok');
-              }
+              await MW.api.workshopDelete(id);
+              MW.toast('模板已删除', 'ok'); close(); openWorkshop();
             } catch (er) { MW.toast('操作失败：' + er.message, 'warn'); }
           });
         },

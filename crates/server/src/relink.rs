@@ -142,15 +142,78 @@ fn references(doc: &ProjectDoc, root: Option<&Path>) -> impl Iterator<Item = Lin
             .is_some_and(|(n, s)| bound.contains(&(n.into(), s.into())))
     })
 }
+// 绝对素材路径 -> 规范化文件路径 的进程级正结果缓存：只缓存真实存在的文件（文件之后若被删除也不影响安全，
+// 素材服务每次请求仍会重新 canonicalize 并校验存在性）；多集工程的共享媒体表在每一集里重复出现，原先每次
+// 读集都对全部剧本逐个 fs::canonicalize（几千次磁盘系统调用），有缓存后每个绝对路径字符串最多规范化一次。
+// 不缓存未命中的路径，之后新建或恢复的素材下次加载仍会正常检查并登记。
+const CANON_SOURCE_CACHE_MAX: usize = 32768;
+fn canon_source_cache(
+) -> &'static std::sync::Mutex<std::collections::HashMap<String, PathBuf>> {
+    static CACHE: std::sync::OnceLock<
+        std::sync::Mutex<std::collections::HashMap<String, PathBuf>>,
+    > = std::sync::OnceLock::new();
+    CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
+}
+
 pub(super) fn register(app: &App, doc: &ProjectDoc) {
-    let mut files = app.source_files.lock().unwrap();
-    for link in media_links::collect(doc) {
+    register_links(app, &media_links::collect(doc));
+}
+
+/// 用已收集好的媒体引用登记白名单：同一次加载不必为了 wildcard 目录再 collect 一遍。
+pub(super) fn register_links(app: &App, links: &[Link]) {
+    let mut seen = BTreeSet::new();
+    let mut candidates: Vec<&str> = Vec::new();
+    for link in links {
         let p = Path::new(&link.value);
-        if p.is_absolute() && local(&link.value) && file_kind(&link.value).is_some() {
-            if let Some(file) = canonical(p).filter(|p| p.is_file()) {
-                files.insert(file);
+        if p.is_absolute()
+            && local(&link.value)
+            && file_kind(&link.value).is_some()
+            && seen.insert(link.value.as_str())
+        {
+            candidates.push(link.value.as_str());
+        }
+    }
+    if candidates.is_empty() {
+        return;
+    }
+    let mut resolved: Vec<PathBuf> = Vec::with_capacity(candidates.len());
+    let mut todo: Vec<&str> = Vec::new();
+    if let Ok(cache) = canon_source_cache().lock() {
+        for key in &candidates {
+            if let Some(hit) = cache.get(*key) {
+                resolved.push(hit.clone());
+            } else {
+                todo.push(*key);
             }
         }
+    } else {
+        todo = candidates.clone();
+    }
+    // fs::canonicalize 放在锁外做，避免大量磁盘 IO 期间卡住其它读锁/写锁
+    let mut fresh: Vec<(String, PathBuf)> = Vec::new();
+    for raw in todo {
+        if let Some(file) = canonical(Path::new(raw)).filter(|p| p.is_file()) {
+            fresh.push((raw.to_string(), file.clone()));
+            resolved.push(file);
+        }
+    }
+    if !fresh.is_empty() {
+        if let Ok(mut cache) = canon_source_cache().lock() {
+            if cache.len() >= CANON_SOURCE_CACHE_MAX {
+                cache.clear();
+            }
+            for (k, v) in fresh {
+                cache.insert(k, v);
+            }
+        }
+    }
+    // 只抢一次锁批量写入；对所有当前 App 实例都完整插入，不依赖其它实例的缓存状态
+    let mut files = app
+        .source_files
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    for f in resolved {
+        files.insert(f);
     }
 }
 fn missing(app: &App, doc: &ProjectDoc, only: &BTreeSet<&str>) -> (usize, Vec<Link>, usize) {

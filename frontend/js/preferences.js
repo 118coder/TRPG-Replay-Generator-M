@@ -92,10 +92,11 @@
     const ph=k==='workshopPath'?'外部 .rgint 模板目录（可选）':k==='heartPic'?'@/ 或本地 PNG 路径（留空用默认心形）':k==='biaFont'?'如 Source Han Sans CN / Microsoft YaHei UI':'例如：～★（逐字忽略）';
     const pickBtn=k==='workshopPath'?`<button type="button" class="btn small" data-pick-pref="workshopPath" data-pick-kind="dir">浏览目录…</button>`:
       k==='heartPic'?`<button type="button" class="btn small" data-pick-pref="heartPic" data-pick-kind="open">选图片…</button>`:'';
-    const html=f.integer?`<input class="input" ${id} type="number" min="0" max="51" step="1">`:f.opts?`<select ${id} class="select">${Object.entries(f.opts).map(([v,label])=>`<option value="${v}">${label}</option>`).join('')}</select>`:
-      f.range?`<span><input class="input" ${id} type="number" min="${f.range[0]}" max="${f.range[1]}" step="any"> %</span>`:
-      `<span style="display:flex;gap:6px;align-items:center"><input class="input" ${id} placeholder="${ph}" autocomplete="off">${pickBtn}</span>`;
-    return `<label class="pref-line"><span>${f.label}</span>${html}</label>`;
+    // 不用 <label> 包住整行：否则点标题或空白处浏览器会派发合成 click 给内部 <select>，直接弹开下拉框。
+    const html=f.integer?`<input class="input" ${id} aria-label="${f.label}" type="number" min="0" max="51" step="1">`:f.opts?`<select ${id} class="select" aria-label="${f.label}">${Object.entries(f.opts).map(([v,label])=>`<option value="${v}">${label}</option>`).join('')}</select>`:
+      f.range?`<span><input class="input" ${id} aria-label="${f.label}" type="number" min="${f.range[0]}" max="${f.range[1]}" step="any"> %</span>`:
+      `<span style="display:flex;gap:6px;align-items:center"><input class="input" ${id} aria-label="${f.label}" placeholder="${ph}" autocomplete="off">${pickBtn}</span>`;
+    return `<div class="pref-line"><span>${f.label}</span>${html}</div>`;
   }
   function pane(){return `<div class="settings-pane" data-pane="replay">
     <section class="pref-box"><b>从回声工坊迁移</b>

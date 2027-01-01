@@ -181,6 +181,10 @@ body[data-mode="pro"] .pro-quickbar {
 .topbar #commandLanguage { color: var(--fg-2); border: 1px solid var(--line-2); background: var(--bg-surface); }
 .topbar #commandLanguage:hover { background: var(--hover); color: var(--fg-1); }
 .topbar #commandLanguage[aria-pressed=true] { background: var(--accent-soft); color: var(--accent-ink); border-color: var(--accent-line); }
+/* 左栏问题清单按钮：有问题时不再把整个按钮染成浅粉块（深灰栏上刺眼），
+   改为图标变红、按钮保持常规形态；数量角标悬出右上角（带栏底色描边），不遮挡警告图标 */
 .echo-rail .problems-btn .count { border-radius: var(--r-pill); background: var(--danger); color: var(--fg-on-accent); font-family: var(--font-mono); font-size: 9px; font-weight: var(--fw-semibold); line-height: 1; box-shadow: 0 0 0 2px var(--bg-rail); }
-.echo-rail .problems-btn:not(.clean) { background: var(--danger-soft); color: var(--danger-ink); }
+.echo-rail .problems-btn .count { position: absolute; top: -4px; right: -6px; min-width: 15px; height: 15px; }
+.echo-rail .problems-btn:not(.clean) { background: transparent; color: var(--danger); border-radius: var(--r-4); }
+.echo-rail .problems-btn:not(.clean):hover { background: var(--rail-hover); color: var(--danger); }
 }
