@@ -209,80 +209,182 @@
     ['xiaomei','小美 · 甜美女声'],['xiaogang','小刚 · 标准男声'],['sicheng','思诚 · 标准男声'],['ailun','艾伦 · 悬疑解说'],
   ];
   const aliVoiceLabel=v=>(ALI_VOICES.find(x=>x[0]===v)||['',''])[1].split(' · ')[0]||v;
+  const CLOUD_WARN_TEXT='本次尚未连接云端语音服务，请注意';
   function voicePaneHTML(){
-    return `<div class="ai-cfg-card" data-voice-pane-card>
-      <div class="ai-cfg-head">
-        <span class="ai-cfg-cube"><svg><use href="#i-volume"/></svg></span>
-        <div class="ai-cfg-title"><b>云端语音合成（阿里云）</b><span id="vcCfgSub">智能语音交互 · 华东2（上海） · 未配置</span></div>
-      </div>
-      <div class="ai-cfg-field">
-        <label for="vcAliAppKey">AppKey</label>
-        <input class="input" id="vcAliAppKey" data-vc-ali="appkey" spellcheck="false" autocomplete="off" placeholder="智能语音交互项目的 AppKey">
-      </div>
-      <div class="ai-cfg-field">
-        <label for="vcAliAkId">AccessKey ID</label>
-        <input class="input" id="vcAliAkId" data-vc-ali="akid" spellcheck="false" autocomplete="off" placeholder="LTAI 开头的 AccessKey ID">
-      </div>
-      <div class="ai-cfg-field">
-        <label for="vcAliAkSecret">AccessKey Secret</label>
-        <div class="ai-key-wrap">
-          <input class="input" id="vcAliAkSecret" data-vc-ali="aksecret" type="password" spellcheck="false" autocomplete="off" placeholder="AccessKey Secret" aria-label="阿里云 AccessKey Secret">
-          <button type="button" class="ai-key-eye" id="vcAliKeyEye" aria-label="显示 AccessKey Secret" title="显示 / 隐藏 AccessKey Secret"><svg><use href="#i-eye"/></svg></button>
+    return `<div class="vc-simple" data-voice-pane-card>
+      <div class="vc-cloud-banner" id="vcCloudBanner" data-state="offline" role="status">${CLOUD_WARN_TEXT}</div>
+
+      <section class="vc-provider-card">
+        <div class="vc-provider-head">
+          <div class="vc-provider-title"><b>语音合成 - 阿里云</b><span id="vcCfgSub">未连接云端语音服务</span></div>
+          <span class="vc-provider-tag">支持在线测试试听</span>
         </div>
-      </div>
-      <div class="ai-cfg-field">
-        <label for="vcAliVoice">试听音色</label>
-        <select class="select" id="vcAliVoice">${ALI_VOICES.map(([v,l])=>`<option value="${v}">${l}</option>`).join('')}</select>
-      </div>
-      <div class="ai-cfg-foot">
-        <button class="btn small primary" id="vcAliTest" type="button">测试连接并试听</button>
-        <button class="btn small ghost" id="vcAliClear" type="button">清除密钥</button>
-        <span class="form-note" id="vcAliStatus" data-ali-status role="status"></span>
-      </div>
-      <div class="form-note">获取方式：阿里云控制台 →「智能语音交互」创建项目获得 AppKey，在 AccessKey 管理中创建 AccessKey ID / Secret（需已开通智能语音交互且有额度）。密钥只保存在这台电脑的本地浏览器存储里，不随偏好迁移导入/导出、不写进工程或日志；填好后在角色「选择音源」里选「阿里云」即可点试听播放云端真声（按字符计费）。</div>
+        <p class="vc-provider-intro">填下面 3 个 Key 即可用云端音色（只存本机、不写进工程），填完自动保存，再点「测试连接并试听」确认。</p>
+
+        <div class="ai-cfg-field vc-kv-field">
+          <label for="vcAliAppKey">阿里云 - AppKey</label>
+          <p class="vc-field-help">在阿里云「智能语音交互」控制台 →「项目」里新建一个语音项目后获得，是一串约 16 位的字母数字（注意：不是 AccessKey ID）。</p>
+          <input class="input" id="vcAliAppKey" data-vc-ali="appkey" spellcheck="false" autocomplete="off" placeholder="例如一串 16 位左右的字母数字（粘贴你的 AppKey）">
+        </div>
+
+        <div class="ai-cfg-field vc-kv-field">
+          <label for="vcAliAkId">阿里云 - AccessKey ID</label>
+          <p class="vc-field-help">在阿里云右上角头像 →「AccessKey 管理」中获取或创建，是一串以 LTAI 开头的乱码（约 24 位）。</p>
+          <input class="input" id="vcAliAkId" data-vc-ali="akid" spellcheck="false" autocomplete="off" placeholder="LTAI 开头的一串字符">
+        </div>
+
+        <div class="ai-cfg-field vc-kv-field">
+          <label for="vcAliAkSecret">阿里云 - AccessKey Secret</label>
+          <p class="vc-field-help">跟上面的 AccessKey ID 同一页生成的那串密钥（约 30 位乱码）。注意：AppKey 和这对 AccessKey 要用同一个阿里云账号下的。</p>
+          <div class="ai-key-wrap">
+            <input class="input" id="vcAliAkSecret" data-vc-ali="aksecret" type="password" spellcheck="false" autocomplete="off" placeholder="粘贴 AccessKey Secret（默认隐藏显示）" aria-label="阿里云 AccessKey Secret">
+            <button type="button" class="ai-key-eye" id="vcAliKeyEye" aria-label="显示 AccessKey Secret" title="显示 / 隐藏 AccessKey Secret"><svg><use href="#i-eye"/></svg></button>
+          </div>
+        </div>
+
+        <div class="vc-audition-row">
+          <div class="ai-cfg-field vc-audition-voice">
+            <label for="vcAliVoice">试听音色</label>
+            <select class="select" id="vcAliVoice">${ALI_VOICES.map(([v,l])=>`<option value="${v}">${l}</option>`).join('')}</select>
+          </div>
+          <div class="vc-audition-actions">
+            <button class="btn small primary" id="vcAliTest" type="button">测试连接并试听</button>
+            <button class="btn small ghost" id="vcAliClear" type="button">清除密钥</button>
+          </div>
+        </div>
+        <div class="vc-status-text" id="vcAliStatus" data-ali-status role="status">填齐 3 项后点「测试连接并试听」，听到声音且提示「连接正常」就说明云端能用了。</div>
+        <p class="vc-privacy-note">填好以后怎么用：到角色的「选择音源」里选「阿里云」音色即可。云端合成按字符计费；未填 Key 时角色仍可使用电脑自带的本机系统语音。</p>
+      </section>
+
+      <details class="vc-provider-more">
+        <summary>其他云配音 Key（微软 Azure / 腾讯云 · 选填，仅用于离线配音任务）</summary>
+        <div class="vc-more-body">
+          <p class="vc-field-help">说明：首页云端状态检测和上面的「测试连接并试听」针对阿里云。下面两家的密钥供配音/离线生成音频时读取；只填它们不会改变首页的云端连接提示。腾讯云新版接口只需 SecretId 和 SecretKey（回声工坊旧版的 AppId 这里不需要）。</p>
+
+          <div class="vc-other-group">
+            <b>微软 Azure</b>
+            <div class="ai-cfg-field vc-kv-field">
+              <label for="vcAzureKey">微软Azure - 密钥</label>
+              <p class="vc-field-help">在 Azure 门户「语音服务」→「密钥和终结点」中获取，是一串 32 位乱码。</p>
+              <div class="ai-key-wrap">
+                <input class="input" id="vcAzureKey" data-vc-azure="key" type="password" spellcheck="false" autocomplete="off" placeholder="32 位密钥">
+                <button type="button" class="ai-key-eye vc-eye" data-eye-for="vcAzureKey" aria-label="显示微软Azure密钥" title="显示 / 隐藏密钥"><svg><use href="#i-eye"/></svg></button>
+              </div>
+            </div>
+            <div class="ai-cfg-field vc-kv-field">
+              <label for="vcAzureRegion">微软Azure - 位置/区域</label>
+              <p class="vc-field-help">开通语音服务时选的服务区域（例如 eastasia、eastus；不填默认 eastasia）。</p>
+              <input class="input" id="vcAzureRegion" data-vc-azure="region" spellcheck="false" autocomplete="off" placeholder="eastasia">
+            </div>
+          </div>
+
+          <div class="vc-other-group">
+            <b>腾讯云</b>
+            <div class="ai-cfg-field vc-kv-field">
+              <label for="vcTencentSecretId">腾讯云 - SecretId</label>
+              <p class="vc-field-help">在腾讯云控制台「访问管理 → API 密钥管理」获取，是一串约 36 位乱码。</p>
+              <input class="input" id="vcTencentSecretId" data-vc-tencent="secretId" type="password" spellcheck="false" autocomplete="off" placeholder="SecretId（默认隐藏显示）">
+            </div>
+            <div class="ai-cfg-field vc-kv-field">
+              <label for="vcTencentSecretKey">腾讯云 - SecretKey</label>
+              <p class="vc-field-help">与 SecretId 同页生成的那串密钥，约 32 位乱码。</p>
+              <div class="ai-key-wrap">
+                <input class="input" id="vcTencentSecretKey" data-vc-tencent="secretKey" type="password" spellcheck="false" autocomplete="off" placeholder="SecretKey（默认隐藏显示）">
+                <button type="button" class="ai-key-eye vc-eye" data-eye-for="vcTencentSecretKey" aria-label="显示腾讯云SecretKey" title="显示 / 隐藏 SecretKey"><svg><use href="#i-eye"/></svg></button>
+              </div>
+            </div>
+            <div class="ai-cfg-field vc-kv-field">
+              <label for="vcTencentRegion">腾讯云 - 地域</label>
+              <p class="vc-field-help">例如 ap-guangzhou、ap-shanghai（不填默认 ap-guangzhou）。</p>
+              <input class="input" id="vcTencentRegion" data-vc-tencent="region" spellcheck="false" autocomplete="off" placeholder="ap-guangzhou">
+            </div>
+          </div>
+        </div>
+      </details>
     </div>`;
   }
   function mountVoicePane(box){
     const $=q=>box.querySelector(q);
     if(!$('#vcAliTest'))return null;
-    const status=$('#vcAliStatus'),testBtn=$('#vcAliTest'),clearBtn=$('#vcAliClear'),eye=$('#vcAliKeyEye'),sub=$('#vcCfgSub'),secret=$('#vcAliAkSecret');
+    const status=$('#vcAliStatus'),testBtn=$('#vcAliTest'),clearBtn=$('#vcAliClear'),eye=$('#vcAliKeyEye'),sub=$('#vcCfgSub'),secret=$('#vcAliAkSecret'),banner=$('#vcCloudBanner');
+    let testedOk=false;
     const inputs=()=>{const o={};box.querySelectorAll('[data-vc-ali]').forEach(el=>{o[el.dataset.vcAli]=el.value.trim();});return o;};
     const ready=a=>!!(a&&a.appkey&&a.akid&&a.aksecret);
-    const syncSub=a=>{if(sub)sub.textContent=`智能语音交互 · 华东2（上海） · ${ready(a)?'已配置密钥':'未配置密钥'}`;};
-    const saveKeys=a=>{
+    const syncCloud=(a,ok=testedOk)=>{
+      testedOk=ok;
+      if(!banner)return;
+      if(!ready(a)){
+        banner.dataset.state='offline';banner.textContent=CLOUD_WARN_TEXT;
+        if(sub)sub.textContent='未连接云端语音服务';
+      }else if(ok){
+        banner.dataset.state='online';banner.textContent='云端语音服务已连接（阿里云）';
+        if(sub)sub.textContent='已连接 · 云端合成可用';
+      }else{
+        banner.dataset.state='pending';banner.textContent='已填好阿里云 3 项 Key，点下方「测试连接并试听」确认能否连上';
+        if(sub)sub.textContent='已配置 Key · 待测试确认';
+      }
+    };
+    const saveKeys=(a,tested)=>{
       const all=ttsKeys();
       if(ready(a))all.aliyun={appkey:a.appkey,akid:a.akid,aksecret:a.aksecret};else delete all.aliyun;
-      saveTtsKeys(all);syncSub(a);
+      saveTtsKeys(all);syncCloud(a,tested===true);
       window.dispatchEvent(new CustomEvent('mw:tts-keys'));
     };
-    const fill=()=>{const a=ttsKeys().aliyun||{};box.querySelectorAll('[data-vc-ali]').forEach(el=>{el.value=a[el.dataset.vcAli]||'';});syncSub(a);};
+    const readOther=(attr)=>{const o={};box.querySelectorAll(`[${attr}]`).forEach(el=>{o[el.getAttribute(attr)]=el.value.trim();});return o;};
+    const fill=()=>{
+      const all=ttsKeys(),a=all.aliyun||{};
+      box.querySelectorAll('[data-vc-ali]').forEach(el=>{el.value=a[el.dataset.vcAli]||'';});
+      box.querySelectorAll('[data-vc-azure]').forEach(el=>{el.value=(all.azure||{})[el.dataset.vcAzure]||'';});
+      box.querySelectorAll('[data-vc-tencent]').forEach(el=>{el.value=(all.tencent||{})[el.dataset.vcTencent]||'';});
+      syncCloud(a,false);
+    };
     fill();
     box.querySelectorAll('[data-vc-ali]').forEach(el=>el.addEventListener('change',()=>{
       const a=inputs();
-      if(ready(a)){saveKeys(a);status.textContent='已自动保存到本机。';}
-      else if(!a.appkey&&!a.akid&&!a.aksecret){saveKeys({});status.textContent='密钥已清空。';}
-      else status.textContent='三项密钥填完整后才会保存生效。';
+      if(ready(a)){saveKeys(a,false);status.textContent='已自动保存到本机。点「测试连接并试听」确认连接。';}
+      else if(!a.appkey&&!a.akid&&!a.aksecret){saveKeys({},false);status.textContent='密钥已清空，当前使用本机系统语音。';}
+      else{saveKeys(a,false);status.textContent='还差一项或两项没填完整：三项都填齐后才会启用云端密钥。';}
     }));
-    eye.addEventListener('click',()=>{
-      const show=secret.type==='password';secret.type=show?'text':'password';
-      eye.setAttribute('aria-label',show?'隐藏 AccessKey Secret':'显示 AccessKey Secret');
-    });
+    const saveOtherGroup=(attr,group)=>{
+      const o=readOther(attr);
+      const all=ttsKeys();
+      if(Object.values(o).some(Boolean))all[group]=o;else delete all[group];
+      saveTtsKeys(all);
+    };
+    box.querySelectorAll('[data-vc-azure]').forEach(el=>el.addEventListener('change',()=>saveOtherGroup('data-vc-azure','azure')));
+    box.querySelectorAll('[data-vc-tencent]').forEach(el=>el.addEventListener('change',()=>saveOtherGroup('data-vc-tencent','tencent')));
+    const wireEye=(btn,input)=>{
+      if(!btn||!input)return;
+      btn.addEventListener('click',()=>{
+        const show=input.type==='password';input.type=show?'text':'password';
+        btn.setAttribute('aria-label',show?'隐藏密钥':'显示密钥');
+      });
+    };
+    wireEye(eye,secret);
+    box.querySelectorAll('.vc-eye[data-eye-for]').forEach(b=>wireEye(b,document.getElementById(b.dataset.eyeFor)));
     clearBtn.addEventListener('click',()=>{
       box.querySelectorAll('[data-vc-ali]').forEach(el=>{el.value='';});
-      saveKeys({});stopPreview();status.textContent='已清除本机保存的阿里云密钥。';
+      saveKeys({},false);stopPreview();status.textContent='已清除本机保存的阿里云密钥，回到本机系统语音。';
     });
     testBtn.addEventListener('click',async()=>{
       const a=inputs();
-      if(!ready(a)){status.textContent='请先填完整 AppKey、AccessKey ID、AccessKey Secret 三项再测试。';return;}
-      saveKeys(a);
+      if(!ready(a)){
+        syncCloud(a,false);
+        status.textContent='请先填完整上面 3 个 Key（AppKey、AccessKey ID、AccessKey Secret）再测试。';return;
+      }
+      saveKeys(a,false);
       const voice=$('#vcAliVoice')?.value||'xiaoyun';
       testBtn.disabled=true;clearBtn.disabled=true;
       status.textContent='正在连接阿里云并合成试听（会播放声音）…';
       try{
         const r=await previewAliyun({voice,text:'云端语音连接正常，欢迎使用摸工坊。'});
         status.textContent=`连接正常 · 音色 ${aliVoiceLabel(r.voice)}（${r.voice}） · 音频 ${Number(r.seconds||0).toFixed(1)} 秒，已播放试听。`;
+        syncCloud(a,true);
       }catch(e){
-        status.textContent='连接或合成失败：'+(e?.message||String(e))+'（请核对 AppKey 是否与该 AccessKey 同属一个已开通智能语音交互的账号）';
+        status.textContent='连接或合成失败：'+(e?.message||String(e))+'（请核对 3 项 Key 是否填对、AppKey 是否与 AccessKey 同属一个已开通智能语音交互的账号）';
+        if(banner){banner.dataset.state='offline';banner.textContent=CLOUD_WARN_TEXT;}
+        if(sub)sub.textContent='连接失败 · 请检查密钥';
+        window.dispatchEvent(new CustomEvent('mw:tts-keys'));
       }finally{testBtn.disabled=false;clearBtn.disabled=false;}
     });
     return ()=>{stopPreview();};
@@ -311,5 +413,5 @@
     await previewAudio.play().catch(()=>{});
     return r;
   }
-  MW.Preferences={pane,mount,reading,inspect,ttsKeys,saveTtsKeys,previewAliyun,stopPreview,voicePaneHTML,mountVoicePane,get current(){return current;},rules:()=>({diceMode:current.diceMode,diceThreshold:current.diceThreshold})};
+  MW.Preferences={pane,mount,reading,inspect,ttsKeys,saveTtsKeys,previewAliyun,stopPreview,voicePaneHTML,mountVoicePane,cloudWarnText:CLOUD_WARN_TEXT,get current(){return current;},rules:()=>({diceMode:current.diceMode,diceThreshold:current.diceThreshold})};
 })();

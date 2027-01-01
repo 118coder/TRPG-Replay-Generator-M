@@ -21,6 +21,9 @@ body[data-home] #projectHome{--home-status-height:28px;bottom:var(--home-status-
 #homeVoiceStatus::before{content:'';width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}
 #homeVoiceStatus[data-state=online]{color:var(--fg-on-accent);background:var(--accent)}
 #homeVoiceStatus[data-state=offline]::before,#homeVoiceStatus[data-state=unavailable]::before{background:var(--warn)}
+#homeVoiceStatus[data-state=cloud-offline]{color:var(--danger-solid-ink);background:var(--danger-solid-bg);box-shadow:inset 0 0 0 1.5px var(--danger-solid-line)}
+#homeVoiceStatus[data-state=cloud-offline]::before{background:var(--danger-solid-ink)}
+#homeVoiceStatus[data-state=cloud-offline]:hover{color:var(--danger-solid-ink);background:var(--danger-solid-hover)}
 @media(max-width:480px){.home-status button{padding:0 7px;gap:4px;font-size:11px}}
 /* 首页最左侧更新栏：默认折叠成贴边拉手，展开后固定于最左侧覆盖留白，绝不推移主卡片 */
 .cl-home-rail{position:fixed;left:0;top:var(--top-h);bottom:var(--home-status-height);z-index:26;display:flex;flex-direction:column;pointer-events:none}

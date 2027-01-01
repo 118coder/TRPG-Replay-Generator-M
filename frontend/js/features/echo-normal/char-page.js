@@ -495,9 +495,16 @@
       host.querySelectorAll('[data-vc-tab]').forEach(p => { p.hidden = p.dataset.vcTab !== s; });
       const cur = sel(s)?.value || '';
       if (key(s)) key(s).textContent = cur;
-      notice.textContent = s === 'System' ? '系统音源：试听使用本机语音，不连接外部配音服务。'
+      delete notice.dataset.cloudWarn;
+      const aliKey=MW.Preferences?.ttsKeys?.()?.aliyun||{},aliOk=!!(aliKey.appkey&&aliKey.akid&&aliKey.aksecret);
+      if (s === 'Aliyun' && !aliOk) {
+        notice.dataset.cloudWarn = '1';
+        notice.textContent = MW.Preferences?.cloudWarnText || '本次尚未连接云端语音服务，请注意';
+      } else notice.textContent = s === 'System' ? '系统音源：试听使用本机语音，不连接外部配音服务。'
         : s === 'Beats' ? '节奏音：使用内置节奏音或音效名；语速、语调固定。'
         : s === 'Aliyun' ? '阿里云音源：点「试听」直接合成云端真声（按字数计费）。密钥在 设置 → 语音接口 中配置。'
+        : s === 'Azure' ? '微软Azure音源：可保存音色参数供离线配音使用；当前在线试听请用阿里云（密钥在 设置 → 语音接口 展开「其他云配音 Key」填写）。'
+        : s === 'Tencent' ? '腾讯云音源：可保存音色参数供离线配音使用；当前在线试听请用阿里云（密钥在 设置 → 语音接口 展开「其他云配音 Key」填写）。'
         : '当前引擎保存音源与参数；试听使用本机系统语音，不连接外部配音服务。';
     };
     host.querySelectorAll('[data-vc-svc]').forEach(b => b.onclick = () => clickSvc(b.dataset.vcSvc));
@@ -576,10 +583,12 @@
       if (svc === 'Aliyun') {
         const k = MW.Preferences?.ttsKeys?.()?.aliyun || {};
         if (!k.appkey || !k.akid || !k.aksecret) {
-          notice.textContent = '尚未配置阿里云密钥。即将打开 设置 → 语音接口，请填好三项密钥后重试。';
+          notice.dataset.cloudWarn = '1';
+          notice.textContent = MW.Preferences?.cloudWarnText || '本次尚未连接云端语音服务，请注意';
           MW.Dialogs?.openSettings?.('voice');
           return;
         }
+        delete notice.dataset.cloudWarn;
         const btn = host.querySelector('[data-vc-play]'), t = tab('Aliyun');
         btn.disabled = true;
         notice.textContent = '正在请求阿里云云端合成试听…';
@@ -593,7 +602,8 @@
           played = true;
           notice.textContent = `阿里云试听已播放 · ${r.voice} · ${Number(r.seconds || 0).toFixed(1)} 秒，不会写入剧本。`;
         } catch (e) {
-          notice.textContent = '阿里云试听失败：' + (e?.message || e) + '（可到 设置 → 语音接口 检查密钥与额度）';
+          notice.dataset.cloudWarn = '1';
+          notice.textContent = '本次尚未连接云端语音服务，请注意（阿里云试听失败：' + (e?.message || e) + '）';
         } finally { btn.disabled = false; }
         return;
       }

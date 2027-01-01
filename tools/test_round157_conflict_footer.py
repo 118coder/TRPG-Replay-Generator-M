@@ -30,11 +30,26 @@ def check(p, url, root):
     assert p.locator('#clArticle .cl-sec li').count() > 0
     p.keyboard.press('Escape')
     p.wait_for_selector('#changelogView', state='detached')
-    for state, label in [('offline','未上线'), ('unavailable','检测失败'), ('online','已上线')]:
+    # 未配置完整云端密钥时，无论本机语音三态如何，角标均提示未连接云端语音（红底白字红框），点击重测不弹窗
+    for state in ('offline', 'unavailable', 'online'):
         p.route('**/api/voice/status', lambda r: r.fulfill(json={'ok':True, 'state':state, 'count':3, 'reason':'测试'}))
         p.locator('#homeVoiceStatus').click()
-        assert label in p.locator('#homeVoiceStatus[data-state='+state+']').inner_text()
-        p.unroute('**/api/voice/status')
+        p.wait_for_selector('#homeVoiceStatus[data-state=cloud-offline]')
+        warn = p.locator('#homeVoiceStatus[data-state=cloud-offline]')
+        assert '本次尚未连接云端语音服务，请注意' in warn.inner_text()
+        style = warn.evaluate('(el)=>{const c=getComputedStyle(el);return {color:c.color,bg:c.backgroundColor}}')
+        assert style['color'] in ('rgb(255, 255, 255)', 'rgba(255, 255, 255, 1)'), style
+        bg_rgb = [int(x) for x in style['bg'][4:-1].split(',')]
+        assert bg_rgb[0] > 150 and bg_rgb[1] < 60 and bg_rgb[2] < 60, style
+    p.unroute('**/api/voice/status')
+    # 填齐阿里云三项密钥后角标切回已连接态（含「阿里云」），点击保持重测不弹窗
+    p.evaluate("()=>{MW.Preferences.saveTtsKeys({aliyun:{appkey:'appkey_test',akid:'LTAI_test',aksecret:'secret_test'}});window.dispatchEvent(new CustomEvent('mw:tts-keys'));}")
+    p.wait_for_selector('#homeVoiceStatus[data-state=online]')
+    assert '阿里云' in p.locator('#homeVoiceStatus[data-state=online]').inner_text()
+    p.locator('#homeVoiceStatus').click()
+    assert p.locator('#modalRoot.open').count() == 0
+    p.evaluate("()=>{MW.Preferences.saveTtsKeys({});window.dispatchEvent(new CustomEvent('mw:tts-keys'));}")
+    p.wait_for_selector('#homeVoiceStatus[data-state=cloud-offline]')
     print('PASS version, changelog, wide/narrow footer, voice status + retry')
     file = root/'夏夜来信.emprojects'
     box = p.locator('#nativeDialogRoot .nd-project-conflict')
