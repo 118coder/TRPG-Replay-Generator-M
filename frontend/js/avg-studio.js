@@ -799,7 +799,10 @@
           treeCollapsed = false;
           try { localStorage.setItem('mw.avgTreeCollapsed', '0'); } catch (_) {}
           S.ui.pendingScriptReveal = name;
-          Promise.resolve(window.MWEcho.openScript(name)).then(() => { if (MW.AVG && MW.AVG.enter) MW.AVG.enter(); });
+          // 立即给被点行一个选中反馈；切换完成后 replaceProject -> setMode 已执行一次 AVG.enter，这里不再重复 enter（取消切换也不应重置当前选择）
+          document.querySelectorAll('#avgStudio [data-script].selected').forEach((el) => el.classList.remove('selected'));
+          sc.classList.add('selected');
+          Promise.resolve(window.MWEcho.openScript(name));
         } else {
           MW.toast('请在普通模式里切换到该剧本', 'warn');
         }

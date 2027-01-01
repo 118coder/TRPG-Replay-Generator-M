@@ -55,11 +55,15 @@
   function reorderCenter(mode) {
     const center = $('.center');
     if (!center) return;
+    // 同模式内刷新（如切集后重进 setMode）：面板顺序与工具栏位置已就位时不再重插 DOM、不抢焦点
+    const dockAlreadyOk = mode === 'pro' ? !!dockToolsSnapshot : !dockToolsSnapshot;
+    if (center.dataset.centerMode === mode && dockAlreadyOk) return;
     const active = document.activeElement;
     const els = CENTER_IDS.map((id) => document.getElementById(id)).filter(Boolean);
     if (!centerOrder) centerOrder = els.slice();
     const order = mode === 'pro' ? CENTER_PRO : CENTER_IDS;
     order.forEach((id) => { const el = document.getElementById(id); if (el && el.parentElement === center) center.appendChild(el); });
+    center.dataset.centerMode = mode;
 
     if (mode === 'pro') {
       if (!dockToolsSnapshot) {
@@ -1290,14 +1294,16 @@
       };
     }
   };
-  MW.setMode = (mode) => {
+  MW.setMode = (mode, opts = {}) => {
     if (!MODES.includes(mode)) return;
     const prev = MW.S.mode;
+    const contentOnly = !!opts.contentOnly && prev === mode;
     const request = ++switchRequest;
     if (prev==='stage' && MW.Perf?.pending) {
-      return MW.Perf.pending.then(() => { if (request===switchRequest) return MW.setMode(mode); });
+      return MW.Perf.pending.then(() => { if (request===switchRequest) return MW.setMode(mode, opts); });
     }
-    rememberPanes(prev);
+    // 同模式内容刷新（如切集后重进）：面板没挪动，无需读 clientHeight 强排再恢复
+    if (!contentOnly) rememberPanes(prev);
     if (prev !== mode && MEMORY_MODES.includes(prev)) rememberModePosition(prev);
     if(prev==='avg'&&MW.Composer?.active)MW.Composer.exit();
     if (prev === 'avg' && mode !== 'avg' && MW.AVG) MW.AVG.exit();
@@ -1337,7 +1343,7 @@
     // 只在用户没调过缩放时给专业模式一个默认值，切模式不再覆盖用户的选择
     if (mode === 'pro' && !localStorage.getItem('mw.tlZoom')) MW.Timeline.setZoom(74);
     MW.Workbench?.sync();
-    restorePanes(mode);
+    if (!contentOnly) restorePanes(mode);
     syncModeURL(mode);
     return entering;
   };

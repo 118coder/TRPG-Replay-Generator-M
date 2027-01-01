@@ -1642,11 +1642,25 @@
       S.tl=null;S.summary=r.summary||null;S.diags=r.diagnostics||{errors:[],warnings:[]};
       Object.assign(S.ui,{dirty,saveError:null,lastSaved:0,search:'',filterIssues:false});
       MW.Home?.enter();
-      MW.emit('project',{keepTabs});await compileNow();
+      MW.emit('project',{keepTabs});
+      const pre = r.__precompiled;
+      if (pre && pre.timeline && pre.summary && !S.ui.previewDoc) {
+        // 复用本集此前已编译且正文/媒体未变的时间轴：取消挂起编译，直接套用并按完整刷新通知各面板。
+        // previewHead 置空，下次编辑自动回退 base:0 全量编译，不影响增量预览基线。
+        clearTimeout(compileTimer); compileTimer = null; pendingCompile = null; S._seq++; previewHead = null;
+        S.tl = pre.timeline; S.summary = pre.summary; S.diags = pre.diagnostics || { errors: [], warnings: [] };
+        const soundWarnings = MW.SoundMagic.warnings();
+        if (soundWarnings.length) S.diags = { ...S.diags, warnings: [...(S.diags.warnings || []), ...soundWarnings] };
+        S.ui.compileBusy = false; S.ui.compileError = null; S.ui.compileMs = 0;
+        if (S.time > S.tl.totalFrames) S.time = Math.max(0, S.tl.totalFrames - 1);
+        MW.emit('compiled'); MW.emit('compile-state');
+      } else {
+        await compileNow();
+      }
       // 编译完成后再预载/重画新工程的首帧素材；放在编译前会拿旧时间线预热导致首开立绘空白。
       MW.Stage?.prepare?.();MW.Stage?.invalidate?.();MW.Stage?.draw?.(S.time);
       MW.emit('doc');MW.emit('history');MW.emit('save-state');
-      if(!focus)await MW.setMode(S.mode);return r;
+      if(!focus)await MW.setMode(S.mode,{contentOnly:true});return r;
     }finally{replacing=false;}
   };
   MW.loadProject = async (name) => {
