@@ -40,6 +40,7 @@
     : /^AmS[1-8]?$/.test(String(k || '')));
   let canvas, ctx, buf, bctx, shell, frameEl;
   let dirty = true;
+  let lastPausedKey = '';
   let forceFullRes = false, renderScale = 1;
   const targetScale = () => (offline || forceFullRes || MW.S.view?.quality === 'full') ? 1 : 0.5;
   const offline = !!document.getElementById('mwMovie');
@@ -48,7 +49,7 @@
   let staging = null, still = null, collecting = null, retryTimer = 0, warmTimer = 0;
   let visibleImages = new Set();
   const previewStats = { painted: 0, reused: 0, held: 0, reusedBackgrounds: 0 };
-  const invalidate = () => { still = null; dirty = true; };
+  const invalidate = () => { still = null; lastPausedKey = ''; dirty = true; };
   /* GIF 立绘/背景：像 Spine 一样按项目全局帧取帧，跨句连续，不因下一句从头播放。 */
   const Gif = MW.Features?.Stage?.createGifFrames
     ? MW.Features.Stage.createGifFrames({
@@ -90,7 +91,12 @@
     resize();
     bindStage(); // feature/stage/stage-interaction.js
     MW.on('tick', () => { dirty = true; });
-    MW.on('playing', invalidate);
+    let lastPlayingFlag = !!MW.S.playing;
+    MW.on('playing', () => {
+      // pause() 每次切模式都会发 playing；播放布尔值没翻转就不重画舞台像素
+      const p = !!MW.S.playing;
+      if (p !== lastPlayingFlag) { lastPlayingFlag = p; invalidate(); }
+    });
     MW.on('compiled', change => {
       invalidate();
       if (change?.kind !== 'text' && change?.kind !== 'appearance' && change?.kind !== 'same') prepareVideos();
@@ -1719,6 +1725,12 @@
     if (proofing) return paintFrame(t);
     const preview = !offline && !forceFullRes;
     const activeDrag = getDrag();
+    // 暂停态同帧同输入复用：显式 invalidate 会清掉 lastPausedKey；切模式/重复 seek 同一时刻不重复画整幅舞台
+    const staticKey = preview ? [t, MW.S.tl, MW.S.selection.line, MW.S.view.subtitles?1:0, MW.S.view.grid?1:0, MW.S.view.safe?1:0, MW.S.ui.cleanPreview?1:0, MW.S.view.zoom||1, transparentMode?1:0, canvas.width, canvas.height].join('|') : '';
+    if (!playback && preview && !activeDrag && lastPausedKey && lastPausedKey === staticKey) {
+      updateBadges(lastSeg, t, false);
+      return true;
+    }
     const reuse = preview && playback && MW.S.playing && !activeDrag;
     if (reuse && still && t >= still.from && t < still.until && still.tl === MW.S.tl && still.seg === MW.segAt(t)) {
       previewStats.reused++;
@@ -1761,6 +1773,7 @@
       if (seg !== lastSeg) warmNext(seg);
     }
     rigView = frame; lastSeg = seg;
+    lastPausedKey = (preview && !playback) ? staticKey : '';
     updateBadges(seg, t);
     MW.StagePro?.render?.(frame, seg);
     MW.emit('stage-drawn', t);

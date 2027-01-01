@@ -918,7 +918,11 @@
         refresh();
         const lh=parseFloat(getComputedStyle(input).lineHeight)||20, pos=starts[activeLine-1];
         input.setSelectionRange(pos,pos); input.scrollLeft=0;
-        input.scrollTop=Math.max(0,(activeLine-5)*lh); syncScroll();
+        // 目标行已经在可视范围内时不强拉滚动位置，避免切模式/同步选中时编辑器跳动
+        const lineTop=(activeLine-1)*lh, lineBottom=lineTop+lh;
+        if(lineTop<input.scrollTop)input.scrollTop=Math.max(0,lineTop-2*lh);
+        else if(lineBottom>input.scrollTop+input.clientHeight)input.scrollTop=Math.max(0,Math.min(input.scrollHeight-input.clientHeight,lineBottom-input.clientHeight+2*lh));
+        syncScroll();
         const gl = gutter.querySelector(`.ln[data-line="${activeLine}"]`);
         if (gl) { gl.classList.add('flash'); setTimeout(() => gl.classList.remove('flash'), 650); }
       },

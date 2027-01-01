@@ -203,6 +203,8 @@
 
   /* ---------------- 渲染入口 ---------------- */
   function render() {
+    // 同步 render 已是最新内容：取消排队的 renderSoon，避免同一拍画两遍（重复重排/镜像拷贝/检查器闪动）
+    if (renderRAF) { cancelAnimationFrame(renderRAF); renderRAF = 0; }
     if (!root) return;
     root.style.display = S.mode === 'avg' ? '' : 'none';
     document.body.dataset.avgView = A.perfFullscreen ? 'perf' : A.debug ? 'debug' : 'script';
@@ -473,9 +475,16 @@
   }
   /* ---------------- 右栏：检查器 ---------------- */
   function renderInspector() {
+    if (inspectorEl && inspectorEl.style.overflowAnchor !== 'none') inspectorEl.style.overflowAnchor = 'none';
     const sel = A.selected.map(blockOf).filter(Boolean);
     if (!sel.length) {
-      inspectorEl.innerHTML = `<div class="avg-head"><b>检查器</b></div>${MW.UIState ? MW.UIState.emptyHTML({ className: 'avg-empty', icon: 'mouse-pointer', title: EMPTY.unselected, text: EMPTY.reference }) : `<div class="avg-empty">${esc(EMPTY.unselected)}</div><div class="avg-empty">${esc(EMPTY.reference)}</div>`}`;
+      const emptyHtml = `<div class="avg-head"><b>检查器</b></div>${MW.UIState ? MW.UIState.emptyHTML({ className: 'avg-empty', icon: 'mouse-pointer', title: EMPTY.unselected, text: EMPTY.reference }) : `<div class="avg-empty">${esc(EMPTY.unselected)}</div><div class="avg-empty">${esc(EMPTY.reference)}</div>`}`;
+      if (inspectorEl._lastInspHtml !== emptyHtml || !inspectorEl._avgInspMounted) {
+        const y0 = inspectorEl.scrollTop;
+        inspectorEl.innerHTML = emptyHtml;
+        inspectorEl._lastInspHtml = emptyHtml; inspectorEl._avgInspMounted = true;
+        inspectorEl.scrollTop = y0;
+      }
       return;
     }
     const one = sel[0];
@@ -502,7 +511,7 @@
     } else {
       form = field('指令', 'raw', MW.CommandZh.show(one.raw), { multi: true });
     }
-    inspectorEl.innerHTML = `<div class="avg-head"><b>检查器</b><span class="sp"></span><span class="avg-badge">${sel.length} 选中</span></div>
+    const nextInspHtml = `<div class="avg-head"><b>检查器</b><span class="sp"></span><span class="avg-badge">${sel.length} 选中</span></div>
       ${batch}${form}
       <div class="avg-insp-ops">
         <button data-avg-act="copy-prop" data-avg-write="1" ${A.debug ? 'disabled title="调试快照中：只读"' : ''}>复制属性</button>
@@ -510,7 +519,18 @@
         <button data-avg-act="duplicate" data-avg-write="1" ${A.debug ? 'disabled title="调试快照中：只读"' : ''}>创建副本</button>
       </div>
       ${one.kind==='perf' && (one.parsed?.type==='fx' || /^<(?:perf|at|compose):/i.test(one.raw.trim())) && !A.debug ? '<button data-avg-act="edit-fx" class="btn">在演出台调整参数</button>' : ''}`;
-    if(sel.length===1) MW.AvgTools.inspect(one);
+    // AvgTools.inspect 会往按钮组里插入控件（非幂等），所以只在基础 HTML 变化时整块重建并调用一次；
+    // HTML 未变时保留原 DOM（含附加控件、滚动位置、输入框焦点与光标）。Rig 标签变化也纳入键。
+    const rigKey = sel.length === 1 && MW.Rig?.get ? String(MW.Rig.label(MW.Rig.get(sel[0].line)) || '') : '';
+    const sig = nextInspHtml + '\u0001' + rigKey;
+    if (inspectorEl._lastInspHtml !== sig || !inspectorEl._avgInspMounted) {
+      const y = inspectorEl.scrollTop;
+      inspectorEl.innerHTML = nextInspHtml;
+      inspectorEl._lastInspHtml = sig; inspectorEl._avgInspMounted = true;
+      if (sel.length === 1) MW.AvgTools.inspect(one);
+      inspectorEl.scrollTop = y;
+      requestAnimationFrame(() => { if (inspectorEl.isConnected && S.mode === 'avg' && Math.abs(inspectorEl.scrollTop - y) > 2 && inspectorEl.scrollHeight - inspectorEl.clientHeight >= y - 2) inspectorEl.scrollTop = y; });
+    }
   }
 
   let e_shift = false;

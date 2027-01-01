@@ -474,7 +474,7 @@
   }
   function layoutChanged(){
     if(!scrollEl||MW.S.mode!=='pro')return;
-    contentEl.style.width=contentWidth()+'px';
+    const wPx=contentWidth()+'px';if(contentEl.style.width!==wPx)contentEl.style.width=wPx;
     if(followOnOpen && scrollEl.clientWidth){followOnOpen=false;scrollToSelection();}
     refreshTicks?.();showViewport();refreshWindow();
   }

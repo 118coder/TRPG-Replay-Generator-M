@@ -247,11 +247,16 @@
   }
 
   /* ---------------- 数据同步 ---------------- */
+  let _mediaParseSrc, _mediaParseSummary;
   function syncMedia() {
-    S.media = parseMediaText(MW.S.doc && MW.S.doc.media);
-    if (!S.media.length && MW.S.summary && MW.S.summary.mediaAssets) {
-      // 兜底：老工程 media 文本解析失败时，退回服务端解析结果
-      S.media = Object.keys(MW.S.summary.mediaAssets).map((n) => ({ name: n, type: 'Background', args: {} }));
+    const srcText = MW.S.doc && MW.S.doc.media;
+    if (!S.media.length || srcText !== _mediaParseSrc || MW.S.summary !== _mediaParseSummary) {
+      _mediaParseSrc = srcText; _mediaParseSummary = MW.S.summary;
+      S.media = parseMediaText(srcText);
+      if (!S.media.length && MW.S.summary && MW.S.summary.mediaAssets) {
+        // 兜底：老工程 media 文本解析失败时，退回服务端解析结果
+        S.media = Object.keys(MW.S.summary.mediaAssets).map((n) => ({ name: n, type: 'Background', args: {} }));
+      }
     }
     if (S.sel) {
       const again = S.media.find((m) => m.name === S.sel.name);
@@ -344,12 +349,68 @@
   /* ---------------- 渲染 ---------------- */
   function captureScroll() {
     const g = (sel) => { const el = root.querySelector(sel); return el ? el.scrollTop : 0; };
-    return { left: g('.en-left'), grid: g('.en-grid-wrap'), props: g('.en-props') };
+    const tabEl = root.querySelector('.en-tabbar');
+    return { left: g('.en-left'), chars: g('#enChars'), eps: g('.en-eps'), grid: g('.en-grid-wrap'), props: g('.en-props'), tabsX: tabEl ? tabEl.scrollLeft : 0 };
   }
   function restoreScroll(sc) {
-    const s = (sel, v) => { const el = root.querySelector(sel); if (el && v) el.scrollTop = v; };
-    s('.en-left', sc.left); s('.en-grid-wrap', sc.grid);
-    s('.en-props', sc.props);
+    const s = (sel, v) => { const el = root.querySelector(sel); if (el) el.scrollTop = v; };
+    s('.en-left', sc.left); s('#enChars', sc.chars); s('.en-eps', sc.eps);
+    s('.en-grid-wrap', sc.grid); s('.en-props', sc.props);
+    const tabEl = root.querySelector('.en-tabbar'); if (tabEl) tabEl.scrollLeft = sc.tabsX || 0;
+  }
+  // 左栏结构签名：只包含会影响左栏 DOM 结构/文案的数据；激活态、折叠态由 syncLeftState 原位同步
+  function leftContentKey() {
+    const g = groupMedia(), allGroups = charGroups(true), groups = charGroups();
+    const eps = MW.S.episodes?.length ? MW.S.episodes : ['当前剧本'];
+    return JSON.stringify([
+      projName(), sourceLabel(),
+      EDITORS.map((e) => (g[e.key] || []).length),
+      allGroups.length > 5 || !!S.charQ,
+      groups.map((gr) => [gr.name, gr.color, gr.diffs.length]),
+      eps, S.charQ || ''
+    ]);
+  }
+  function syncLeftState() {
+    const left = root && root.querySelector('.en-left');
+    if (!left) return;
+    left.querySelectorAll('.en-sec-head[data-fold]').forEach((head) => {
+      const k = head.dataset.fold, folded = !!S.fold[k], sec = head.closest('.en-sec');
+      if (sec) sec.classList.toggle('folded', folded);
+      const body = k === 'media' ? left.querySelector('.en-typelist') : k === 'chars' ? left.querySelector('#enChars') : k === 'eps' ? left.querySelector('.en-eps') : null;
+      if (body) body.style.display = folded ? 'none' : '';
+    });
+    left.querySelectorAll('.en-type[data-open^="media-"]').forEach((el) => {
+      el.classList.toggle('active', S.tabs.some((t) => t.id === el.dataset.open) && S.active === el.dataset.open);
+    });
+    left.querySelectorAll('.en-cgroup').forEach((el) => {
+      const btn = el.querySelector('.en-char[data-open^="char-"]');
+      el.classList.toggle('active', !!(btn && S.active === btn.dataset.open));
+    });
+    const curEp = currentEp();
+    left.querySelectorAll('.en-file[data-script-file]').forEach((el) => {
+      el.classList.toggle('active', S.active === el.dataset.open);
+      const cur = el.dataset.scriptFile === curEp;
+      let dot = el.querySelector('.cur');
+      if (cur && !dot) { dot = document.createElement('i'); dot.className = 'cur'; dot.textContent = '●'; el.appendChild(dot); }
+      else if (!cur && dot) dot.remove();
+    });
+    const cq = left.querySelector('#enCharQ');
+    if (cq && document.activeElement !== cq && cq.value !== (S.charQ || '')) cq.value = S.charQ || '';
+  }
+  // 只横向调整指定容器 scrollLeft，绝不调用 scrollIntoView 连带动画/外层滚动
+  function revealInlineOnly(el, container) {
+    const box = container || el?.closest('.en-tabbar');
+    if (!box || !el) return;
+    const b = box.getBoundingClientRect(), r = el.getBoundingClientRect();
+    if (r.left < b.left) box.scrollLeft += r.left - b.left - 2;
+    else if (r.right > b.right) box.scrollLeft += r.right - b.right + 2;
+  }
+  function normalRenderSig() {
+    return JSON.stringify([
+      S._normRev || 0, currentEp(), S.active, S.tabs.length, S.tabs.map((t) => t.id).join('|'),
+      S.sel?.name || '', S.selDiff?.name || '', S.selDiff?.diff || '', (S.multi || []).join(','),
+      JSON.stringify(S.charOpen || {}), JSON.stringify(S.groupFold || {}), S.menu ? 1 : 0, S.videoSel || ''
+    ]);
   }
 
   function render() {
@@ -362,7 +423,13 @@
     const keep=old && isLive && !old.input.readOnly && old.owner===MW.S.doc && old.tab===t.id &&
       old.episode===currentEp() && MW.CommandZh.source(old.input)===MW.S.doc.rgl;
     const resume=keep ? old.keepView() : null;
+    const lKey = leftContentKey();
+    let keepLeft = root.querySelector('.en-left');
+    keepLeft = keepLeft && keepLeft._contentKey === lKey ? keepLeft : null;
+    if (keepLeft) keepLeft.remove();
     if (!keep) { old?.destroy(); MW._normEditor=null; }
+    S._lastRenderSig = normalRenderSig();
+    S._lastBoundTabId = '';
     root.innerHTML = `
       ${leftHTML()}
       ${centerHTML(t)}
@@ -370,7 +437,14 @@
       ${t && t.kind !== 'script' ? footerHTML(t) : ''}
       ${S.menu ? `<div class="en-menu" style="left:${S.menu.x}px;top:${S.menu.y}px">${S.menu.items}</div>` : ''}
     `;
+    if (keepLeft) {
+      const newLeft = root.querySelector('.en-left');
+      if (newLeft) newLeft.replaceWith(keepLeft);
+    }
+    const curLeft = root.querySelector('.en-left');
+    if (curLeft) curLeft._contentKey = lKey;
     bind();
+    syncLeftState();
     if (t?.type === 'Video' && S.videoDoc !== MW.S.doc && !S.videoPending) refreshVideoList(true);
     bindAttrDialog();
     MW.hydrateWildcardImgs?.(root);
@@ -1312,7 +1386,7 @@
       b.onclick = () => {
         const k = b.dataset.fold;
         S.fold[k] = !S.fold[k];
-        render();
+        syncLeftState();
       };
     });
     root.querySelectorAll('[data-gfold]').forEach((b) => {
@@ -1722,7 +1796,9 @@
     // 画布
     bindCanvas();
     const activeTabEl = root.querySelector('.en-tab.active');
-    if (activeTabEl && activeTabEl.scrollIntoView) activeTabEl.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    const tabKey = activeTabEl ? activeTabEl.dataset.tab : '';
+    if (activeTabEl && S._lastBoundTabId !== tabKey) revealInlineOnly(activeTabEl);
+    S._lastBoundTabId = tabKey;
   }
 
   function refocus(sel, pos) {
@@ -2790,6 +2866,7 @@
     window.addEventListener('blur', hideFileDropHint);
     if (MW.on) {
       MW.on('project',({keepTabs}={})=>{
+        S._normRev = (S._normRev || 0) + 1;
         stopAllPlayback();
         if(!S.ready)S.ready=true;
         if(!keepTabs){S.tabs=[];S.active='';}
@@ -2809,9 +2886,20 @@
       MW.on('mode', () => {
         clearTimeout(MW._normRenderTimer);
         if (MW.S.mode!=='normal' || !S.ready) return;
-        syncMedia(); S.lineSel=MW.S.selection.line; render();
+        syncMedia(); S.lineSel=MW.S.selection.line;
+        // 切出普通模式期间 DOM 一直在（只是 CSS 隐藏）：若文档/页签/选中项都没变，只原位同步左栏状态即可秒切
+        if (root && S._lastRenderSig && S._lastRenderSig === normalRenderSig() && root.querySelector('.en-left')) {
+          syncLeftState(); S._lastBoundTabId = S.active || '';
+          const ed = MW._normEditor;
+          if (ed && MW.S.selection.line && ed.getLine() !== MW.S.selection.line && !ed.el.contains(document.activeElement)) {
+            ed.setLine(MW.S.selection.line);
+          }
+          return;
+        }
+        render();
       });
       MW.on('doc', () => {
+        S._normRev = (S._normRev || 0) + 1;
         if (MW.S.mode !== 'normal' || !S.ready) return;
         syncMedia();
         // 打开另一个真实工程后重新检测脱机素材（同一工程只弹一次）
