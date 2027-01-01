@@ -247,7 +247,7 @@
     box.innerHTML = `<section class="cl-app">
       <header class="cl-top" data-window-bar>
         <div class="cl-top-left">
-          <div class="cl-chip">${ico('doc', 13)}<span>更新记录</span><em>${esc(data.versions?.[0]?.version || 'v' + MW.PRODUCT_VERSION)}</em></div>
+          <div class="cl-chip">${ico('doc', 13)}<span>更新记录</span><em class="cl-ver-chip">${esc(data.versions?.[0]?.version || 'v' + MW.PRODUCT_VERSION)}</em></div>
         </div>
         <div class="cl-top-right">
           <div class="cl-searchbox" role="search">${ico('search', 14)}<input id="clSearch" type="search" placeholder="搜索本篇公告…" aria-label="搜索本篇公告"></div>

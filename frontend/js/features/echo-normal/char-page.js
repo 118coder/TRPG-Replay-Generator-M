@@ -593,7 +593,7 @@
           played = true;
           notice.textContent = `阿里云试听已播放 · ${r.voice} · ${Number(r.seconds || 0).toFixed(1)} 秒，不会写入剧本。`;
         } catch (e) {
-          notice.textContent = '阿里云试听失败：' + (e?.message || e) + '（可到 设置 → 回声偏好 检查密钥与额度）';
+          notice.textContent = '阿里云试听失败：' + (e?.message || e) + '（可到 设置 → 语音接口 检查密钥与额度）';
         } finally { btn.disabled = false; }
         return;
       }

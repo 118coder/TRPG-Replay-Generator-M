@@ -156,12 +156,17 @@ def main():
                 page.evaluate("()=>MW.Dialogs.close()")
                 idle(page, 200)
 
-                # 首页角标：已填 key 时提示阿里云已配置，点击直达「语音接口」分页
+                # 首页角标：已填 key 时提示阿里云已配置；角标点击保持原有「重新检测」职责（不弹设置遮挡重试）
                 page.evaluate("()=>{window.dispatchEvent(new CustomEvent('mw:tts-keys'));}")
                 page.wait_for_function("()=>document.querySelector('#homeVoiceStatus span')?.textContent.includes('阿里云')")
                 page.click('#homeVoiceStatus')
-                page.wait_for_selector('.settings-pane[data-pane="voice"].active #vcAliTest')
+                idle(page, 200)
+                assert page.locator('#modalRoot.open').count() == 0
                 assert page.evaluate("()=>JSON.parse(localStorage.getItem('mw.ttsKeys')).aliyun.akid") == 'LTAI_mock_akid'
+                page.evaluate("()=>MW.Dialogs.openSettings('voice')")
+                page.wait_for_selector('.settings-pane[data-pane="voice"].active #vcAliAppKey')
+                assert page.input_value('#vcAliAppKey') == 'mock_appkey_123'
+                assert page.input_value('#vcAliAkId') == 'LTAI_mock_akid'
                 page.evaluate("()=>MW.Dialogs.close()")
                 idle(page, 150)
 
@@ -192,7 +197,7 @@ def main():
                 assert abs(full_probe['activeX'] - full_probe['railX']) <= 1 and abs(full_probe['activeY'] - full_probe['railY']) <= 1, full_probe
                 page.screenshot(path=str(SHOT / '06-更新记录-左栏与全屏同源无跳变.png'))
                 page.evaluate("()=>MW.Features.Changelog.close()")
-                print('PASS 设置「语音接口」：弹窗切 8 个分页尺寸零变化、密钥自动保存/显隐/选音色试听、角标直达、顶栏统一 40px', flush=True)
+                print('PASS 设置「语音接口」：弹窗切 8 个分页尺寸零变化、密钥自动保存/显隐/选音色试听、角标刷新不弹窗、顶栏统一 40px', flush=True)
 
                 # ---------------- D. 角色音色弹窗阿里云真声试听 ----------------
                 page.evaluate("()=>window.MWEcho.debug.openVoice('测试员', 'default')")

@@ -5,6 +5,7 @@
 .home-updates-top-btn,.cl-chip{align-items:center;gap:5px;height:28px;padding:0 9px;border:1px solid var(--line-2);border-radius:var(--r-2);background:var(--bg-surface);color:var(--fg-1);font:inherit;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap}
 .home-updates-top-btn{display:none}
 .cl-chip{display:inline-flex;flex:none;cursor:default}
+.cl-chip .cl-ver-chip{border:0;font-family:inherit}
 .home-updates-top-btn em,.cl-chip em{padding:0 5px;border-radius:var(--r-1);background:var(--accent-soft);color:var(--accent-ink);font-size:10.5px;font-style:normal;font-weight:600}
 .home-updates-top-btn:hover{border-color:var(--accent-line);background:var(--accent-soft);color:var(--accent-ink)}
 body[data-home] #homeUpdatesBtn{display:inline-flex;margin-right:auto}
