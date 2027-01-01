@@ -53,7 +53,7 @@
     n.a=mutate(n.a,target,fn);n.b=mutate(n.b,target,fn);return n.a&&n.b?n:n.a||n.b;
   }
   let view=null,tree=null,profile='',menu=null,full=null,gesture=null,chrome=null,hint=null,pending=0;
-  let panes=[],cuts=[],targets=[],bounds=null,undo=[],redo=[],lastRootW=-1,lastRootH=-1,tabScrollRAF=0;
+  let panes=[],cuts=[],targets=[],bounds=null,undo=[],redo=[],lastRootW=-1,lastRootH=-1,tabScrollRAF=0,tabScrollSeq=0;
   const previous=new Map();
   /* ---------------- 拖拽视觉：浮签 / 落点标签 / 尺寸提示 ---------------- */
   let ghost=null,sizeTag=null,measureTag=null,dropHead=null,moveRAF=0,moveEvent=null,barEls=[],rimEls=[],cutEls=[];
@@ -163,17 +163,17 @@
     rimEls=panes.map((_,i)=>chrome.querySelector(`[data-wb-rim="${i}"]`));
     cutEls=cuts.map((_,i)=>chrome.querySelector(`[data-wb-cut="${i}"]`));
     if(selector&&focus!==body)chrome.querySelector(selector)?.focus({preventScroll:true});
-    if(tabScrollRAF)cancelAnimationFrame(tabScrollRAF);
-    const snapChrome=chrome;
-    tabScrollRAF=requestAnimationFrame(()=>{
-      tabScrollRAF=0;
-      if(!snapChrome?.isConnected)return;
-      const tabs=snapChrome.querySelectorAll('[aria-selected=true]');
-      if(!tabs.length)return;
-      const reads=[];
-      for(const tab of tabs){const row=tab.parentElement;if(row)reads.push([row,tab.offsetLeft,row.offsetLeft,row.scrollWidth,row.clientWidth]);}
-      for(const [row,tl,rl,sw,cw] of reads)row.scrollLeft=clamp(tl-rl-4,0,Math.max(0,sw-cw));
-    });
+    // 浏览器排完布局后再定位页签横向滚动（此时读 offsetLeft 零额外强排）
+    const tok = ++tabScrollSeq, snapChrome = chrome;
+    const runTabScroll = () => {
+      if (tok !== tabScrollSeq || !snapChrome?.isConnected) return;
+      const tabs = snapChrome.querySelectorAll('[aria-selected=true]');
+      if (!tabs.length) return;
+      const reads = [];
+      for (const tab of tabs) { const row = tab.parentElement; if (row) reads.push([row, tab.offsetLeft, row.offsetLeft, row.scrollWidth, row.clientWidth]); }
+      for (const [row, tl, rl, sw, cw] of reads) { const next = clamp(tl - rl - 4, 0, Math.max(0, sw - cw)); if (Math.abs(row.scrollLeft - next) > 0.5) row.scrollLeft = next; }
+    };
+    if (MW.afterLayoutOnce) MW.afterLayoutOnce(runTabScroll); else queueMicrotask(runTabScroll);
   }
   // 拖动分隔线或浮动窗时只更新几何样式，不重建标题、标签和按钮，避免每帧重排整块 DOM。
   function updateGeometry(){
@@ -201,14 +201,14 @@
   function mount(){
     if(!tree||!view)return;
     const {root,cfg}=view;targets=panelNodes(root,cfg);if(targets.some(p=>p.els.some(el=>!el)))return;
-    // 在修改 body.dataset.workbench 之前读取计算样式，避免全局样式失效后同步强制重算。
-    const isStatic=getComputedStyle(root).position==='static';
+    // 先把 body 属性/类名等全部改完再考虑读样式；position 判断按根节点缓存一次，后续 mount 零 getComputedStyle
     body.dataset.workbench=view.key;H.drawer();
-    if(isStatic)style(root,{position:'relative'});
     if(view.key==='pro'){
       if(body.dataset.focusInsp==='1')MW.setInspFold(false);
       if($('#scriptDock').classList.contains('collapsed'))MW.setDockCollapsed(false);
     }
+    if(!root._wbPosInit){root._wbPosInit=true;root._wbIsStatic=getComputedStyle(root).position==='static';}
+    if(root._wbIsStatic)style(root,{position:'relative'});
     chrome=document.createElement('div');chrome.className='wb-chrome';chrome.style.display='contents';root.appendChild(chrome);draw();changed();
   }
   function refresh(force=false){
@@ -569,6 +569,7 @@
   const rackWatch=new MutationObserver(()=>{if(view?.key==='rack'&&tree)request();});
   new MutationObserver(()=>{const rack=$('#cmRack');if(rack){rackWatch.disconnect();rackWatch.observe(rack,{childList:true});}}).observe($('#composer'),{childList:true});
   window.addEventListener('resize',()=>{closeMenu();cancel();request();});
-  MW.on('mode',request);MW.on('compiled',request);request();
+  // mode 切换交给布局后回调（ResizeObserver 阶段）：浏览器先完成当次唯一自然 Layout，这里读 clientWidth 不再触发额外全页强排
+  MW.on('mode',()=>{if(MW.afterLayoutOnce)MW.afterLayoutOnce(()=>refresh());else request();});MW.on('compiled',request);request();
   MW.Workbench={open:openMenu,refresh:request,sync:()=>refresh(),reveal,get enabled(){return !!tree;},get key(){return view?.key;},get snapshot(){return copy(tree);}};
 })(window.MW);

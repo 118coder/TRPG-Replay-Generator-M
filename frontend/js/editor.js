@@ -305,11 +305,16 @@
           page.lo=page.hi=-1; drawPage(MW.S.selection.line);
         }, 500);
       }
-      render({soft:false,jump:page?.selected!==MW.S.selection.line?MW.S.selection.line:0});
-      syncFollowBtn();
-      if (MW.S.mode==='pro' && MW.S.playing && MW.S.ui.dock==='script') followToLine(MW.FollowPlay?.line());
-      else paintFollow();
-      paintCodeFollow(true);
+      if (MW.S.mode!=='pro') { pendingReveal = 0; syncFollowBtn(); return; }
+      const runRender = () => {
+        if (MW.S.mode !== 'pro') return;
+        render({soft:false,jump:page?.selected!==MW.S.selection.line?MW.S.selection.line:0});
+        syncFollowBtn();
+        if (MW.S.playing && MW.S.ui.dock==='script') followToLine(MW.FollowPlay?.line());
+        else paintFollow();
+        paintCodeFollow(true);
+      };
+      if (MW.scheduleModeRender) MW.scheduleModeRender(runRender); else runRender();
     });
     MW.on('playhead-line', seg => {
       if (!seg || MW.S.mode!=='pro') return;

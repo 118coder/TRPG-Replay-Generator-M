@@ -260,6 +260,20 @@
 
   MW.$ = $; MW.$$ = $$; MW.clamp = clamp; MW.esc = esc; MW.clone = clone;
   MW.uid = uid; MW.debounce = debounce; MW.fmtTime = fmtTime; MW.fmtDur = fmtDur; MW.niceName = niceName;
+  // 布局后、绘制前执行一次：借助 ResizeObserver 原生投递时机（此时 DOM/Style/Layout 都是干净的），
+  // 在其中读几何或写 scrollTop/画 canvas 镜像都不会强排全页。多次同帧调用自动合并。
+  const afterLayoutCbs = new Set();
+  let afterLayoutRO = null;
+  MW.afterLayoutOnce = (fn) => {
+    afterLayoutCbs.add(fn);
+    if (afterLayoutRO) return;
+    afterLayoutRO = new ResizeObserver(() => {
+      afterLayoutRO.disconnect(); afterLayoutRO = null;
+      const cbs = [...afterLayoutCbs]; afterLayoutCbs.clear();
+      for (const cb of cbs) { try { cb(); } catch (e) { console.error(e); } }
+    });
+    afterLayoutRO.observe(document.documentElement);
+  };
   MW.icon = icon; MW.escapeRe = escapeRe; MW.cleanPath = cleanPath;
 
   /* ---------------- 事件 ---------------- */

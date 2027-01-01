@@ -85,6 +85,13 @@
   --ok-soft: color-mix(in srgb, var(--ok) 12%, transparent);
   --warn-soft: color-mix(in srgb, var(--warn) 13%, transparent);
   --danger-soft: color-mix(in srgb, var(--danger) 11%, transparent);
+  /* 需要固定「红底白字 / 绿底白字」警示横幅的实心色（不随暗色主题变浅，保证白字对比度） */
+  --danger-solid-bg: #c5221f;
+  --danger-solid-hover: #b01e19;
+  --danger-solid-line: #8f1412;
+  --danger-solid-ink: #ffffff;
+  --ok-solid-bg: #1e7e34;
+  --ok-solid-line: #145c26;
   --info-soft: color-mix(in srgb, var(--info) 12%, transparent);
 
   /* 状态色的「文字版」。规则：底色、圆点、描边、图形线条用原色（--danger 等，够 3:1 即可）；

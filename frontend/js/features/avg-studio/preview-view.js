@@ -128,8 +128,9 @@
     let mirrorRAF = 0;
     function startMirror() {
       if (mirrorRAF) { cancelAnimationFrame(mirrorRAF); mirrorRAF = 0; }
-      // 按需同步当前帧与后续 stage-drawn 事件，静止时零轮询拷贝开销
-      paintMirror();
+      // 在浏览器排完布局后再拷贝镜像：避免 canvas drawImage 在脏 DOM 上触发整页 style/layout 强排（一次 200ms+）
+      if (ctx.MW.afterLayoutOnce) ctx.MW.afterLayoutOnce(paintMirror);
+      else paintMirror();
     }
 
     /** 同步预览时间徽标、可拖动进度条与播放中台词框 */

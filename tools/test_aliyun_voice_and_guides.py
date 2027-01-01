@@ -74,9 +74,9 @@ def main():
                 data = page.evaluate("async()=>await (await fetch('guide/zh-CN/changelog.json')).json()")
                 assert data['versions'][0]['version'] == 'v0.2.1'
                 total_entries = sum(len(v['entries']) for v in data['versions'])
-                assert total_entries == 50, f'公告总篇数应为 50，实际 {total_entries}'
+                assert total_entries == 76, f'公告总篇数应为 76，实际 {total_entries}'
                 shorts = [e['shortTitle'] for e in data['versions'][0]['entries']]
-                for kw in ('录制关键帧', '阿里云云端语音', '卡片 Tab 快捷菜单', '秒切', '问题角标', '手册新增', '语音接口'):
+                for kw in ('录制关键帧', '阿里云云端语音', '卡片支持 Tab 快捷菜单', '秒切', '问题角标', '手册新增', '语音接口'):
                     assert any(kw in s for s in shorts), f'缺少公告：{kw}'
 
                 rec_idx = next(i for i, e in enumerate(data['versions'][0]['entries']) if '录制关键帧' in e['shortTitle'])
@@ -89,8 +89,8 @@ def main():
                 page.screenshot(path=str(SHOT / '01-更新公告-录制关键帧.png'))
                 page.click('#changelogView [data-cl-cat="docs"]')
                 idle(page, 200)
-                assert page.locator('#changelogView').inner_text().find('手册新增「录制关键帧」') >= 0
-                print('PASS 更新公告：50 篇、首篇录制关键帧配图与详情、文档教程筛选', flush=True)
+                assert page.locator('#changelogView').inner_text().find('手册新增录制关键帧') >= 0
+                print('PASS 更新公告：全部篇数计数、首篇录制关键帧配图与详情、文档教程筛选', flush=True)
                 page.evaluate("()=>MW.Features.Changelog.close()")
                 idle(page, 150)
 

@@ -24,17 +24,37 @@
   let dockExpandedH = Number(localStorage.getItem('mw.dockH') || 144);
   let dockCollapsed = false;
 
-  /** rAF 合并所有布局变更：resize → timeline → AVG 预览镜像，避免一次操作触发多次重排 */
-  function scheduleLayout() {
+  const afterLayoutJobs = [];
+  let S_tlZoomChecked = false;
+  /** rAF 合并所有布局变更：resize → timeline → AVG 预览镜像，避免一次操作触发多次重排；
+   *  afterLayoutJobs 在同一帧绘制前执行（如恢复窗格滚动），用户看不到中间态也不触发同步重排。 */
+  function scheduleLayout(afterFn) {
+    if (typeof afterFn === 'function') afterLayoutJobs.push(afterFn);
     if (layoutRAF) return;
     layoutRAF = requestAnimationFrame(() => {
       layoutRAF = 0;
-      try { if (MW.Stage && MW.Stage.resize) MW.Stage.resize(); } catch (e) {}
+      const jobs = afterLayoutJobs.splice(0);
+      // 不在 rAF 里手动调 Stage.resize()：stage.js 的 frameEl ResizeObserver 在浏览器排完布局后自然回调 resize()，
+      // 手动调会在微任务 DOM 变更后强排整页 clientWidth（一次 50~120ms）。先做时间轴与滚动恢复，再由浏览器统一布局一次。
+      for (const fn of jobs) { try { fn(); } catch (e) {} }
       try { if (MW.S.mode==='pro') MW.Timeline?.layoutChanged(); } catch (e) {}
-      try { if (MW.AVG && MW.AVG.layoutChanged) MW.AVG.layoutChanged(); } catch (e) {}
+      try { if (MW.S.mode==='avg' && MW.AVG && MW.AVG.layoutChanged) MW.AVG.layoutChanged(); } catch (e) {}
     });
   }
   MW.scheduleLayout = scheduleLayout;
+
+  // 切模式同帧微任务合批：把所有面板的 DOM 写入集中做完，再统一进入 rAF 布局/滚动恢复，避免边改边读几何造成 3~4 次全页重排
+  const modeRenderJobs = [];
+  let modeRenderQueued = false;
+  function flushModeRenderJobs() {
+    modeRenderQueued = false;
+    const jobs = modeRenderJobs.splice(0);
+    for (const job of jobs) { try { job(); } catch (e) { console.error(e); } }
+  }
+  MW.scheduleModeRender = (fn) => {
+    modeRenderJobs.push(fn);
+    if (!modeRenderQueued) { modeRenderQueued = true; queueMicrotask(flushModeRenderJobs); }
+  };
 
   function focusEl(el) {
     if (!el || typeof el.focus !== 'function') return;
@@ -62,7 +82,14 @@
     const els = CENTER_IDS.map((id) => document.getElementById(id)).filter(Boolean);
     if (!centerOrder) centerOrder = els.slice();
     const order = mode === 'pro' ? CENTER_PRO : CENTER_IDS;
-    order.forEach((id) => { const el = document.getElementById(id); if (el && el.parentElement === center) center.appendChild(el); });
+    // 最小搬动：只 insertBefore 错位节点，已就位的节点不重复拆插（保住视频/画布状态与滚动）
+    const targetEls = order.map((id) => document.getElementById(id)).filter((el) => el && el.parentElement === center);
+    let prev = null;
+    for (const el of targetEls) {
+      const atRightSpot = prev ? prev.nextElementSibling === el : el.previousElementSibling === null;
+      if (!atRightSpot) center.insertBefore(el, prev ? prev.nextElementSibling : center.firstChild);
+      prev = el;
+    }
     center.dataset.centerMode = mode;
 
     if (mode === 'pro') {
@@ -88,9 +115,9 @@
       dockToolsSnapshot = null;
     }
 
-    if (active && active !== document.body && document.contains(active)) {
+    // 只有搬家真的把焦点丢回 body 时才补回焦点，避免每次切模式都强制抢焦点触发 focusin/滚动
+    if (active && active !== document.body && document.contains(active) && document.activeElement !== active && document.activeElement === document.body) {
       focusEl(active);
-      if (document.activeElement !== active) focusEl($('#stageShell'));
     }
   }
 
@@ -1350,16 +1377,21 @@
     if (mode === 'pro') {if(document.body.dataset.focusInsp==='1')setInspFold(false);autoSelectFirstSeg();}
     if (mode === 'avg' && MW.AVG){
       const saved=panePositions.get(mode);
-      MW.AVG.enter(saved?.line===MW.S.selection.line);
+      MW.scheduleModeRender(() => { if (MW.S.mode === 'avg') MW.AVG.enter(saved?.line===MW.S.selection.line); });
     }
     const entering = mode === 'stage' ? MW.Composer.enter() : undefined;
     if (mode === 'battle') MW.BattleWorkspace.enter();
     if (mode === 'battle' || prev === 'battle') updateChrome();
-    scheduleLayout();
     // 只在用户没调过缩放时给专业模式一个默认值，切模式不再覆盖用户的选择
-    if (mode === 'pro' && !localStorage.getItem('mw.tlZoom')) MW.Timeline.setZoom(74);
-    MW.Workbench?.sync();
-    if (!contentOnly) restorePanes(mode);
+    if (mode === 'pro' && !S_tlZoomChecked) { S_tlZoomChecked = true; if (!localStorage.getItem('mw.tlZoom')) MW.Timeline.setZoom(74); }
+    // 工作台自己有 MW.on('mode', request) 的 rAF refresh（先于本 scheduleLayout 注册），同步阶段不再重复 sync 触发强排
+    // 布局调整与滚动恢复放进同一帧 rAF 在绘制前完成，避免在工作台改完样式后同步读写 scrollTop 触发强制重排
+    MW.afterLayoutOnce(() => {
+      if (MW.S.mode !== mode) return;
+      try { if (mode === 'pro') MW.Timeline?.layoutChanged(); } catch (e) {}
+      try { if (mode === 'avg' && MW.AVG?.layoutChanged) MW.AVG.layoutChanged(); } catch (e) {}
+      if (!contentOnly) restorePanes(mode);
+    });
     syncModeURL(mode);
     return entering;
   };

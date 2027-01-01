@@ -3550,6 +3550,21 @@
     const st=$('.cm-state');if(st){st.textContent='有修改';st.dataset.state='dirty';}MW.$('#undoBtn').disabled=false;MW.$('#redoBtn').disabled=true;if(page==='edit'){timeline();sync();}
   });
   let ready;
+  function applyCatalog(catalog,v){
+    if(!catalog||!catalog.effects?.length)return false;
+    cat=MW.Cine.extend(catalog);defs.clear();for(const f of cat.effects)defs.set(f.id,f);for(const [id,def] of transformDefs)defs.set(id,def);
+    // 效果目录里「一直生效」的项会自动成为容器设置里的系统容器面板。
+    MW.SystemPanels?.setCatalog(cat);
+    templates=cat.items.filter(i=>i.kind==='template');if(v&&Array.isArray(v.videos))videos=v.videos;
+    return true;
+  }
+  let catalogWarmed=false;
+  function warmCatalogIdle(){
+    if(catalogWarmed||cat?.effects?.length)return;catalogWarmed=true;
+    const run=()=>Promise.all([MW.api.perfCatalog(),MW.api.perfVideos().catch(()=>({}))]).then(([catalog,v])=>{if(!cat)applyCatalog(catalog,v);}).catch(()=>{catalogWarmed=false;});
+    if(typeof requestIdleCallback==='function')requestIdleCallback(()=>run(),{timeout:2000});else setTimeout(run,1200);
+  }
+  setTimeout(warmCatalogIdle,900);
   function enter(){
     if(quickNext){quickNext=false;return;}
     if(active)return ready;
@@ -3561,13 +3576,8 @@
     // 只有显式「进入演出台编辑」（editTimeline / 舞台内双击容器等）才直接打开时间轴。
     page='hub';compTabs?.activate('home');
     const request=++generation;active=true;document.body.dataset.cmPage=page;MW.Perf?.exit?.();MW.pause();MW.Dialogs.closeTour?.();document.body.dataset.composer='1';
-    ready=(async()=>{
-      const [catalog,v]=await Promise.all([MW.api.perfCatalog(),MW.api.perfVideos().catch(()=>({}))]);
+    const paintStage=()=>{
       if(request!==generation||!active)return;
-      cat=MW.Cine.extend(catalog);defs.clear();for(const f of cat.effects)defs.set(f.id,f);for(const [id,def] of transformDefs)defs.set(id,def);
-      // 效果目录里「一直生效」的项会自动成为容器设置里的系统容器面板。
-      MW.SystemPanels?.setCatalog(cat);
-      templates=cat.items.filter(i=>i.kind==='template');videos=v.videos||[];
       if(fxConsole?.warm){
         const w=()=>{if(active)try{fxConsole.warm();}catch(_){}};
         if(typeof requestIdleCallback==='function')requestIdleCallback(w,{timeout:1500});else setTimeout(w,400);
@@ -3577,10 +3587,26 @@
       if(!doc&&/^\s*<compose>:/.test(here)){
         try{openLinked(at);}catch(e){error(e);}
       }
-      if(!doc){if(S.mode==='stage')page='hub';replace(fresh());}else{
+      if(!doc){if(S.mode==='stage')page='hub';document.body.dataset.cmPage=page;replace(fresh());}else{
         if(doc.fps!==fps()){head=E.frame(head*fps()/doc.fps,Math.round(doc.n*fps()/doc.fps));doc=adapted(E.encode(doc));}
         render();
       }
+    };
+    if(cat&&cat.effects?.length){
+      // 目录已在内存（预热或上次进入）：当前帧微任务批次里立即画出界面秒切（同步点击处理只花几毫秒）；目录/视频列表后台静默刷新
+      const runPaint=()=>{try{paintStage();}catch(e){exit();error(e);}};
+      if(MW.scheduleModeRender)MW.scheduleModeRender(runPaint);else runPaint();
+      ready=Promise.resolve();
+      Promise.all([MW.api.perfCatalog(),MW.api.perfVideos().catch(()=>({}))]).then(([catalog,v])=>{
+        if(request===generation&&active)applyCatalog(catalog,v);
+      }).catch(()=>{});
+      return ready;
+    }
+    ready=(async()=>{
+      const [catalog,v]=await Promise.all([MW.api.perfCatalog(),MW.api.perfVideos().catch(()=>({}))]);
+      if(request!==generation||!active)return;
+      applyCatalog(catalog,v);
+      paintStage();
     })().catch(e=>{if(request===generation&&active){exit();error(e);if(S.mode==='stage')MW.Perf?.enter?.();}});return ready;
   }
   function exit(){

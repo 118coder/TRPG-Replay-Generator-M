@@ -691,6 +691,40 @@
   .ai-cfg-foot .form-note { color: var(--fg-3); overflow-wrap: anywhere; }
   .ai-cfg-card > .form-note { line-height: 1.6; }
 
+  /* 语音接口（简洁版）：回声工坊式「粗体标题 + 字段一句白话说明 + 输入框」 */
+  .vc-simple { display: flex; flex-direction: column; gap: 9px; max-width: 100%; }
+  .vc-cloud-banner {
+    padding: 6px 12px; border-radius: var(--r-2); font-size: var(--fs-2); font-weight: 600; line-height: 1.4;
+    background: var(--accent-soft); color: var(--accent-ink); border: 1px solid var(--accent-line);
+  }
+  .vc-cloud-banner[data-state="offline"] { background: var(--danger-solid-bg); color: var(--danger-solid-ink); border-color: var(--danger-solid-line); }
+  .vc-cloud-banner[data-state="online"] { background: var(--ok-solid-bg); color: var(--danger-solid-ink); border-color: var(--ok-solid-line); }
+  .vc-cloud-banner[data-state="pending"] { background: var(--warn-soft, var(--bg-sunken)); color: var(--fg-1); border-color: var(--line-2); }
+  .vc-provider-card {
+    display: flex; flex-direction: column; gap: 8px; padding: 11px 14px;
+    border: 1px solid var(--line-1); border-radius: var(--r-3); background: var(--bg-surface);
+  }
+  .vc-provider-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+  .vc-provider-title { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .vc-provider-title b { font-size: var(--fs-4); color: var(--fg-1); }
+  .vc-provider-title span { font-size: var(--fs-1); color: var(--fg-3); }
+  .vc-provider-tag { flex: none; font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-ink); }
+  .vc-provider-intro { margin: 0; font-size: var(--fs-2); line-height: 1.55; color: var(--fg-2); }
+  .vc-kv-field { gap: 4px; }
+  .vc-kv-field > label { font-size: var(--fs-3); font-weight: var(--fw-bold); color: var(--fg-1); }
+  .vc-field-help { margin: 0; font-size: var(--fs-1); line-height: 1.5; color: var(--fg-3); overflow-wrap: anywhere; }
+  .vc-kv-field .input { margin-top: 2px; }
+  .vc-audition-row { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+  .vc-audition-voice { flex: 1 1 240px; max-width: 340px; }
+  .vc-audition-actions { display: flex; align-items: center; gap: 8px; }
+  .vc-status-text { font-size: var(--fs-1); line-height: 1.5; color: var(--fg-2); overflow-wrap: anywhere; }
+  .vc-privacy-note { margin: 0; font-size: var(--fs-1); line-height: 1.5; color: var(--fg-3); }
+  .vc-provider-more { border: 1px solid var(--line-1); border-radius: var(--r-3); background: var(--bg-surface); padding: 0 14px; }
+  .vc-provider-more summary { cursor: pointer; padding: 11px 0; font-size: var(--fs-2); font-weight: var(--fw-medium); color: var(--fg-2); user-select: none; }
+  .vc-more-body { display: flex; flex-direction: column; gap: 12px; padding: 0 0 14px; }
+  .vc-other-group { display: flex; flex-direction: column; gap: 10px; padding-top: 10px; border-top: 1px solid var(--line-1); }
+  .vc-other-group > b { font-size: var(--fs-3); color: var(--fg-1); }
+
   /* ============ 图层顺序所见即所得预览（项目设置 / 新建空白工程共用） ============ */
   .zpv {
     display: flex;

@@ -224,7 +224,16 @@
     if(S.mode==='pro'&&e.altKey&&e.shiftKey&&!e.ctrlKey&&!e.metaKey&&e.code==='KeyV'){e.preventDefault();MW.Timeline.openAddVideo();}
   },true);
   document.addEventListener('keyup',e=>{if(e.key==='?'||e.code==='Slash')helpOff();},true);window.addEventListener('blur',helpOff);
-  document.addEventListener('focusin',e=>{if(e.target?.matches?.('button:focus-visible,input:focus-visible,select:focus-visible,[tabindex="0"]:focus-visible'))e.target.scrollIntoView({block:'nearest',inline:'nearest'});});
+  // 键盘/程序聚焦时只把焦点元素露在最近一层可滚动祖先里；不用 scrollIntoView，避免连带外层容器一起滚
+  const scrollableAnc=(el,axis)=>{for(let p=el.parentElement;p&&p!==document.body&&p!==document.documentElement;p=p.parentElement){const cs=getComputedStyle(p),ov=axis==='y'?cs.overflowY:cs.overflowX;if(/(auto|scroll|overlay)/.test(ov)&&(axis==='y'?p.scrollHeight>p.clientHeight+2:p.scrollWidth>p.clientWidth+2))return p;}return null;};
+  document.addEventListener('focusin',e=>{
+    const t=e.target;
+    if(!t?.matches?.('button:focus-visible,input:focus-visible,select:focus-visible,[tabindex="0"]:focus-visible'))return;
+    const r=t.getBoundingClientRect();if(!r.width&&!r.height)return;
+    const vy=scrollableAnc(t,'y'),vx=scrollableAnc(t,'x');
+    if(vy){const b=vy.getBoundingClientRect();if(r.height<=b.height){if(r.top<b.top)vy.scrollTop+=r.top-b.top-4;else if(r.bottom>b.bottom)vy.scrollTop+=r.bottom-b.bottom+4;}else if(r.bottom<b.top||r.top>b.bottom)vy.scrollTop+=r.top-b.top-4;}
+    if(vx){const b=vx.getBoundingClientRect();if(r.left<b.left)vx.scrollLeft+=r.left-b.left-4;else if(r.right>b.right)vx.scrollLeft+=r.right-b.right+4;}
+  });
   // 屏幕档位切换时分别记忆两种工作区的属性抽屉。
   const layoutKey=()=>`drawer.${MW.Composer?.active?'scene':'pro'}.${Math.round(innerWidth/100)}x${Math.round(innerHeight/100)}`;
   function drawer(){

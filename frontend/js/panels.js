@@ -77,13 +77,35 @@
     $('#inspBody').addEventListener('focusout', onInspFocusOut);
     $('#inspFoot').addEventListener('click', onInspClick);
 
+    // 同一轮 JS（如 setMode 内 mode + selection 连环事件）合并到微任务只画一次检查器/素材库
+    let inspQueued = false, libQueued = false, libSkipQueued = true;
+    function flushPanelsRender() {
+      inspQueued = false;
+      const doLib = libQueued, skipLib = libSkipQueued;
+      libQueued = false; libSkipQueued = true;
+      if (MW.S.mode !== 'pro') return;
+      if (doLib) renderLibrary({ skipIfUnchanged: skipLib });
+      renderInspector();
+    }
+    function queuePanelsRender(lib, skipLib) {
+      if (lib) { libQueued = true; if (!skipLib) libSkipQueued = false; }
+      if (!inspQueued) { inspQueued = true; queueMicrotask(flushPanelsRender); }
+    }
     ['compiled', 'doc', 'mode', 'selection', 'overrides'].forEach((ev) => MW.on(ev, change => {
       if(change?.willCompile)return;
-      if((change?.kind!=='text'&&change?.kind!=='appearance')||MW.S.ui.libTab==='layers')renderLibrary();
+      // cast/scene/audio/style 页签不依赖 S.selection；selection 事件只重算 layers 页签，避免点一行剧本白拼一次 527 项库 HTML
+      const needLib = ev !== 'selection' || MW.S.ui.libTab === 'layers';
+      const doLib = needLib && ((change?.kind!=='text'&&change?.kind!=='appearance')||MW.S.ui.libTab==='layers');
       if(change?.kind==='text'&&change.segments[0]?.line===MW.S.selection.line&&MW.S.mode==='pro'){
         $('#inspTitle').textContent=change.segments[0].label;
       }
-      renderInspector();
+      if (ev === 'mode' && MW.scheduleModeRender) {
+        MW.scheduleModeRender(() => {
+          if (MW.S.mode !== 'pro') return;
+          if (doLib) renderLibrary({ skipIfUnchanged: true });
+          renderInspector();
+        });
+      } else queuePanelsRender(doLib, ev === 'mode');
     }));
     // 素材解码完成只重绘画布缩略图；不要整块重写列表 DOM，否则所有 <img> 会被销毁重建，首开时角色/立绘会长时间空白
     MW.on('asset-loaded', MW.debounce(() => {
@@ -183,12 +205,20 @@
     if (body) body.hidden = collapsed;
   }
 
-  function renderLibrary() {
+  function renderLibrary(opts = {}) {
     if(MW.S.mode!=='pro')return;
     const tab = MW.S.ui.libTab;
+    // mode 事件若库内容输入（文档/页签/summary）都没变，只同步页签按钮态，不重拼 527 项 HTML
+    if (opts.skipIfUnchanged) {
+      const body0 = $('#libBody');
+      if (body0 && body0._lastLibrary != null && body0._lastLibTab === tab && body0._lastLibDoc === MW.S.doc && body0._lastLibSummary === MW.S.summary) {
+        $$('#libTabs .lib-tab').forEach(b => { const on = b.dataset.tab === tab; b.classList.toggle('active', on && !body0.hidden); b.setAttribute('aria-expanded', String(on && !body0.hidden)); });
+        $('#libEffects').hidden = tab !== 'style' || body0.hidden || $('#libTabs').hidden;
+        return;
+      }
+    }
     $('#libEffects').hidden=tab!=='style'||$('#libBody').hidden||$('#libTabs').hidden;
     const body = $('#libBody');
-    const y=body.scrollTop;
     $$('#libTabs .lib-tab').forEach(b=>{
       const current=b.dataset.tab===tab;
       b.classList.toggle('active',current && !body.hidden);
@@ -205,10 +235,10 @@
     else if (tab === 'style') html += styleHTML();
     else if (tab === 'layers') html += layersHTML();
     const changed = body._lastLibrary !== html;
-    if (changed) { body.innerHTML = html; body._lastLibrary = html; if (tab === 'video') MW.VideoLibrary.mount(body); MW.hydrateWildcardImgs?.(body); }
-    body.scrollTop = y;
+    if (changed) { const y = body.scrollTop; body.innerHTML = html; body._lastLibrary = html; body.scrollTop = y; if (tab === 'video') MW.VideoLibrary.mount(body); MW.hydrateWildcardImgs?.(body); }
     // 场景缩略图（已画过的画布跳过重置，避免清空重分配后备缓冲）
     redrawLibCanvases(body);
+    body._lastLibTab = tab; body._lastLibDoc = MW.S.doc; body._lastLibSummary = MW.S.summary;
     const foot = $('#libFoot');
     if (foot) {
       const src = MW.S.source;
@@ -799,6 +829,7 @@
     lastInspLine = curLine;
     const line = curLine;
     const body = $('#inspBody');
+    if (body && body.style.overflowAnchor !== 'none') body.style.overflowAnchor = 'none';
     const kind = $('#inspKind'), title = $('#inspTitle');
     const tabs = $('#inspTabs');
     if (!line) {
@@ -806,10 +837,14 @@
       title.textContent = MW.S.doc.meta.name || '未命名工程';
       title.title = title.textContent;
       tabs.hidden = true;
-      body.innerHTML = projectHTML();
-      $('#inspFoot').innerHTML = `<button class="btn small ghost" data-act="save"><svg><use href="#i-save"/></svg>保存</button>
+      const projHtml = projectHTML();
+      const y0 = body.scrollTop;
+      if (body._lastInspHtml !== projHtml) { body.innerHTML = projHtml; body._lastInspHtml = projHtml; body.scrollTop = y0; }
+      const footHtml = `<button class="btn small ghost" data-act="save"><svg><use href="#i-save"/></svg>保存</button>
         <button class="btn small ghost" data-act="open-rgpj"><svg><use href="#i-folder"/></svg>打开工程</button>
         <button class="btn small primary" data-act="export" style="margin-left:auto">导出</button>`;
+      const footEl = $('#inspFoot');
+      if (footEl && footEl._lastInspFootHtml !== footHtml) { footEl.innerHTML = footHtml; footEl._lastInspFootHtml = footHtml; }
       $$('#inspTabs .insp-tab').forEach((b) => b.classList.toggle('active', b.dataset.itab === MW.S.ui.inspTab));
       return;
     }
@@ -823,14 +858,20 @@
     tabs.hidden = false;
     $$('#inspTabs .insp-tab').forEach((b) => b.classList.toggle('active', b.dataset.itab === MW.S.ui.inspTab));
     const tab = MW.S.ui.inspTab;
-    if (tab === 'content') body.innerHTML = contentHTML(line, raw, p, seg, diag);
-    else if (tab === 'fx') body.innerHTML = fxHTML(line, raw, p, seg);
-    else if (tab === 'audio') body.innerHTML = audioInspHTML(line, p, seg);
-    else body.innerHTML = moreHTML(line, raw, p, seg);
+    let nextHtml = '';
+    if (tab === 'content') nextHtml = contentHTML(line, raw, p, seg, diag);
+    else if (tab === 'fx') nextHtml = fxHTML(line, raw, p, seg);
+    else if (tab === 'audio') nextHtml = audioInspHTML(line, p, seg);
+    else nextHtml = moreHTML(line, raw, p, seg);
+    // HTML 未变不重写 innerHTML（保住滚动、输入焦点、下拉展开）；有变也保留原 scrollTop 不跳顶
+    // overflow-anchor: none 下同元素 innerHTML 替换原生保留 scrollTop；不在这里读/写 scrollTop 避免强排
+    if (body._lastInspHtml !== nextHtml) { body.innerHTML = nextHtml; body._lastInspHtml = nextHtml; }
     const section = MW.Timeline?.selectedSection?.(line);
-    $('#inspFoot').innerHTML = `<button class="btn small ghost" data-act="reset">${section?.startsWith('小节') ? '还原小节' : '重置调整'}</button>
+    const footHtml = `<button class="btn small ghost" data-act="reset">${section?.startsWith('小节') ? '还原小节' : '重置调整'}</button>
       <button class="btn small ghost" data-act="duplicate">复制</button>
       <button class="btn small ghost danger" data-act="delete" style="margin-left:auto">${section ? (section.startsWith('大节') ? '删整段' : '删小节') : '删除'}</button>`;
+    const footEl = $('#inspFoot');
+    if (footEl && footEl._lastInspFootHtml !== footHtml) { footEl.innerHTML = footHtml; footEl._lastInspFootHtml = footHtml; }
     const bub = (seg && seg.scene.bubbles && seg.scene.bubbles[0]) || null;
     const quote = body.querySelector('[data-role="dlgtext"]');
     if (quote && seg && bub) quote.dataset.bubble = bub.media;

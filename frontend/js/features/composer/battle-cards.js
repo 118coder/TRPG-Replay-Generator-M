@@ -40,15 +40,36 @@
       }
       q('#btNoCards').hidden=!!count;
     }
-    function cards(){
+    function revealChildOnly(box,el,horizontal=false){
+      if(!box||!el)return;
+      const b=box.getBoundingClientRect(),r=el.getBoundingClientRect();
+      if(horizontal){if(r.left<b.left)box.scrollLeft+=r.left-b.left-4;else if(r.right>b.right)box.scrollLeft+=r.right-b.right+4;}
+      else if(r.height<=b.height){if(r.top<b.top)box.scrollTop+=r.top-b.top-4;else if(r.bottom>b.bottom)box.scrollTop+=r.bottom-b.bottom+4;}
+    }
+    function cards(opts={}){
+      // 重画库/表单前记下滚动位置：同页签/同一张卡重绘时原位保持，杜绝“先归零再追选中项”的跳动
+      const prevItems=q('.bt-items'),prevForm=q('#btForm'),prevDrawer=q('#btDrawer');
+      const itemPos=prevItems&&s._cardsTab===s.tab?[prevItems.scrollLeft,prevItems.scrollTop]:null;
+      const cardKey=[s.drawer,s.member,s.skillIndex,s.tab].join('|');
+      const formPos=prevForm&&s._cardsKey===cardKey?[prevForm.scrollLeft,prevForm.scrollTop]:null;
+      const drawerPos=prevDrawer&&s._cardsKey===cardKey?[prevDrawer.scrollLeft,prevDrawer.scrollTop]:null;
+      s._cardsTab=s.tab;s._cardsKey=cardKey;
       const log=read();stopDemo();
       s.member=Math.min(s.member,log.cast.length-1);s.skillIndex=Math.min(s.skillIndex,log.skills.length-1);
       s.index=Math.min(s.index,Math.max(0,(currentCard()[s.phase]?.length||0)-1));
       box.toggleAttribute('data-drawer',s.drawer);
       q('#btLibrary').innerHTML=P.library(log,s);q('#btForm').innerHTML=s.drawer?P.card(log,s):'';
       filterCards();q('#btFind').oninput=e=>{s.find=e.target.value;filterCards();};
-      q('.bt-items [aria-pressed=true]')?.scrollIntoView({block:'nearest'});
-      q('.bt-strip [aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'nearest'});
+      const items=q('.bt-items');
+      if(items&&itemPos){items.scrollLeft=itemPos[0];items.scrollTop=itemPos[1];}
+      const form=q('#btForm'),drawer=q('#btDrawer');
+      if(form&&formPos){form.scrollLeft=formPos[0];form.scrollTop=formPos[1];}
+      if(drawer&&drawerPos){drawer.scrollLeft=drawerPos[0];drawer.scrollTop=drawerPos[1];}
+      // 只有非鼠标点选（如套用预设/新增定位）才显式滚动到选中项，且只滚自己的容器
+      if(opts.reveal){
+        revealChildOnly(items,q('.bt-items [aria-pressed=true]'));
+        revealChildOnly(q('.bt-strip'),q('.bt-strip [aria-pressed=true]'),true);
+      }
     }
     function updateRow(){
       if(!s.drawer)return;
@@ -161,7 +182,7 @@
           const {copy,index}=MW.BattlePresets.prepare(log,options);
           const previous={...s};
           Object.assign(s,{tab:'skills',owner,skillIndex:index,drawer:true,find:'',phase:'frames',index:0});
-          try{publish(copy);cards();}catch(err){Object.assign(s,previous);throw err;}
+          try{publish(copy);cards({reveal:true});}catch(err){Object.assign(s,previous);throw err;}
           tell(edit?'技能卡已更新。已有行动的伤害和镜头不变。':options.owners.length?'已新增技能并分配给勾选的角色。':'已新增技能。勾选角色后即可在战斗中使用。');
         }});
         return;
