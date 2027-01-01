@@ -671,7 +671,7 @@ fn synth_aliyun_wav(client: &dyn HttpClient, p: &AliyunSynthParams<'_>) -> Resul
             String::from_utf8_lossy(&resp.body)
         ));
     }
-    audio_ops::slice_and_balance_wav(&resp.body, balance, trim_silence)
+    audio_ops::slice_and_balance_wav(&resp.body, balance, p.trim_silence)
 }
 
 fn synth_aliyun(client: &dyn HttpClient, req: &CloudSynthReq<'_>) -> Result<Vec<u8>, String> {
@@ -698,7 +698,7 @@ fn friendly_aliyun_err(raw: &str) -> String {
         }
     }
     let low = msg.to_ascii_lowercase();
-    let reason = if low.contains("signature is not matched") {
+    let reason = if low.contains("signature is not matched") || low.contains("signaturedoesnotmatch") {
         "AccessKey Secret 不正确（阿里云签名校验失败，请检查是否多复制了字符）".to_string()
     } else if low.contains("access key is not found") || low.contains("invalidaccesskeyid") {
         "AccessKey ID 不存在或已被删除，请到阿里云 AccessKey 管理重新核对".to_string()
