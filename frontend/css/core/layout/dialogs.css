@@ -520,6 +520,33 @@
   display: block;
 }
 
+/* 设置弹窗固定外框尺寸：切换任意分页都不再放大缩小或上下跳动，统一由右侧面板内部滚动 */
+.modal.settings-modal {
+  width: min(920px, 94vw);
+  height: min(84vh, 680px);
+  max-height: min(90vh, 760px);
+}
+
+.modal.settings-modal .modal-body {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.settings-layout {
+  display: flex;
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+}
+
+.modal.settings-modal .settings-panes {
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
 .setting-line {
   display: flex;
   align-items: center;

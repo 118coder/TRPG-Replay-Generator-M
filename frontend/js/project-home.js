@@ -27,7 +27,7 @@
     else if(result?.state==='offline')showStatus('offline','本机语音合成未上线',result.reason);
     else showStatus('unavailable','本机语音合成检测失败',result?.reason||'暂时无法读取系统音源');
   }
-  voice?.addEventListener('click',refreshVoice);
+  voice?.addEventListener('click',()=>{void refreshVoice();MW.Dialogs?.openSettings?.('voice');});
   window.addEventListener('mw:tts-keys',()=>{if(homeActive())void refreshVoice();});
   let recent=null;
   try{

@@ -65,6 +65,7 @@
     modal.onClose = onClose || null;
     modal.beforeClose = beforeClose || null;
     modal.root.classList.add('open');
+    document.body.dataset.modalOpen = '1';
     modal.root.setAttribute('aria-hidden', 'false');
     if (mount) mount(modal.box);
     MW.hydrateWildcardImgs?.(modal.box);
@@ -92,6 +93,7 @@
     }
     modal.beforeClose = null;
     modal.root.classList.remove('open');
+    delete document.body.dataset.modalOpen;
     modal.root.setAttribute('aria-hidden', 'true');
     // 焦点回到打开弹窗之前的位置（键盘用户关掉弹窗后不会「不知道自己在哪」）
     const back = modal.prevFocus;
@@ -1052,9 +1054,9 @@
     const aiModelOpts = (aiCfg.models || []).map((m) => `<option value="${esc(m.id)}">${esc(m.id)}${m.name ? ' · ' + esc(m.name) : ''}${m.context ? ' · ' + fmtAiCtx(m.context) : ''}${m.vision ? ' · 视觉' : ''}</option>`).join('');
     let cleanupSettings = null;
     open({
-      title: '设置', eyebrow: 'Preferences', size: 'wide', noPad: true,
-      onClose() { if (cleanupSettings) { const done = cleanupSettings; cleanupSettings = null; done(); } },
-      body: `<div style="display:flex;min-height:420px">
+      title: '设置', eyebrow: 'Preferences', size: 'wide settings-modal', noPad: true,
+      onClose() { MW.Preferences?.stopPreview?.(); if (cleanupSettings) { const done = cleanupSettings; cleanupSettings = null; done(); } },
+      body: `<div class="settings-layout">
         <div class="settings-nav" role="tablist" aria-orientation="vertical" aria-label="设置分类">
           <div class="settings-group" aria-hidden="true">常用</div>
           <button class="active" role="tab" aria-selected="true" data-pane="general"><svg><use href="#i-settings"/></svg>通用</button>
@@ -1063,6 +1065,7 @@
           <div class="settings-group" aria-hidden="true">进阶</div>
           <button role="tab" aria-selected="false" data-pane="replay"><svg><use href="#i-sparkle"/></svg>回声偏好</button>
           <button role="tab" aria-selected="false" data-pane="ai"><svg><use href="#i-sparkle"/></svg>AI 接口</button>
+          <button role="tab" aria-selected="false" data-pane="voice"><svg><use href="#i-volume"/></svg>语音接口</button>
           <button role="tab" aria-selected="false" data-pane="engine"><svg><use href="#i-terminal"/></svg>内核</button>
           <button role="tab" aria-selected="false" data-pane="about"><svg><use href="#i-help"/></svg>关于</button>
         </div>
@@ -1137,6 +1140,7 @@
               <div class="form-note">配置只保存在本机浏览器存储；API Key 只随请求经本机服务发送到你填写的接口，不经过摸工坊服务器，也不写入工程或日志。AI 支持直接插入、替换润色与删除行，应用前会展示改动 Diff 且随时可 Ctrl+Z 撤销；未配置、停用或调用失败时自动使用离线规则。</div>
             </div>
           </div>
+          <div class="settings-pane" data-pane="voice">${MW.Preferences.voicePaneHTML()}</div>
           <div class="settings-pane" data-pane="engine">
             <div class="kv-table"><table>
               <tr><td>内核</td><td>Rust ${MW.S.server ? 'v' + MW.S.server.version : ''} · 本地 HTTP</td></tr>
@@ -1170,6 +1174,7 @@
       footer: `<span class="tiny">改动即时生效</span><div class="right"><button class="btn primary" data-close="1">完成</button></div>`,
       mount(box) {
         MW.Preferences.mount(box,settings.applyReading,download);
+        MW.Preferences.mountVoicePane(box);
         const cmdLang = box.querySelector('#setCommandLang');
         if (cmdLang) cmdLang.onchange = () => { MW.CommandZh?.setLanguage?.(cmdLang.value); };
         cleanupSettings = settings.bindSettings(box, focusPane, fmtAiCtx);

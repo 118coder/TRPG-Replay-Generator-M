@@ -74,12 +74,13 @@ def main():
                 data = page.evaluate("async()=>await (await fetch('guide/zh-CN/changelog.json')).json()")
                 assert data['versions'][0]['version'] == 'v0.2.1'
                 total_entries = sum(len(v['entries']) for v in data['versions'])
-                assert total_entries == 49, f'公告总篇数应为 49，实际 {total_entries}'
+                assert total_entries == 50, f'公告总篇数应为 50，实际 {total_entries}'
                 shorts = [e['shortTitle'] for e in data['versions'][0]['entries']]
-                for kw in ('录制关键帧', '阿里云云端语音', '卡片 Tab 快捷菜单', '秒切', '问题角标', '手册新增'):
+                for kw in ('录制关键帧', '阿里云云端语音', '卡片 Tab 快捷菜单', '秒切', '问题角标', '手册新增', '语音接口'):
                     assert any(kw in s for s in shorts), f'缺少公告：{kw}'
 
-                page.evaluate("()=>MW.Features.Changelog.open('v0.2.1:0')")
+                rec_idx = next(i for i, e in enumerate(data['versions'][0]['entries']) if '录制关键帧' in e['shortTitle'])
+                page.evaluate(f"()=>MW.Features.Changelog.open('v0.2.1:{rec_idx}')")
                 page.wait_for_selector('#changelogView .cl-article, #changelogView article, #changelogView')
                 page.wait_for_function('''()=>{
                   const v=document.querySelector('#changelogView');
@@ -89,7 +90,7 @@ def main():
                 page.click('#changelogView [data-cl-cat="docs"]')
                 idle(page, 200)
                 assert page.locator('#changelogView').inner_text().find('手册新增「录制关键帧」') >= 0
-                print('PASS 更新公告：49 篇、首篇录制关键帧配图与详情、文档教程筛选', flush=True)
+                print('PASS 更新公告：50 篇、首篇录制关键帧配图与详情、文档教程筛选', flush=True)
                 page.evaluate("()=>MW.Features.Changelog.close()")
                 idle(page, 150)
 
@@ -107,6 +108,10 @@ def main():
                 page.screenshot(path=str(SHOT / '02-手册-录制关键帧文档.png'))
                 page.evaluate("()=>MW.Guide.open('basic/cloud-voice')")
                 page.wait_for_selector('.mg-article[data-guide-doc-id="basic/cloud-voice"]')
+                page.wait_for_function('''()=>{
+                  const a=document.querySelector('.mg-article[data-guide-doc-id="basic/cloud-voice"]');
+                  return a && [...a.querySelectorAll('img')].every(i=>i.complete&&i.naturalWidth>0) && a.querySelectorAll('img').length>=2;
+                }''')
                 page.fill('#guideSearch', '自动精简')
                 page.wait_for_selector('#guideSearchResults [data-guide-doc="advanced/stage-record-keyframes"]')
                 page.screenshot(path=str(SHOT / '03-手册-搜索自动精简.png'))
@@ -114,31 +119,80 @@ def main():
                 page.evaluate("()=>MW.Guide.close()")
                 idle(page, 150)
 
-                # ---------------- C. 设置页阿里云配置与测试连接 ----------------
-                page.evaluate("()=>MW.Dialogs.openSettings('replay')")
-                page.wait_for_selector('[data-ali-key="appkey"]')
-                page.fill('[data-ali-key="appkey"]', 'mock_appkey_123')
-                page.fill('[data-ali-key="akid"]', 'LTAI_mock_akid')
-                page.fill('[data-ali-key="aksecret"]', 'mock_secret_value')
-                assert page.get_attribute('[data-ali-key="aksecret"]', 'type') == 'password'
-                page.click('[data-ali-toggle]')
-                assert page.get_attribute('[data-ali-key="aksecret"]', 'type') == 'text'
-                page.click('[data-ali-toggle]')
-                page.click('#aliSave')
+                # ---------------- C. 设置「语音接口」独立分页 + 固定尺寸 + 顶栏一致 ----------------
+                # 所有设置分页外框 x/y/宽/高完全一致（切 Tab 不再放大缩小或上下跳动）
+                page.evaluate("()=>MW.Dialogs.openSettings('voice')")
+                page.wait_for_selector('.settings-pane[data-pane="voice"].active #vcAliTest')
+                boxes = []
+                panes = ['general', 'appearance', 'play', 'replay', 'ai', 'voice', 'engine', 'about']
+                for pid in panes:
+                    page.click(f'.settings-nav button[data-pane="{pid}"]')
+                    idle(page, 60)
+                    boxes.append(page.evaluate("()=>{const r=document.querySelector('#modalBox').getBoundingClientRect();return [Math.round(r.x),Math.round(r.y),Math.round(r.width),Math.round(r.height)];}"))
+                assert all(b == boxes[0] for b in boxes), f'切换分页弹窗外框发生变化: {list(zip(panes, boxes))}'
+
+                # 回声偏好跳转入口直达「语音接口」
+                page.click('.settings-nav button[data-pane="replay"]')
+                page.click('#prefGoVoice')
+                page.wait_for_selector('.settings-pane[data-pane="voice"].active #vcAliAppKey')
+
+                page.fill('#vcAliAppKey', 'mock_appkey_123')
+                page.fill('#vcAliAkId', 'LTAI_mock_akid')
+                page.fill('#vcAliAkSecret', 'mock_secret_value')
+                assert page.get_attribute('#vcAliAkSecret', 'type') == 'password'
+                page.click('#vcAliKeyEye')
+                assert page.get_attribute('#vcAliAkSecret', 'type') == 'text'
+                page.click('#vcAliKeyEye')
+                # 失焦自动保存（change 事件）
+                page.select_option('#vcAliVoice', 'ruoxi')
+                page.wait_for_function("()=>MW.Preferences.ttsKeys().aliyun?.akid==='LTAI_mock_akid'")
                 saved = page.evaluate("()=>MW.Preferences.ttsKeys().aliyun")
                 assert saved and saved['akid'] == 'LTAI_mock_akid', saved
-                page.click('#aliTest')
-                page.wait_for_function("()=>document.querySelector('[data-ali-status]')?.textContent.includes('连接正常')")
+                page.click('#vcAliTest')
+                page.wait_for_function("()=>document.querySelector('#vcAliStatus')?.textContent.includes('连接正常')")
                 assert seen_payloads and seen_payloads[-1]['ttsKeys']['aliyun']['akid'] == 'LTAI_mock_akid'
-                assert seen_payloads[-1]['voice'] == 'xiaoyun'
-                page.screenshot(path=str(SHOT / '04-设置-阿里云测试连接成功.png'))
+                assert seen_payloads[-1]['voice'] == 'ruoxi', seen_payloads[-1]['voice']
+                page.screenshot(path=str(SHOT / '04-设置-语音接口-阿里云测试连接成功.png'))
                 page.evaluate("()=>MW.Dialogs.close()")
                 idle(page, 200)
 
-                # 首页角标：已填 key 时提示阿里云已配置
+                # 首页角标：已填 key 时提示阿里云已配置，点击直达「语音接口」分页
                 page.evaluate("()=>{window.dispatchEvent(new CustomEvent('mw:tts-keys'));}")
                 page.wait_for_function("()=>document.querySelector('#homeVoiceStatus span')?.textContent.includes('阿里云')")
-                print('PASS 设置与首页：密钥保存回填、Secret 显隐、测试连接请求带齐 ttsKeys、首页角标联动', flush=True)
+                page.click('#homeVoiceStatus')
+                page.wait_for_selector('.settings-pane[data-pane="voice"].active #vcAliTest')
+                assert page.evaluate("()=>JSON.parse(localStorage.getItem('mw.ttsKeys')).aliyun.akid") == 'LTAI_mock_akid'
+                page.evaluate("()=>MW.Dialogs.close()")
+                idle(page, 150)
+
+                # 三处全屏顶栏统一 40px，左栏列表跨视图不位移（截图2 → 截图3 一致性核心回归）
+                page.evaluate("()=>{localStorage.setItem('mw.homeChangelogRail','0');const h=document.querySelector('#projectHome');if(h)h.dataset.clRail='closed';}")
+                idle(page, 120)
+                rail_tab = page.locator('#homeChangelogRail [data-cl-rail-open]')
+                if rail_tab.is_visible():
+                    rail_tab.click()
+                else:
+                    page.evaluate("()=>{localStorage.setItem('mw.homeChangelogRail','1');document.querySelector('#projectHome').dataset.clRail='open';}")
+                page.wait_for_selector('#clRailList .cl-row', state='attached')
+                rail_first = page.evaluate("()=>{const r=document.querySelector('#clRailList .cl-row').getBoundingClientRect(),h=document.querySelector('.cl-rail-head').getBoundingClientRect(),t=document.querySelector('.topbar').getBoundingClientRect();return {x:r.x,y:r.y,headH:h.height,topH:t.height,railTop:document.querySelector('.cl-home-rail').getBoundingClientRect().top};}")
+                target_key = page.locator('#clRailList [data-cl-open]').nth(2).get_attribute('data-cl-open')
+                page.locator(f'#clRailList [data-cl-open="{target_key}"]').click()
+                page.wait_for_selector('#changelogView .cl-top')
+                full_probe = page.evaluate("""(key)=>{
+                  const active=document.querySelector('#clList .cl-row.active').getBoundingClientRect();
+                  const sameRow=document.querySelector(`#clRailList [data-cl-open="${key}"]`).getBoundingClientRect();
+                  const sh=document.querySelector('#changelogView .cl-side-head').getBoundingClientRect();
+                  return {topH:document.querySelector('.topbar').getBoundingClientRect().height, clH:document.querySelector('.cl-top').getBoundingClientRect().height, clY:document.querySelector('.cl-top').getBoundingClientRect().y,
+                          activeKey:document.querySelector('#clList .cl-row.active').dataset.clKey,
+                          activeX:active.x, activeY:active.y, railX:sameRow.x, railY:sameRow.y, headH:sh.height};
+                }""", arg=target_key)
+                assert full_probe['activeKey'] == target_key, full_probe
+                assert full_probe['topH'] == 40 and full_probe['clH'] == 40 and full_probe['clY'] == 0, full_probe
+                assert rail_first['railTop'] == 40 and rail_first['headH'] == 40 and full_probe['headH'] == 40, (rail_first, full_probe)
+                assert abs(full_probe['activeX'] - full_probe['railX']) <= 1 and abs(full_probe['activeY'] - full_probe['railY']) <= 1, full_probe
+                page.screenshot(path=str(SHOT / '06-更新记录-左栏与全屏同源无跳变.png'))
+                page.evaluate("()=>MW.Features.Changelog.close()")
+                print('PASS 设置「语音接口」：弹窗切 8 个分页尺寸零变化、密钥自动保存/显隐/选音色试听、角标直达、顶栏统一 40px', flush=True)
 
                 # ---------------- D. 角色音色弹窗阿里云真声试听 ----------------
                 page.evaluate("()=>window.MWEcho.debug.openVoice('测试员', 'default')")

@@ -37,7 +37,11 @@ PROBE = r"""selector=>{
     '[role=search],[role=slider],[contenteditable=true],[draggable=true],.compile-state.error,.cl-searchbox';
   const left=Math.max(7,Math.ceil(r.left)),right=Math.min(innerWidth-7,Math.floor(r.right)-1);
   const blocked=[],tested=[],obscured=[];
-  for(const el of bar.querySelectorAll(controls)){
+  const pool=Array.from(bar.querySelectorAll(controls));
+  // 无边框整窗覆盖时 #winControls 挂在 body 顶层，仍归属顶栏视觉与交互契约；平时在主顶栏内不重复加入。
+  const wc=document.getElementById('winControls');
+  if(selector==='.topbar'&&wc&&!bar.contains(wc))pool.push(...wc.querySelectorAll('button'));
+  for(const el of pool){
     const b=el.getBoundingClientRect();
     if(!b.width||!b.height||getComputedStyle(el).visibility==='hidden')continue;
     const x=Math.floor(b.left+b.width/2),y=Math.floor(b.top+b.height/2),hit=document.elementFromPoint(x,y);
@@ -178,6 +182,10 @@ class Checks:
         self.click('#guideScroll [data-guide-doc="first/getting-started"]')
         p.locator('#guideScroll .mg-article').wait_for()
         self.bar('手册正文','.mg-top')
+        # 全屏手册覆盖层上方，窗口最小化/最大化/还原按钮必须仍可点击
+        self.click('#winMinBtn','minimize')
+        self.click('#winMaxBtn','maximize')
+        self.click('#winMaxBtn','restore')
         for selector in ['#guideSideHide','#guideTocHide']:
             if p.locator(selector).is_visible():
                 self.click(selector)
@@ -201,6 +209,10 @@ class Checks:
         self.click('#guideExit')
         self.click('#homeUpdatesBtn')
         self.bar('更新公告','.cl-top')
+        # 全屏公告覆盖层上方，窗口控制按钮同样可用
+        self.click('#winMinBtn','minimize')
+        self.click('#winMaxBtn','maximize')
+        self.click('#winMaxBtn','restore')
         self.click('#clSearch')
         p.locator('#clSearch').fill('媒体')
         assert p.locator('#clSearch').input_value()=='媒体'

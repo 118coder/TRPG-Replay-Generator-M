@@ -497,7 +497,7 @@
       if (key(s)) key(s).textContent = cur;
       notice.textContent = s === 'System' ? '系统音源：试听使用本机语音，不连接外部配音服务。'
         : s === 'Beats' ? '节奏音：使用内置节奏音或音效名；语速、语调固定。'
-        : s === 'Aliyun' ? '阿里云音源：点「试听」直接合成云端真声（按字数计费）。密钥在 设置 → 回声偏好 → 云端语音 中配置。'
+        : s === 'Aliyun' ? '阿里云音源：点「试听」直接合成云端真声（按字数计费）。密钥在 设置 → 语音接口 中配置。'
         : '当前引擎保存音源与参数；试听使用本机系统语音，不连接外部配音服务。';
     };
     host.querySelectorAll('[data-vc-svc]').forEach(b => b.onclick = () => clickSvc(b.dataset.vcSvc));
@@ -576,8 +576,8 @@
       if (svc === 'Aliyun') {
         const k = MW.Preferences?.ttsKeys?.()?.aliyun || {};
         if (!k.appkey || !k.akid || !k.aksecret) {
-          notice.textContent = '尚未配置阿里云密钥。即将打开 设置 → 回声偏好，请在「云端语音」中填好三项密钥后重试。';
-          MW.Dialogs?.openSettings?.('replay');
+          notice.textContent = '尚未配置阿里云密钥。即将打开 设置 → 语音接口，请填好三项密钥后重试。';
+          MW.Dialogs?.openSettings?.('voice');
           return;
         }
         const btn = host.querySelector('[data-vc-play]'), t = tab('Aliyun');

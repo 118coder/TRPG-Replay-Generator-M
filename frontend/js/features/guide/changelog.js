@@ -22,6 +22,8 @@
   let dataCache = null;
   let loadPromise = null;
   let view = null;
+  let railCat = 'all';
+  let lastKey = '';
 
   function abs(rel) {
     return new URL(String(rel || '').replace(/^\/+/, ''), document.baseURI).href;
@@ -92,23 +94,43 @@
     }
     if (rail && home) {
       home.dataset.clRail = isRailOpen() ? 'open' : 'closed';
-      const totalEntries = versions.reduce((n, v) => n + (v.entries || []).length, 0);
-      const previewVers = versions;
       rail.innerHTML = `<button type="button" class="cl-rail-tab" data-cl-rail-open title="展开更新记录" aria-label="展开更新记录">${ico('doc', 14)}<span>更新记录</span>${ico('collapse-right', 13)}</button>
         <div class="cl-rail-panel">
           <div class="cl-rail-head">
-            <span class="cl-rail-title">${ico('doc', 14)}<b>更新记录</b><small>${totalEntries} 篇</small></span>
+            <span class="cl-rail-title">${ico('doc', 14)}<b>更新记录</b><small id="clRailCount"></small></span>
             <button type="button" class="cl-rail-fold" data-cl-rail-toggle title="收起更新栏" aria-label="收起更新栏">${ico('collapse-left', 13)}</button>
           </div>
-          <div class="cl-rail-list">${previewVers.map(v => `<div class="cl-rail-group">
-            <div class="cl-rail-ver"><b>${esc(v.version)}</b>${v.current ? '<em class="cl-now">当前</em>' : ''}<span>${esc(v.date || '')}</span></div>
-            ${(v.entries || []).map((e, ei) => `<button type="button" class="cl-rail-item" data-cl-open="${esc(v.version + ':' + ei)}"><span class="cl-cat" data-cat="${esc(e.category)}">${esc(CAT_LABEL[e.category] || e.category)}</span><span>${esc(e.shortTitle || v.title)}</span></button>`).join('')}
-          </div>`).join('')}</div>
-          <button type="button" class="cl-rail-all" data-cl-open="${esc((latest?.version || '') + ':0')}">查看全部 ${versions.length} 个版本 →</button>
+          <div class="cl-cats" role="tablist" aria-label="分类筛选">${CATS.map(c => `<button type="button" class="cl-cat-tab${c.id === railCat ? ' active' : ''}" data-rail-cat="${esc(c.id)}" role="tab" aria-selected="${c.id === railCat}">${esc(c.label)}</button>`).join('')}</div>
+          <nav class="cl-rail-list cl-list" id="clRailList"></nav>
+          <button type="button" class="cl-rail-all" data-cl-rail-all>查看全部 ${versions.length} 个版本 →</button>
         </div>`;
+      const railList = rail.querySelector('#clRailList');
+      const renderRailList = () => {
+        const groups = versionsForCat(data, railCat);
+        const cnt = groups.reduce((n, g) => n + g.entries.length, 0);
+        const cntEl = rail.querySelector('#clRailCount');
+        if (cntEl) cntEl.textContent = `${cnt} 篇`;
+        railList.innerHTML = groups.length ? groups.map(({ version: v, entries }) => `<div class="cl-group">
+          <div class="cl-group-head"><b>${esc(v.version)}</b>${v.current ? '<em class="cl-now">当前</em>' : ''}<span>${esc(v.date || '')}</span></div>
+          ${entries.map(({ e, key }) => `<button type="button" class="cl-row${key === lastKey ? ' active' : ''}" data-cl-open="${esc(key)}"><span class="cl-cat" data-cat="${esc(e.category)}">${esc(CAT_LABEL[e.category] || e.category)}</span><span class="cl-row-t">${esc(e.shortTitle || v.title)}</span></button>`).join('')}
+        </div>`).join('') : '<div class="cl-empty">该分类下暂无更新记录</div>';
+        railList.querySelectorAll('[data-cl-open]').forEach(btn => btn.addEventListener('click', () => {
+          open(btn.dataset.clOpen, { cat: railCat, scrollTop: railList.scrollTop });
+        }));
+      };
+      renderRailList();
       rail.querySelector('[data-cl-rail-open]')?.addEventListener('click', () => setRailOpen(true));
       rail.querySelector('[data-cl-rail-toggle]')?.addEventListener('click', () => setRailOpen(false));
-      rail.querySelectorAll('[data-cl-open]').forEach(btn => btn.addEventListener('click', () => open(btn.dataset.clOpen)));
+      rail.querySelectorAll('[data-rail-cat]').forEach(btn => btn.addEventListener('click', () => {
+        railCat = btn.dataset.railCat || 'all';
+        rail.querySelectorAll('[data-rail-cat]').forEach(b => {
+          const on = b === btn; b.classList.toggle('active', on); b.setAttribute('aria-selected', String(on));
+        });
+        renderRailList();
+      }));
+      rail.querySelector('[data-cl-rail-all]')?.addEventListener('click', () => {
+        open((latest?.version || '') + ':0', { cat: 'all' });
+      });
     }
   }
 
@@ -196,41 +218,47 @@
     };
   }
 
+  function syncRailActive() {
+    document.querySelectorAll('#clRailList [data-cl-open]').forEach(b => b.classList.toggle('active', b.dataset.clOpen === lastKey));
+  }
+
   function close() {
     if (!view) return;
     view.cleanup();
     view = null;
+    syncRailActive();
     document.querySelector('#homeUpdatesBtn')?.focus?.({ preventScroll: true });
   }
 
-  async function open(startKey) {
+  async function open(startKey, openOpts = {}) {
     if (view) { if (startKey) view.select(startKey); return; }
     let data;
     try { data = await loadData(); }
     catch (err) { MW.toast?.('更新记录加载失败：' + (err.message || err), 'err'); return; }
     if (document.querySelector('#guideView:not([hidden])')) MW.Guide?.close?.();
 
+    const initialCat = CATS.some(c => c.id === openOpts.cat) ? openOpts.cat : 'all';
     const box = document.createElement('div');
     box.id = 'changelogView';
     box.className = 'cl-view';
     box.setAttribute('role', 'dialog');
     box.setAttribute('aria-modal', 'true');
-    box.setAttribute('aria-label', '更新公告');
+    box.setAttribute('aria-label', '更新记录');
     box.innerHTML = `<section class="cl-app">
       <header class="cl-top" data-window-bar>
         <div class="cl-top-left">
-          <button type="button" class="cl-back" id="clCloseBtn">${ico('back', 14)}<span>返回首页</span></button>
-          <span class="cl-sep"></span>
-          <span class="cl-brand">${ico('doc', 16)}<b>更新公告</b></span>
-          <span class="cl-ver-chip">${esc(data.versions?.[0]?.version || 'v' + MW.PRODUCT_VERSION)}</span>
+          <div class="cl-chip">${ico('doc', 13)}<span>更新记录</span><em>${esc(data.versions?.[0]?.version || 'v' + MW.PRODUCT_VERSION)}</em></div>
         </div>
-        <div class="cl-searchbox">${ico('search', 14)}<input id="clSearch" type="search" placeholder="搜索本篇公告…" aria-label="搜索本篇公告"></div>
+        <div class="cl-top-right">
+          <div class="cl-searchbox" role="search">${ico('search', 14)}<input id="clSearch" type="search" placeholder="搜索本篇公告…" aria-label="搜索本篇公告"></div>
+          <button type="button" class="cl-back" id="clCloseBtn">${ico('back', 14)}<span>返回首页</span></button>
+        </div>
       </header>
       <div class="cl-shell">
         <aside class="cl-side" aria-label="版本列表">
-          <div class="cl-side-head"><b>更新公告</b><small id="clCount"></small></div>
+          <div class="cl-side-head"><span class="cl-rail-title">${ico('doc', 14)}<b>更新记录</b><small id="clCount"></small></span><button type="button" class="cl-rail-fold" id="clSideClose" title="关闭更新记录" aria-label="关闭更新记录">${ico('close', 14)}</button></div>
           <div class="cl-cats" role="tablist" aria-label="分类筛选">
-            ${CATS.map(c => `<button type="button" class="cl-cat-tab${c.id === 'all' ? ' active' : ''}" data-cl-cat="${esc(c.id)}" role="tab" aria-selected="${c.id === 'all'}">${esc(c.label)}</button>`).join('')}
+            ${CATS.map(c => `<button type="button" class="cl-cat-tab${c.id === initialCat ? ' active' : ''}" data-cl-cat="${esc(c.id)}" role="tab" aria-selected="${c.id === initialCat}">${esc(c.label)}</button>`).join('')}
           </div>
           <nav class="cl-list" id="clList"></nav>
           <footer class="cl-pager" id="clPager"></footer>
@@ -262,10 +290,11 @@
     const searchEl = box.querySelector('#clSearch');
     const lb = box.querySelector('#clLb'), lbImg = box.querySelector('#clLbImg'), lbCap = box.querySelector('#clLbCap'), lbBadge = box.querySelector('#clLbBadge'), lbFmt = box.querySelector('#clLbFmt');
 
-    let curCat = 'all';
+    let curCat = initialCat;
     let curPage = 1;
     let curKey = startKey || ((data.versions?.[0]?.version || '') + ':0');
     let curQuery = '';
+    lastKey = curKey;
 
     function closeLb() { lb.hidden = true; lbImg.removeAttribute('src'); }
     function openLb(btn) {
@@ -344,9 +373,12 @@
 
     function select(key) {
       curKey = key;
+      lastKey = key;
       curQuery = '';
       if (searchEl) searchEl.value = '';
       ensureKeyVisible();
+      lastKey = curKey;
+      syncRailActive();
       renderList();
       renderCurrent();
     }
@@ -354,7 +386,7 @@
     box.addEventListener('click', (e) => {
       const tp = artEl.querySelector('#clTocPop');
       if (tp && !tp.hidden && !e.target.closest('.cl-art-toc-wrap')) { tp.hidden = true; artEl.querySelector('#clTocBtn')?.setAttribute('aria-expanded', 'false'); }
-      if (e.target.closest('#clCloseBtn')) { close(); return; }
+      if (e.target.closest('#clCloseBtn') || e.target.closest('#clSideClose')) { close(); return; }
       const zoomBtn = e.target.closest('[data-cl-zoom]'); if (zoomBtn) { openLb(zoomBtn); return; }
       if (e.target.closest('#clLbClose') || e.target === box.querySelector('#clLbStage')) { closeLb(); return; }
       const catBtn = e.target.closest('[data-cl-cat]');
@@ -399,8 +431,11 @@
     }, { signal: ac.signal, capture: true });
 
     ensureKeyVisible();
+    lastKey = curKey;
+    syncRailActive();
     renderList();
     renderCurrent();
+    if (openOpts.scrollTop != null) listEl.scrollTop = openOpts.scrollTop;
 
     view = {
       select,

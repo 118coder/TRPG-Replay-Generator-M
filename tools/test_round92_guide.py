@@ -62,7 +62,7 @@ def guide(page, url):
       toc:[...document.querySelectorAll('#guideHeadings .mg-heading-text')].map(x=>x.textContent),
       shown:!document.querySelector('#guideAside').hidden})""")
     assert vol['title']=='基础教程' and '逻辑上存在先后顺序' in vol['order'], vol
-    assert len(vol['rows'])==11 and vol['rows'][0]=='主界面介绍' and vol['shown'], vol
+    assert len(vol['rows'])==12 and vol['rows'][0]=='主界面介绍' and vol['shown'], vol
     assert vol['toc']==vol['rows'] and all(x.strip() for x in vol['nums']), vol
     click('#guideHeadings .mg-heading-link:last-child'); idle(page,150)
     assert ev('()=>!!document.querySelector("#guideHeadings .mg-heading-link.active")')

@@ -2,8 +2,10 @@
    全部使用契约 token，零硬编码颜色，兼容三套皮肤与浅/深主题。 */
 @layer components {
 /* 首页顶部左上角入口（仅在首页显示） */
-.home-updates-top-btn{display:none;align-items:center;gap:5px;height:26px;padding:0 9px;border:1px solid var(--line-2);border-radius:var(--r-2);background:var(--bg-surface);color:var(--fg-1);font:inherit;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap}
-.home-updates-top-btn em{padding:0 5px;border-radius:var(--r-1);background:var(--accent-soft);color:var(--accent-ink);font-size:10.5px;font-style:normal;font-weight:600}
+.home-updates-top-btn,.cl-chip{align-items:center;gap:5px;height:28px;padding:0 9px;border:1px solid var(--line-2);border-radius:var(--r-2);background:var(--bg-surface);color:var(--fg-1);font:inherit;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap}
+.home-updates-top-btn{display:none}
+.cl-chip{display:inline-flex;flex:none;cursor:default}
+.home-updates-top-btn em,.cl-chip em{padding:0 5px;border-radius:var(--r-1);background:var(--accent-soft);color:var(--accent-ink);font-size:10.5px;font-style:normal;font-weight:600}
 .home-updates-top-btn:hover{border-color:var(--accent-line);background:var(--accent-soft);color:var(--accent-ink)}
 body[data-home] #homeUpdatesBtn{display:inline-flex;margin-right:auto}
 /* 底部状态带独立于滚动的首页，不遮住短窗口的最后一个工程。 */
@@ -20,7 +22,7 @@ body[data-home] #projectHome{--home-status-height:28px;bottom:var(--home-status-
 #homeVoiceStatus[data-state=offline]::before,#homeVoiceStatus[data-state=unavailable]::before{background:var(--warn)}
 @media(max-width:480px){.home-status button{padding:0 7px;gap:4px;font-size:11px}}
 /* 首页最左侧更新栏：默认折叠成贴边拉手，展开后固定于最左侧覆盖留白，绝不推移主卡片 */
-.cl-home-rail{position:fixed;left:0;top:36px;bottom:var(--home-status-height);z-index:26;display:flex;flex-direction:column;pointer-events:none}
+.cl-home-rail{position:fixed;left:0;top:var(--top-h);bottom:var(--home-status-height);z-index:26;display:flex;flex-direction:column;pointer-events:none}
 #projectHome[data-cl-rail=closed] .cl-home-rail{justify-content:center}
 #projectHome[data-cl-rail=closed] .cl-rail-panel{display:none}
 #projectHome[data-cl-rail=open] .cl-rail-tab{display:none}
@@ -29,7 +31,7 @@ body[data-home] #projectHome{--home-status-height:28px;bottom:var(--home-status-
 .cl-rail-tab:hover{border-color:var(--accent-line);background:var(--accent-soft);color:var(--accent-ink)}
 .cl-rail-panel{pointer-events:auto;display:flex;flex-direction:column;width:300px;height:100%;border-right:1px solid var(--line-1);background:var(--bg-surface);box-shadow:var(--shadow-2);overflow:hidden}
 /* 首页展开栏与独立更新公告左栏完全共用同一套字号、宽距与行高，切换时视觉无缝衔接 */
-.cl-rail-head,.cl-side-head{flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;height:44px;padding:0 12px;border-bottom:1px solid var(--line-1);background:var(--bg-sunken);color:var(--fg-1);font-size:13px}
+.cl-rail-head,.cl-side-head{flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;height:40px;padding:0 12px;border-bottom:1px solid var(--line-1);background:var(--bg-sunken);color:var(--fg-1);font-size:13px}
 .cl-rail-title{display:inline-flex;align-items:center;gap:6px;color:var(--fg-1);font-size:13px}
 .cl-rail-title small,.cl-side-head small{color:var(--fg-3);font-size:11px;font-weight:400}
 .cl-rail-fold{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border:0;border-radius:var(--r-2);background:transparent;color:var(--fg-3);cursor:pointer}
@@ -57,23 +59,25 @@ body[data-home] #projectHome{--home-status-height:28px;bottom:var(--home-status-
 /* 独立双栏更新公告视图（对照图一布局，完全融合摸工坊主题色） */
 .cl-view{position:fixed;inset:0;z-index:calc(var(--z-modal) - 1);display:flex;background:var(--bg-surface);color:var(--fg-1);user-select:text;-webkit-user-select:text}
 .cl-app{display:flex;flex-direction:column;width:100%;height:100%;min-width:0;min-height:0;background:var(--bg-surface)}
-.cl-top{flex:none;display:flex;align-items:center;justify-content:space-between;gap:14px;height:52px;padding:0 18px;background:var(--bg-surface);border-bottom:1px solid var(--line-1)}
-.cl-top-left{display:flex;align-items:center;gap:10px;min-width:0}
-.cl-back{display:inline-flex;align-items:center;gap:5px;height:30px;padding:0 10px;border:1px solid var(--line-2);border-radius:var(--r-2);background:var(--bg-surface);color:var(--fg-1);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;white-space:nowrap}
+.cl-top{flex:none;display:flex;align-items:center;justify-content:space-between;gap:10px;height:var(--top-h);min-height:var(--top-h);padding:0 12px 0 14px;background:var(--bg-surface);border-bottom:1px solid var(--line-1)}
+body[data-frameless] .cl-top{padding-right:108px}
+.cl-top-left{display:flex;align-items:center;gap:8px;min-width:0}
+.cl-top-right{display:flex;align-items:center;gap:8px;flex:none;min-width:0}
+.cl-back{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 10px;border:1px solid var(--line-2);border-radius:var(--r-2);background:var(--bg-surface);color:var(--fg-1);font:inherit;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap}
 .cl-back:hover{border-color:var(--accent-line);background:var(--accent-soft);color:var(--accent-ink)}
 .cl-sep{width:1px;height:18px;background:var(--line-2)}
 .cl-brand{display:inline-flex;align-items:center;gap:6px;color:var(--fg-1);font-size:14.5px;white-space:nowrap}
 .cl-ver-chip{padding:1px 7px;border:1px solid var(--accent-line);border-radius:var(--r-pill);background:var(--accent-soft);color:var(--accent-ink);font-family:var(--font-mono);font-size:11.5px;font-weight:600}
-.cl-searchbox{display:flex;align-items:center;gap:6px;width:min(280px,36vw);height:32px;padding:0 10px;border:1px solid var(--line-1);border-radius:var(--r-2);background:var(--bg-sunken);color:var(--fg-3)}
+.cl-searchbox{display:flex;align-items:center;gap:6px;flex:none;width:min(260px,32vw);height:28px;padding:0 10px;border:1px solid var(--line-1);border-radius:var(--r-2);background:var(--bg-sunken);color:var(--fg-3)}
 .cl-searchbox:focus-within{border-color:var(--accent);box-shadow:0 0 0 2px var(--focus)}
 .cl-searchbox input{flex:1;min-width:0;border:0;outline:0;background:transparent;color:var(--fg-1);font:inherit;font-size:13px}
 .cl-shell{flex:1;min-height:0;display:grid;grid-template-columns:300px minmax(0,1fr);overflow:hidden}
 .cl-side{display:flex;flex-direction:column;min-width:0;min-height:0;border-right:1px solid var(--line-1);background:var(--bg-surface)}
-.cl-cats{display:flex;align-items:center;gap:2px;padding:6px 8px 0;border-bottom:1px solid var(--line-1);overflow-x:auto}
+.cl-cats{flex:none;display:flex;align-items:center;gap:2px;padding:6px 8px 0;border-bottom:1px solid var(--line-1);overflow-x:auto}
 .cl-cat-tab{flex:none;padding:5px 5px 7px;border:0;border-bottom:2px solid transparent;background:transparent;color:var(--fg-2);font:inherit;font-size:12px;font-weight:500;cursor:pointer;white-space:nowrap}
 .cl-cat-tab:hover{color:var(--fg-1)}
 .cl-cat-tab.active{border-bottom-color:var(--accent);color:var(--accent-ink);font-weight:700}
-.cl-pager{flex:none;display:flex;align-items:center;justify-content:center;gap:3px;flex-wrap:wrap;min-height:40px;padding:7px 8px;border-top:1px solid var(--line-1);background:var(--bg-sunken);font-size:11.5px;color:var(--fg-2)}
+.cl-pager{flex:none;display:flex;align-items:center;justify-content:center;gap:3px;height:40px;padding:4px 8px;border-top:1px solid var(--line-1);background:var(--bg-sunken);font-size:11.5px;color:var(--fg-2);overflow:hidden}
 .cl-pg{min-width:24px;height:24px;padding:0 5px;border:1px solid var(--line-1);border-radius:var(--r-2);background:var(--bg-surface);color:var(--fg-1);font:inherit;font-size:11.5px;cursor:pointer}
 .cl-pg:hover:not(:disabled){border-color:var(--accent-line);color:var(--accent-ink)}
 .cl-pg.active{border-color:var(--accent);background:var(--accent);color:var(--fg-on-accent);font-weight:700}

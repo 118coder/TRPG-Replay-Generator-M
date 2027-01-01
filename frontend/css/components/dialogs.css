@@ -587,8 +587,8 @@
 #diffEmpty {text-align:center;color:var(--fg-2);padding:12px}
 }
 @layer components {
-.settings-panes:has([data-pane="replay"].active) {max-height:min(62vh,570px);overscroll-behavior:contain;scrollbar-gutter:stable}
-.settings-pane[data-pane="replay"] {font-size:var(--fs-3);line-height:1.6;padding:2px 4px 12px}
+.modal.settings-modal .settings-panes {scrollbar-gutter:stable}
+.settings-pane[data-pane="replay"] {font-size:var(--fs-3);line-height:1.6;padding:0}
 .settings-pane[data-pane="replay"] h3 {font-size:var(--fs-4);margin:20px 0 6px}
 .pref-box {background:var(--bg-sunken);border:1px solid var(--line-1);border-radius:var(--r-3);padding:14px 16px}
 .pref-box p {color:var(--fg-2);margin:5px 0 12px;line-height:1.65}
@@ -686,7 +686,8 @@
   .ai-cfg-models { display: flex; flex-direction: column; gap: 5px; margin-top: 4px; }
   .ai-cfg-models[hidden] { display: none; }
   .ai-cfg-models .select { width: 100%; height: 30px; }
-  .ai-cfg-foot { display: flex; align-items: center; gap: 10px; margin-top: 2px; }
+  .ai-cfg-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 2px; }
+  .settings-panes .ai-cfg-card { max-width: 100%; }
   .ai-cfg-foot .form-note { color: var(--fg-3); overflow-wrap: anywhere; }
   .ai-cfg-card > .form-note { line-height: 1.6; }
 
