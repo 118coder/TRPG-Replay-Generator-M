@@ -104,7 +104,36 @@
         });
       }
       const cu = box.querySelector('#aboutCheckUpdate');
-      if (cu) cu.onclick = () => { if (window.MW.Updater) MW.Updater.check({ manual: true }); };
+      if (cu) cu.onclick = async () => {
+        if (!window.MW.Updater || cu.disabled) return;
+        cu.disabled = true;
+        cu.textContent = '正在检查…';
+        if (current) current.textContent = '正在检查更新…';
+        try {
+          const info = await MW.Updater.check({ manual: true });
+          if (!current || !current.isConnected) return;
+          if (!info) {
+            current.textContent = '当前正在处理更新，请稍候';
+            cu.textContent = '检查更新';
+          } else if (info.error) {
+            current.textContent = '检查更新失败：' + info.error + '（点击「重新检查」重试）';
+            cu.textContent = '重新检查';
+          } else if (info.hasUpdate ?? info.has_update) {
+            const sz = info.assetSize ? ' · ' + (info.assetSize >= 1048576 ? (info.assetSize / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(info.assetSize / 1024)) + ' KB') : '';
+            current.textContent = '发现新版本 ' + info.latest + sz;
+            cu.textContent = '检查更新';
+          } else {
+            current.textContent = '当前已是最新版本（' + (info.current || MW.PRODUCT_VERSION) + '）';
+            cu.textContent = '检查更新';
+          }
+        } catch (err) {
+          if (current?.isConnected) current.textContent = '检查更新失败：' + (err?.message || err) + '（点击「重新检查」重试）';
+          cu.textContent = '重新检查';
+        } finally {
+          cu.disabled = false;
+          if (cu.textContent === '正在检查…') cu.textContent = '重新检查';
+        }
+      };
       const al = box.querySelector('#aboutLogs');
       if (al) al.onclick = () => openConsole();
       box.querySelector('#setVol').oninput = (e) => {

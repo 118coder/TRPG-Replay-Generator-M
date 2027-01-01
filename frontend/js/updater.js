@@ -18,6 +18,7 @@
 
   let root = null;
   let busy = false;
+  let checking = false;
   function host() {
     if (!root) {
       root = document.createElement('div');
@@ -92,35 +93,44 @@
       el.innerHTML = `<div class="update-card err" role="alert">
         <div class="uc-ico"><svg><use href="#i-terminal"/></svg></div>
         <div class="uc-body"><div class="uc-t">更新失败</div><div class="uc-d">${esc(e && e.message ? e.message : e)}</div></div>
-        <div class="uc-act"><button class="btn small ghost" data-act="close">关闭</button></div>
+        <div class="uc-act">
+          <button class="btn small primary" data-act="retry">重新检查</button>
+          <button class="btn small ghost" data-act="close">关闭</button>
+        </div>
       </div>`;
       el.querySelector('[data-act="close"]').onclick = close;
+      el.querySelector('[data-act="retry"]').onclick = () => { close(); check({ manual: true }); };
     }
   }
 
   /**
    * 检查更新。manual=true 时无论是否跳过都弹窗并反馈结果；静默检查会尊重"稍后"。
+   * 失败时绝不锁定状态，用户再次点击「检查更新 / 重新检查」即可重新发起检查。
    */
   async function check(opts = {}) {
-    if (busy) return null;
+    if (busy || checking) return null;
     const manual = !!opts.manual;
     if (!isTauri()) {
       if (manual && MW.toast) MW.toast('检查更新只在桌面版可用', 'warn');
-      return null;
+      return { error: '检查更新只在桌面版可用', hasUpdate: false, retryable: false };
     }
+    checking = true;
     let info;
     try {
       info = await invoke('update_check');
     } catch (e) {
-      if (manual && MW.toast) MW.toast('检查更新失败：' + (e && e.message ? e.message : e), 'err');
-      return null;
+      const msg = e && e.message ? e.message : String(e);
+      if (manual && MW.toast) MW.toast('检查更新失败：' + msg + '，可再次点击重新检查', 'err');
+      return { error: msg, hasUpdate: false, retryable: true };
+    } finally {
+      checking = false;
     }
     // Rust UpdateInfo 序列化为 camelCase，兼容旧的下划线字段。
     if (!(info?.hasUpdate ?? info?.has_update)) {
       if (manual && MW.toast) {
-        MW.toast(info && info.error ? '检查更新：' + info.error : '已是最新版本');
+        MW.toast(info && info.error ? '检查更新：' + info.error + '（可再次点击重新检查）' : '已是最新版本', info && info.error ? 'err' : 'ok');
       }
-      return info;
+      return info ? { ...info, retryable: !!info.error } : { hasUpdate: false, error: '未收到更新信息', retryable: true };
     }
     if (!manual) {
       let skipped = '';

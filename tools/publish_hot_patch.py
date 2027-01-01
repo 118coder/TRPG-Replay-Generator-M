@@ -351,15 +351,18 @@ def sync_from_main(tok, work_dir: Path, dry_run=False):
             else:
                 print('差分补丁体积不小于完整包，跳过补丁生成。')
 
-    # 按时间顺序合并补丁列表并严格保留最近 KEEP 个
-    final_patches = list(existing_patches)
-    seen = {(a.get('base'), a.get('target')) for a in final_patches}
-    for _, _, entry in mirrored:
-        pair = (entry.get('base'), entry.get('target'))
+    # 按时间顺序合并补丁列表并严格保留最近 KEEP 个，同时统一归一为当前补丁仓库 URL
+    final_patches = []
+    seen = set()
+    for a in [*existing_patches, *(e for _, _, e in mirrored)]:
+        pair = (a.get('base'), a.get('target'))
+        tag = patch_tag(pair[0], pair[1])
+        norm = dict(a)
+        norm['url'] = f'https://github.com/{PATCH_REPO}/releases/download/{tag}/{a["name"]}'
         if pair in seen:
-            final_patches = [entry if (a.get('base'), a.get('target')) == pair else a for a in final_patches]
+            final_patches = [norm if (x.get('base'), x.get('target')) == pair else x for x in final_patches]
         else:
-            final_patches.append(entry)
+            final_patches.append(norm)
             seen.add(pair)
     final_patches = final_patches[-KEEP:]
 
@@ -394,7 +397,10 @@ def sync_from_main(tok, work_dir: Path, dry_run=False):
             api(f'/repos/{PATCH_REPO}/releases/{rel["id"]}', tok, 'PATCH', {'draft': False, 'make_latest': 'true'})
         print(f'已发布补丁 Release：{tag}')
 
-    # 如果本次没有新补丁文件但清单已变化，仍刷新 latest release 资产或 main 分支清单
+    # 同步最新 Release 上附带的 update-manifest.json（确保 PATCH_API/latest 与 main 分支一致）
+    if not mirrored:
+        latest_rel = api(f'/repos/{PATCH_REPO}/releases/latest', tok)
+        upload_release_asset(PATCH_REPO, latest_rel['id'], manifest_path, tok)
     put_repo_file(
         PATCH_REPO,
         MANIFEST,
