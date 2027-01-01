@@ -13,7 +13,8 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  # 回写主仓库 Release 上的兜底清单需要替换资产；补丁仓库写入仍走 PATCH_REPO_TOKEN
+  contents: write
 
 concurrency:
   group: hot-patch-sync
