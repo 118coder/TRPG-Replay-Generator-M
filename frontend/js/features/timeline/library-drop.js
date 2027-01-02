@@ -96,24 +96,10 @@
   function appendSfxToLine(raw, sfxName, delay) {
     const line = typeof raw === 'string' ? raw : '';
     const name = text(sfxName);
-    if (!line.trim() || !name || /[{};\r\n]/.test(name)) return null;
-    if (/[\r\n]/.test(line)) return null;
-    const ws = line.match(/\s*$/)[0];
-    const body = line.slice(0, line.length - ws.length);
-    const m = body.match(DIALOG_RE);
-    if (!m) return null;
-    const suffix = m[3] || '';
+    if (!line.trim() || !name || /[{};\r\n]/.test(name) || /[\r\n]/.test(line)) return null;
+    if (!DIALOG_RE.test(line.trimEnd())) return null;
     const d = Math.max(0, Math.round(Number(delay) || 0));
-    const want = cleanSoundName(name);
-    const re = /\{([^{}]*)\}/g;
-    let hit;
-    while ((hit = re.exec(suffix))) {
-      const parts = String(hit[1]).split(';');
-      const boxName = cleanSoundName(parts[0] || '');
-      const boxDelay = Math.max(0, Math.round(Number(parts[1]) || 0));
-      if (boxName === want && boxDelay === d) return line;
-    }
-    return body + `{${name}${d > 0 ? ';' + d : ''}}` + ws;
+    return MW.Rules.call('soundBox.append', { raw: line, name, delay: d, dedupe: true });
   }
 
   /** 默认片段时长：3 秒，按项目帧率取整（30fps → 90 帧；非法帧率回退 30）。 */

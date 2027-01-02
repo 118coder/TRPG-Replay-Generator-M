@@ -1363,7 +1363,7 @@
   MW.play = () => {
     if (!S.tl || S.tl.totalFrames <= 0) return MW.toast('还没有可播放的内容', 'warn');
     S.playing = true;
-    try { MW.__resetPreviewClock?.(); MW.__kickPreviewLoop?.(); } catch (e) {}
+    try { MW.resetPreviewClock?.(); MW.kickPreviewLoop?.(); } catch (e) {}
     MW.emit('playing');
   };
   MW.pause = () => { S.playing = false; MW.emit('playing'); };
@@ -1748,6 +1748,7 @@
   };
 
   /* 引擎是否就绪 */
+  MW.bumpSeq = () => ++S._seq;
   MW.ensureReady = async () => {
     if (S.doc) return true;
     await MW.boot();

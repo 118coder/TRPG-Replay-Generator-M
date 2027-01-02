@@ -98,7 +98,7 @@
   function isBubbleLayer(layer) { return kindOf(layer).bubble; }
   function isKnownStageLayer(layer) { return kindOf(layer).known; }
 
-  const _esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const _esc = MW.Shared.esc;
 
   function describeLayer(raw, tokens) {
     const key = String(raw || '').trim();

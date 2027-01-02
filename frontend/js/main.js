@@ -1084,11 +1084,11 @@
       schedulePreviewLoop();
     }
   }
-  MW.__kickPreviewLoop = () => {
+  MW.kickPreviewLoop = () => {
     loopScheduled = false;
     schedulePreviewLoop();
   };
-  MW.__resetPreviewClock = () => { last = performance.now(); };
+  MW.resetPreviewClock = () => { last = performance.now(); };
 
   // 看门狗：主循环异常丢失或播放时间停滞时记录日志并尝试恢复，避免预览像“卡死”一样没反应。
   let lastPlayingTime = null, stalledPlayback = 0, lastStallWarn = 0;
@@ -1105,7 +1105,7 @@
         playing: !!MW.S.playing,
         time: Math.round(Number(MW.S.time) || 0),
       });
-      try { MW.__kickPreviewLoop(); } catch (e) {
+      try { MW.kickPreviewLoop(); } catch (e) {
         MW.Log?.error('play', '恢复预览主循环失败', { message: e?.message || String(e) });
       }
       MW.__loopBeatAt = nowMs;
@@ -1125,7 +1125,7 @@
               fps: MW.S.tl.fps,
             });
           }
-          try { MW.__resetPreviewClock(); MW.__kickPreviewLoop(); } catch (_) {}
+          try { MW.resetPreviewClock(); MW.kickPreviewLoop(); } catch (_) {}
           if (stalledPlayback >= 4) {
             MW.Log?.error('play', '预览播放疑似卡死，已自动暂停', { mode: MW.S.mode, time: Math.round(t) });
             try { MW.pause(); MW.toast('预览播放卡住了，已自动暂停。可在设置 → 关于 → 运行日志与导出日志里查看。', 'err', 5200); } catch (_) {}

@@ -298,7 +298,7 @@ ok("内置 bg:/bgm:/sfx:/tone: 逻辑键不再拼成 portraits/*.png",
    "MW.builtinAudioURL?.(k)" in core
    and "if (/^(?:bg|bgm|sfx|tone):/i.test(k))" in core
    and "if (/^(?:音乐_|音效_)/.test(k))" in core
-   and "if (/^(?:bgm|sfx|tone):/i.test(raw))return MW.assetURL(raw);" in stage)
+   and "if (/^(?:bgm|sfx|tone):/i.test(raw)) return MW.assetURL(raw);" in stage)
 ok("示例内置配乐与音效生成可播放 WAV 数据（实时/试听/离线同源）",
    "function builtinAudioURL(key)" in sound_magic and "function wavURL(pcm,sr)" in sound_magic
    and "function bgmPCM(key)" in sound_magic and "function sfxPCM(key)" in sound_magic
@@ -1319,7 +1319,7 @@ ok("时间轴打标：标尺小旗/下拉跳转、M/Shift+M/Ctrl+Shift+M、搜�
    and all(x in test_round13 for x in ("test_timeline_markers", "test_markers_persist_save_reload", "高潮开始", "关键转折"))
    and 'M / Shift+M / Ctrl+Shift+M' in read(JS / "dialogs.js"))
 ok("气泡文字换行严格遵守预览：按 line_limit 单行字数顺序填满，不再均衡借字或标点悬挂",
-   all(x in stage for x in ("按 line_limit 单行字数", "const hard = maxChars && line.chars.length >= maxChars;",
+   all(x in stage for x in ("MW.EchoText.lines", "const hard = maxChars && line.chars.length >= maxChars;",
                             "const over = maxW && line.width + c.w > maxW + 0.01;", "if (!manual && (hard || over) && line.chars.length) pushLine();"))
    and all(x not in stage for x in ("借字", "paragraphStart", "line.hang", "hangAllow"))
    and "test_bubble_wrap_respects_preview" in test_round13)
@@ -1378,9 +1378,9 @@ runtime_log_js = read(JS / "runtime-log.js")
 main_js = read(JS / "main.js")
 ok("预览播放防卡死：主循环异常保护/自动暂停/看门狗恢复，播放时自动拉起主循环",
    all(x in main_js for x in ("function schedulePreviewLoop()", "function startPreviewLoop()", "预览主循环异常（已保护继续运行）",
-                               "连续 3 次播放异常，已自动暂停", "预览播放时间超过 2 秒没有推进", "MW.__kickPreviewLoop",
-                               "MW.__resetPreviewClock", "schedulePreviewLoop();", "startPreviewLoop();"))
-   and all(x in core for x in ("MW.__resetPreviewClock?.(); MW.__kickPreviewLoop?.();", "MW.Log?.error('api'"))
+                               "连续 3 次播放异常，已自动暂停", "预览播放时间超过 2 秒没有推进", "MW.kickPreviewLoop",
+                               "MW.resetPreviewClock", "schedulePreviewLoop();", "startPreviewLoop();"))
+   and all(x in core for x in ("MW.resetPreviewClock?.(); MW.kickPreviewLoop?.();", "MW.Log?.error('api'"))
    and all(x in test_round16 for x in ("test_playback_survives_errors", "测试绘制异常", "连续 3 次播放异常")))
 
 ok("运行日志与导出日志：前端事件/异常落盘、服务端日志文件、运行日志弹窗、导出诊断日志并下载",
@@ -1405,8 +1405,9 @@ ok("定时 Tab 补全改用规范 duration（不再生成旧 hold=）+ 运行日
    all(x in rgl_editor_js for x in ("hasDuration", "keyOf", "snippet: ',duration='", "snippet: ',track='"))
    and "snippet: ',hold='" not in rgl_editor_js
    and all(x in read(JS / "command-zh.js") for x in ("parts.push('duration=' + v)", "parts.push('track=' + v)", "showText('时长', lang) + '=' + v"))
-   and all(x in dialogs for x in ('id="logCopy"', ">复制日志</button>", "async function copyText(text)", "navigator.clipboard",
-                                  "document.execCommand('copy')", "已复制当前窗口日志", "copyText,"))
+   and all(x in dialogs for x in ('id="logCopy"', ">复制日志</button>", "function copyText(text)", "MW.Shared.copyText",
+                                  "已复制当前窗口日志", "copyText,"))
+   and all(x in read(JS / "shared" / "utils.js") for x in ("const copyText =", "navigator.clipboard", "execCommand"))
    and all(x in test_round17 for x in ("test_at_duration_tab_and_compile", "test_runtime_log_copy_button",
                                        "test_stage_command_placeholders", "<at>:duration=59", "<定时>:时长=30",
                                        "复制日志按钮标记", "===== 本地服务日志 =====", "cmd.cut", "背景名"))
@@ -1874,7 +1875,8 @@ ok("第154轮：WASM 发布配置（opt-level=3 + fat LTO） / 并行预取 / �
    and "if(tree)mount();else if(S.mode==='pro')MW.Stage?.resize();" in _raw(JS / "workbench.js")
    and "editorRev" in _raw(JS / "editor.js")
    and "render({cached:true})" in _raw(JS / "timeline.js")
-   and "parseFragParts" in _raw(JS / "lens-pixels.js")
+   and "MODE_SNIPPETS" in _raw(JS / "lens-pixels.js")
+   and "MODE_SNIPPETS" in _raw(JS / "features" / "stage" / "lens-shaders.js")
    and "buildModeFragment" in _raw(JS / "lens-pixels.js"),
    "请检查第154轮 WASM、冷启动与着色器优化")
 

@@ -231,8 +231,7 @@
   }
   const hit=(beat,n)=>n>=beat.first&&(n-beat.first)%beat.every===0;
   const pickPool=(pool,seed)=>{
-    let h=2166136261;
-    for(const ch of String(seed)){h^=ch.codePointAt(0);h=Math.imul(h,16777619);}
+    let h=MW.Shared.fnv1a(seed,true);
     // FNV 之后再做雪崩混合，避免连续句号只取低位时总落到同一个音效。
     h^=h>>>16;h=Math.imul(h,0x7feb352d);h^=h>>>15;h=Math.imul(h,0x846ca68b);h^=h>>>16;
     return pool[(h>>>0)%pool.length];

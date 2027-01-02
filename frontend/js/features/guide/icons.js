@@ -2,8 +2,7 @@
 (function (MW) {
   'use strict';
 
-  const ESC_MAP = {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'};
-  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ESC_MAP[c]);
+  const esc = MW.Shared.esc;
 
   const ICONS = {
     /* ── 7 大卷图标（Solid 徽标风格，适配 20px 列表与 46px 页头） ── */

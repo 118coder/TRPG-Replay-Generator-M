@@ -1,7 +1,7 @@
 /* Layer: domain
  * Responsibility: Thin shell over the Rust rule kernel (`media.*` ops) for parsing/serializing echo-workshop media definition text; keeps the public names, UTF-16 offsets and a one-entry text cache.
  * Depends on: MW.Rules (WASM rule kernel).
- * Exposes: MW.MediaCodec = { MEDIA_DEFAULTS, mediaArgs, splitArgs, parseMediaText, groupMedia, ser, argRange, patchMediaText }.
+ * Exposes: MW.MediaCodec = { MEDIA_DEFAULTS, mediaArgs, splitArgs, parseMediaText, groupMedia, ser, argRange, patchMediaText, appendBackground }.
  */
 (function () {
   'use strict';
@@ -69,6 +69,27 @@
     return r.def ? r.text : null;
   }
 
+  function appendBackground(doc, src, wantedName) {
+    if (!doc) return null;
+    const defs = MEDIA_DEFAULTS.Background;
+    if (!defs) return null;
+    const media = parseMediaText(doc.media || '');
+    const existing = media.find((m) => m.args?.filepath === src);
+    if (existing?.name) return existing.name;
+    let name = wantedName || '新建背景';
+    while (media.some((m) => m.name === name)) name += '_new';
+    const body = defs.map(([k, v]) => {
+      const val = k === 'filepath' && src != null ? src : (Array.isArray(v) ? JSON.parse(JSON.stringify(v)) : v);
+      return k + '=' + ser(val);
+    }).join(',');
+    if (MW.mark) MW.mark('新建背景');
+    doc.media = String(doc.media || '').replace(/\s*$/, '') + '\n' + name + ' = Background(' + body + ')';
+    if (MW.S?.ui) MW.S.ui.dirty = true;
+    MW.compileNow?.();
+    MW.emit?.('doc');
+    return name;
+  }
+
   MW.MediaCodec = {
     MEDIA_DEFAULTS,
     mediaArgs,
@@ -78,5 +99,6 @@
     ser,
     argRange,
     patchMediaText,
+    appendBackground,
   };
 })();
