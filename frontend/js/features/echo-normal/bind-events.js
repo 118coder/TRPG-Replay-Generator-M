@@ -12,9 +12,9 @@
   function createBindEvents(ctx = {}) {
     const MW = ctx.MW || window.MW;
     const {
-      S, TYPE_META, MEDIA_DEFAULTS, EDITORS, NEW_BUTTONS, getRoot,
+      S, TYPE_META, MEDIA_DEFAULTS, EDITORS, NEW_BUTTONS, Folders, getRoot,
       openTab, openEpisode, openEpisodeMenu, syncLeftState, render,
-      mediaOf, diffsOf, closeTab, openTabMenu, act, batchCharacters,
+      mediaOf, shownMediaOf, diffsOf, closeTab, openTabMenu, act, batchCharacters,
       activeTab, doSwap, mediaPreviewActive, stopAllPlayback, previewSound,
       openCardMenu, bindDiffCards, bindVideo, INLINE_VALUE_ACT,
       startInlineValueEdit, editAction, copyText, setCharMedia, patchMedia,
@@ -124,14 +124,85 @@
           const t = activeTab();
           if (!t || t.kind !== 'media') return;
           e.preventDefault(); e.stopPropagation();
-          MW.showContext(e.clientX, e.clientY, [
+          const curFolder = Folders ? Folders.currentFolder(t.type) : null;
+          const items = [];
+          if (Folders) {
+            items.push({ label: '新建文件夹', icon: 'folder', action: () => void Folders.createFolder(t.type) });
+            items.push({ label: '智能整理文件夹…', icon: 'sparkle', action: () => act('smartFolders') });
+            if (curFolder) {
+              items.push({ label: '返回上一级', icon: 'chevron-left', action: () => Folders.closeFolder(t.type) });
+              items.push({ label: '重命名当前文件夹', icon: 'pencil-line', action: () => void Folders.renameFolder(t.type, curFolder.id) });
+              items.push({ label: '解散当前文件夹（保留立绘）', icon: 'boxes', action: () => void Folders.dissolveFolder(t.type, curFolder.id) });
+              items.push({ label: `删除当前文件夹（含 ${curFolder.items.length} 项引用）`, icon: 'trash', danger: true, action: () => void Folders.deleteFolder(t.type, curFolder.id) });
+            }
+            items.push({ sep: true });
+          }
+          items.push(
             { label: '按名称排序', icon: 'filter', action: () => act('sortByName') },
             { label: '按类型排序', icon: 'filter', action: () => act('sortByType') },
             { label: '按标签色排序', icon: 'filter', action: () => act('sortByLabel') },
             { sep: true },
             { label: '刷新媒体库', icon: 'refresh', action: () => act('reload') },
             { label: '新开媒体页签', icon: 'plus', action: () => act('newTab') },
-          ]);
+          );
+          MW.showContext(e.clientX, e.clientY, items);
+        };
+      });
+      root.querySelectorAll('[data-folder-back]').forEach((b) => {
+        b.onclick = () => Folders?.closeFolder(b.dataset.folderBack);
+      });
+      root.querySelectorAll('[data-folder-act]').forEach((b) => {
+        b.onclick = () => {
+          const t = activeTab();
+          if (!t || !Folders) return;
+          const fid = b.dataset.folderId;
+          const fa = b.dataset.folderAct;
+          if (fa === 'rename') void Folders.renameFolder(t.type, fid);
+          else if (fa === 'dissolve') void Folders.dissolveFolder(t.type, fid);
+          else if (fa === 'delete') void Folders.deleteFolder(t.type, fid);
+        };
+      });
+      root.querySelectorAll('[data-folder-card]').forEach((b) => {
+        const fid = b.dataset.folderCard;
+        const typeKey = b.dataset.folderType;
+        b.onclick = () => {
+          S.selFolder = fid;
+          S.sel = null;
+          S.multi = [];
+          render();
+        };
+        b.ondblclick = () => Folders?.openFolder(typeKey, fid);
+        b.oncontextmenu = (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          Folders?.openFolderMenu(e, typeKey, fid);
+        };
+        b.ondragover = (e) => {
+          if (!e.dataTransfer?.types?.includes('application/x-mw-en-media')) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = 'move';
+          b.classList.add('drop-over');
+        };
+        b.ondragleave = () => b.classList.remove('drop-over');
+        b.ondrop = (e) => {
+          b.classList.remove('drop-over');
+          const raw = e.dataTransfer?.getData('application/x-mw-en-media');
+          if (!raw || !Folders) return;
+          e.preventDefault();
+          e.stopPropagation();
+          let names = [];
+          try { names = JSON.parse(raw); } catch { return; }
+          if (Array.isArray(names) && names.length) Folders.moveToFolder(typeKey, names, fid);
+        };
+      });
+      root.querySelectorAll('[data-open-anim-picker]').forEach((b) => {
+        b.onclick = (e) => {
+          e.stopPropagation();
+          Folders?.openAnimPicker(b, {
+            charName: b.dataset.char || '',
+            diff: b.dataset.diff || 'default',
+            currentAnim: b.dataset.cur || 'NA',
+          });
         };
       });
       root.querySelectorAll('[data-close]').forEach((b) => {
@@ -140,9 +211,20 @@
       root.querySelectorAll('[data-card]').forEach((b) => {
         const i = Number(b.dataset.card);
         const t = activeTab();
+        const visibleList = () => (typeof shownMediaOf === 'function' ? shownMediaOf(t) : mediaOf(t));
+        b.ondragstart = (e) => {
+          const picked = visibleList()[i] || null;
+          if (!picked || !e.dataTransfer) return;
+          const names = (Array.isArray(S.multi) && S.multi.length > 1 && S.multi.includes(picked.name))
+            ? S.multi.slice()
+            : [picked.name];
+          e.dataTransfer.setData('application/x-mw-en-media', JSON.stringify(names));
+          e.dataTransfer.effectAllowed = 'move';
+        };
         b.onclick = (e) => {
-          const list = mediaOf(t);
+          const list = visibleList();
           const picked = list[i] || null;
+          S.selFolder = null;
           // 官方容器多选：Ctrl/⌘ 加减选，Shift 连选
           if ((e.ctrlKey || e.metaKey) && picked) {
             const ix = S.multi.indexOf(picked.name);
@@ -168,12 +250,19 @@
         // 双击媒体库卡片=预览试听/预览画面，不往剧本里插入任何行；再双击停止当前所有播放。
         b.ondblclick = () => {
           if (mediaPreviewActive()) { stopAllPlayback(); MW.toast('已停止所有播放', 'ok', 1400); return; }
-          const m = mediaOf(t)[i] || null;
+          const m = visibleList()[i] || null;
+          S.selFolder = null;
           S.sel = m; S.selDiff = null;
           if (m && (m.type === 'Audio' || m.type === 'BGM')) { render(); previewSound(); return; }
           render();
         };
-        b.oncontextmenu = (e) => { e.preventDefault(); S.sel = mediaOf(t)[i] || null; openCardMenu(e); };
+        b.oncontextmenu = (e) => {
+          e.preventDefault();
+          const m = visibleList()[i] || null;
+          S.selFolder = null;
+          S.sel = m;
+          openCardMenu(e);
+        };
       });
       bindDiffCards(root);
       bindVideo();

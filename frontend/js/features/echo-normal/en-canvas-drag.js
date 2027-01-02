@@ -11,7 +11,7 @@
 
   function createCanvasDrag(ctx = {}) {
     const MW = ctx.MW || window.MW;
-    const { st, S, canvasHTML, act, audioMagicFor, canvasTarget, closeTab, ipwBoxCorner, ipwBoxCornerPatch, ipwDots, ipwPatch, patchMedia, pickNewTab, positioned, render, vec, IPW_HELP } = ctx;
+    const { st, S, Folders, activeTab, canvasHTML, act, audioMagicFor, canvasTarget, closeTab, ipwBoxCorner, ipwBoxCornerPatch, ipwDots, ipwPatch, patchMedia, pickNewTab, positioned, render, vec, IPW_HELP } = ctx;
     // 画布拖拽状态：原 echo-normal.js 工厂级 let drag，拆分后仍需跨 handler 共享。
     let drag = null;
 
@@ -231,6 +231,41 @@
       if (m) items.push(menuItem('固定预览', 'fixPreview', { icon: 'eye', kbd: 'Ctrl+Alt+E' }));
       items.push(menuItem('解除固定预览', 'unfixPreview', { icon: 'eye-off', kbd: 'Ctrl+Alt+Q' }));
       items.push(menuItem('画布全屏', 'canvasFull', { icon: 'fullscreen', kbd: 'Tab' }));
+      if (m) {
+        const curTab = activeTab?.();
+        const typeKey = curTab && curTab.kind === 'media' ? curTab.type : '';
+        if (typeKey && Folders) {
+          const pickedNames = (Array.isArray(S.multi) && S.multi.length > 1 && S.multi.includes(m.name))
+            ? S.multi.slice()
+            : [m.name];
+          const baseName = Folders.folderBaseName(m.name);
+          const owner = pickedNames.length === 1 ? Folders.folderOf(typeKey, m.name) : null;
+          const groupLabel = pickedNames.length > 1
+            ? `将选中的 ${pickedNames.length} 项放入「${baseName}」文件夹`
+            : `放入「${baseName}」文件夹`;
+          items.push({ sep: true });
+          if (!owner || owner.name !== baseName) {
+            items.push({
+              label: groupLabel,
+              icon: 'folder',
+              action: () => Folders.groupIntoNamedFolder(typeKey, pickedNames, m.name),
+            });
+          }
+          items.push({
+            label: '移到文件夹',
+            icon: 'boxes',
+            children: Folders.moveSubmenuItems(typeKey, pickedNames),
+          });
+          if (owner) {
+            items.push({
+              label: `移出「${owner.name}」文件夹`,
+              icon: 'chevron-left',
+              action: () => Folders.removeFromFolder(typeKey, pickedNames),
+            });
+          }
+        }
+      }
+      items.push({ sep: true });
       if (m) items.push(menuItem('复制一份', 'dupMedia', { icon: 'copy' }));
       if (m) items.push(menuItem('删除', 'deleteMedia', { icon: 'trash', kbd: 'Delete', danger: true }));
       items.push(menuItem('去专业模式', 'pro', { icon: 'settings' }));

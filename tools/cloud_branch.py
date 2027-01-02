@@ -49,6 +49,7 @@ FILES += [
     'tools/check_revision_sources.py', 'tools/test_script_edit_rules.mjs', 'tools/test_media_edit_rules.mjs',
     'tools/js_style_check.py', 'tools/check_html_order.py',
     'tools/test_insert_anchor.mjs', 'tools/test_bubble_font.mjs',
+    'tools/test_media_folders.py',
 ]
 # 明确退役并需从远端基线树删除的旧文件（仅在 publish 时对 base_tree 中仍存在的项发 sha=null）
 REMOVED = {'frontend/js/dubbing.js', 'tools/test_round114_full_archive.py', 'tools/test_round115_archive_chunk.py',

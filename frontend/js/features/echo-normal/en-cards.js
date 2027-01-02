@@ -1,7 +1,7 @@
 /* Layer: feature (echonormal)
  * Responsibility: Center workspace tabs/toolbar/filters, media grid, rig studio launcher, sprite composite preview, and card HTML rendering.
  * Depends on: injected ctx from echo-normal.js controller.
- * Exposes: MW.Features.EchoNormal.createCardsView(ctx) -> { centerHTML, toolbarHTML, filterOptions, mediaOf, openRigStudio, openLive2D, openSpine, mediaBody, displayImage, isImagePath, groupedPreviewPath, spriteCompositeHTML, cardKindLabel, cardKindTag, cardHTML }.
+ * Exposes: MW.Features.EchoNormal.createCardsView(ctx) -> { centerHTML, toolbarHTML, filterOptions, mediaOf, shownMediaOf, openRigStudio, openLive2D, openSpine, mediaBody, displayImage, isImagePath, groupedPreviewPath, spriteCompositeHTML, cardKindLabel, cardKindTag, cardHTML }.
  */
 (function () {
   'use strict';
@@ -12,7 +12,7 @@
   function createCardsView(ctx = {}) {
     const MW = ctx.MW || window.MW;
     const {
-      ECHO_BG_SOLID, ECHO_EMPTY_KEYS, EDITORS, MediaCodec, S, TYPE_META, esc, icon,
+      ECHO_BG_SOLID, ECHO_EMPTY_KEYS, EDITORS, Folders, MediaCodec, S, TYPE_META, esc, icon,
       parseMediaText, render, syncMedia, tabIcon, tabTitle,
       charBody, charTableLines, charsRows, diffsOf, ensureCharHead, portraitOf, videoBody,
     } = ctx;
@@ -47,6 +47,7 @@
           <option value="">全部</option>
           ${opts.map((o) => `<option value="${esc(o.value)}" ${cur === o.value ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}
         </select>` : ''}
+        ${t.kind === 'media' && t.type !== 'Video' ? `<button type="button" class="en-smart-btn" data-act="smartFolders" title="根据名称算法自动匹配并整理未分组素材到文件夹">${icon('sparkle')}<span>智能整理</span></button>` : ''}
         <span class="en-count">${count}</span>
       </div>`;
     }
@@ -74,6 +75,12 @@
       if (q) list = list.filter((m) => String(m.name).toLowerCase().includes(q));
       if (S.filter && filterOptions(t).some((o) => o.value === S.filter)) list = list.filter((m) => m.type === S.filter);
       return list;
+    }
+
+    function shownMediaOf(t) {
+      const list = mediaOf(t);
+      if (!t || t.kind !== 'media' || !Folders) return list;
+      return Folders.viewEntries(t.type, list).items;
     }
 
     function openRigStudio(kind, editing) {
@@ -130,11 +137,28 @@
 
     function mediaBody(t) {
       const list = mediaOf(t);
+      const view = Folders
+        ? Folders.viewEntries(t.type, list)
+        : { folder: null, folders: [], items: list, searching: false, ownerByName: new Map() };
       const ed = EDITORS.find((e) => e.key === t.type) || { label: t.type };
       const qText = (S.q || '').trim();
       const hasTypeFilter = !!(S.filter && filterOptions(t).some((o) => o.value === S.filter));
       const filtering = !!(qText || hasTypeFilter);
-      const emptyEl = filtering
+      const folderCards = view.folders.map((f) => Folders.folderCardHTML(f, t.type)).join('');
+      const itemCards = view.items.map((m, i) => {
+        const owner = view.searching ? view.ownerByName.get(m.name) : null;
+        return cardHTML(m, i, t, owner);
+      }).join('');
+      const emptyEl = view.folder
+        ? (MW.UIState
+            ? MW.UIState.emptyHTML({
+                icon: 'folder',
+                title: '文件夹是空的',
+                hint: '右键其他立绘选择「移到文件夹」或直接拖入这个文件夹。',
+                className: 'en-empty',
+              })
+            : '<div class="en-empty">文件夹是空的</div>')
+        : filtering
         ? (MW.UIState
             ? MW.UIState.emptyHTML({
                 icon: 'search',
@@ -145,10 +169,15 @@
               })
             : '<div class="en-empty">没有匹配的素材</div>')
         : (MW.UIState ? MW.UIState.emptyHTML({ icon: 'library-big', title: '这个分类下没有材料', hint: '可以在左侧切换分类，或导入新的素材。', className: 'en-empty' }) : '<div class="en-empty">这个分类下没有材料</div>');
-      return `${toolbarHTML(t, list.length, '搜索' + ed.label + '名…')}
+      const crumb = view.folder ? Folders.folderCrumbHTML(t.type, view.folder) : '';
+      const countText = view.folder
+        ? view.items.length
+        : (view.folders.length ? `${view.folders.length} 文件夹 · ${list.length}` : list.length);
+      return `${toolbarHTML(t, countText, '搜索' + ed.label + '名…')}
+        ${crumb}
         <div class="en-grid-wrap">
           <div class="en-grid">
-            ${list.length ? list.map((m, i) => cardHTML(m, i, t)).join('') : emptyEl}
+            ${(folderCards || itemCards) ? (folderCards + itemCards) : emptyEl}
           </div>
         </div>`;
     }
@@ -209,7 +238,7 @@
       return `<small class="en-card-type" data-card-kind="${esc(type || '')}" title="素材类型：${esc(label)}">${esc(label)}</small>`;
     }
 
-    function cardHTML(m, i, t) {
+    function cardHTML(m, i, t, ownerFolder = null) {
       const meta = TYPE_META[m.type] || { label: m.type, color: '#d4529c', icon: 'layers' };
       const source = m.args.filepath || m.args.image || '';
       const path = displayImage(source);
@@ -243,14 +272,15 @@
       const lbl = MW.EchoLabels?.resolve ? MW.EchoLabels.resolve(m.args?.label_color) : null;
       const headAttr = lbl ? ` data-label-color="${esc(lbl.key)}" style="background:${lbl.hex};color:${lbl.ink}" title="标色：${esc(lbl.zh)}（${esc(lbl.key)}）"` : '';
       const dot = lbl ? '' : `<span class="en-card-kind" style="--kind:${meta.color}"></span>`;
-      return `<button class="en-card ${sel}" data-card="${i}" aria-pressed="${!!sel}" title="${esc(m.name)}">
+      const folderBadge = ownerFolder ? `<span class="en-card-folder" title="所在文件夹：${esc(ownerFolder.name)}">${icon('folder')}${esc(ownerFolder.name)}</span>` : '';
+      return `<button class="en-card ${sel}" data-card="${i}" data-media-name="${esc(m.name)}" draggable="true" aria-pressed="${!!sel}" title="${esc(m.name)}">
         <div class="head en-card-head"${headAttr}>${dot}<span class="en-card-title">${esc(m.name)}</span>${cardKindTag(m.type, source)}</div>
-        <div class="body">${body}</div>
+        <div class="body">${body}${folderBadge}</div>
       </button>`;
     }
 
 
-    return { centerHTML, toolbarHTML, filterOptions, mediaOf, openRigStudio, openLive2D, openSpine, mediaBody, displayImage, isImagePath, groupedPreviewPath, spriteCompositeHTML, cardKindLabel, cardKindTag, cardHTML };
+    return { centerHTML, toolbarHTML, filterOptions, mediaOf, shownMediaOf, openRigStudio, openLive2D, openSpine, mediaBody, displayImage, isImagePath, groupedPreviewPath, spriteCompositeHTML, cardKindLabel, cardKindTag, cardHTML };
   }
 
   MW.Features.EchoNormal.createCardsView = createCardsView;

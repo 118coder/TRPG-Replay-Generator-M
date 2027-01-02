@@ -1991,7 +1991,7 @@ dependencies = [
 
 [[package]]
 name = "moworkshop-app"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "flate2",
  "hex",
@@ -2009,7 +2009,7 @@ dependencies = [
 
 [[package]]
 name = "moworkshop-kernel"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "regex",
  "serde",
@@ -2019,7 +2019,7 @@ dependencies = [
 
 [[package]]
 name = "moworkshop-server"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "base64 0.22.1",
  "flate2",

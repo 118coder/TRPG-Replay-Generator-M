@@ -19,6 +19,7 @@
     const setCharCell = (...args) => { if (typeof ctx.setCharCell === 'function') return ctx.setCharCell(...args); };
     const audioMagicFor = (...args) => (typeof ctx.audioMagicFor === 'function' ? ctx.audioMagicFor(...args) : { mode: 'none', fx: '机器人' });
     const renameMedia = (...args) => { if (typeof ctx.renameMedia === 'function') return ctx.renameMedia(...args); };
+    const animSelectOptionsHTML = (...args) => (typeof ctx.animSelectOptionsHTML === 'function' ? ctx.animSelectOptionsHTML(...args) : null);
     const charsRows = (...args) => (typeof ctx.charsRows === 'function' ? ctx.charsRows(...args) : []);
     const diffsOf = (...args) => (typeof ctx.diffsOf === 'function' ? ctx.diffsOf(...args) : []);
     const portraitOf = (...args) => (typeof ctx.portraitOf === 'function' ? ctx.portraitOf(...args) : '');
@@ -416,7 +417,14 @@
     const r = charsRows().find((x) => x.Name === name && (x.Subtype || 'default') === d) || {};
     const p = portraitOf(name, d);
     const m = animMediaOf(name, d);
-    const animOptions = [{ v: 'NA', t: '（无）' }].concat(S.media.filter((x) => x.type === 'Animation' || x.type === 'Sprite').map((x) => ({ v: x.name, t: x.name })));
+    const animMediaList = S.media.filter((x) => x.type === 'Animation' || x.type === 'Sprite');
+    const curAnim = r.Animation || 'NA';
+    const animOptsHTML = animSelectOptionsHTML(name, curAnim, animMediaList)
+      || [{ v: 'NA', t: '（无）' }].concat(animMediaList.map((x) => ({ v: x.name, t: x.name })))
+        .map((o) => `<option value="${esc(o.v)}" ${String(o.v) === curAnim ? 'selected' : ''}>${esc(o.t)}</option>`).join('');
+    const animRowHTML = `<div class="en-row en-row-picker"><label>立绘</label>
+      <select class="en-select" data-set="Animation" data-kind="charmedia" title="按文件夹分组选择立绘（当前角色同名文件夹自动置顶）">${animOptsHTML}</select>
+      <button type="button" class="mini" data-open-anim-picker data-char="${esc(name)}" data-diff="${esc(d)}" data-cur="${esc(curAnim)}" title="打开文件夹折叠与缩略图立绘选择器">选择</button></div>`;
     const bubbleOptions = [{ v: 'NA', t: '（无）' }];
     S.media.filter((x) => ['Bubble', 'Balloon', 'DynamicBubble'].includes(x.type))
       .forEach((x) => bubbleOptions.push({ v: x.name, t: x.name }));
@@ -440,7 +448,7 @@
       row('差分', d, [d === 'default' ? '<button class="mini" disabled title="default 是初始立绘，不能重命名">重命名</button>' : btn('重命名', 'renameDiff'), btn('切换', 'pickDiff')]),
     ])}
     ${group('媒体', [
-      selectRow('立绘', 'Animation', r.Animation || 'NA', animOptions, 'charmedia'),
+      animRowHTML,
       selectRow('气泡', 'Bubble', currentBubble, bubbleOptions, 'charmedia'),
     ])}
     ${group('语音', [

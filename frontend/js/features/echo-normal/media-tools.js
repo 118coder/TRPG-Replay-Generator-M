@@ -25,6 +25,7 @@
     const activeTab = (...args) => (typeof ctx.activeTab === 'function' ? ctx.activeTab(...args) : null);
     const patchMedia = (...args) => { if (typeof ctx.patchMedia === 'function') return ctx.patchMedia(...args); };
     const refreshVideoList = (...args) => { if (typeof ctx.refreshVideoList === 'function') return ctx.refreshVideoList(...args); };
+    const renameFolderMember = (...args) => { if (typeof ctx.renameFolderMember === 'function') return ctx.renameFolderMember(...args); };
     const rootEl = () => (typeof ctx.getRoot === 'function' ? ctx.getRoot() : null);
   /** 官方 NewElementCommand 右键：从文件批量新增 */
   function batchAdd(type) {
@@ -278,6 +279,7 @@
       if (S.sel && S.sel.name === oldName) S.sel = { ...S.sel, name: newName };
       if (Array.isArray(S.multi)) S.multi = S.multi.map((n) => (n === oldName ? newName : n));
       if (Array.isArray(S.fixed)) S.fixed = S.fixed.map((n) => (n === oldName ? newName : n));
+      renameFolderMember(oldName, newName);
     };
     const mode = MW.Preferences?.current?.renameBroadcast || 'ask';
     const doBroadcast = mode === 'yes' || (mode === 'ask' && await MW.native.confirm(`是否将「${oldName}」→「${newName}」同步广播替换剧本、角色表和引用？\n选「取消」则仅更改媒体定义自身名称。`, '重命名广播'));

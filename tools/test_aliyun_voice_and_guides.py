@@ -72,14 +72,18 @@ def main():
 
                 # ---------------- A. 更新公告 ----------------
                 data = page.evaluate("async()=>await (await fetch('guide/zh-CN/changelog.json')).json()")
-                assert data['versions'][0]['version'] == 'v0.2.1'
+                assert data['versions'][0]['version'] == 'v0.2.2'
                 total_entries = sum(len(v['entries']) for v in data['versions'])
-                assert total_entries == 114, f'公告总篇数应为 114，实际 {total_entries}'
-                shorts = [e['shortTitle'] for e in data['versions'][0]['entries']]
+                assert total_entries == 125, f'公告总篇数应为 125，实际 {total_entries}'
+                v022_shorts = [e['shortTitle'] for e in data['versions'][0]['entries']]
+                for kw in ('虚拟文件夹', '智能文件夹', '分类归档', 'AppKit', '等宽网格', '下沉 Rust', 'AI编码与架构规范'):
+                    assert any(kw in s for s in v022_shorts), f'缺少 v0.2.2 公告：{kw}'
+                v021 = next(v for v in data['versions'] if v['version'] == 'v0.2.1')
+                shorts = [e['shortTitle'] for e in v021['entries']]
                 for kw in ('录制关键帧', '阿里云云端语音', '卡片支持 Tab 快捷菜单', '秒切', '问题角标', '手册新增', '语音接口'):
                     assert any(kw in s for s in shorts), f'缺少公告：{kw}'
 
-                rec_idx = next(i for i, e in enumerate(data['versions'][0]['entries']) if '录制关键帧' in e['shortTitle'])
+                rec_idx = next(i for i, e in enumerate(v021['entries']) if '录制关键帧' in e['shortTitle'])
                 page.evaluate(f"()=>MW.Features.Changelog.open('v0.2.1:{rec_idx}')")
                 page.wait_for_selector('#changelogView .cl-article, #changelogView article, #changelogView')
                 page.wait_for_function('''()=>{
