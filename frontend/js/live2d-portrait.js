@@ -5,19 +5,10 @@
 ((MW)=>{
   'use strict';
   const enc=new TextEncoder(),dec=new TextDecoder(),limit=64*1024*1024;
-  const keyOf=s=>String(s||'').replace(/\\/g,'/').split('/').pop().toLowerCase();
+  const {keyOf,normalPath,pathOf,directory,imageFile,imgStem}=MW.Shared.RigPack;
   const is=path=>!!path&&/mwl2d_[a-f0-9]{12}_\d+_.*\.png$/i.test(path);
   const marker=path=>keyOf(path).match(/mwl2d_([a-f0-9]{12})_(\d+)_/);
   const fail=msg=>{throw Error(msg);};
-  const normalPath=value=>{
-    const parts=[];for(const p of String(value||'').replace(/\\/g,'/').split('/')){
-      if(!p||p==='.')continue;if(p==='..')parts.pop();else parts.push(p);
-    }return parts.join('/');
-  };
-  const pathOf=f=>normalPath(f.webkitRelativePath||f.name);
-  const directory=path=>path.slice(0,path.lastIndexOf('/')+1);
-  const imageFile=f=>/\.(png|jpe?g|webp)$/i.test(f.name);
-  const imgStem=s=>keyOf(s).replace(/\.(png|jpe?g|webp)$/i,'');
   const model3File=f=>/\.model3\.json$/i.test(f.name);
   const moc3File=f=>/\.moc3$/i.test(f.name);
   const motion3File=f=>/\.motion3\.json$/i.test(f.name);
@@ -47,19 +38,7 @@
 
   /* ---------- Source selection & inspection ---------- */
   function selectSource(files,test,wanted,kind,allowFuzzy=false,singleFallback=false){
-    wanted=normalPath(wanted);
-    const all=files.filter(test),exact=all.filter(f=>pathOf(f)===wanted);
-    if(exact.length===1)return exact[0];
-    const lower=all.filter(f=>pathOf(f).toLowerCase()===wanted.toLowerCase());
-    if(lower.length===1)return lower[0];
-    const base=all.filter(f=>keyOf(f.name)===keyOf(wanted));
-    if(base.length===1)return base[0];
-    if(allowFuzzy&&!base.length){
-      const ws=imgStem(wanted),same=all.filter(f=>imgStem(f.name)===ws);
-      if(same.length===1)return same[0];
-      if(singleFallback&&all.length===1)return all[0];
-    }
-    fail(base.length||exact.length>1?`${kind}重名，请选择完整文件夹以保留子目录`:`缺少${kind} ${wanted}`);
+    return MW.Shared.RigPack.selectSource(files,test,wanted,kind,{allowFuzzy,singleFallback,fail});
   }
   async function inspect(files){
     const models=[],mocs=[];

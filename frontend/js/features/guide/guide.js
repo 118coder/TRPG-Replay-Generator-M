@@ -7,8 +7,8 @@
   const runtime=()=>MW.GuideLessons||[];
   const runtimeById=id=>runtime().find(l=>l.id===id);
   const fmt=(s,vars={})=>String(s||'').replace(/\{(\w+)\}/g,(m,k)=>k in vars?String(vars[k]):m);
-  function finished(){try{const ids=JSON.parse(localStorage.getItem(seen));return new Set(Array.isArray(ids)?ids:[]);}catch{return new Set();}}
-  function remember(id){const ids=finished();ids.add(id);try{localStorage.setItem(seen,JSON.stringify([...ids]));}catch{}}
+  function finished(){const ids=MW.Shared.readJSON(seen,[]);return new Set(Array.isArray(ids)?ids:[]);}
+  function remember(id){const ids=finished();ids.add(id);MW.Shared.writeJSON(seen,[...ids]);}
   const abs=rel=>new URL('guide/'+String(rel||'').replace(/^\/+/,''),document.baseURI).href;
   async function getText(rel){const r=await fetch(abs(rel),{cache:'no-cache'});if(!r.ok)throw Error(r.status+' · '+rel);return r.text();}
   async function getJson(rel){const r=await fetch(abs(rel),{cache:'no-cache'});if(!r.ok)throw Error(r.status+' · '+rel);return r.json();}
@@ -194,9 +194,10 @@
     if(lbStage)lbStage.addEventListener('click',e=>{if(e.target===lbStage)closeLb();},opts);
     let termPop=null,popBtn=null,popPinned=false,hideTimer=0,searchResults=[],activeResult=-1,tocList=[],tocActive='',tocTick=0;
     // 左右两栏（完整目录 / 标题目录）都能折叠，沉浸式阅读；状态记在本机，需要时从顶栏按钮再打开。
-    let panels={};try{panels=JSON.parse(localStorage.getItem('mw.guidePanels')||'{}')||{};}catch{}
+    const rawPanels=MW.Shared.readJSON('mw.guidePanels',{});
+    let panels=rawPanels&&typeof rawPanels==='object'?rawPanels:{};
     const panelOpen=k=>panels[k]!==false;
-    const savePanels=()=>{try{localStorage.setItem('mw.guidePanels',JSON.stringify(panels));}catch{}};
+    const savePanels=()=>{MW.Shared.writeJSON('mw.guidePanels',panels);};
     // 窗口变窄时侧栏自动收起为抽屉：不挤压正文，顶栏按钮仍可临时打开；宽屏仍按用户偏好记忆。
     const mqNarrow=window.matchMedia('(max-width:1180px)'),mqSmall=window.matchMedia('(max-width:850px)');
     let hasToc=false,mini={side:false,toc:false};
@@ -381,17 +382,13 @@
       const swatchBtn=e.target.closest('[data-guide-copy-text]');if(swatchBtn){
         e.preventDefault();e.stopPropagation();
         const val=swatchBtn.dataset.guideCopyText||'';
-        const done=()=>{swatchBtn.classList.add('is-copied');MW.toast?.(`已复制色值 ${val}`,'ok',1200);setTimeout(()=>swatchBtn.classList.remove('is-copied'),1200);};
-        if(navigator.clipboard?.writeText)navigator.clipboard.writeText(val).then(done).catch(()=>{});
-        else{const ta=document.createElement('textarea');ta.value=val;ta.style.position='fixed';ta.style.opacity='0';document.body.append(ta);ta.select();try{document.execCommand('copy');done();}catch{}ta.remove();}
+        MW.Shared.copyText(val).then(ok=>{if(ok){swatchBtn.classList.add('is-copied');MW.toast?.(`已复制色值 ${val}`,'ok',1200);setTimeout(()=>swatchBtn.classList.remove('is-copied'),1200);}});
         return;
       }
       const copyBtn=e.target.closest('[data-guide-copy]');if(copyBtn){
         e.preventDefault();e.stopPropagation();
         const code=copyBtn.closest('.mg-code-box')?.querySelector('pre code')?.textContent||'';
-        const done=()=>{copyBtn.innerHTML=`${ico('check',12)}<span>${esc(t.copiedCode||'已复制')}</span>`;copyBtn.classList.add('is-copied');setTimeout(()=>{copyBtn.innerHTML=`${ico('copy',12)}<span>${esc(t.copyCode||'复制')}</span>`;copyBtn.classList.remove('is-copied');},1400);};
-        if(navigator.clipboard?.writeText)navigator.clipboard.writeText(code).then(done).catch(()=>{});
-        else{const ta=document.createElement('textarea');ta.value=code;ta.style.position='fixed';ta.style.opacity='0';document.body.append(ta);ta.select();try{document.execCommand('copy');done();}catch{}ta.remove();}
+        MW.Shared.copyText(code).then(ok=>{if(ok){copyBtn.innerHTML=`${ico('check',12)}<span>${esc(t.copiedCode||'已复制')}</span>`;copyBtn.classList.add('is-copied');setTimeout(()=>{copyBtn.innerHTML=`${ico('copy',12)}<span>${esc(t.copyCode||'复制')}</span>`;copyBtn.classList.remove('is-copied');},1400);}});
         return;
       }
       if(e.target.closest('.mg-term-close')){hidePop();return;}

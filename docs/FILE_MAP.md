@@ -1271,3 +1271,28 @@
 | `frontend/js/domain/media-codec.js`、`features/library/library-files.js`、`features/editor/rgl-completion.js`、`features/stage/{stage-interaction,stage-sound-tts}.js`、`film-color.js`、`features/timeline/{show-syntax,track-state}.js`、`features/perf/mini-timeline.js`、`features/dialogs/project-extra.js`、`scene-engine.js` | 全面复用已暴露的 Rust op：`media.parseDefs`/`media.patchArg`（删除 `media-codec.js` 残留 `splitTop`/`parseVal`）、`chars.parse`、`film.unpack`、`show.quoteVal`/`show.parseInternal`、`cut.pack` 与 `MW.EchoOrder.DEFAULT_ZORDER` |
 | `frontend/js/{core,edit-workspace,echo-normal,stage,optics,containers,composer,panels,ui-audit,dev-live,smart-project,rgl-editor,command-zh,frame-layout,ui-gallery}.js`、`features/echo-normal/*`、`features/composer/{color-lab,lut-gallery}.js`、`features/guide/guide.js`、`features/timeline/timeline-polish.js`、`features/perf/preset-store.js`、`domain/{command-languages,sound-magic,system-panels}.js`、`shared/script-card.js` | 修复全仓排查出的真实 bug（中文角色名 `\b`、`MW.pushUndo`、`pickIconFiles` 切片偏移、`insertWait`、`data-video-path`、双转义、`rackExtra:missing`、`applySfx`、`MW.ensureOv`、`ui-audit` 去重键、`timeline-polish` 帧/秒与暂停卷屏、`stage.js` 漏传 `seeded` 与重复键、重复 `cine.vhs`、`LEX` 重复键、`unescape/escape`），统一 `MW.esc || MW.Shared.esc` 安全回退与「」引号，去重 `openLive2D/openSpine` 并消除 `MW._norm*` 泄漏 |
 | `tools/js_style_check.py` | 增强门禁：新增禁止非 `null`/`undefined` 宽松相等 `==`/`!=` 与疑似恒等 `esc`/`safe` 回退检查 |
+
+## 逻辑下沉 Rust 固化六期（2027-01-02）
+
+| 位置 | 职责与验证 |
+|---|---|
+| `crates/kernel/src/snippets.rs`、`rules.rs` | 新增 `snippets.context` / `snippets.menu` 并纳入 `revision()` 闭包（122 文件）；`frontend/js/features/editor/rgl-context.js` 保留 MW 扩展后委托官方 30 个上下文分支 |
+| `crates/kernel/src/features/timeline/plan.rs`、`timeline.rs` | 新增 `station.constants` / `parseMark` / `formatMark` / `solve`；`frontend/js/char-stage.js` 收口为薄壳（`STATION` 改为惰性 getter） |
+| `crates/kernel/src/features/syntax/modifiers.rs`、`syntax.rs` | 新增 `soundBox.parse` / `updateDelay` / `remove` / `append`（UTF-16 偏移）；`timeline.js` 与 `features/timeline/library-drop.js` 统一复用 |
+| `frontend/js/shared/utils.js` | 扩充零业务纯工具：`fmtSize`、`normPath`、`bytesToB64`、`b64ToBytes`、`readJSON`、`writeJSON`；消除 `echo-order/recovery/stage-pro/ui-state/updater/sound-chips/changelog/film-color/preset-store/dialogs` 重复实现，共享 `MW.Features.Composer.LABEL_COLORS` |
+| `tools/cloud_branch.py` | 先按 `--only` 过滤再读字节，避免未选中的本地 `moworkshop-rules.wasm` 阻断发布 |
+| `frontend/js/{dialogs,containers,timeline}.js`、`tools/test_kernel_rules.mjs` | 移除开发机硬编码路径与死分支/冗余三元；新增 `snippets.*`/`station.*`/`soundBox.*` 单测与原生↔WASM 双端比对 |
+
+## 架构治理与收口七期（2027-01-02）
+
+| 位置 | 职责与验证 |
+|---|---|
+| `frontend/js/features/stage/stage-sound.js`（新增）、`stage-type.js`（新增）、`stage.js` | 抽离 395 行 `Sound` 音频引擎（内置 `setSoloGroups()`）与 265 行字体/度量/富文本排版管线（`createStageType`），`index.html`/`movie.html` 均已登记，`stage.js` 降至约 2132 行 |
+| `frontend/js/features/echo-normal/edit-actions.js`（新增）、`echo-normal.js` | 抽离 `editAction` 与 `typeHelp`（约 280 行）至 `createEditActions`，`echo-normal.js` 降至约 2695 行 |
+| `frontend/js/features/composer/composer-pages.js`（新增）、`composer.js`、`battle-widget-editor.js`、`domain/media-codec.js` | 抽离首页/模板总览/新建合成（约 195 行）至 `createComposerPages`；移除 7 处无意义 `MW.Features?.Composer?.create*` 双份兜底；新增 `MW.MediaCodec.appendBackground` 解除 `battle-widget-editor.js` 对 `EchoNormal.createMediaOps` 的跨界依赖 |
+| `frontend/js/shared/rig-pack.js`、`shared/rig-studio.js`（新增） | 统一 Spine/Live2D 的 PNG CRC32 区块编解码、路径辅助与 `selectSource`（`spine-portrait.js`、`live2d-portrait.js`、`features/live2d/pack.js`），以及弹窗公共工具 `cleanName`/`isValidRigName`/`bindDropZone`/`previewLoop`/`bindPlayerControls`/`uploadRigBatch`（`spine-studio.js`/`live2d-studio.js`） |
+| `frontend/js/features/stage/lens-shaders.js`、`lens-pixels.js` | 将 60 个 WebGL2 着色器模式重构为键值化 `MODE_GROUPS` / `MODE_SNIPPETS`（`FRAGMENT` 字节级完全一致），删除 `lens-pixels.js` 脆弱的空白字符串切片 `parseFragParts` |
+| `frontend/js/timeline.js`、`features/timeline/{timeline-polish,sound-tools}.js` | `MW.Timeline` 新增 `invalidateLanes()` 与 `timeline-rendered` 事件，`showTip` 直接标记模式类名；恢复供 `clip-sections.js`/`sound-tools.js`/`voice-studio.js` 复用的 `changeSoundBox`；`timeline-polish.js` 移除全部猴子补丁、全局 `MutationObserver`、`setInterval(1500)` 及死代码 |
+| `frontend/js/shared/utils.js`、`core.js`、`main.js`、`atelier.js`、`project-home.js`、`composer.js`、`dialogs.js`、`echo-normal.js`、`domain/sound-magic.js`、`features/{guide,perf,composer,library,timeline}/*` | 扩充 `fnv1a(text, codePoints)` 与 `copyText`；新增 `MW.bumpSeq()` 收口 `S._seq++`、将 `MW.__kickPreviewLoop`/`__resetPreviewClock` 转为公开 `MW.kickPreviewLoop`/`MW.resetPreviewClock`；收敛全部 12 处 `JSON.parse(localStorage.getItem)` 与多处 `esc`/`clamp`/`normPath`/`fnv1a`/`copyText` 重复实现 |
+| `frontend/index.html`、`tools/check_html_order.py`（新增）、`tools/check.py`、`tools/cloud_branch.py` | 对齐 `index.html` 与 `movie.html` 全部 69 个共享脚本加载顺序（0 差异）；接入 `check.py` 与 `cloud_branch.py` 清单，并增加全量发布时远端基线 `compare/{local}...{remote}` 三方差异告警 |
+| `frontend/js/ui-audit.js`、`tools/contract_review.py`、`tools/test_coordinate_contract.mjs` | 将 `?probe=` 的 `eval` 限定为本机回环地址；同步契约 51（`MW.Shared.copyText`）、预览循环公开 API、气泡换行与第 154 轮（`MODE_SNIPPETS`）及 `stage-sound.js` 断言；`test_coordinate_contract.mjs` 加载 `shared/utils.js` |

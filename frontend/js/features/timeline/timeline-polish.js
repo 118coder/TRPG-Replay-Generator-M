@@ -19,8 +19,7 @@
   MW.Features = MW.Features || {};
 
   const LANE_H_KEY = 'mw.tlLaneHeight';
-  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-  const esc = (s) => MW.esc(String(s ?? ''));
+  const clamp = MW.Shared.clamp;
   let laneH = 34;
   try { const v = Number(localStorage.getItem(LANE_H_KEY)); if ([24, 34, 46].includes(v)) laneH = v; } catch (_) {}
   if (typeof window === 'undefined') return;
@@ -56,65 +55,7 @@
     });
   }
 
-  /* ==================== 2. 片段缩略图与窄片段热区 ==================== */
-  const thumbCache = new Map(); // url -> { img, ready }
-  function cachedImg(url) {
-    if (!url) return null;
-    let rec = thumbCache.get(url);
-    if (!rec) {
-      const img = new Image();
-      img.crossOrigin = 'anonymous';
-      rec = { img, ready: false };
-      img.onload = () => { rec.ready = true; paintThumbs(); };
-      img.src = url;
-      thumbCache.set(url, rec);
-      if (thumbCache.size > 80) thumbCache.delete(thumbCache.keys().next().value);
-    }
-    return rec.ready ? rec.img : null;
-  }
-
-  // 只对真实存在的图片路径/URL 生成缩略图地址：
-  // assetURL 对不带扩展名的逻辑键会兜底拼 assets/portraits/<key>.png（内置立绘或 bg_* 程序化背景常不存在 → 404）。
-  function realImageUrl(key) {
-    if (!key) return '';
-    const k = String(key).trim().replace(/^char:/i, '');
-    if (!k || MW.isBuiltinMedia?.(k)) return '';
-    const isReal = /^(https?:|data:|blob:)/i.test(k) || /^[A-Za-z]:[\\/]/.test(k)
-      || k.startsWith('/') || k.startsWith('@/') || /^\.[\\/]/.test(k)
-      || /\.(png|jpe?g|webp|gif)$/i.test(k);
-    if (!isReal) return '';
-    // 若传入的是 assets/portraits/xxx.png 这类相对站点路径，先确认文件在站点内存在（避免 404 噪音）
-    const u = MW.assetURL(k) || '';
-    return /^https?:\/\/.*\/api\/asset\?|^\/api\/asset\?|^https?:\/\//i.test(u) || u.startsWith('data:') || u.startsWith('blob:') ? u : '';
-  }
-
-  // 判断片段对应的背景/立绘图片 URL（只取真实磁盘图片，不为程序化背景猜文件名）
-  function previewUrlForClip(el) {
-    const line = Number(el.dataset.line) || 0;
-    if (!line || !MW.assetURL) return '';
-    const lane = el.closest('[data-lane]')?.dataset.lane || '';
-    if (lane === 'bg' || el.classList.contains('bg')) {
-      const key = el.dataset.bgKey || el.title.split(' · ')[0] || el.querySelector('.cl-label')?.textContent?.trim();
-      return realImageUrl(key);
-    }
-    const seg = MW.segmentOfLine?.(line);
-    if (!seg) return '';
-    if (lane === 'main' || lane === '') {
-      const bg = seg.scene?.background;
-      const bkey = typeof bg === 'string' ? bg : (bg && (bg.path || bg.src || bg.key || bg.name) || '');
-      const u = realImageUrl(bkey);
-      if (u) return u;
-      const sp = seg.scene?.sprites?.filter((s) => !s.persistent)?.slice(-1)[0];
-      return sp ? realImageUrl(sp.portrait || sp.src || sp.path) : '';
-    }
-    if (/layer:Am/.test(lane)) {
-      const sprites = seg.scene?.sprites || [];
-      const sp = sprites.find((s) => (s.persistent ? 'persistent-image' : ('Am' + ((Number(s.slot) || 0) + 1))) === lane.slice(6)) || sprites[0];
-      return sp ? realImageUrl(sp.portrait || sp.src || sp.path) : '';
-    }
-    return '';
-  }
-
+  /* ==================== 2. 片段立绘头像角标与窄片段热区 ==================== */
   let thumbRaf = 0;
   function scheduleThumbPaint() {
     if (thumbRaf) return;
@@ -175,13 +116,6 @@
 
   /* ==================== 3. 轨道独奏 Solo（会话级试听过滤） ==================== */
   const soloLanes = new Set(); // 例如 'voice' / 'sfx' / 'music'
-  function laneAudioGroup(laneId) {
-    if (!laneId) return '';
-    if (laneId === 'voice' || laneId.startsWith('voice')) return 'voice';
-    if (laneId === 'sfx' || laneId === 'audio') return 'sfx';
-    if (laneId === 'music' || laneId.startsWith('global.music')) return 'music';
-    return '';
-  }
   function injectSoloButtons() {
     if (MW.S.mode !== 'pro') return;
     const map = [['voice', '配音'], ['sfx', '音效'], ['music', '音乐']];
@@ -211,22 +145,8 @@
   }
 
   function applyAudioSolo() {
-    // 包装 MW.StageSound.tracks（每次返回新数组，安全无副作用，幂等）
     const snd = MW.StageSound || MW.Sound;
-    if (snd && typeof snd.tracks === 'function' && !snd.tracks.__polishSoloWrapped) {
-      const orig = snd.tracks.bind(snd);
-      const wrapped = function (seg) {
-        const list = orig(seg) || [];
-        if (!soloLanes.size) return list;
-        return list.map((t) => {
-          const g = t.voice ? 'voice' : (/bgm|music/i.test(t.kind || t.type || '') ? 'music' : 'sfx');
-          return soloLanes.has(g) ? t : { ...t, muted: true };
-        });
-      };
-      wrapped.__polishSoloWrapped = true;
-      try { snd.tracks = wrapped; MW.StageSound = snd; } catch (_) {}
-    }
-    // 对 HTMLAudioElement 直接播放的音频：非独奏组暂停（依据 src 文件名区分）
+    snd?.setSoloGroups?.(soloLanes);
     MW.Sound?.restart?.();
     try { MW.Stage?.invalidate?.(); } catch (_) {}
   }
@@ -250,7 +170,6 @@
     return p;
   }
 
-  let waveInflight = 0;
   function paintWaves() {
     if (MW.S.mode !== 'pro') return;
     const lanes = ['voice', 'music', 'sfx'];
@@ -287,9 +206,8 @@
         if (cv.dataset.src === src && cv.dataset.done === '1') continue;
         cv.dataset.src = src;
         if (budget <= 0) continue;
-        budget--; waveInflight++;
+        budget--;
         fetchPeaks(src).then((peaks) => {
-          waveInflight--;
           if (!cv.isConnected) return;
           if (Array.isArray(peaks) && peaks.length) {
             drawWaveToCanvas(cv, peaks);
@@ -468,15 +386,6 @@
       }
     }, true);
 
-    // 监听气泡出现给拖拽气泡加模式类名（MutationObserver 轻量过滤 .tl-tip）
-    const tipsObserver = new MutationObserver(() => {
-      const tip = document.querySelector('.tl-tip');
-      if (!tip) return;
-      const txt = tip.textContent || '';
-      if (txt.includes('只挪本句') || txt.includes('自由')) tip.classList.add('tl-mode-free');
-      else if (txt.includes('顺延') || txt.includes('后句')) tip.classList.add('tl-mode-flow');
-    });
-    tipsObserver.observe(document.body, { childList: true, subtree: true });
     window.addEventListener('pointerup', stopAutoScroll, true);
   }
 
@@ -556,28 +465,7 @@
     if (btn) btn.click();
   }
 
-  /* ==================== 11. 淡入淡出拖拽手柄（voice 轨复用 sound-tools 现成弹窗） ==================== */
-  function decorateFadeZones() {
-    const host = document.querySelector('#tlLanes [data-lane="voice"]');
-    if (!host) return;
-    for (const el of host.querySelectorAll('.clip[data-voice="1"]')) {
-      if (el.querySelector(':scope > .tl-fade-handle')) continue;
-      for (const [side, key] of [['l', 'fadeInMs'], ['r', 'fadeOutMs']]) {
-        const h = document.createElement('div');
-        h.className = 'tl-fade-handle ' + side;
-        h.title = side === 'l' ? '淡入区：点击设置淡入毫秒数（也可点右侧小柄）' : '淡出区：点击设置淡出毫秒数';
-        h.addEventListener('click', (ev) => {
-          ev.stopPropagation();
-          const target = el.querySelector(`[data-audio-fade="${key}"]`);
-          if (target) target.click();
-          else MW.toast('请先在右键菜单「音频与素材剪辑」中使用淡入淡出', 'info', 1800);
-        });
-        el.appendChild(h);
-      }
-    }
-  }
-
-  /* ==================== 12. 主入口初始化与事件挂钩 ==================== */
+  /* ==================== 11. 主入口初始化与事件挂钩 ==================== */
   let inited = false;
   function refreshAll() {
     if (MW.S.mode !== 'pro') { stopAutoScroll(); syncFreedomBanner(); return; }
@@ -617,18 +505,11 @@
     document.getElementById('tlBackToHead')?.addEventListener('click', goBackToHead);
     MW.on('tl-back-to-head', goBackToHead);
 
-    // 顶栏手动渲染/状态切换时同步所有新组件
-    const origRender = MW.Timeline?.render;
-    if (typeof origRender === 'function' && !origRender.__polishWrapped) {
-      const wrapped = function (...args) {
-        const r = origRender.apply(this, args);
-        if (MW.S.mode === 'pro') paintThumbs();
-        requestAnimationFrame(refreshAll);
-        return r;
-      };
-      wrapped.__polishWrapped = true;
-      try { MW.Timeline.render = wrapped; } catch (_) {}
-    }
+    // 通过显式 timeline-rendered 事件同步新组件（取代猴子补丁与轮询）
+    MW.on('timeline-rendered', () => {
+      if (MW.S.mode === 'pro') paintThumbs();
+      requestAnimationFrame(refreshAll);
+    });
 
     for (const ev of ['compiled', 'mode', 'project', 'edit-source', 'markers', 'view', 'selection']) {
       MW.on(ev, () => { scheduleThumbPaint(); if (ev === 'selection') setTimeout(syncInspectorForSelection, 0); setTimeout(refreshAll, 20); });
@@ -659,8 +540,6 @@
       setTimeout(syncInspectorForSelection, 30);
     });
 
-    // 每 1.5s 一次轻量兜底同步（处理异步 DOM 重绘，无性能负担）
-    setInterval(() => { if (MW.S.mode === 'pro') refreshAll(); }, 1500);
     setTimeout(refreshAll, 200);
   }
 

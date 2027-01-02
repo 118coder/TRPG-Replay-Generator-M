@@ -43,6 +43,7 @@ pub mod preview;
 mod tests;
 
 pub(crate) use planning::{apply_station_mark, plan, StageMark};
+pub use planning::station_dispatch;
 pub(crate) use place::resolve_pos_with_moved;
 use effects::apply_override;
 pub(crate) use effects::{add_prop, apply_fx_body, apply_weather};

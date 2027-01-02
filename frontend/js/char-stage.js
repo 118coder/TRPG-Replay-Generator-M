@@ -15,51 +15,26 @@
   const distName = (k) => (DIST.find((d) => d[0] === k) || [])[1] || '';
   const posName = (k) => (POS.find((p) => p[0] === k) || [])[1] || '';
 
-  /* ---------------- 站位状态（按真实剧本行号） ----------------
-   * 所有站位都以「媒体库中该角色绑定的立绘坐标/缩放」为基准：
-   * - dist 远/中/近 → 相对倍率缩放 + 轻微纵向偏移；
-   * - pos 左/中左/中/中右/右 → 相对基准 x 的横向偏移；
-   * - dx/dy/scale 可选微调覆写（由检查器统一设置栏显式写入）。
-   * 与内核 crates/kernel/src/features/timeline/plan.rs 的 STATION 常量保持一致。
-   */
-  const STATION = {
-    pos: { left: -192, cleft: -96, center: 0, cright: 96, right: 192 },
-    dist: {
-      far: { scale: 0.86, dy: -40 },
-      mid: { scale: 1, dy: 0 },
-      near: { scale: 1.18, dy: 0 },
-    },
-    headroom: 24,
-  };
-  const MARK = /^\s*#\s*mw-pos:(\d+)\b(.*)$/i;
-  const round2 = (n) => Math.round(n * 100) / 100;
-  const fmtN = (n) => String(round2(n));
-  const numTok = (body, key) => {
-    const m = String(body || '').match(new RegExp('\\b' + key + '=(-?\\d+(?:\\.\\d+)?)'));
-    return m ? Number(m[1]) : null;
-  };
-  const markText = (line, s) => {
-    const d = s.dist || '', p = s.pos || '';
-    const hasDx = Number.isFinite(s.dx), hasDy = Number.isFinite(s.dy), hasSc = Number.isFinite(s.scale) && s.scale > 0;
-    if (!d && !p && !hasDx && !hasDy && !hasSc) return '';
-    const parts = [`# mw-pos:${line}`, `dist=${d || '-'}`, `pos=${p || '-'}`];
-    if (hasDx) parts.push(`dx=${fmtN(s.dx)}`);
-    if (hasDy) parts.push(`dy=${fmtN(s.dy)}`);
-    if (hasSc) parts.push(`scale=${round2(s.scale)}`);
-    return parts.join(' ');
-  };
+  /* ---------------- 站位状态（薄壳委托 Rust station.*，与内核 features/timeline/plan.rs 唯一真值） ---------------- */
+  const rule = (op, args = {}) => MW.Rules.call(op, args);
+  let stationConsts = null;
+  const getStationConsts = () => (stationConsts || (stationConsts = rule('station.constants')));
+  const round2 = (n) => MW.Shared.roundTo(n, 2);
+  const markText = (line, s) => rule('station.formatMark', {
+    line: Number(line) || 0,
+    dist: s.dist || '',
+    pos: s.pos || '',
+    dx: Number.isFinite(s.dx) ? s.dx : null,
+    dy: Number.isFinite(s.dy) ? s.dy : null,
+    scale: Number.isFinite(s.scale) && s.scale > 0 ? s.scale : null,
+  });
   const PosState = (MW.PosState = {
     read() {
       const map = {};
       (MW.lines() || []).forEach((raw, i) => {
-        const m = String(raw).match(MARK);
-        if (!m) return;
-        const body = m[2] || '';
-        const dRaw = (body.match(/\bdist=([\w-]+)/) || [])[1] || '';
-        const pRaw = (body.match(/\bpos=([\w-]+)/) || [])[1] || '';
-        const dist = /^[\w]+$/.test(dRaw) && dRaw !== '-' ? dRaw : '';
-        const pos = posName(pRaw) ? pRaw : '';
-        map[Number(m[1])] = { dist, pos, dx: numTok(body, 'dx'), dy: numTok(body, 'dy'), scale: numTok(body, 'scale'), line: i + 1 };
+        const p = rule('station.parseMark', { raw: String(raw) });
+        if (!p) return;
+        map[p.targetLine] = { dist: p.dist, pos: p.pos, dx: p.dx, dy: p.dy, scale: p.scale, line: i + 1 };
       });
       return map;
     },
@@ -137,21 +112,9 @@
     return base;
   }
 
-  /** 由基准几何 + 站位标记求最终坐标/缩放（与内核 apply_station_mark 一致） */
+  /** 由基准几何 + 站位标记求最终坐标/缩放（委托 Rust station.solve） */
   function stationSolve(mark, base) {
-    const m = mark || {};
-    const tier = STATION.dist[m.dist] || { scale: 1, dy: 0 };
-    const hasDx = Number.isFinite(m.dx), hasDy = Number.isFinite(m.dy), hasScale = Number.isFinite(m.scale) && m.scale > 0;
-    const dx = hasDx ? m.dx : (Object.prototype.hasOwnProperty.call(STATION.pos, m.pos) ? STATION.pos[m.pos] : 0);
-    const dy0 = hasDy ? m.dy : tier.dy;
-    const factor = hasScale ? m.scale : tier.scale;
-    let x = base.x + dx;
-    let y = base.y + dy0;
-    // 高度模式 + 底部锚点：放大时让画框裁腿不裁头（显式 dy 时不改动）
-    if (!hasDy && base.mode !== 'natural' && base.anchor === 'bottom' && factor > 1) {
-      y = Math.max(y, base.height * base.scale * factor + STATION.headroom);
-    }
-    return { dx, dy: y - base.y, rawDy: dy0, factor, x, y, scale: base.scale * factor, hasDy, hasScale };
+    return rule('station.solve', { mark: mark || {}, base: base || {} });
   }
 
   /** 检查器统一设置栏的输入处理（avg/pro 共用）；返回是否写入 */
@@ -306,5 +269,5 @@
     draw();
   }
 
-  MW.CharStage = { PosState, posSectionHTML, openCharStudio, DIST, POS, STATION, mediaBase, stationSolve, applyStationInput };
+  MW.CharStage = { PosState, posSectionHTML, openCharStudio, DIST, POS, get STATION() { return getStationConsts(); }, mediaBase, stationSolve, applyStationInput };
 })();

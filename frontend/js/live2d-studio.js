@@ -3,8 +3,7 @@
  */
 ((MW)=>{
   'use strict';
-  const api=MW.Live2D,{esc}=MW;
-  const clean=s=>String(s||'').replace(/[^\p{L}\p{N}_]+/gu,'_').replace(/^_+|_+$/g,'').slice(0,52);
+  const api=MW.Live2D,{esc}=MW,{cleanName:clean,isValidRigName,previewLoop,bindPlayerControls,uploadRigBatch}=MW.Shared.RigStudio;
   function open({editing,characters,commit}){
     const doc=MW.S.doc;
     if(!doc||MW.S.ui.previewDoc||MW.Atelier?.practicing)return MW.toast('请先回到可编辑的工程','warn');
@@ -60,7 +59,7 @@
         function refresh(){
           if(!model)return;
           const title=el('name').value.trim(),names=selected();
-          const nameOK=editing||/^[\p{L}_][\p{L}\p{N}_]{0,47}$/u.test(title);
+          const nameOK=editing||isValidRigName(title);
           for(const b of el('list').children){
             b.setAttribute('aria-pressed',String(names.includes(b.dataset.motion)));
             b.classList.toggle('sp-current',b.dataset.motion===options.motion);
@@ -152,11 +151,10 @@
         el('source-use').onclick=()=>{const v=el('source-set').value;choose(sourceFiles,v.toLowerCase().endsWith('.model3.json')?{model3:v}:{});};
         el('layer-search').oninput=()=>{if(model)paramFields();};
         el('layer-reset').onclick=()=>{options.params={};paramFields();safeDraw();};
-        el('pick').onclick=()=>el('folder').click();el('pick-files').onclick=()=>el('files').click();
-        el('reselect').onclick=()=>{el('editor').hidden=true;el('source').hidden=false;el('save').disabled=true;cancelAnimationFrame(raf);el('source-choice').hidden=true;status('请选择同一套 Live2D 文件');};
-        for(const id of ['files','folder'])el(id).onchange=e=>{const fs=[...e.target.files];e.target.value='';if(fs.length)choose(fs);};
-        const drop=el('source');for(const type of ['dragover','dragleave','drop'])drop.addEventListener(type,e=>{
-          e.preventDefault();e.stopPropagation();drop.classList.toggle('sp-over',type==='dragover');if(type==='drop')choose([...e.dataTransfer.files]);
+        bindPlayerControls({
+          el,canvas,choose,cancelLoop:()=>cancelAnimationFrame(raf),status,
+          getState:()=>({playing}),setPlaying:v=>{playing=v;previous=0;},
+          onSeek:ratio=>{elapsed=duration()*ratio;safeDraw();},onPickReset:'请选择同一套 Live2D 文件',
         });
         el('list').onclick=e=>{
           const btn=e.target.closest('[data-motion]');if(!btn||busy)return;
@@ -178,26 +176,17 @@
           }catch(e){if(!closed&&seq===token){el('pma').value=prevOpts.pma||'auto';status(e.message,true);el('save').disabled=false;}}
           finally{loading=false;}
         };
-        el('zoom').onclick=()=>{const flag=canvas.classList.toggle('sp-zoom');el('zoom').setAttribute('aria-pressed',String(flag));el('zoom').textContent=flag?'看全身':'看表情';};
-        el('play').onclick=()=>{playing=!playing;previous=0;el('play').textContent=playing?'暂停':'播放';};
-        el('seek').oninput=()=>{playing=false;el('play').textContent='播放';elapsed=duration()*Math.min(.99999,+el('seek').value/1000);safeDraw();};
         el('save').onclick=async()=>{
           if(closed||busy||loading||!model||el('editor').hidden||doc!==MW.S.doc||MW.S.ui.previewDoc)return;
           if(!safeDraw())return;
           const motions=selected(),name=editing?.name||el('name').value.trim(),actor=el('actor')?.value;
-          const before=doc.media,chars=doc.chars,rows=[];busy=true;el('save').disabled=true;el('editor').inert=true;
+          const before=doc.media,chars=doc.chars;busy=true;el('save').disabled=true;el('editor').inert=true;
           try{
-            for(const [i,motion] of motions.entries()){
-              status(`正在保存 ${i+1} / ${motions.length}`);
-              const index=Math.max(0,model.motions.findIndex(m=>m.name===motion));
-              const filename=`mwl2d_${model.id}_${index}_${crypto.randomUUID().slice(0,8)}.png`;
-              const blob=await api.pack(model,{...options,motion});
-              if(closed||doc!==MW.S.doc)throw Error('已切换工程');
-              const res=await fetch('/api/media/upload?name='+encodeURIComponent(filename),{method:'POST',headers:{'X-MW-Video':'1'},body:blob});
-              const body=await res.json();if(!res.ok||!body.path)throw Error(body.error?.message||'保存失败');
-              const diff=clean(motion)||'待机';
-              rows.push({name:motions.length>1?name+'_'+diff:name,diff,path:body.path,view:model.view});
-            }
+            const rows=await uploadRigBatch({
+              items:motions,doc,isClosed:()=>closed,status,prefix:'mwl2d',model,baseName:name,
+              packItem:async motion=>({index:Math.max(0,model.motions.findIndex(m=>m.name===motion)),blob:await api.pack(model,{...options,motion}),diff:clean(motion)||'待机'}),
+              diffOf:motion=>clean(motion)||'待机',
+            });
             if(closed||doc!==MW.S.doc||doc.media!==before||doc.chars!==chars)throw Error('工程已改变，请重新选择');
             const actual=commit(rows,actor,editing);busy=false;MW.Dialogs.close(true);MW.toast(actual,'ok',3600);
           }catch(e){busy=false;el('editor').inert=false;el('save').disabled=false;status(e.message,true);}
@@ -206,22 +195,6 @@
       }
     });
   }
-  function preview(canvas,path){
-    const started=performance.now();let last=0;
-    function draw(now){
-      if(!canvas.isConnected)return;
-      if(now-last>33&&canvas.offsetWidth&&MW.S.mode==='normal'&&!document.querySelector('.modal-root.open .sp-window')&&!document.hidden){
-        const rec=api.entry(path);
-        if(rec.loadError)return;
-        if(!rec.model){requestAnimationFrame(draw);return;}
-        let img;
-        try{img=api.paint(rec.model,rec.options,(now-started)/1000);}catch(e){MW.toast(e.message,'warn');return;}
-        if(canvas.width!==img.width||canvas.height!==img.height){canvas.width=img.width;canvas.height=img.height;}
-        const ctx=canvas.getContext('2d');ctx.clearRect(0,0,img.width,img.height);ctx.drawImage(img,0,0);last=now;
-      }
-      requestAnimationFrame(draw);
-    }
-    requestAnimationFrame(draw);
-  }
+  const preview=(canvas,path)=>previewLoop(api,canvas,path);
   MW.Live2DStudio={open,preview};
 })(window.MW);
