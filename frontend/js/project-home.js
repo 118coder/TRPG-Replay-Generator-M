@@ -28,20 +28,16 @@
   voice?.addEventListener('click',()=>{void refreshVoice();});
   window.addEventListener('mw:tts-keys',()=>{if(homeActive())void refreshVoice();});
   let recent=null;
-  try{
-    const saved=JSON.parse(localStorage.getItem(key));
-    if(Array.isArray(saved))recent=saved.filter(r=>r && (r.name||r.path));
-  }catch{}
-  const normPath=p=>String(p||'').replace(/\\/g,'/').toLowerCase();
+  const saved=MW.Shared.readJSON(key,null);
+  if(Array.isArray(saved))recent=saved.filter(r=>r && (r.name||r.path));
+  const normPath=p=>MW.Shared.normPath(p,true);
   const baseName=p=>String(p||'').replace(/\\/g,'/').split('/').pop()||String(p||'');
   // 仅兼容旧版最近记录：标题·集名·哈希（FNV-1a，对「规范化路径 + 换行 + 集名」）。
   function slotName(title,path,episode){
     if(!episode)return title;
-    const id=normPath(path)+'\n'+episode;
-    let tag=2166136261;
-    for(let i=0;i<id.length;i++)tag=Math.imul(tag^id.charCodeAt(i),16777619);
+    const tag=MW.Shared.fnv1a(normPath(path)+'\n'+episode);
     const base=Array.from(String(title||'').trim()).slice(0,29).join('')||'回声工程';
-    return base+'·'+Array.from(episode).slice(0,24).join('')+'·'+(tag>>>0).toString(36);
+    return base+'·'+Array.from(episode).slice(0,24).join('')+'·'+tag.toString(36);
   }
   // 「标题·集名·哈希」形式的本地存档名拆开；普通本地工程名返回 null。
   function slotParts(name){
@@ -160,7 +156,7 @@
     if(owner!==S.doc || S.ui.saving)return;
     MW.pause();MW.Composer?.suspend();if(MW.closeEchoNormal)MW.closeEchoNormal();else $('#echoNormal').replaceChildren();
     MW.emit('project-closed');
-    S._seq++;S.doc=S.tl=S.summary=S.mediaSource=S.source=null;
+    MW.bumpSeq();S.doc=S.tl=S.summary=S.mediaSource=S.source=null;
     S.undo=[];S.redo=[];S.episodes=[];S.localBundle=null;S.selection.line=0;S.time=0;
     Object.assign(S.ui,{dirty:false,compileBusy:false,lastSaved:0,saveError:null});
     if(location.search==='?mode=normal')history.replaceState(null,'',location.pathname);

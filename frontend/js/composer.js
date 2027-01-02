@@ -3,18 +3,18 @@
   'use strict';
   const E=MW.SceneEngine, {esc,clamp,S,icon}=MW, A=MW.Stage.compositeTools;
   const root=document.getElementById('composer'), $=s=>root.querySelector(s);
-  const Scrub=MW.Features?.Composer?.ScrubNumber;
-  const AePanels=MW.Features?.Composer?.AePanels;
+  const Scrub=MW.Features.Composer.ScrubNumber;
+  const AePanels=MW.Features.Composer.AePanels;
   const layout=MW.Features.Composer.createStageLayout(root);
-  const StageHub=MW.Features?.Composer?.StageHub;
-  const RackHall=MW.Features?.Composer?.RackHall;
+  const StageHub=MW.Features.Composer.StageHub;
+  const RackHall=MW.Features.Composer.RackHall;
   let tplTab='all', tplSysGroup='all', tplQuery='';
-  const compTabs=MW.Features?.Composer?.createCompTabs?MW.Features.Composer.createCompTabs({esc,icon}):null;
-  const aeTools=MW.Features?.Composer?.createAeToolstrip?MW.Features.Composer.createAeToolstrip({esc,icon,onTool(){aeTools.syncViewport(root);},onOverlay(){aeTools.syncViewport(root);},onAction(cmd){run(cmd);}}):null;
-  const aeGraph=MW.Features?.Composer?.createAeGraphEditor?MW.Features.Composer.createAeGraphEditor({esc,E,PT:MW.Features?.Scene?.PropTracks,getDefs:()=>defs,getLocalEffects:id=>localEffects(id),getWorkArea:d=>aeOps?.getWorkArea(d),remember,stop,seed:(desc,t)=>propsTools().seed(desc,t),selectedKeys:()=>selectedPropKeys,onSeek(t){seek(t,false);},onPreview(){sync();},onRefresh(){renderGraph();},onChange(){render();}}):null;
-  const aeOps=MW.Features?.Composer?.createAeTimelineOps?MW.Features.Composer.createAeTimelineOps({E,PT:MW.Features?.Scene?.PropTracks,clamp,esc}):null;
+  const compTabs=MW.Features.Composer.createCompTabs({esc,icon});
+  const aeTools=MW.Features.Composer.createAeToolstrip({esc,icon,onTool(){aeTools.syncViewport(root);},onOverlay(){aeTools.syncViewport(root);},onAction(cmd){run(cmd);}});
+  const aeGraph=MW.Features.Composer.createAeGraphEditor({esc,E,PT:MW.Features?.Scene?.PropTracks,getDefs:()=>defs,getLocalEffects:id=>localEffects(id),getWorkArea:d=>aeOps.getWorkArea(d),remember,stop,seed:(desc,t)=>propsTools().seed(desc,t),selectedKeys:()=>selectedPropKeys,onSeek(t){seek(t,false);},onPreview(){sync();},onRefresh(){renderGraph();},onChange(){render();}});
+  const aeOps=MW.Features.Composer.createAeTimelineOps({E,PT:MW.Features?.Scene?.PropTracks,clamp,esc});
   let aeFxPanel=null, aeMenu=null;
-  const tplPreview=MW.Features?.Composer?.createTemplatePreview?MW.Features.Composer.createTemplatePreview({esc,icon,E,sources,isSlot:l=>MW.Containers.isSlot(l),Scrub,onApply(customDoc,meta){
+  const tplPreview=MW.Features.Composer.createTemplatePreview({esc,icon,E,sources,isSlot:l=>MW.Containers.isSlot(l),Scrub,onApply(customDoc,meta){
     stop();replace(customDoc,meta&&meta.mode==='open'&&!meta.builtIn?(meta.id||''):'');
     page='edit';group='效果预设';inspTab='fx';render();
     MW.toast(`已载入模板「${meta?.name||customDoc.name}」`,'ok',2200);
@@ -24,9 +24,9 @@
     if(idx<0)return;
     stop();remember();doc.layers[idx]=updated;selected=updated.id;render();
     MW.toast(`已替换「${updated.name}」素材与位置参数`,'ok',1800);
-  }}):null;
-  const layerGroups=MW.Features?.Composer?.createLayerGroups?MW.Features.Composer.createLayerGroups({esc,icon,E}):null;
-  const fxConsole=MW.Features?.Composer?.createFxConsole?MW.Features.Composer.createFxConsole({
+  }});
+  const layerGroups=MW.Features.Composer.createLayerGroups({esc,icon,E});
+  const fxConsole=MW.Features.Composer.createFxConsole({
     esc,icon,getCatalog:()=>cat,getMotionPresets:()=>AePanels?.motionPresets||[],getUserPresets:()=>aeFxPanel?.userPresets()||[],
     getTarget:()=>{const cur=current();if(cur&&cur.type!=='效果'&&cur.type!=='音效')return cur;if(cur?.type==='效果'&&cur.target)return doc?.layers.find(x=>x.id===cur.target)||null;return doc?onStage().find(x=>!['效果','音效'].includes(x.type)&&!x.lock)||null:null;},
     onApply(entry){
@@ -46,12 +46,12 @@
       }
       return run('fx:'+entry.id);
     },
-  }):null;
-  aeFxPanel=MW.Features?.Composer?.createAeEffectsPanel?MW.Features.Composer.createAeEffectsPanel({
+  });
+  aeFxPanel=MW.Features.Composer.createAeEffectsPanel({
     esc,icon,getCatalog:()=>cat,getMotionPresets:()=>AePanels?.motionPresets||[],
     initials:s=>fxConsole?.initials?fxConsole.initials(s):String(s||'').toLowerCase(),
-  }):null;
-  aeMenu=MW.Features?.Composer?.createAeMenubar?MW.Features.Composer.createAeMenubar({
+  });
+  aeMenu=MW.Features.Composer.createAeMenubar({
     esc,getDoc:()=>doc,getCatalog:()=>cat,
     getUserPresets:()=>aeFxPanel?.userPresets()||[],
     getMotionPresets:()=>AePanels?.motionPresets||[],
@@ -82,7 +82,7 @@
       if(cfg.frames&&cfg.frames!==doc.n){render();motion.resize(cfg.frames);return;}
       render();MW.toast('已更新合成设置','ok',1500);
     },
-  }):null;
+  });
   const layerOrder=MW.Features.Composer.layerOrder;
   let sorting=null;
   function placeLayers(picked,primary,action,target){
@@ -358,7 +358,7 @@
   const opts=(list,cur)=>list.map(v=>Array.isArray(v)?opt(v[0],v[1],cur):opt(v,v,cur)).join('');
   let page='hub';const onStage=()=>doc.layers.filter(l=>MW.Containers.enabled(l,doc));
   const fxFolded=new Set(),fxExpanded=new Set(),libClosed=new Set();
-  mediaBin=MW.Features?.Composer?.createMediaBin?MW.Features.Composer.createMediaBin({esc,icon,sources,closedSet:libClosed}):null;
+  mediaBin=MW.Features.Composer.createMediaBin({esc,icon,sources,closedSet:libClosed});
   const view={zoom:1,x:0,y:0};
   let scrubActive=false,skipNextRemember=false,spaceDown=false,spaceUsed=false,suppressChange=false;
   let doc, selected, head=0, active=false, playing=false, loop=true, origin=0, zoom=1, drag=null, busy=false;
@@ -930,8 +930,7 @@
     root.querySelectorAll('.sw-beat-label,.sw-beat').forEach(el=>el.classList.toggle('at',+el.dataset.beatFrame===now()));
   }
   function sourceVersion(line){
-    let hash=2166136261;for(let i=0;i<line.length;i++)hash=Math.imul(hash^line.charCodeAt(i),16777619);
-    return (hash>>>0).toString(16).padStart(8,'0');
+    return MW.Shared.fnv1a(line).toString(16).padStart(8,'0');
   }
   function fromTemplate(item){
     const d=adapted(item.line);d.extra.模板来源={编号:item.id,名称:item.name,版本:sourceVersion(item.line)};return d;
@@ -1541,201 +1540,20 @@
     if(page==='edit')compTabs.saveHead(compTabs.active(),head);
     activateComp(id);
   }
-  function hubStats(){
-    const allSlots=(doc?.layers||[]).filter(MW.Containers.isSlot);
-    const mine=templates.filter(x=>!x.builtIn).length;
-    const builtin=templates.filter(x=>x.builtIn).length;
-    const sys=(MW.SystemPanels?.list?.()||[]).length;
-    const used=MW.lines().filter(s=>s.trim().startsWith('<compose>:')).length;
-    return {containers:allSlots.length,onStage:allSlots.filter(l=>!l.off).length,mine,sys,builtin,used};
-  }
-  function renderHubPage(){
-    const host=$('#cmRack');if(!host||!StageHub)return;
-    const dirty=savedState!==draftText(doc);
-    const stateLabel=dirty?'有修改':selectedTemplate?'已保存':instance?'剧本实例':'草稿';
-    const onStageN=doc?doc.layers.filter(l=>MW.Containers.enabled(l,doc)).length:0;
-    StageHub.renderHub(host,{
-      esc,icon,doc,
-      stats:hubStats(),
-      resume:doc?{
-        name:doc.name||'未命名演出',
-        dirty,
-        stateLabel,
-        summary:`${displayTime(doc.n)} 秒 · ${onStageN} 个图层 · 停在第 ${head} 帧`,
-      }:null,
-    });
-  }
-  function createFreshComp(kind,opt={}){
-    stop();
-    let d;
-    if(kind==='impact'){
-      d=fresh(false);
-      d.name=opt.name||'全屏震屏 / 闪烁';
-      const sh=make(d,'效果','',0,Math.min(d.n,Math.max(12,Math.round(d.fps*0.5))),'fx.shake','震屏');
-      sh.p.strength='22';
-      const fl=make(d,'效果','',0,Math.min(d.n,Math.max(6,Math.round(d.fps*0.25))),'fx.flash','白闪');
-      fl.p.alpha='0.6';
-    }else if(kind==='duet'){
-      d=fresh(false);
-      d.name=opt.name||'双人立绘互动';
-      d.avoid=false;
-      const a=make(d,'角色','bai-normal'),b=make(d,'角色','hei-normal');
-      a.keys=[E.numKey(0,520,580,95,0,100),E.numKey(Math.min(d.n-1,Math.round(d.fps*0.4)),580,570,100,0,100)];
-      b.keys=[E.numKey(0,1400,580,95,0,100)];
-    }else{
-      d=fresh(false);
-      if(opt.name)d.name=opt.name;
-      if(Number.isFinite(opt.seconds)&&opt.seconds>0)d=E.retime(d,Math.max(1,Math.round(opt.seconds*d.fps)));
-    }
-    replace(d);
-    page='edit';group='效果预设';inspTab='fx';
-    compTabs?.openMain(doc.name||'主演出');
-    render();
-    MW.toast(`已创建「${doc.name}」，可从右侧素材箱拖入图片，也可以打开「编辑容器」`,'ok',2000);
-  }
-  function renderTemplatesPage(){
-    const host=$('#cmRack');if(!host)return;
-    const rows=templates.map((item,i)=>({item,i}));
-    const mineAll=rows.filter(x=>!x.item.builtIn);
-    const builtinAll=rows.filter(x=>x.item.builtIn);
-    const sysAll=MW.SystemPanels?.list?.()||[];
-    const scriptAll=MW.lines().map((s,i)=>({s,i})).filter(x=>x.s.trim().startsWith('<compose>:'));
-    const q=tplQuery.trim().toLowerCase();
-    const sysGroupName=g=>MW.SystemPanels?.groupOf?.(g)?.name||RackHall?.groupLabel?.(g)||g||'规则模板';
-    const sysGroupOrder=[];
-    const sysCounts=new Map();
-    for(const p of sysAll){
-      const g=p.group||'other';
-      if(!sysCounts.has(g)){sysGroupOrder.push(g);sysCounts.set(g,0);}
-      sysCounts.set(g,sysCounts.get(g)+1);
-    }
-    const matchText=(...parts)=>!q||parts.some(v=>String(v||'').toLowerCase().includes(q));
-    const mine=mineAll.filter(({item})=>matchText(item.name,item.doc,item.desc));
-    const builtin=builtinAll.filter(({item})=>matchText(item.name,item.doc,item.desc));
-    const sysFiltered=sysAll.filter(p=>{
-      if(tplTab==='sys'&&tplSysGroup!=='all'&&(p.group||'other')!==tplSysGroup)return false;
-      return matchText(p.name,p.doc,sysGroupName(p.group),p.id);
-    });
-    const scriptLines=scriptAll.filter(({s,i})=>matchText(nameOf(s),s,`第 ${i+1} 行`));
-    const totalAll=mineAll.length+builtinAll.length+sysAll.length+scriptAll.length;
-    const show=k=>tplTab==='all'||tplTab===k;
-    const cardMetaOf=item=>{
-      const d=getTplDoc(item);
-      if(!d)return {layers:0,dur:''};
-      const layers=d.layers.filter(MW.Containers.isSlot).length;
-      const sec=Math.max(0.1,d.n/(d.fps||30));
-      return {layers,dur:(sec>=10?sec.toFixed(0):sec.toFixed(1))+'s'};
-    };
-    const card=({item,i})=>{
-      const meta=cardMetaOf(item);
-      const desc=MW.Containers.cleanTplDoc?MW.Containers.cleanTplDoc(item):String(item.doc||item.desc||'预设动作与图层编排').slice(0,36);
-      const metaText=[meta.layers?meta.layers+' 层':'',meta.dur].filter(Boolean).join(' · ');
-      const actions=item.builtIn
-        ? `${btn('open:'+i,'预览','eye','is-primary-ghost','预览并替换容器')}${btn('reuse:'+i,'复制','copy','','复制为我的演出')}${btn('cast:'+i,'换角','user','','换角套用')}`
-        : `${btn('open:'+i,'预览','eye','is-primary-ghost','预览并替换容器')}${btn('reuse:'+i,'套用','copy','','套用副本')}${btn('cast:'+i,'换角','user','','换角套用')}${btn('delete:'+i,'','trash','danger is-icon','删除模板')}`;
-      return `<article class="cm-tpl-card${item.builtIn?' is-builtin':''}" data-tpl-card="${esc(item.id||i)}">
-        <button type="button" class="cm-tpl-card-main" data-cm="open:${i}" title="${esc(item.name+' · '+desc)}">
-          <div class="cm-tpl-cover" aria-hidden="true">
-            <canvas class="cm-tpl-cv" width="384" height="216" data-tpl-idx="${i}"></canvas>
-            ${metaText?`<span class="cm-tpl-cv-meta">${esc(metaText)}</span>`:''}
-            <span class="cm-tpl-play-bar"><i></i></span>
-          </div>
-          <span class="cm-tpl-meta"><b>${esc(item.name)}</b><small>${esc(desc)}</small></span>
-        </button>
-        <div class="cm-tpl-card-actions">${actions}</div>
-      </article>`;
-    };
-    const groupedSysHTML=()=>{
-      if(!sysFiltered.length||!RackHall)return '';
-      if(tplTab==='sys'&&tplSysGroup!=='all'){
-        return `<div class="cr-tpl-grid" data-cards="tpl">${sysFiltered.map(p=>RackHall.templateCardHTML(p,{esc,active:false})).join('')}</div>`;
-      }
-      const buckets=new Map();
-      for(const p of sysFiltered){
-        const g=p.group||'other';
-        if(!buckets.has(g))buckets.set(g,[]);
-        buckets.get(g).push(p);
-      }
-      return sysGroupOrder.filter(g=>buckets.has(g)).map(g=>{
-        const list=buckets.get(g);
-        return `<div class="cm-tpl-subsec">
-          <div class="cm-tpl-subhead"><span>${esc(sysGroupName(g))}</span><em>${list.length}</em></div>
-          <div class="cr-tpl-grid" data-cards="tpl">${list.map(p=>RackHall.templateCardHTML(p,{esc,active:false})).join('')}</div>
-        </div>`;
-      }).join('');
-    };
-    const navItem=(k,label,ic,count,active)=>`<button type="button" role="tab" aria-selected="${active}" class="cm-tpl-nav-item${active?' active':''}" data-cm="tplTab:${k}"><span class="cm-tpl-nav-lbl">${icon(ic)}<span>${esc(label)}</span></span><em class="cm-tpl-count">${count}</em></button>`;
-    const subNavHTML=sysGroupOrder.map(g=>{
-      const on=tplTab==='sys'&&tplSysGroup===g;
-      return `<button type="button" class="cm-tpl-subnav-item${on?' active':''}" data-cm="tplSys:${esc(g)}"><span>${esc(sysGroupName(g))}</span><em class="cm-tpl-count">${sysCounts.get(g)}</em></button>`;
-    }).join('');
-    const headTitle=tplTab==='mine'?'我的模板'
-      :tplTab==='builtin'?'内置示例'
-      :tplTab==='used'?'当前剧本已用'
-      :tplTab==='sys'?(tplSysGroup==='all'?'系统规则模板':`系统规则 · ${sysGroupName(tplSysGroup)}`)
-      :'全部模板';
-    const shownCount=(show('mine')?mine.length:0)+(show('builtin')?builtin.length:0)+(show('sys')?sysFiltered.length:0)+(show('used')?scriptLines.length:0);
-    const mineSection=show('mine')?(()=>{
-      if(mine.length){
-        return `<section class="cm-tpl-sec"><header class="cr-sec-head"><b>${icon('sparkle')}我的模板</b><small>${mine.length} 个</small></header><div class="cm-tpl-grid">${mine.map((r,idx)=>card(r,idx)).join('')}</div></section>`;
-      }
-      if(q)return '';
-      if(tplTab==='all'){
-        return `<div class="cm-tpl-empty-strip" role="status">
-          <span class="cm-tpl-strip-ico">${icon('sparkle')}</span>
-          <div class="cm-tpl-strip-copy"><b>还没有自存模板</b><small>在时间轴调好动作后保存到这里，方便跨剧本一键套用与换角。</small></div>
-          <div class="cm-tpl-strip-acts">${btn('save','保存当前','save','')}${btn('newCompPreset','新建演出','plus','primary')}</div>
-        </div>`;
-      }
-      return `<section class="cm-tpl-sec"><div class="cm-tpl-empty-card" role="status"><span class="cm-tpl-empty-ico">${icon('layers')}</span><b>还没有我的模板</b><p>在时间轴或编辑容器里调整好动作后，点击「保存当前为模板」就会出现在这里。</p><div class="cm-tpl-empty-acts">${btn('save','保存当前为模板','save','')}${btn('newCompPreset','新建演出项目','plus','primary')}</div></div></section>`;
-    })():'';
-    const builtinSection=show('builtin')&&(!q||builtin.length)?`<section class="cm-tpl-sec"><header class="cr-sec-head"><b>${icon('film')}内置示例</b><small>${builtin.length} 个 · 开箱即用，点击预览替换容器</small></header>${builtin.length?`<div class="cm-tpl-grid">${builtin.map((r,idx)=>card(r,idx)).join('')}</div>`:'<p class="cm-tpl-note">暂无内置示例模板。</p>'}</section>`:'';
-    const sysSingle=tplTab==='sys'&&tplSysGroup!=='all';
-    const sysSection=show('sys')&&(!q||sysFiltered.length)?`<section class="cm-tpl-sec">${sysSingle?'':`<header class="cr-sec-head"><b>${icon('sliders-horizontal')}系统规则模板</b><small>${sysFiltered.length} 个 · 悬停预览微动画</small></header>`}${sysFiltered.length?groupedSysHTML():'<p class="cm-tpl-note">当前没有可用的系统规则模板。</p>'}</section>`:'';
-    const usedSection=show('used')&&((tplTab==='used')||scriptLines.length>0)&&(!q||scriptLines.length)?`<section class="cm-tpl-sec"><header class="cr-sec-head"><b>${icon('book-open-text')}当前剧本已用演出</b><small>${scriptLines.length} 条</small></header>${scriptLines.length?`<div class="cm-tpl-scripts">${scriptLines.map(({s,i})=>`<button type="button" class="cm-tpl-script" data-cm="edit:${i+1}"><span class="cm-tpl-script-no">第 ${i+1} 行</span><b>${esc(nameOf(s)||'未命名演出')}</b><span class="cm-tpl-script-go">编辑${icon('chevron-right')}</span></button>`).join('')}</div>`:`<div class="cm-tpl-empty-card is-slim" role="status"><span class="cm-tpl-empty-ico">${icon('book-open-text')}</span><b>当前剧本还没有插入演出</b><p>在时间轴编排完成后点击右上角「应用到剧本」，这里就会列出每一条已用演出。</p></div>`}</section>`:'';
-    const noHits=q&&shownCount===0?`<div class="cm-tpl-empty-card" role="status"><span class="cm-tpl-empty-ico">${icon('search')}</span><b>没有找到「${esc(tplQuery)}」相关模板</b><p>试试更换关键词，或清空搜索查看全部分类。</p><div class="cm-tpl-empty-acts">${btn('tplClearSearch','清空搜索','close','primary')}</div></div>`:'';
-    const headHint=q?`筛选中 · 「${esc(tplQuery)}」`:'点卡片先预览与替换容器，不抢占时间轴';
-    host.innerHTML=`<div class="cm-tpl-page">
-      <aside class="cm-tpl-rail" aria-label="模板分类与操作">
-        <div class="cm-tpl-search">
-          ${icon('search')}
-          <input id="cmTplSearch" type="text" autocomplete="off" value="${esc(tplQuery)}" placeholder="搜索模板名称或说明…" aria-label="搜索模板">
-          ${q?`<button type="button" class="cm-tpl-search-clr" data-cm="tplClearSearch" title="清空搜索" aria-label="清空搜索">${icon('close')}</button>`:''}
-        </div>
-        <nav class="cm-tpl-nav" role="tablist" aria-label="模板分类">
-          ${navItem('all','全部模板','grid',totalAll,tplTab==='all')}
-          ${navItem('mine','我的模板','sparkle',mineAll.length,tplTab==='mine')}
-          ${navItem('builtin','内置示例','film',builtinAll.length,tplTab==='builtin')}
-          ${navItem('sys','系统规则','sliders-horizontal',sysAll.length,tplTab==='sys'&&tplSysGroup==='all')}
-          ${subNavHTML?`<div class="cm-tpl-subnav" role="group" aria-label="系统规则子类">${subNavHTML}</div>`:''}
-          ${navItem('used','当前剧本已用','book-open-text',scriptAll.length,tplTab==='used')}
-        </nav>
-        <div class="cm-tpl-rail-foot">
-          ${btn('newCompPreset','新建演出项目','plus','cm-tpl-foot-primary')}
-          ${btn('save','保存当前为模板','save','cm-tpl-foot-btn')}
-          <div class="cm-tpl-foot-row">
-            ${btn('import','导入','import','cm-tpl-foot-btn','导入模板文件')}
-            ${btn('download','导出','download','cm-tpl-foot-btn','导出当前模板')}
-          </div>
-        </div>
-      </aside>
-      <section class="cm-tpl-main" aria-label="${esc(headTitle)}">
-        <header class="cm-tpl-head">
-          <div class="cm-tpl-head-title"><h2>${esc(headTitle)}</h2><span class="cm-tpl-head-badge">${shownCount} 项</span></div>
-          <div class="cm-tpl-head-side"><small>${headHint}</small>${q?btn('tplClearSearch','清空搜索','close','cm-tpl-mini'):''}</div>
-        </header>
-        <div class="cm-tpl-body">
-          ${noHits||`${mineSection}${builtinSection}${sysSection}${usedSection}`}
-        </div>
-      </section>
-    </div>`;
-    stopTplHover();
-    paintTemplateCards(host);
-    host.querySelectorAll('.cm-tpl-card').forEach(cardEl=>{
-      cardEl.addEventListener('pointerenter',()=>startTplHover(cardEl));
-      cardEl.addEventListener('pointerleave',()=>{if(tplHoverCard===cardEl)stopTplHover();});
-    });
-  }
+  const { hubStats, renderHubPage, createFreshComp, renderTemplatesPage } = MW.Features.Composer.createComposerPages({
+    $, esc, icon, btn, E, StageHub, RackHall, compTabs,
+    getState: () => ({ doc, templates, savedState, selectedTemplate, instance, head, tplTab, tplSysGroup, tplQuery }),
+    setState: (patch) => {
+      if ('page' in patch) page = patch.page;
+      if ('group' in patch) group = patch.group;
+      if ('inspTab' in patch) inspTab = patch.inspTab;
+    },
+    draftText, displayTime, getTplDoc, nameOf, stop, fresh, make, replace, render,
+    stopTplHover: () => stopTplHover(),
+    paintTemplateCards: (host) => paintTemplateCards(host),
+    startTplHover: (cardEl) => startTplHover(cardEl),
+    getTplHoverCard: () => tplHoverCard,
+  });
   function render(){
     if(!active||!doc||!cat)return;
     mark();

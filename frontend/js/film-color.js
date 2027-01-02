@@ -15,19 +15,7 @@
     '老报纸泛黄', '翡翠森林', '暮紫幻境', '胶片高感',
   ];
 
-  function bytesToB64(bytes) {
-    let s = '';
-    for (let j = 0; j < bytes.length; j += 8192) {
-      s += String.fromCharCode(...bytes.subarray(j, j + 8192));
-    }
-    return btoa(s);
-  }
-  function b64ToBytes(b64) {
-    const s = atob(b64);
-    const out = new Uint8Array(s.length);
-    for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
-    return out;
-  }
+  const { bytesToB64, b64ToBytes } = MW.Shared;
 
   function sample(out, a, n, r, g, b) {
     const x = clamp(r) * (n - 1), y = clamp(g) * (n - 1), z = clamp(b) * (n - 1);

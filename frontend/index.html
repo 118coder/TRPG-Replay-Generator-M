@@ -967,6 +967,7 @@
 <script src="js/domain/font-metrics.js"></script>
 <script src="js/domain/echo-text.js"></script>
 <script src="js/domain/recovery.js"></script>
+<script src="js/domain/media-codec.js"></script>
 <script src="js/core.js"></script>
 <script src="js/recovery.js"></script>
 <script src="js/edit-workspace.js"></script>
@@ -978,11 +979,6 @@
 <!-- 浏览器外壳拦截：尽早挂上，挡掉刷新/开发者工具/拖文件导航；业务快捷键靠 defaultPrevented 让路 -->
 <script src="js/domain/commands.js"></script>
 <script src="js/native-chrome.js"></script>
-<script src="js/domain/command-languages.js"></script>
-<script src="js/domain/command-docs.js"></script>
-<script src="js/domain/sound-syntax.js"></script>
-<script src="js/domain/show-syntax.js"></script>
-<script src="js/command-zh.js"></script>
 <script src="js/features/stage/portrait-normalize.js"></script><script src="js/frame-layout.js"></script>
 <script src="js/domain/stage-math.js"></script>
 <script src="js/features/stage/background-painters.js"></script>
@@ -992,8 +988,14 @@
 <script src="js/features/stage/background-painters-night.js"></script>
 <script src="js/features/stage/background-painters-urban.js"></script>
 <script src="js/features/stage/bubble-geometry.js"></script><script src="js/features/stage/gif-frames.js"></script>
+<script src="js/domain/command-languages.js"></script>
+<script src="js/domain/command-docs.js"></script>
+<script src="js/domain/sound-syntax.js"></script>
+<script src="js/domain/show-syntax.js"></script>
+<script src="js/command-zh.js"></script>
 <script src="js/domain/sound-magic.js"></script>
 <script src="js/vendor/spine-webgl.js"></script>
+<script src="js/shared/rig-pack.js"></script>
 <script src="js/spine-legacy.js"></script>
 <script src="js/spine-runtimes.js"></script>
 <script src="js/spine-portrait.js"></script>
@@ -1018,6 +1020,8 @@
 <script src="js/features/stage/stage-ui.js"></script>
 <script src="js/features/stage/stage-sound-magic.js"></script>
 <script src="js/features/stage/stage-sound-tts.js"></script>
+<script src="js/features/stage/stage-sound.js"></script>
+<script src="js/features/stage/stage-type.js"></script>
 <script src="js/stage.js"></script>
 <script src="js/stage-pro.js"></script>
 <script src="js/sequences.js"></script>
@@ -1077,12 +1081,12 @@
 <script src="js/rgl-editor.js"></script>
 <script src="js/diff-batch.js"></script>
 <script src="js/voices.js"></script>
-<script src="js/domain/media-codec.js"></script>
 <script src="js/domain/echo-labels.js"></script>
 <script src="js/domain/canvas-fit.js"></script>
 <script src="js/features/echo-normal/ipw-geometry.js"></script>
 <script src="js/features/echo-normal/media-ops.js"></script>
 <script src="js/features/echo-normal/char-ops.js"></script>
+<script src="js/shared/rig-studio.js"></script>
 <script src="js/spine-studio.js"></script>
 <script src="js/live2d-studio.js"></script>
 <script src="js/features/echo-normal/props-form.js"></script>
@@ -1091,6 +1095,7 @@
 <script src="js/features/echo-normal/video-page.js"></script>
 <script src="js/features/echo-normal/episodes.js"></script>
 <script src="js/features/echo-normal/dialogs-io.js"></script>
+<script src="js/features/echo-normal/edit-actions.js"></script>
 <script src="js/echo-normal.js"></script>
 <script src="js/ai-remote.js"></script>
 <script src="js/ui-gallery.js"></script>
@@ -1190,6 +1195,7 @@
 <script src="js/features/composer/battle-editor.js"></script>
 <script src="js/features/composer/layer-order.js"></script>
 <script src="js/features/composer/stage-layout.js"></script>
+<script src="js/features/composer/composer-pages.js"></script>
 <script src="js/composer.js"></script>
 <script src="js/workbench.js"></script>
 <script src="js/reel.js"></script>

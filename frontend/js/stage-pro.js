@@ -18,7 +18,7 @@
     if (!Number.isFinite(v)) return '0';
     return String(Math.round(v * 1000) / 1000);
   };
-  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const esc = MW.Shared.esc;
   const icon = (id) => `<svg aria-hidden="true"><use href="#i-${id}"/></svg>`;
 
   /* ---------------- 状态 ---------------- */
@@ -38,10 +38,11 @@
   };
   const lockStoreKey = () => 'mw.stageLocks.v1.' + projectId();
   function loadLocks() {
-    try { locks = JSON.parse(localStorage.getItem(lockStoreKey()) || '{}') || {}; } catch (_) { locks = {}; }
+    const v = MW.Shared.readJSON(lockStoreKey(), {});
+    locks = v && typeof v === 'object' ? v : {};
   }
   function saveLocks() {
-    try { localStorage.setItem(lockStoreKey(), JSON.stringify(locks)); } catch (_) {}
+    MW.Shared.writeJSON(lockStoreKey(), locks);
   }
   const viewOn = (k, dflt) => {
     if (S.view[k] === undefined) S.view[k] = dflt;

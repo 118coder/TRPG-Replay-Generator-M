@@ -88,7 +88,8 @@
     else if(b.height<=a.height)box.scrollTop+=b.top<a.top?b.top-a.top:Math.max(0,b.bottom-a.bottom);
   }
   try {
-    disabledChapters = new Set(JSON.parse(localStorage.getItem('mw.avgDisabled') || '[]'));
+    const savedDisabled = MW.Shared.readJSON('mw.avgDisabled', []);
+    disabledChapters = new Set(Array.isArray(savedDisabled) ? savedDisabled : []);
     treeCollapsed = localStorage.getItem('mw.avgTreeCollapsed') === '1';
   } catch (e) {}
 
