@@ -28,7 +28,7 @@
   }
 
   function createAeEffectsPanel(ctx = {}) {
-    const esc = ctx.esc || ((s) => String(s == null ? '' : s));
+    const esc = ctx.esc || MW.esc || MW.Shared.esc;
     const icon = ctx.icon || (() => '');
     const getCat = ctx.getCatalog || (() => null);
     const getMotionPresets = ctx.getMotionPresets || (() => []);

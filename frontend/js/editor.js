@@ -1186,7 +1186,7 @@
     if (mode === 'normal') {
       try { if (window.MWEcho && typeof window.MWEcho.openScript === 'function') await window.MWEcho.openScript(); } catch (e) {}
       MW.selectLine(target, { seek: true });
-      const ed = MW._normEditor;
+      const ed = MW.echoNormalEditor ? MW.echoNormalEditor() : null;
       if (ed && typeof ed.revealLine === 'function') { try { ed.revealLine(target); } catch (e) {} }
       else if (ed && typeof ed.setLine === 'function') { try { ed.setLine(target); ed.input?.focus?.({ preventScroll: true }); } catch (e) {} }
       return true;

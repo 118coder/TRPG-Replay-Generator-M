@@ -53,7 +53,7 @@
           else if(prop==='raw' && b.kind===sel[0].kind) next=value;
           a[b.line-1]=next;
         }
-      },'修改卡片属性',{relocate:n=>n});ctx.rebuildSoon();
+      },'修改卡片属性',{edits:rows=>sel.map(b=>({op:'replace',from:b.line-1,to:b.line-1,lines:[rows[b.line-1]]}))});ctx.rebuildSoon();
     }
 
     function deleteSelected() {
@@ -61,10 +61,7 @@
       const lines = A.selected.map(blockOf).filter(Boolean).map((b) => b.line).sort((a, b) => b - a);
       if (!lines.length) return;
       const commit = () => {
-        const removed=new Set(lines), positions=[0];
-        let next=0;
-        for(let n=1,length=S.doc.rgl.split('\n').length;n<=length;n++) positions[n]=removed.has(n)?0:++next;
-        MW.mutateScript(a=>{lines.forEach(l=>a.splice(l-1,1))},'删除选中卡片',{select:Math.min(...lines),relocate:n=>positions[n]});
+        MW.mutateScript(a=>{lines.forEach(l=>a.splice(l-1,1))},'删除选中卡片',{select:Math.min(...lines),edits:lines.map(l=>({op:'delete',from:l-1,to:l-1}))});
         A.selected = []; A.anchor = 0;
         ctx.buildModel(); ctx.render();
         MW.toast(`已删除 ${lines.length} 张卡片 · Ctrl+Z 可撤销`);
@@ -106,7 +103,8 @@
       if (!clipboard.length) return;
       const anchor = blockByLine(S.selection.line) || blockOf(A.anchor || A.preview.blockId);
       let at = anchor ? anchor.line : Math.max(1, (S.doc.rgl || '').split('\n').length - 1);
-      MW.mutateScript(a=>{a.splice(at,0,...clipboard.map(c=>MW.copyScriptLine(c.raw)))},'粘贴卡片',{select:at+1,relocate:n=>n>at?n+clipboard.length:n,afterApply:()=>clipboard.forEach((c,i)=>MW.cloneLineOverrideTo(at+i+1,c.overrides))});
+      let added;
+      MW.mutateScript(a=>{added=clipboard.map(c=>MW.copyScriptLine(c.raw));a.splice(at,0,...added);},'粘贴卡片',{select:at+1,edits:()=>added?[{op:'insert',at,lines:added}]:[],afterApply:()=>clipboard.forEach((c,i)=>MW.cloneLineOverrideTo(at+i+1,c.overrides))});
       ctx.buildModel(); ctx.render(); MW.toast(`已粘贴 ${clipboard.length} 张卡片到锚点后`);
     }
 
