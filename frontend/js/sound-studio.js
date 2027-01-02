@@ -248,7 +248,10 @@
           MW.Dialogs.close();
           if(editor)editor(rows.join('\n'),moved);
           else{
-            await MW.mutateScript(()=>rows,'音效魔术',{select:target,relocate:n=>moved.get(n)});
+            // 改写的行原位替换保住本行参数，指令块插在 at 处；与 moved 表逐行等价。
+          const edits=[...replacements].map(([n,raw])=>({op:'replace',from:n-1,to:n-1,lines:[raw]}));
+          if(add.length)edits.push({op:'insert',at,lines:add.slice()});
+          await MW.mutateScript(()=>rows,'音效魔术',{select:target,edits});
             if(S.doc!==doc||S.selection.line!==target)return;
             if(S.mode==='avg')MW.AVG.selectRange(target,moved.get(Math.max(line,to)),picked&&new Set(chosen.map(n=>moved.get(n))));
             MW.selectLine(target,{seek:false,reveal:false});

@@ -9,6 +9,8 @@ async function api(route,body) {
 }
 const window={MW:{}};
 window.MW.emit=()=>{};
+vm.runInNewContext(await (await fetch(base+'/js/kernel-rules.js')).text(), {window,TextEncoder,TextDecoder,WebAssembly,console});
+await window.MW.Rules.init(new Uint8Array(await (await fetch(base+'/assets/moworkshop-rules.wasm')).arrayBuffer()));
 vm.runInNewContext(await (await fetch(base+'/js/domain/command-languages.js')).text(), {window});
 vm.runInNewContext(await (await fetch(base+'/js/domain/sound-syntax.js')).text(), {window});
 vm.runInNewContext(await (await fetch(base+'/js/domain/show-syntax.js')).text(), {window});

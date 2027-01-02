@@ -211,5 +211,5 @@
     return wasm.rules_echo_sample(formulas.get(name)??0,begin,end,Math.max(0,dur),Math.max(0,frame));
   }
   function echoEase(name,p){return wasm.rules_echo_ease(formulas.get(name)??0,p);}
-  MW.Rules=Object.freeze({init,call,apply,types,curves,blends,battlePresets,battleFx,battleFrame,particleFrame,weatherFrame,echoAlpha,echoSample,echoEase,ease:(name,p)=>{if(!wasm)throw Error("规则内核尚未就绪");return wasm.rules_ease(easingIndex.get(name)??3,p);},get batchSamples(){return batchSamples;},get ready(){return !!wasm;},get revision(){return loadedRevision;},get mismatch(){return mismatch;}});
+  MW.Rules=Object.freeze({init,call,apply,types,curves,blends,battlePresets,battleFx,battleFrame,particleFrame,weatherFrame,echoAlpha,echoSample,echoEase,ease:(name,p)=>{if(!wasm)throw Error('规则内核尚未就绪');return wasm.rules_ease(easingIndex.get(name)??3,p);},get batchSamples(){return batchSamples;},get ready(){return !!wasm;},get revision(){return loadedRevision;},get mismatch(){return mismatch;}});
 })(window.MW);

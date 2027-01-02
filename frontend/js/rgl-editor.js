@@ -809,7 +809,9 @@
         const moved={...st,start:offset(st.start),end:offset(st.end)};
         moved.top+=(map.get(first)-first)*(parseFloat(getComputedStyle(input).lineHeight)||20);
         const back=new Map([...map].map(([old,next])=>[next,old]));
-        replaceRange(0,input.value.length,view,moved,true,{forward:n=>map.get(n),back:n=>back.get(n)});
+        const forward=Array.from({length:input.value.split('\n').length},(_,i)=>map.get(i+1)||0);
+        const backward=Array.from({length:rows.length},(_,i)=>back.get(i+1)||0);
+        replaceRange(0,input.value.length,view,moved,true,{forward,back:backward});
       });
     }
     rail.addEventListener('click',e=>{

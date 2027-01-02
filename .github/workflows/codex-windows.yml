@@ -87,6 +87,10 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python -B tools/contract_review.py
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -B tools/check_revision_sources.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -B tools/js_style_check.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python -B tools/test_release_paths.py
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python -B tools/test_demo_patch.py
@@ -187,7 +191,7 @@ jobs:
         run: |
           node tests/frontend/test_frontend_domain.mjs
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          foreach ($name in 'scene_roundtrip','scene_flip','coordinate_contract','kernel_rules','insert_anchor','native_chrome','bubble_font') {
+          foreach ($name in 'scene_roundtrip','scene_flip','coordinate_contract','kernel_rules','script_edit_rules','media_edit_rules','insert_anchor','native_chrome','bubble_font') {
             node "tools/test_$name.mjs"
             if ($LASTEXITCODE) { throw "测试失败: $name" }
           }

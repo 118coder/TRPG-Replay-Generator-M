@@ -218,7 +218,7 @@
           MW.toast('视频已从列表移除。剧本刚刚变化，未改写剧本，原文件已保留。','warn',4400);
           return;
         }
-        await MW.mutateScript(()=>edit.lines,'移除视频引用',{relocate:n=>edit.relocate[n-1]});
+        await MW.mutateScript(()=>edit.lines,'移除视频引用',{map:edit.relocate});
       }
       MW.toast((edit.removed?`已移除当前剧本的 ${edit.removed} 处视频引用`:'已从视频列表移除')+'，原文件已保留','ok',2600);
     }catch(err){MW.toast('移除视频引用失败：'+(err?.message||err),'err',3600);}

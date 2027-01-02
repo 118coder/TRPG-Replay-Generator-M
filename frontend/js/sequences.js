@@ -24,13 +24,14 @@
           for(const k of ['start','frames','volume','fadeIn','fadeOut','trim'])entry[k]=Number(fields[k].value);
           if(['marker','subtitle'].includes(entry.kind))entry.fadeIn=entry.fadeOut=entry.trim=0;
           if(entry.kind==='marker')entry.frames=1;
-          const rows=original.split('\n');rows.splice(line?line-1:rows.length,line?1:0,...(remove?[]:['# mw-global:'+JSON.stringify(entry)]));
-          const relocate=i=>remove?(i===line?0:i>line?i-1:i):i;
+          const rows=original.split('\n'),text=remove?null:'# mw-global:'+JSON.stringify(entry);rows.splice(line?line-1:rows.length,line?1:0,...(remove?[]:[text]));
           try{
             const response=await MW.api.exportDoc({...owner,rgl:rows.join('\n')},'json');
             if(response.diagnostics?.errors?.length)throw Error(response.diagnostics.errors[0].message);
             if(owner!==S.doc||owner.rgl!==original)throw Error('原稿已变更，请重新打开');
-            MW.Dialogs.close();await MW.mutateScript(()=>rows,remove?'移除作品片段':'编辑作品片段',{relocate});MW.Timeline.enterSequence(0);
+            // 删一行 / 原位换一行 / 追加到末尾，对应原先的 relocate 闭包。
+            const edits=line?(remove?[{op:'delete',from:line-1,to:line-1}]:[{op:'replace',from:line-1,to:line-1,lines:[text]}]):[{op:'insert',at:rows.length-1,lines:[text]}];
+            MW.Dialogs.close();await MW.mutateScript(()=>rows,remove?'移除作品片段':'编辑作品片段',{edits});MW.Timeline.enterSequence(0);
           }catch(e){err.textContent=e.message;}
         }
         box.querySelector('#gwSave').onclick=()=>submit(false);
@@ -74,7 +75,7 @@
         q('Append').onclick=()=>{append=true;if(q('Unwrap'))q('Unwrap').disabled=true;q('TextField').hidden=false;q('Text').required=true;q('Line').disabled=true;q('Line').value=lines.length+1;q('Name').value='剧本 '+(clips.length+1);invalidate();q('Text').focus();};
         async function check(remove=false){
           if(!remove&&!q('Form').reportValidity())return;
-          invalidate();const n=serial;const row=append?lines.length+1:num('Line'),next=lines.slice(),editing=!!old&&!append;
+          invalidate();const n=serial;const row=append?lines.length+1:num('Line'),next=lines.slice(),editing=!!old&&!append;let head=null,appended=null;
           try{
             if((remove||editing)&&(!old||row!==selected||!header.test(next[row-1]||'')))throw Error('原序列头已变化，请重开总剪辑台。');
             if(remove){next.splice(selected-1,1);}
@@ -104,13 +105,16 @@
               const trackValue=num('Track');
               if(trackValue!=null&&(trackValue<0||trackValue>64))conflicts.push('轨道须在 0 到 64 之间。');
               if(conflicts.length){showConflicts(conflicts);q('Result').textContent=`发现 ${conflicts.length} 处冲突，修正后再预览。`;return;}
-              const head=prefix+JSON.stringify({...(append?{}:spec),id:append?crypto.randomUUID():spec.id,name:value('Name'),mode,start:num('Start'),track:trackValue,fps:fpsValue,frames:mode==='natural'?null:num('Frames'),markers});
+              head=prefix+JSON.stringify({...(append?{}:spec),id:append?crypto.randomUUID():spec.id,name:value('Name'),mode,start:num('Start'),track:trackValue,fps:fpsValue,frames:mode==='natural'?null:num('Frames'),markers});
               if(!editing&&header.test(next[row-1]||''))throw Error('这一行已有序列，请从上方列表选择它。');
               next.splice(row-1,editing?1:0,head);
-              if(append){const body=MW.CommandZh.readScript(q('Text').value);if(body.split('\n').some(l=>header.test(l))||body.startsWith('# [摸工坊行演出'))throw Error('请粘贴单条序列的正文，含行设置的文件请先用导入功能打开。');next.push(body);}
+              if(append){const body=MW.CommandZh.readScript(q('Text').value);if(body.split('\n').some(l=>header.test(l))||body.startsWith('# [摸工坊行演出'))throw Error('请粘贴单条序列的正文，含行设置的文件请先用导入功能打开。');next.push(body);appended=body;}
             }
-            const relocate=i=>remove?(i===selected?0:i>selected?i-1:i):editing||i<row?i:i+1;
-            const doc=structuredClone(owner);doc.rgl=next.join('\n');doc.overrides.lines=Object.fromEntries(Object.entries(doc.overrides.lines||{}).map(([i,v])=>[relocate(+i),v]).filter(([i])=>i));
+            // 删序列头 / 原位换序列头 / 在 row 前插序列头（追加时再补正文）；行号迁移与覆盖层重映射由内核 `script.edit` 统一计算。
+            const edits=[remove?{op:'delete',from:selected-1,to:selected-1}:editing?{op:'replace',from:row-1,to:row-1,lines:[head]}:{op:'insert',at:row-1,lines:[head]},...(appended?[{op:'insert',at:next.length-appended.split('\n').length,lines:appended.split('\n')}]:[])];
+            const moved=MW.Rules.call('script.edit',{old:original,next:next.join('\n'),edits,overrides:owner.overrides});
+            const doc={...structuredClone(owner),rgl:next.join('\n')};
+            if(moved.overrides)doc.overrides=moved.overrides;
             const r=await MW.api.exportDoc(doc,'json');if(n!==serial)return;
             const errors=r.diagnostics?.errors||[];if(errors.length){
               const list=errors.map(e=>`第 ${e.line||'?'} 行 ${e.message}`);
@@ -119,13 +123,13 @@
             const tl=JSON.parse(r.content).timeline,rows=tl.sequences||[];
             const summary=rows.map(c=>`${c.name} · ${c.sourceFrames} → ${c.frames} 帧，作品 ${c.start}–${c.start+c.frames} 帧`).join(' / ');
             q('Result').textContent=[remove?'仅移除序列设置，保留正文。':'',summary,`合计 ${tl.totalFrames} 帧`,...(r.diagnostics?.warnings||[]).filter(w=>w.code==='W_SEQUENCE_AUDIO').map(w=>w.message)].filter(Boolean).join('　');
-            showConflicts([]);preview={next,relocate,row};q('Apply').disabled=false;
+            showConflicts([]);preview={next,row,edits};q('Apply').disabled=false;
           }catch(e){if(n===serial)q('Result').textContent=e.message;}
         }
         if(q('Unwrap'))q('Unwrap').onclick=()=>check(true);
         q('Preview').onclick=()=>check();q('Apply').onclick=async()=>{
           if(!preview)return;if(owner!==S.doc||original!==owner.rgl)return MW.toast('原稿已变化，请重新打开总剪辑台','warn');
-          const {next,relocate,row}=preview;MW.Dialogs.close();await MW.mutateScript(()=>next,'调整剧本序列',{select:row,relocate});MW.Timeline.enterSequence(0);
+          const {next,row,edits}=preview;MW.Dialogs.close();await MW.mutateScript(()=>next,'调整剧本序列',{select:row,edits});MW.Timeline.enterSequence(0);
         };
       }});
   }
