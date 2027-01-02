@@ -239,6 +239,15 @@
     checkMediaMissing, openRelocateDialog, maybeRelocate,
   } = DialogsIO;
 
+  const { editAction, typeHelp } = MW.Features.EchoNormal.createEditActions({
+    MW, S, activeTab: (...a) => activeTab(...a), patchMedia: (...a) => patchMedia(...a),
+    render: (...a) => render(...a), pickPathFor, charField, setCharCell, normalizePropertyPath,
+    openVoiceChooser: (...a) => openVoiceChooser(...a), addCustomColumn, deleteCustomColumn, charTableHead,
+    renameMedia: (...a) => renameMedia(...a), renameChar: (...a) => renameChar(...a),
+    renameDiff: (...a) => renameDiff(...a), addDiff, diffsOf, animMediaOf, deleteCharOrDiff,
+    pickNativePath, filePickerSpec, portraitOf,
+  });
+
   /** 每个音频素材各自的“音效魔术师用途”草稿；默认不定义，由玩家按需选择。 */
   function audioMagicFor(name) {
     const map = S.audioMagic && !('mode' in S.audioMagic) ? S.audioMagic : (S.audioMagic = {});
@@ -1349,432 +1358,49 @@
     </footer>`;
   }
 
-  /* ---------------- 交互绑定 ---------------- */
-  function bind() {
-    root.querySelectorAll('[data-open]').forEach((b) => {
-      b.onclick = () => {
-        const id = b.dataset.open;
-        if (id.indexOf('media-') === 0) openTab({ id, kind: 'media', type: id.slice(6) });
-        else if (id.indexOf('char-') === 0) openTab({ id, kind: 'char', name: id.slice(5) });
-        else if (id.indexOf('script-') === 0) openEpisode(id.slice(7));
-      };
-      if (b.classList.contains('en-file') && b.dataset.scriptFile) {
-        b.oncontextmenu = (e) => {
-          e.preventDefault(); e.stopPropagation();
-          openEpisodeMenu(e, b.dataset.scriptFile);
-        };
-      }
-    });
-    root.querySelectorAll('[data-fold]').forEach((b) => {
-      b.onclick = () => {
-        const k = b.dataset.fold;
-        S.fold[k] = !S.fold[k];
-        syncLeftState();
-      };
-    });
-    root.querySelectorAll('[data-gfold]').forEach((b) => {
-      b.onclick = () => {
-        const k = b.dataset.gfold;
-        S.groupFold[k] = !S.groupFold[k];
-        render();
-      };
-    });
-    const tabMemo = S._tabMemo || (S._tabMemo = new Map());
-    root.querySelectorAll('[data-tab]').forEach((b) => {
-      b.onclick = (e) => {
-        if (e.target.closest('[data-close]')) return;
-        if (S.active) tabMemo.set(S.active, { selName: S.sel?.name || '', selDiff: S.selDiff ? { ...S.selDiff } : null, multi: [...(S.multi || [])] });
-        const nextId = b.dataset.tab;
-        S.active = nextId; S.menu = null;
-        const memo = tabMemo.get(nextId);
-        const tab = S.tabs.find((x) => x.id === nextId);
-        if (memo && tab?.kind === 'media') {
-          S.sel = S.media.find((m) => m.name === memo.selName) || mediaOf(tab)[0] || null;
-          S.multi = (memo.multi || []).filter((n) => S.media.some((m) => m.name === n));
-          S.selDiff = null;
-        } else if (memo && tab?.kind === 'char') {
-          S.selDiff = memo.selDiff && diffsOf(tab.name).includes(memo.selDiff.diff) ? memo.selDiff : null;
-          S.sel = null;
-        } else if (tab?.kind === 'media') {
-          S.sel = mediaOf(tab)[0] || null; S.selDiff = null;
-        } else {
-          S.sel = null; S.selDiff = null;
-        }
-        render();
-      };
-      b.addEventListener('auxclick', (e) => {
-        if (e.button === 1) { e.preventDefault(); e.stopPropagation(); closeTab(b.dataset.tab); }
-      });
-      b.oncontextmenu = (e) => {
-        e.preventDefault(); e.stopPropagation();
-        openTabMenu(e, b.dataset.tab);
-      };
-    });
-    root.querySelectorAll('.en-type[data-open^="media-"]').forEach((b) => {
-      b.oncontextmenu = (e) => {
-        e.preventDefault(); e.stopPropagation();
-        const typeKey = b.dataset.open.slice(6);
-        const ed = EDITORS.find((x) => x.key === typeKey);
-        const news = (NEW_BUTTONS[typeKey] || []).map((v) => ({
-          label: `新增${v.n}`, icon: 'plus',
-          action: () => {
-            openTab({ id: 'media-' + typeKey, kind: 'media', type: typeKey });
-            const btn = root.querySelector(`[data-newmedia="${v.t}"]`);
-            if (btn) btn.click();
-          },
-        }));
-        MW.showContext(e.clientX, e.clientY, [
-          { label: `打开「${ed?.label || typeKey}」`, icon: ed?.icon || 'layers', action: () => openTab({ id: 'media-' + typeKey, kind: 'media', type: typeKey }) },
-          ...(news.length ? [{ sep: true }, ...news] : []),
-        ]);
-      };
-    });
-    root.querySelectorAll('.en-char[data-open^="char-"]').forEach((b) => {
-      b.oncontextmenu = (e) => {
-        e.preventDefault(); e.stopPropagation();
-        const cname = b.dataset.open.slice(5);
-        MW.showContext(e.clientX, e.clientY, [
-          { label: `打开角色「${cname}」`, icon: 'user', action: () => openTab({ id: 'char-' + cname, kind: 'char', name: cname }) },
-          { label: '新增角色差分', icon: 'plus', action: () => { openTab({ id: 'char-' + cname, kind: 'char', name: cname }); void act('newDiff'); } },
-          { label: '跨角色总表', icon: 'list-checks', action: () => batchCharacters(null) },
-          { sep: true },
-          { label: '删除角色', icon: 'trash', danger: true, action: () => { openTab({ id: 'char-' + cname, kind: 'char', name: cname }); void act('delChar'); } },
-        ]);
-      };
-    });
-    root.querySelectorAll('.en-grid-wrap').forEach((gw) => {
-      gw.oncontextmenu = (e) => {
-        if (e.target.closest('.en-card, .en-video-card')) return;
-        const t = activeTab();
-        if (!t || t.kind !== 'media') return;
-        e.preventDefault(); e.stopPropagation();
-        MW.showContext(e.clientX, e.clientY, [
-          { label: '按名称排序', icon: 'filter', action: () => act('sortByName') },
-          { label: '按类型排序', icon: 'filter', action: () => act('sortByType') },
-          { label: '按标签色排序', icon: 'filter', action: () => act('sortByLabel') },
-          { sep: true },
-          { label: '刷新媒体库', icon: 'refresh', action: () => act('reload') },
-          { label: '新开媒体页签', icon: 'plus', action: () => act('newTab') },
-        ]);
-      };
-    });
-    root.querySelectorAll('[data-close]').forEach((b) => {
-      b.onclick = (e) => { e.stopPropagation(); closeTab(b.dataset.close); };
-    });
-    root.querySelectorAll('[data-card]').forEach((b) => {
-      const i = Number(b.dataset.card);
-      const t = activeTab();
-      b.onclick = (e) => {
-        const list = mediaOf(t);
-        const picked = list[i] || null;
-        // 官方容器多选：Ctrl/⌘ 加减选，Shift 连选
-        if ((e.ctrlKey || e.metaKey) && picked) {
-          const ix = S.multi.indexOf(picked.name);
-          if (ix >= 0) S.multi.splice(ix, 1); else S.multi.push(picked.name);
-          S.sel = picked; S.selDiff = null; render();
-          return;
-        }
-        if (e.shiftKey && picked && S.multi.length) {
-          const names = list.map((m) => m.name);
-          const start = names.indexOf(S.multi[S.multi.length - 1]);
-          const end = names.indexOf(picked.name);
-          if (start >= 0 && end >= 0) {
-            S.multi = names.slice(Math.min(start, end), Math.max(start, end) + 1);
-          }
-          S.sel = picked; render();
-          return;
-        }
-        S.multi = picked ? [picked.name] : [];
-        S.sel = picked; S.selDiff = null; S.pickPos = false;
-        if (S.swapFrom && S.swapFrom !== S.sel) doSwap(S.swapFrom, S.sel);
-        render();
-      };
-      // 双击媒体库卡片=预览试听/预览画面，不往剧本里插入任何行；再双击停止当前所有播放。
-      b.ondblclick = () => {
-        if (mediaPreviewActive()) { stopAllPlayback(); MW.toast('已停止所有播放', 'ok', 1400); return; }
-        const m = mediaOf(t)[i] || null;
-        S.sel = m; S.selDiff = null;
-        if (m && (m.type === 'Audio' || m.type === 'BGM')) { render(); previewSound(); return; }
-        render();
-      };
-      b.oncontextmenu = (e) => { e.preventDefault(); S.sel = mediaOf(t)[i] || null; openCardMenu(e); };
-    });
-    bindDiffCards(root);
-    bindVideo();
-    root.querySelectorAll('[data-edit]').forEach((b) => {
-      b.onclick = () => {
-        const action = b.dataset.edit;
-        if (INLINE_VALUE_ACT(action)) {
-          const row = b.closest('.en-row');
-          const val = row && row.querySelector('.val[data-val-act]');
-          if (val) { startInlineValueEdit(val, action); return; }
-        }
-        editAction(action);
-      };
-    });
-    root.querySelectorAll('.en-row .val[data-val-act], .en-row .val[data-copy-val]').forEach((vEl) => {
-      vEl.onclick = (e) => {
-        if ((e.altKey || !vEl.dataset.valAct) && vEl.dataset.copyVal !== undefined) {
-          copyText(vEl.dataset.copyVal);
-          return;
-        }
-        if (vEl.dataset.valAct) {
-          if (INLINE_VALUE_ACT(vEl.dataset.valAct)) startInlineValueEdit(vEl, vEl.dataset.valAct);
-          else editAction(vEl.dataset.valAct);
-        }
-      };
-    });
-    root.querySelectorAll('[data-set]').forEach((sel) => {
-      sel.onchange = () => {
-        const tC = activeTab();
-        if (tC && tC.kind === 'char' && sel.dataset.kind === 'charmedia') {
-          const d = S.selDiff ? S.selDiff.diff : 'default';
-          setCharMedia(tC.name, d, sel.dataset.set, sel.value);
-          render();
-          return;
-        }
-        const m = S.sel;
-        if (!m) return;
-        const k = sel.dataset.set;
-        let v = sel.value;
-        if (sel.dataset.kind === 'bool') v = v === 'true';
-        else if (sel.dataset.kind === 'num') v = Number(v);
-        else if (sel.dataset.kind === 'ref') v = v ? v : null;
-        if (JSON.stringify(m.args[k]) === JSON.stringify(v)) return;
-        patchMedia(m.name, { [k]: v }, '设置' + k);
-        render();
-      };
-    });
-    /* 混合选项：下拉框切换面板 + 多重描边/投影/外发光/混合模式编辑 */
-    root.querySelectorAll('[data-mix-panel]').forEach((sel) => {
-      sel.onchange = () => {
-        const m = S.sel; if (!m) return;
-        S.mixPanel[m.name] = sel.value;
-        render();
-      };
-    });
-    const mixPatch = (patch, label) => {
-      const m = S.sel; if (!m) return;
-      patchMedia(m.name, patch, label || '修改混合选项');
-      render();
-    };
-    root.querySelectorAll('[data-mix-stroke-color]').forEach((el) => {
-      el.onchange = () => {
-        const m = S.sel; if (!m) return;
-        const strokes = fxStrokesOf(m.args), i = Number(el.dataset.mixStrokeColor);
-        if (!strokes[i]) return;
-        const hex = el.value.replace('#', ''), rgb = [parseInt(hex.slice(0, 2), 16), parseInt(hex.slice(2, 4), 16), parseInt(hex.slice(4, 6), 16)];
-        strokes[i][0] = rgb.concat([strokes[i][0][3] == null ? 255 : strokes[i][0][3]]);
-        mixPatch({ fx_strokes: strokes }, '设置描边颜色');
-      };
-    });
-    const mixStrokeNum = (attr, idx) => {
-      root.querySelectorAll(`[${attr}]`).forEach((el) => {
-        el.onchange = () => {
-          const m = S.sel; if (!m) return;
-          const strokes = fxStrokesOf(m.args), i = Number(el.getAttribute(attr));
-          if (!strokes[i]) return;
-          const n = Number(el.value);
-          if (!Number.isFinite(n)) { render(); return; }
-          strokes[i][idx] = idx === 1 ? Math.max(0, Math.min(128, n)) : Math.max(0, Math.min(100, n));
-          mixPatch({ fx_strokes: strokes }, '调整多重描边');
-        };
-      });
-    };
-    mixStrokeNum('data-mix-stroke-width', 1);
-    mixStrokeNum('data-mix-stroke-opacity', 3);
-    root.querySelectorAll('[data-mix-stroke-proj]').forEach((el) => {
-      el.onchange = () => {
-        const m = S.sel; if (!m) return;
-        const strokes = fxStrokesOf(m.args), i = Number(el.dataset.mixStrokeProj);
-        if (!strokes[i]) return;
-        strokes[i][2] = el.value;
-        mixPatch({ fx_strokes: strokes }, '调整描边方向');
-      };
-    });
-    root.querySelectorAll('[data-mix-stroke-del]').forEach((b) => {
-      b.onclick = () => {
-        const m = S.sel; if (!m) return;
-        const strokes = fxStrokesOf(m.args), i = Number(b.dataset.mixStrokeDel);
-        strokes.splice(i, 1);
-        mixPatch({ fx_strokes: strokes.length ? strokes : null }, '删除描边');
-      };
-    });
-    root.querySelectorAll('[data-mix-stroke-add]').forEach((b) => {
-      b.onclick = () => {
-        const m = S.sel; if (!m) return;
-        const a = m.args || {}, strokes = fxStrokesOf(a);
-        if (strokes.length >= 8) return MW.toast('最多叠加 8 层描边', 'warn');
-        const col = fxRgba(a.edge_color, [255, 255, 255, 255]);
-        strokes.push([col, Math.max(2, Number(a.edge_width) || 4), 'C', 100]);
-        mixPatch({ fx_strokes: strokes }, '添加描边');
-      };
-    });
-    root.querySelectorAll('[data-mix-reset]').forEach((b) => {
-      b.onclick = () => {
-        const m = S.sel; if (!m) return;
-        mixPatch({ fx_strokes: null, fx_shadow: null, fx_glow: null, fx_blend: null, fx_opacity: null }, '重置混合选项');
-      };
-    });
-    root.querySelectorAll('[data-mix-shadow-toggle]').forEach((el) => {
-      el.onchange = () => {
-        const m = S.sel; if (!m) return;
-        mixPatch({ fx_shadow: el.checked ? [[0, 0, 0, 180], 4, 4, 6, 100] : null }, '切换投影');
-      };
-    });
-    root.querySelectorAll('[data-mix-shadow-color]').forEach((el) => {
-      el.onchange = () => {
-        const m = S.sel; if (!m) return;
-        const cur = Array.isArray(m.args.fx_shadow) ? [...m.args.fx_shadow] : [[0, 0, 0, 180], 4, 4, 6, 100];
-        const hex = el.value.replace('#', ''), rgb = [parseInt(hex.slice(0, 2), 16), parseInt(hex.slice(2, 4), 16), parseInt(hex.slice(4, 6), 16)];
-        cur[0] = rgb.concat([fxRgba(cur[0], [0, 0, 0, 180])[3]]);
-        mixPatch({ fx_shadow: cur }, '设置投影颜色');
-      };
-    });
-    root.querySelectorAll('[data-mix-shadow]').forEach((el) => {
-      el.onchange = () => {
-        const m = S.sel; if (!m) return;
-        const cur = Array.isArray(m.args.fx_shadow) ? [...m.args.fx_shadow] : [[0, 0, 0, 180], 4, 4, 6, 100];
-        const n = Number(el.value);
-        if (!Number.isFinite(n)) { render(); return; }
-        const idx = Number(el.dataset.mixShadow);
-        cur[idx] = idx === 3 ? Math.max(0, Math.min(128, n)) : idx === 4 ? Math.max(0, Math.min(100, n)) : n;
-        mixPatch({ fx_shadow: cur }, '调整投影');
-      };
-    });
-    root.querySelectorAll('[data-mix-glow-toggle]').forEach((el) => {
-      el.onchange = () => {
-        const m = S.sel; if (!m) return;
-        mixPatch({ fx_glow: el.checked ? [[255, 255, 255, 200], 8, 100] : null }, '切换外发光');
-      };
-    });
-    root.querySelectorAll('[data-mix-glow-color]').forEach((el) => {
-      el.onchange = () => {
-        const m = S.sel; if (!m) return;
-        const cur = Array.isArray(m.args.fx_glow) ? [...m.args.fx_glow] : [[255, 255, 255, 200], 8, 100];
-        const hex = el.value.replace('#', ''), rgb = [parseInt(hex.slice(0, 2), 16), parseInt(hex.slice(2, 4), 16), parseInt(hex.slice(4, 6), 16)];
-        cur[0] = rgb.concat([fxRgba(cur[0], [255, 255, 255, 200])[3]]);
-        mixPatch({ fx_glow: cur }, '设置发光颜色');
-      };
-    });
-    root.querySelectorAll('[data-mix-glow]').forEach((el) => {
-      el.onchange = () => {
-        const m = S.sel; if (!m) return;
-        const cur = Array.isArray(m.args.fx_glow) ? [...m.args.fx_glow] : [[255, 255, 255, 200], 8, 100];
-        const n = Number(el.value);
-        if (!Number.isFinite(n)) { render(); return; }
-        const idx = Number(el.dataset.mixGlow);
-        cur[idx] = idx === 1 ? Math.max(0, Math.min(128, n)) : Math.max(0, Math.min(100, n));
-        mixPatch({ fx_glow: cur }, '调整外发光');
-      };
-    });
-    root.querySelectorAll('[data-mix-blend]').forEach((el) => {
-      el.onchange = () => mixPatch({ fx_blend: el.value }, '设置混合模式');
-    });
-    root.querySelectorAll('[data-mix-opacity]').forEach((el) => {
-      el.onchange = () => {
-        const n = Number(el.value);
-        if (!Number.isFinite(n)) { render(); return; }
-        mixPatch({ fx_opacity: Math.max(0, Math.min(100, Math.round(n))) }, '设置不透明度');
-      };
-    });
-    root.querySelectorAll('[data-audio-magic]').forEach((sel) => {
-      sel.onchange = () => {
-        const am = audioMagicFor(S.sel?.name || '');
-        am[sel.dataset.audioMagic] = sel.value;
-        render();
-      };
-    });
-    root.querySelectorAll('[data-step]').forEach((b) => {
-      b.onclick = () => stepValue(b.dataset.step, Number(b.dataset.dir) * Number(b.dataset.by || 1));
-    });
-    root.querySelectorAll('[data-batch-media]').forEach(b=>b.onclick=()=>batchAdd(b.dataset.batchMedia));
-    root.querySelectorAll('[data-sp-edit]').forEach(b=>b.onclick=()=>openSpine(S.sel));
-    root.querySelectorAll('[data-l2d-edit]').forEach(b=>b.onclick=()=>openLive2D(S.sel));
-    root.querySelectorAll('[data-newmedia]').forEach((b) => {
-      if(b.dataset.newmedia==='Spine'){
-        b.onclick=()=>openSpine();b.oncontextmenu=e=>{e.preventDefault();openSpine();};return;
-      }
-      if(b.dataset.newmedia==='Live2D'){
-        b.onclick=()=>openLive2D();b.oncontextmenu=e=>{e.preventDefault();openLive2D();};return;
-      }
-      b.onclick = async () => {
-        const type = b.dataset.newmedia;
-        const meta = TYPE_META[type] || {};
-        // 文件类素材：弹系统资源管理器选择本机文件并导入（回声工坊原生交互）。
-        // 位置类（Pos/Grid/Curve）没有文件，仍走新建默认对象。
-        const hasFile = (MEDIA_DEFAULTS[type] || []).some(([k]) => ['filepath', 'fontfile'].includes(k));
-        if (hasFile) {
-          // 直接弹系统资源管理器选择本机文件（浏览器版与桌面版共用同一套原生选择器）。
-          const spec = filePickerSpec(type, meta.editor === 'Text' ? 'fontfile' : 'filepath');
-          try {
-            const paths = await MW.native.pickFiles(spec.kind, true, { title: spec.title, filter: spec.filter });
-            if (paths.length) return importMediaPaths(type, paths);
-            return;
-          } catch (e) { return MW.toast('未能打开文件选择框：' + (e && e.message ? e.message : e), 'warn'); }
-        }
-        const nm = addMedia(type);
-        if (!nm) return;
-        const made = S.media.find((m) => m.name === nm);
-        if (made) S.sel = made;
-        render();
-        MW.toast(`已新建「${nm}」`, 'ok', 1600);
-      };
-      b.oncontextmenu = (e) => { e.preventDefault(); batchAdd(b.dataset.newmedia); };
-    });
-    root.querySelectorAll('[data-act]').forEach((b) => {
-      b.onclick = (e) => { e.stopPropagation(); act(b.dataset.act); };
-    });
-    const filter = root.querySelector('#enFilter');
-    if (filter) filter.onchange = () => { S.filter = filter.value; render(); };
-    const search = root.querySelector('#enSearch');
-    if (search) {
-      search.oninput = (e) => {
-        if (e.isComposing) return;
-        S.q = search.value;
-        const pos = [search.selectionStart, search.selectionEnd];
-        render(); refocus('#enSearch', pos);
-      };
-      search.oncompositionend = () => {
-        S.q = search.value;
-        render(); refocus('#enSearch');
-      };
-      search.onkeydown = (e) => {
-        if (e.isComposing || e.keyCode === 229) return;
-        if (e.key === 'Enter') render();
-        else if (e.key === 'Escape' && search.value) {
-          e.preventDefault(); e.stopPropagation();
-          S.q = '';
-          render(); refocus('#enSearch');
-        }
-      };
-    }
-    const clearCharQ = root.querySelector('[data-clear-charq]');
-    if (clearCharQ) clearCharQ.onclick = () => { S.charQ = ''; render(); refocus('#enCharQ'); };
-    const cq = root.querySelector('#enCharQ');
-    if (cq) {
-      cq.oninput = (e) => {
-        if (e.isComposing) return;
-        S.charQ = cq.value;
-        const pos = [cq.selectionStart, cq.selectionEnd];
-        render(); refocus('#enCharQ', pos);
-      };
-      cq.oncompositionend = () => { S.charQ = cq.value; render(); refocus('#enCharQ'); };
-      cq.onkeydown = (e) => {
-        if (e.isComposing || e.keyCode === 229) return;
-        if (e.key === 'Escape' && cq.value) {
-          e.preventDefault(); e.stopPropagation();
-          S.charQ = ''; render(); refocus('#enCharQ');
-        }
-      };
-    }
-    // 画布
-    bindCanvas();
-    const activeTabEl = root.querySelector('.en-tab.active');
-    const tabKey = activeTabEl ? activeTabEl.dataset.tab : '';
-    if (activeTabEl && S._lastBoundTabId !== tabKey) revealInlineOnly(activeTabEl);
-    S._lastBoundTabId = tabKey;
-  }
+  /* ---------------- 交互绑定（实现见 features/echo-normal/bind-events.js） ---------------- */
+  const { bind } = MW.Features.EchoNormal.createBindEvents({
+    MW, S, TYPE_META, MEDIA_DEFAULTS, EDITORS, NEW_BUTTONS,
+    getRoot: () => root,
+    openTab: (...a) => openTab(...a),
+    openEpisode: (...a) => openEpisode(...a),
+    openEpisodeMenu: (...a) => openEpisodeMenu(...a),
+    syncLeftState: (...a) => syncLeftState(...a),
+    render: (...a) => render(...a),
+    mediaOf: (...a) => mediaOf(...a),
+    diffsOf: (...a) => diffsOf(...a),
+    closeTab: (...a) => closeTab(...a),
+    openTabMenu: (...a) => openTabMenu(...a),
+    act: (...a) => act(...a),
+    batchCharacters: (...a) => batchCharacters(...a),
+    activeTab: (...a) => activeTab(...a),
+    doSwap: (...a) => doSwap(...a),
+    mediaPreviewActive: (...a) => mediaPreviewActive(...a),
+    stopAllPlayback: (...a) => stopAllPlayback(...a),
+    previewSound: (...a) => previewSound(...a),
+    openCardMenu: (...a) => openCardMenu(...a),
+    bindDiffCards: (...a) => bindDiffCards(...a),
+    bindVideo: (...a) => bindVideo(...a),
+    INLINE_VALUE_ACT: (...a) => INLINE_VALUE_ACT(...a),
+    startInlineValueEdit: (...a) => startInlineValueEdit(...a),
+    editAction: (...a) => editAction(...a),
+    copyText: (...a) => copyText(...a),
+    setCharMedia: (...a) => setCharMedia(...a),
+    patchMedia: (...a) => patchMedia(...a),
+    fxStrokesOf: (...a) => fxStrokesOf(...a),
+    fxRgba: (...a) => fxRgba(...a),
+    audioMagicFor: (...a) => audioMagicFor(...a),
+    stepValue: (...a) => stepValue(...a),
+    batchAdd: (...a) => batchAdd(...a),
+    openSpine: (...a) => openSpine(...a),
+    openLive2D: (...a) => openLive2D(...a),
+    filePickerSpec: (...a) => filePickerSpec(...a),
+    importMediaPaths: (...a) => importMediaPaths(...a),
+    addMedia: (...a) => addMedia(...a),
+    refocus: (...a) => refocus(...a),
+    bindCanvas: (...a) => bindCanvas(...a),
+    revealInlineOnly: (...a) => revealInlineOnly(...a),
+  });
 
   function refocus(sel, pos) {
     const el = root.querySelector(sel);
@@ -2246,289 +1872,6 @@
 
 
 
-  async function editAction(a) {
-    const m = S.sel;
-    const t = activeTab();
-    if (a.indexOf('help:') === 0) {
-      const ty = a.slice(5);
-      return MW.toast(`类型 ${ty}：${typeHelp(ty)}`, 'ok', 3600);
-    }
-    if (a.indexOf('editList:') === 0) {
-      if (!m) return;
-      const key = a.slice(9);
-      const cur = m.args[key];
-      const v = await MW.native.prompt(`编辑「${key}」列表（JSON 数组，例如 [\"left\"] 或 [[100,100]]）`, JSON.stringify(cur == null ? [] : cur));
-      if (v == null) return;
-      try {
-        const parsed = JSON.parse(v);
-        if (!Array.isArray(parsed)) throw new Error('not array');
-        patchMedia(m.name, { [key]: parsed }, '设置' + key);
-        render();
-      } catch (e) { MW.toast('JSON 格式不对，需要数组', 'warn'); }
-      return;
-    }
-    if (a.indexOf('pickFile:') === 0) {
-      if (!m) return;
-      void pickPathFor(a.slice(9));
-      return;
-    }
-    if (a.indexOf('pickRGBA:') === 0) {
-      if (!m) return;
-      const key = a.slice(9);
-      const cur = Array.isArray(m.args[key]) ? m.args[key] : [0, 0, 0, 255];
-      const inp = document.createElement('input'); inp.type = 'color';
-      inp.value = '#' + cur.slice(0, 3).map((x) => Number(x).toString(16).padStart(2, '0')).join('');
-      inp.style.cssText = 'position:fixed;left:-100px;top:0';
-      document.body.appendChild(inp);
-      inp.addEventListener('input', async () => {
-        const hex = inp.value.replace('#', '');
-        const rgb = [parseInt(hex.slice(0, 2), 16), parseInt(hex.slice(2, 4), 16), parseInt(hex.slice(4, 6), 16)];
-        const al = await MW.native.prompt('透明度 0-255', String(cur[3] == null ? 255 : cur[3]));
-        if (al == null) { inp.remove(); return; }
-        patchMedia(m.name, { [key]: rgb.concat([Math.max(0, Math.min(255, Number(al) || 0))]) }, '设置颜色');
-        inp.remove();
-      });
-      inp.click();
-      setTimeout(() => inp.remove(), 20000);
-      return;
-    }
-    if (a.indexOf('num:') === 0) {
-      const key = a.slice(4);
-      const tc = activeTab();
-      if (tc && tc.kind === 'char' && ['SpeechRate', 'PitchRate'].includes(key)) {
-        const d = S.selDiff ? S.selDiff.diff : 'default';
-        const v0 = await MW.native.prompt('输入 ' + key + ' 的数值（-500 ~ 500）', charField(tc.name, d, key) || '0');
-        if (v0 == null) return;
-        const n0 = Math.max(-500, Math.min(500, Number(v0)));
-        if (isNaN(n0)) return MW.toast('请输入数字', 'warn');
-        setCharCell(tc.name, d, key, String(n0));
-        return render();
-      }
-      const v = await MW.native.prompt('输入 ' + key + ' 的数值', m && m.args[key] != null ? m.args[key] : '');
-      if (v == null) return;
-      const n = Number(v);
-      if (isNaN(n)) return MW.toast('请输入数字', 'warn');
-      return patchMedia(m.name, { [key]: n }, '设置' + key);
-    }
-    if (a.indexOf('charcol:') === 0) {
-      const tc = activeTab();
-      if (!tc || tc.kind !== 'char') return;
-      const key = a.slice(8);
-      const d = S.selDiff ? S.selDiff.diff : 'default';
-      const v = await MW.native.prompt('自定义列「' + key + '」的值', charField(tc.name, d, key) || '');
-      if (v == null) return;
-      setCharCell(tc.name, d, key, v);
-      return render();
-    }
-    if (a.indexOf('pickIconFiles:') === 0) {
-      if (!m) return;
-      const key = a.slice(14);
-      const spec = { title: '选择图标文件（可多选）', filter: '图片文件 (*.png;*.jpg;*.jpeg;*.webp;*.gif;*.bmp)|*.png;*.jpg;*.jpeg;*.webp;*.gif;*.bmp|所有文件 (*.*)|*.*' };
-      let picked = [];
-      try {
-        picked = await MW.native.pickFiles('image', true, { title: spec.title, filter: spec.filter });
-      } catch (e) { return MW.toast('未能打开文件选择框：' + (e && e.message ? e.message : e), 'warn'); }
-      if (!picked.length) return;
-      const vals = picked.map((p) => normalizePropertyPath(p)).filter(Boolean);
-      if (!vals.length) return;
-      patchMedia(m.name, { [key]: vals }, '设置' + key);
-      render();
-      return;
-    }
-    if (a === 'voice') {
-      const tc = activeTab();
-      if (!tc || tc.kind !== 'char') return;
-      return openVoiceChooser(tc.name, S.selDiff ? S.selDiff.diff : 'default');
-    }
-    if (a === 'addCharCol') {
-      const tc = activeTab();
-      if (!tc || tc.kind !== 'char') return;
-      const v = await MW.native.prompt('请输入自定义列名', '', '新建自定义列');
-      if (v == null) return;
-      const r = addCustomColumn(v);
-      if (!r.ok) return MW.toast(r.error, 'warn');
-      render();
-      MW.toast(`已添加自定义列「${r.column}」`, 'ok', 1600);
-      return;
-    }
-    if (a === 'delCharCol') {
-      const tc = activeTab();
-      if (!tc || tc.kind !== 'char') return;
-      const std = ['Name', 'Subtype', 'Animation', 'Bubble', 'Voice', 'SpeechRate', 'PitchRate'];
-      const custom = charTableHead().filter((h) => !std.includes(h));
-      if (!custom.length) return MW.toast('没有自定义列可删除', 'warn');
-      const v = await MW.native.prompt('要删除的自定义列：\n' + custom.join('\n'), custom[0], '删除自定义列');
-      if (v == null) return;
-      const key = String(v).trim();
-      if (!custom.includes(key)) return MW.toast('没有这个自定义列', 'warn');
-      if (!await MW.native.confirm(`删除自定义列「${key}」？\n所有角色这一列的数据都会移除。`, '删除自定义列')) return;
-      const r = deleteCustomColumn(key);
-      if (!r.ok) return MW.toast(r.error, 'warn');
-      render();
-      MW.toast(`已删除自定义列「${key}」`, 'ok', 1600);
-      return;
-    }
-    switch (a) {
-      case 'edit:marker': {
-        if (!m) return;
-        const v = await MW.native.prompt('标记格式（A/B 会被替换为当前/最大值）', m.args.marker || 'A/B');
-        if (v != null && v !== '') patchMedia(m.name, { marker: v }, '设置标记格式');
-        break;
-      }
-      case 'rename': {
-        if (!m && !(t && t.kind === 'char')) return;
-        const old = m ? m.name : '';
-        const v = await MW.native.prompt('新的媒体名（会同步更新剧本与角色表引用）', old);
-        if (v && v !== old) void renameMedia(old, v);
-        break;
-      }
-      case 'pickLabelColor': {
-        if (!m) return;
-        const hint = MW.EchoLabels?.LIST ? MW.EchoLabels.LIST.map((x) => `${x.zh}`).join(' / ') : 'Lavender / Violet / Forest';
-        const curLbl = MW.EchoLabels?.resolve ? MW.EchoLabels.resolve(m.args.label_color) : null;
-        const v = await MW.native.prompt(`输入标色名（可选：${hint}）`, curLbl ? curLbl.zh : (m.args.label_color || '薰衣草粉'));
-        if (v) {
-          const hit = MW.EchoLabels?.resolve ? MW.EchoLabels.resolve(v) : null;
-          patchMedia(m.name, { label_color: hit ? hit.key : v }, '设置标色');
-        }
-        break;
-      }
-      case 'browsePath': case 'browseFont': {
-        if (!m) return;
-        const key = a === 'browseFont' ? 'fontfile' : 'filepath';
-        await pickPathFor(key);
-        break;
-      }
-      case 'pickPos': case 'pickTextPos': {
-        // 支持 pickPos:mt_pos 形式，把坐标写到指定字段（气球/动态气泡/聊天窗等）
-        const key = a.indexOf(':') > 0 ? a.slice(a.indexOf(':') + 1) : (a === 'pickTextPos' ? 'mt_pos' : 'pos');
-        S.pickPos = true; S.pickKey = key; render();
-        MW.toast(`在画布上点一下设置${key}（Esc 取消）`, 'ok', 1800); break;
-      }
-      case 'pickColor': {
-        if (!m) return;
-        const v = await MW.native.prompt('颜色，格式 r,g,b,a', Array.isArray(m.args.color) ? m.args.color.join(',') : '255,255,255,255');
-        if (!v) return;
-        const arr = v.split(',').map((x) => Number(x.trim())).filter((n) => !isNaN(n));
-        if (arr.length) patchMedia(m.name, { color: arr }, '设置颜色');
-        break;
-      }
-      case 'pickFont': {
-        if (!m) return;
-        const fonts = S.media.filter((x) => ['Text', 'RichText', 'StrokeText'].indexOf(x.type) >= 0).map((x) => x.name);
-        if (!fonts.length) return MW.toast('工程里还没有字体材料', 'warn');
-        const v = await MW.native.prompt('绑定字体材料：\n' + fonts.slice(0, 20).join('\n'), m.args.font || fonts[0]);
-        if (v) patchMedia(m.name, { font: v }, '绑定字体');
-        break;
-      }
-      case 'pickAlign': {
-        const v = await MW.native.prompt('水平对齐：居中对齐 / 左对齐 / 右对齐', m.args.align || '居中对齐');
-        if (v) patchMedia(m.name, { align: v }, '设置对齐');
-        break;
-      }
-      case 'toggleLoop': {
-        if (!m) return;
-        patchMedia(m.name, { loop: !(m.args.loop === false) }, '切换循环');
-        break;
-      }
-      case 'renameChar': {
-        if (!t || t.kind !== 'char') return;
-        void renameChar(t.name);
-        break;
-      }
-      case 'renameDiff': {
-        if (!t || t.kind !== 'char') return;
-        const diff = S.selDiff ? S.selDiff.diff : 'default';
-        if (diff === 'default') return MW.toast('default 是初始立绘，不能重命名', 'warn');
-        void renameDiff(t.name, diff);
-        break;
-      }
-      case 'newDiff': {
-        if (!t || t.kind !== 'char') return;
-        const sub = addDiff(t.name, '新建差分');
-        if (sub) {
-          const id = 'char-' + t.name;
-          S.active = S.tabs.some((x) => x.id === id) ? id : S.active;
-          S.selDiff = { name: t.name, diff: sub };
-          S.sel = animMediaOf(t.name, sub);
-          render();
-          MW.toast(`已新增差分「${sub}」`, 'ok', 1600);
-        }
-        break;
-      }
-      case 'delDiff': {
-        if (!t || t.kind !== 'char') return;
-        const d = S.selDiff ? S.selDiff.diff : 'default';
-        if (d === 'default') return MW.toast('默认差分不能删除', 'warn');
-        if (!await MW.native.confirm(`删除差分「${t.name}.${d}」？台词引用不会自动删除。`, '删除差分')) return;
-        if (deleteCharOrDiff(t.name, d, false)) {
-          S.selDiff = { name: t.name, diff: diffsOf(t.name)[0] || 'default' };
-          S.sel = animMediaOf(t.name, S.selDiff.diff);
-          render();
-          MW.toast('差分已删除', 'ok', 1500);
-        }
-        break;
-      }
-      case 'delChar': {
-        if (!t || t.kind !== 'char') return;
-        if (!await MW.native.confirm(`删除整个角色「${t.name}」及其全部差分？台词引用不会自动删除。`, '删除角色')) return;
-        if (deleteCharOrDiff(t.name, null, true)) {
-          S.tabs = S.tabs.filter((x) => x.id !== 'char-' + t.name);
-          S.active = S.tabs.length ? S.tabs[S.tabs.length - 1].id : '';
-          S.sel = null; S.selDiff = null;
-          render();
-          MW.toast('角色已删除', 'ok', 1500);
-        }
-        break;
-      }
-      case 'pickDiff': {
-        if (!t || t.kind !== 'char') return;
-        const ds = diffsOf(t.name);
-        const v = await MW.native.prompt('选择差分：\n' + ds.join('\n'), S.selDiff ? S.selDiff.diff : ds[0]);
-        if (v && ds.indexOf(v) >= 0) { S.selDiff = { name: t.name, diff: v }; S.sel = animMediaOf(t.name, v); render(); }
-        break;
-      }
-      case 'browseDiff': {
-        if (!t || t.kind !== 'char') return;
-        const d = S.selDiff ? S.selDiff.diff : (diffsOf(t.name)[0] || 'default');
-        let picked;
-        try { picked = await pickNativePath(filePickerSpec('Animation', 'filepath'), portraitOf(t.name, d) || ''); }
-        catch (e) { return MW.toast('未能打开文件选择框：' + e.message, 'warn'); }
-        if (!picked) return;
-        const v = normalizePropertyPath(picked);
-        if (v) { MW.setPortrait && MW.setPortrait(t.name, d, v); render(); }
-        break;
-      }
-      case 'pickDiffMedia': {
-        if (!t || t.kind !== 'char') return;
-        const d = S.selDiff ? S.selDiff.diff : (diffsOf(t.name)[0] || 'default');
-        const v = await MW.native.prompt('这个差分对应哪个立绘材料名？', (animMediaOf(t.name, d) || {}).name || '');
-        if (!v) return;
-        MW.setPortrait && MW.setPortrait(t.name, d, v);
-        render();
-        break;
-      }
-      default: break;
-    }
-  }
-  function typeHelp(ty) {
-    const H = {
-      Background: '整屏背景图，pos 为左上角坐标，scale 缩放；剧本里用 <background>:名字。',
-      Animation: '立绘（支持静图、APNG、GIF、PNG 序列，也兼容 Spine 与 Live2D 封装）；剧本里用 <animation>:名字。',
-      Sprite: '简易精灵立绘：身体底图 + 眼睛/嘴部透明图层，支持随机眨眼与主发言人口型同步。详见「引导与文档 → 精灵立绘与动图详解」。',
-      GroupedAnimation: '组合立绘：将多张子立绘按各自坐标叠为一个整体，通过 subanimation_list / subanimation_current_pos 控制。',
-      BuiltInAnimation: '内置动画：引用工程或内建的动画资源/预设，可调缩放、位置、拍率与循环播放。',
-      Bubble: '对话框素材，绑定字体与文本位置，剧本里用 <bubble>:名字。',
-      Text: '纯字体材料，用于主文本，字号与单行字数在样式里调。',
-      RichText: '富文本材料，支持行内标记与图标化关键字。',
-      StrokeText: '描边字体材料，适合做标题。',
-      Audio: '音效，剧本里用 {名字} 播放，音量按 0–100。',
-      BGM: '背景音乐，剧本里用 <BGM>:名字 切换。',
-      FreePos: '位置定义，可被 <set:...> 或脚本引用，用来复用一个坐标。',
-    };
-    return H[ty] || '该类型暂未登记说明。';
-  }
-
   function doApply() {
     const m = S.sel;
     if (!m) return;
@@ -2610,16 +1953,10 @@
 
   function copyText(text) {
     if (!text) return MW.toast('没有可复制的内容', 'warn');
-    const done = () => MW.toast('已复制：' + (text.length > 28 ? text.slice(0, 28) + '…' : text), 'ok', 1400);
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
-    else fallbackCopy(text, done);
-  }
-  function fallbackCopy(text, done) {
-    const ta = document.createElement('textarea');
-    ta.value = text; ta.style.cssText = 'position:fixed;left:-9999px';
-    document.body.appendChild(ta); ta.select();
-    try { document.execCommand('copy'); done(); } catch (e) { MW.toast('复制失败', 'err'); }
-    ta.remove();
+    MW.Shared.copyText(text).then((ok) => {
+      if (ok) MW.toast('已复制：' + (text.length > 28 ? text.slice(0, 28) + '…' : text), 'ok', 1400);
+      else MW.toast('复制失败', 'err');
+    });
   }
 
 

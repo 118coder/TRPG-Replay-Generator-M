@@ -179,7 +179,8 @@
   /* 素材库分组折叠：状态存 localStorage；头部用按钮以便键盘操作。 */
   const LIB_COLLAPSE_KEY = 'mw.libCollapsed';
   function libCollapsedMap() {
-    try { const v = JSON.parse(localStorage.getItem(LIB_COLLAPSE_KEY) || '{}'); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; }
+    const v = MW.Shared.readJSON(LIB_COLLAPSE_KEY, {});
+    return v && typeof v === 'object' ? v : {};
   }
   function libSection(id, title, count, body, tools = '') {
     const collapsed = !!libCollapsedMap()[id];
@@ -306,7 +307,8 @@
   /* 角色总立绘折叠状态（本地记忆） */
   const CAST_OPEN_KEY = 'mw.castOpen';
   let castOpenSet = (() => {
-    try { const v = JSON.parse(localStorage.getItem(CAST_OPEN_KEY) || '[]'); return new Set(Array.isArray(v) ? v.map(String) : []); } catch (e) { return new Set(); }
+    const v = MW.Shared.readJSON(CAST_OPEN_KEY, []);
+    return new Set(Array.isArray(v) ? v.map(String) : []);
   })();
   function castOpen(name) { return castOpenSet.has(String(name)); }
   function setCastOpen(name, on) {
@@ -566,7 +568,7 @@
       try {
         const f = await MW.api.assetFileRename(path, check.name);
         if (!f.unchanged && f.path && f.path !== path) {
-          const norm = (s) => String(s == null ? '' : s).trim().replace(/\\/g, '/').toLowerCase();
+          const norm = (s) => MW.Shared.normPath(s, true);
           const oldNorm = norm(path);
           const rep = MW.Features.Library.replaceMediaPathExact(String(doc.media || ''), path, f.path);
           if (rep.changed) doc.media = rep.text;

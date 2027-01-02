@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 const images=new Map(),MW={S:{tl:{}},Stage:{compositeTools:{getImage:k=>images.get(k)}}};
 await installRules(MW);
 const sandbox={window:{MW},MW,console};vm.createContext(sandbox);
+vm.runInContext(fs.readFileSync(new URL('../frontend/js/shared/utils.js',import.meta.url),'utf8'),sandbox);
 vm.runInContext(fs.readFileSync(new URL('../frontend/js/frame-layout.js',import.meta.url),'utf8'),sandbox);
 const C=MW.Coordinates,L=MW.FrameLayout;
 let seed=431;const rnd=()=>((seed=(seed*1664525+1013904223)>>>0)/2**32);

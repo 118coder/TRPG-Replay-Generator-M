@@ -62,45 +62,6 @@
       const row=log.moves.find(m=>m.id===id);if(!row)return;
       reset();s.edit=id;s.action=structuredClone(row);s.mode=row.kind||'attack';s.path=s.action.path||[];planning=s.mode==='walk'||s.mode==='rotate';
     }
-    function guide(){
-      if(motion?.tail)return motion.tail;
-      if(s.page==='lineup'||s.page==='home'&&s.setup)return D.view(log,s.setup,s.page==='lineup'?s.placeId:0);
-      if(s.page==='home'){
-        const {tiles,hp,active,turn}=plan();
-        return {tiles,hp,active,turn,actor:-1,target:-1,path:[]};
-      }
-      if(!planning||s.page!=='play')return null;
-      const start=item(s.edit||s.before),a=s.action;
-      const state={round:a.round,turn:start?.turn??plan().turn??0,tiles:start?.tiles||plan().tiles,hp:start?.before||plan().hp,active:plan().active};
-      if(s.mode==='rotate')return {...state,actor:-1,target:-1,path:[],degrees:a.degrees};
-      if(!a.actor)return null;
-      const actor=log.cast.findIndex(m=>m.id===a.actor),target=log.cast.findIndex(m=>m.id===a.target);
-      const shot=a.shot;
-      if(s.path.length&&['attack','interact'].includes(s.mode)&&!motion){
-        // Plan the attack from the final cell, never from the start of the walk.
-        return {...state,actor,target,shot,path:[],tiles:state.tiles.map((p,i)=>i===actor?s.path.at(-1):p)};
-      }
-      return {...state,actor,target,shot,path:s.path};
-    }
-    function paint(t=frame){
-      if(closed||s.page==='cards'||(s.page==='home'&&tool))return;
-      if(trial){drawTrial();return;}
-      const plan=revision.plan;
-      frame=clamp(Math.round(t),0,Math.max(0,plan.total-1));
-      const guideState=guide();
-      if(guideState)guideState.progress=motion?motion.step/motion.path.length:1;
-      const missing=B.preview(q('#btCanvas'),revision,frame,guideState,drag?.view);
-      q('#btMissing').textContent=missing.size?'缺少素材：'+[...missing].join('、'):'';
-      const slider=q('#btSeek');slider.max=String(Math.max(0,plan.total-1));slider.value=String(frame);
-      q('#btClock').textContent=`${(frame/fps).toFixed(2)} / ${(plan.total/fps).toFixed(2)} 秒`;
-      if(s.page==='play'){
-        const i=plan.items.findIndex(m=>frame<m.end),move=guideState||log.moves[i];
-        const angle=move?.degrees? '旋转地图':P.shots.find(([key])=>key===move?.shot)?.[1]||'透视镜头';
-        const badge=q('#btLensName');if(badge.textContent!==angle)badge.textContent=angle;
-        if(plan.items[i]&&q('#btRoundSelect').value!==String(plan.items[i].round))q('#btRoundSelect').value=plan.items[i].round;
-        desk.follow(plan.items[i],frame);
-      }
-    }
     function play(start,end){
       stopMotion();stop();planning=false;if(end<=start)return;
       resumeTo=end;
@@ -127,149 +88,6 @@
 
     // Only inspect compiled dialogue rows. Preserve the actual line (including audio)
     // by inserting the composition after it, not copying text into a second bubble.
-    function anchors(query=''){
-      if(update)return;
-      const options=[[line,`当前选中行 · 第 ${line} 行`]],seen=new Set();
-      const filter=query.trim().toLowerCase();let found=0;
-      for(const seg of MW.S.tl?.segments||[]){
-        const d=seg.dialogue,n=seg.line;if(!d?.text||!n||seen.has(n))continue;
-        seen.add(n);
-        const name=d.speakers?.[0]?.name||'旁白',desc=`第 ${n} 行 · ${name}：${d.text}`;
-        if(n===line){options[0][1]=desc.slice(0,80);continue;}
-        if(s.after!==n&&(found>=100||filter&&!desc.toLowerCase().includes(filter)))continue;
-        options.push([n,desc.slice(0,80)]);found++;
-        if(found>=100&&seen.has(s.after))break;
-      }
-      q('#btAnchor').innerHTML=P.opts(options,s.after);
-    }
-    function historyList(){
-      desk.cancelSort();syncHistory();
-      q('#btCount').textContent=`${log.moves.length} 步`;
-      const rounds=[...new Set(plan().items.map(m=>m.round))];
-      q('#btRoundSelect').innerHTML=P.opts(rounds.map(r=>[r,`第 ${r} 回合`]),rounds.at(-1));
-      q('#btReview').hidden=!rounds.length;
-      q('.bt-track').innerHTML=P.history(log,plan(),s);
-      q('#btHud').checked=log.hud!==false;
-      q('#btRoundHud').checked=log.appearance?.round??log.hud??true;
-      for(const el of box.querySelectorAll('#btPlay,#btSeek,#btApply,#btPost'))el.disabled=!plan().total;
-      q('#btReset').hidden=true;
-    }
-    function syncHistory(){
-      q('#btStash').textContent=savedHere()&&!pending()?'已暂存':'暂存排演';
-      q('#btUndo').disabled=!canStepBack()&&!undo.length;q('#btRedo').disabled=!canRetrace()&&!redo.length;
-      q('#btUndo').title=canStepBack()?'退一格 · Backspace / Ctrl+Z':undo.at(-1)?.kind==='place'?'撤回摆棋 · Backspace / Ctrl+Z':'撤销上一次记录';
-      q('#btRedo').title=canRetrace()?'恢复一格 · Ctrl+Y':redo.at(-1)?.kind==='place'?'恢复摆棋 · Ctrl+Y':'恢复上一次记录';
-      if(box.isConnected)MW.emit('history');
-    }
-    function mapCells(){
-      const prior=q('.bt-map-scroll'),x=prior?.scrollLeft||0,y=prior?.scrollTop||0;
-      const focused=document.activeElement===q('.bt-grid'),cursor=focused?q('.bt-cursor')?.dataset.pos:null;
-      boardInput.cancel();
-      q('#btMap').innerHTML=P.map(log,plan(),s);
-      const now=q('.bt-map-scroll');now.scrollLeft=x;now.scrollTop=y;
-      boardInput.restore(cursor,focused);
-    }
-    function lineup(){
-      const setup=D.current(log,s.setup);
-      if(!log.cast.some(a=>a.id===s.placeId)||D.fixed(log,setup,s.placeId))s.placeId=D.next(log,setup);
-      const scroll=q('.bt-roster')?.scrollTop||0;
-      mapCells();q('#btForm').innerHTML=P.lineup(log,s);
-      const list=q('.bt-roster');list.scrollTop=scroll;
-      const selected=list.querySelector('[aria-pressed=true]');
-      if(selected){
-        const row=selected.getBoundingClientRect(),clip=list.getBoundingClientRect();
-        if(row.top<clip.top)list.scrollTop+=row.top-clip.top;
-        else if(row.bottom>clip.bottom)list.scrollTop+=row.bottom-clip.bottom;
-      }
-      q('#btPosition').textContent=`开场布阵 · 已放置 ${setup.pieces.size} 人`;
-    }
-    function deploy(id,pos){
-      const setup=D.current(log,s.setup);
-      if(id){s.placeId=id;}
-      else{
-        const draft=D.place(log,setup,s.placeId,pos);
-        remember('place');s.setup=draft;
-        if(pos)s.placeId=D.next(log,draft);
-      }
-      lineup();syncHistory();paint();tell();
-    }
-    function beginDrag(id){
-      if(tool||busy||closed)return;
-      const unit=log.cast.find(a=>a.id===id);
-      if(!unit)return;
-      if(s.page==='lineup'){
-        const setup=D.current(log,s.setup);
-        let next=setup;
-        return {
-          inspect(pos){
-            next=D.drop(log,setup,id,pos);
-            const other=[...setup.pieces].find(([n,p])=>n!==id&&p.join()===pos.join());
-            return {note:other?`松开交换「${unit.name}」和「${log.cast.find(a=>a.id===other[0]).name}」`:`松开放置「${unit.name}」到 ${P.address(pos)}`};
-          },
-          commit(){
-            if(next===setup){tell();return;}
-            remember('place');s.setup=next;s.placeId=D.next(log,next);
-            lineup();syncHistory();paint();tell('已调整布阵，可撤销。');
-          }
-        };
-      }
-      if(s.page!=='play'||s.mode&&s.mode!=='walk'||s.action.actor&&s.action.actor!==id)return;
-      const actor=log.cast.indexOf(unit),base=plan(),start=item(s.edit)?.tiles||base.tiles;
-      let path=s.path.slice();
-      return {
-        inspect(pos){
-          const [x,z]=path.at(-1)||start[actor],dx=pos[0]-x,dz=pos[1]-z;
-          if(dx&&dz)throw Error('不能斜走。请从上一格横向或纵向拖动。');
-          // Fast pointer moves can skip DOM events. Only trace cells on that
-          // straight stroke. Rust rejects blocked cells, diagonals and overrun.
-          const chunk=Array.from({length:Math.abs(dx||dz)},(_,i)=>[x+Math.sign(dx)*(i+1),z+Math.sign(dz)*(i+1)]);
-          const next=path.concat(chunk);
-          B.route({...base,tiles:start},actor,next,log.map);
-          const added=chunk.map((tile,i)=>[tile.join(),path.length+i+1]);
-          path=next;
-          return {added,note:`${unit.name} · ${path.length} 格 → ${P.address(pos)}　松开预览走位，Esc 取消`};
-        },
-        commit(){
-          if(path.length===s.path.length){tell();return;}
-          if(motion?.tail)stopMotion();
-          const offset=s.path.length;
-          s.action.actor=id;s.path.push(...path.slice(offset));retrace.length=0;
-          follow(offset);showRoute();
-        }
-      };
-    }
-    function controls(){
-      mapCells();
-      const form=q('#btForm');form.innerHTML=P.actionForm(log,plan(),s);form.scrollTop=0;
-      const trail=q('.bt-trail');if(trail)trail.scrollLeft=trail.scrollWidth;
-      // A drafted route belongs to its mover, even when a skill is being set up.
-      if(s.path.length&&q('#btActor'))q('#btActor').disabled=true;
-      queueForecast();
-      syncHistory();
-      q('#btReset').hidden=true;
-    }
-    function overview(){
-      q('#btForm').innerHTML=P.home(log,plan(),s.setup);
-      q('#btRoster').innerHTML=P.roster(log,plan(),s.setup);
-      q('#btPosition').textContent=s.setup?s.setup.pieces.size?`已放置 ${s.setup.pieces.size} 人`:'等待布阵':log.moves.length?`第 ${B.currentRound(log)} 回合 · 下一步站位`:'开场站位';
-    }
-    function render(t=frame){
-      stopDemo();stop();const page=s.page,editing=page==='play';
-      box.dataset.page=page;if(!editing)desk.focus(false);
-      q('#btTitle').textContent={home:'战斗剧本',cards:'本场角色与技能',lineup:'开场布阵',play:'战斗演出'}[page];
-      q('#btShelf').innerHTML=P.shelf(log,s);
-      q('#btNav').innerHTML=page==='home'?'':btn('home','战斗首页','small ghost')+
-        (page==='cards'?btn('database','工程数据库','small ghost')+btn('doneCards',s.back==='play'&&!s.setup?'返回战斗':'去布阵','small primary'):page==='lineup'?btn('map','地图与网格','small ghost'):'');
-      q('#btFooter').hidden=!editing;q('#btLink').hidden=!editing||update;
-      if(!editing)q('#btMap').innerHTML='';
-      q('#btForm').innerHTML='';q('#btLibrary').innerHTML='';
-      q('#btCanvas').setAttribute('aria-label',editing?'战棋立绘透视预览，拖动调整整段镜头角度':'当前排演站位预览');
-      q('#btRoster').replaceChildren();
-      if(page==='home')overview();
-      else if(page==='lineup')lineup();
-      else if(page==='cards')cards();else controls();
-      historyList();paint(t);
-    }
     function show(page,tab='cast',member=null){
       if(page==='cards'){
         if(s.page!=='cards')s.back=s.page;
@@ -318,156 +136,6 @@
       else if(s.page==='lineup'&&target.kind==='start'&&!s.setup)s.page='play';
       render(plan().total-1);tell('已恢复卡片、站位与战斗记录。');
     }
-    async function change(el){
-      if(el.id==='btAnchor'){s.after=+el.value;anchor=MW.lineRef(s.after);return;}
-      if(el.id==='btRoundSelect'){reviewRound(true);return;}
-      if(el.id==='btHud'||el.id==='btRoundHud'){
-        mutate(copy=>{(copy.appearance??={}).round=q('#btRoundHud').checked;copy.hud=q('#btHud').checked;},{partial:true});return;
-      }
-      if(s.page==='play'){
-        if(el.id==='btShot'){
-          s.action.shot=el.value;
-          // A combined take inherits the attack camera only if the player
-          // hasn't chosen a separate lens on the route first.
-          if(!s.mode||s.mode==='walk')s.walkShot=el.value;
-          stopMotion();stop();planning=true;
-        }
-        if(el.id==='btSkill'){
-          s.action.skill=+el.value;
-          if(suggestSkill()){
-            const a=s.action;
-            if(!manual.has('amount'))q('#btDamage').value=a.amount;
-            if(!manual.has('ms'))q('#btSeconds').value=a.ms/1000;
-            if(!manual.has('shot'))q('#btShot').value=a.shot;
-            stopMotion();stop();planning=true;
-          }
-        }else if(el.id==='btActor'){
-          const a=s.action;retrace.length=0;a.actor=+el.value;
-          if(s.mode==='attack'){
-            const list=held(a.actor);
-            if(!list.some(k=>k.id===a.skill)){a.skill=list[0]?.id||0;suggestSkill();}
-          }
-          if(s.mode==='interact'&&a.target===a.actor)a.target=log.lineup.find(n=>n!==a.actor);
-          if(s.mode==='say')a.target=a.actor;
-          controls();
-        }else if(el.id==='btTarget'){s.action.target=+el.value;mapCells();}
-        queueForecast();if(planning)paint();
-        return;
-      }
-      if(s.page!=='cards')return;
-      typingCard=false;return cardUI.change(el);
-    }
-    function pick(id){
-      if(s.mode)return;
-      if(motion?.tail)stopMotion();
-      const a=s.action;stop();planning=true;
-      if(!a.actor)a.actor=id;
-      else if(a.actor===id){if(!s.path.length)a.actor=0;a.target=0;}
-      else a.target=a.target===id?0:id;
-      if(!a.actor){retrace.length=0;s.walkShot=null;a.shot='push';}
-      controls();paint(plan().total-1);tell();
-    }
-    function step(cmd,pos){
-      if(!canDraw())return;
-      if(cmd==='stepBack'||cmd==='emptyPath'){
-        if(!s.path.length)return;
-        do{retrace.push(s.path.pop());}while(cmd==='emptyPath'&&s.path.length);
-        if(motion&&motion.step>=s.path.length)stopMotion();
-      }else{
-        if(pos)retrace.length=0;
-        const next=pos||retrace.pop();if(!next)return;
-        s.path.push(next);follow();
-      }
-      showRoute();
-    }
-    function showRoute(){
-      s.dirty=!!s.edit||!!s.path.length;s.action.target=s.mode==='walk'?s.action.actor:0;
-      stop();planning=true;controls();paint();tell();
-    }
-    function endRound(){
-      if(s.edit||s.before||s.mode)return;
-      const copy=B.endRound(log,s.action.actor,s.path,walkTime(),s.action.shot);
-      publish(copy,{carry:!!s.path.length});
-      desk.reveal(q('.bt-line:last-child'));
-      tell(`第 ${log.endedRound} 回合结束。请点选下一位行动角色。`+(revision.regenerate?'':' 已保留手调镜头，请复核关键帧。'));
-    }
-    function selectMode(kind){
-      const a=s.action;s.mode=kind;
-      if(kind==='rotate'){stopMotion();stop();planning=true;a.shot='wide';a.ms=1500;a.degrees=90;}
-      if(kind==='say'){a.target=a.actor;a.ms=2400;a.text='';}
-      if(kind==='walk'){a.target=a.actor;a.ms=walkTime();}
-      if(kind==='attack'){
-        a.skill=held(a.actor)[0]?.id;
-        if(!manual.has('ms'))a.ms=1800;
-        suggestSkill();
-      }
-      if(kind==='interact'){a.gesture='nod';a.ms=1200;}
-      controls();paint();if(kind==='say')q('#btText').focus();
-    }
-    function suggestSkill(){
-      if(s.edit||s.mode!=='attack')return false;
-      const skill=held(s.action.actor).find(k=>k.id===s.action.skill);
-      const preset=skill?.preset?MW.BattlePresets?.get(skill.preset):null;
-      // Restore neutral values only when leaving an actual preset. Custom
-      // attacks keep their ordinary defaults and all manually edited fields.
-      if(!preset&&!s.suggested)return false;
-      s.suggested=!!preset;
-      const defaults={amount:0,ms:1800,shot:s.walkShot||'push'};
-      for(const key of Object.keys(defaults)){
-        if(!manual.has(key))s.action[key]=preset?.[key]??defaults[key];
-      }
-      return true;
-    }
-    const walkTime=()=>clamp(s.path.length*420,600,8000);
-    function draftRecord(){
-      const kind=s.mode,a=s.action,actor=a.actor;
-      const row={kind,actor,target:a.target,round:+q('#btRound').value,ms:Math.round(+q('#btSeconds').value*1000),shot:kind==='rotate'?'wide':q('#btShot').value};
-      if(kind==='rotate')row.degrees=+q('#btDegrees').value;
-      if(kind==='attack'){
-        row.amount=+q('#btDamage').value;row.skill=+q('#btSkill').value;
-        if(a.legacy&&!log.skills.find(k=>k.id===row.skill)?.castFrames?.length&&!log.skills.find(k=>k.id===row.skill)?.flightFrames?.length)row.legacy=true;
-      }
-      if(kind==='say'){row.target=actor;row.text=q('#btText').value.trim();}
-      if(kind==='walk'){row.target=actor;row.path=s.path;}
-      if(kind==='interact')row.gesture=q('#btGesture').value;
-      const walk=s.path.length&&(kind==='attack'||kind==='interact')?{kind:'walk',round:row.round,actor,target:actor,path:s.path,shot:s.walkShot??row.shot,ms:walkTime()}:null;
-      return B.record(log,row,{edit:s.edit,before:s.before,walk});
-    }
-    function saveAction(){
-      if(!q('#btForm').reportValidity())return;
-      const {copy,id,first}=draftRecord();
-      publish(copy,{focus:id,first,editing:!!s.edit});
-    }
-    // Reuse the real planner, including reordering across rounds and HP clamps.
-    // Editing a number should not build document layers or touch the undo stack.
-    function queueForecast(){
-      if(forecastFrame||s.mode!=='attack')return;
-      forecastFrame=requestAnimationFrame(()=>{
-        forecastFrame=0;
-        const out=q('#btForecast');
-        if(!out||!box.isConnected||s.mode!=='attack')return;
-        out.removeAttribute('title');
-        if(!q('#btForm').checkValidity()){out.textContent='请检查数字范围。';return;}
-        try{
-          const {copy,id}=draftRecord();
-          const row=MW.BattleScene.compile(copy,fps).items.find(m=>m.id===id);
-          const actor=copy.cast[row.target],before=row.before[row.target],after=row.after[row.target];
-          out.dataset.result=after>before?'heal':after<before?'hit':'same';
-          out.innerHTML=`<span>预计 · ${MW.esc(actor.name)}</span><strong>HP ${before} → ${after}</strong><small>${after===0&&before?'归零':after===before?'不变':after>before?'+'+(after-before):'−'+(before-after)}</small><i aria-hidden="true"></i>`;
-          out.style.setProperty('--bt-remain',100*Math.min(before,after)/actor.hp+'%');
-          out.style.setProperty('--bt-total',100*Math.max(before,after)/actor.hp+'%');
-          out.title=`预计命中后 ${actor.name} HP ${after} / ${actor.hp}，以本步结算为准`;
-        }catch(err){out.textContent=err.message;}
-      });
-    }
-    // An audition owns its own clock, plan and layers. Never replace the real
-    // slider, active clip, cursor, selection or draft. Exit restores that frame.
-    function drawTrial(){
-      const {result,at,start,end}=trial;
-      const missing=B.preview(q('#btCanvas'),result,at);
-      q('#btMissing').textContent=missing.size?'缺少素材：'+[...missing].join('、'):'';
-      q('#btTrialTime').textContent=`试演 · ${((at-start)/fps).toFixed(1)} / ${((end-start)/fps).toFixed(1)} 秒`;
-    }
     function stopTrial(){
       if(!trial)return;
       cancelAnimationFrame(trial.raf);trial=null;sound.stop();
@@ -490,201 +158,44 @@
       }
       run.raf=requestAnimationFrame(tick);
     }
-    function moveClip(id,anchorId,after){
-      if(closed||busy||tool||s.page!=='play')return;
-      if(pending()){
-        tell('这一步还没记录。请先确认，或点「取消这一步」。',true);q('#btReset').hidden=false;return;
-      }
-      const from=log.moves.findIndex(m=>m.id===id),anchor=log.moves.findIndex(m=>m.id===anchorId);
-      if(from<0||anchor<0||from===anchor||log.moves[from].round!==log.moves[anchor].round)return;
-      const to=anchor+Number(after)-Number(from<anchor);if(from===to)return;
-      try{
-        mutate(copy=>{const [clip]=copy.moves.splice(from,1);copy.moves.splice(to,0,clip);},{focus:id,editing:true});
-      }catch(err){tell(err.message,true);}
-    }
-    function reorder(cmd){
-      const i=log.moves.findIndex(m=>m.id===s.edit);if(i<0)return;
-      if(cmd==='delete'){mutate(copy=>copy.moves.splice(i,1));return;}
-      if(cmd==='before'){
-        const row=log.moves[i];reset();s.before=row.id;s.action.actor=row.actor||log.lineup[0];s.action.round=row.round;selectMode('say');return;
-      }
-      const j=i+(cmd==='up'?-1:1);if(log.moves[j]?.round!==log.moves[i].round)return;
-      moveClip(s.edit,log.moves[j].id,j>i);
-    }
-    async function finish(post){
-      if(!log.moves.length||s.page!=='play')return;
-      if(post&&!update&&script!==MW.S.doc.rgl){refreshAnchors();return;}
-      busy=true;stop();
-      try{if(await commit(revision,post,s.after))onCommitted();}
-      catch(err){if(!box.isConnected)MW.toast(err.message,'warn');else throw err;}
-      finally{busy=false;}
-    }
-    async function stash(){
-      if(pending()||typingCard||drag){
-        tell('请先确认或取消这一步，再暂存排演。',true);
-        if(pending())q('#btReset').hidden=false;
-        return;
-      }
-      const {EditWorkspace:workspace}=MW,owner=MW.S.doc,source=workspace.active,previous=workspace.rehearsal;
-      if(savedHere()&&previous===checkpoint.entry)return tell('排演没有变化。按 Ctrl+S 可保存工程。');
-      stop();stopMotion();
-      const before=log,placement=s.setup;
-      const value=R.capture(log,s.setup,fps);
-      if(previous&&!await compare('更新这份暂存排演？','会替换当前编排上次暂存的排演。剧本正文和另一份编排不会改变。','更新暂存'))return;
-      if(closed||!box.isConnected||owner!==MW.S.doc||source!==workspace.active||previous!==workspace.rehearsal||
-        before!==log||placement!==s.setup||busy||pending())return;
-      const entry=workspace.saveRehearsal(value);
-      checkpoint={log,setup:s.setup,entry};
-      syncHistory();
-      MW.emit('save-state');
-      tell('排演已暂存。按 Ctrl+S 保存工程后，可在「工程数据库 → 查看暂存」恢复。');
-      MW.toast('排演已暂存，按 Ctrl+S 保存工程。','ok');
-    }
-    function openTool(kind,initial={},returnToScript=null){
-      stopMotion();stop();stopDemo();const host=q('#btTool');
-      const close=()=>{tool?.dispose();tool=null;host.replaceChildren();delete box.dataset.tool;syncHistory();paint();};
-      // Keep the uncommitted text (including comments and invalid lines) while
-      // editing layout or terrain. Those tools only commit their own changes.
-      const back=()=>{
-        close();
-        if(returnToScript)openTool('script',returnToScript);
-      };
-      const switchTo=(name,state)=>{
-        close();openTool(name,{page:'widgets',sample:state.sample},state);
-      };
-      const apply=copy=>{
-        if(closed)return;
-        const page=s.page;if(kind==='script')s.page=s.setup?'lineup':'play';
-        if(kind==='appearance'){
-          // The appearance page never replaces an unconfirmed path or dialogue.
-          publish(copy,{partial:true});back();
-          if(s.page==='cards')cards();
-          if(s.page==='home')overview();
-          q('#btHud').checked=log.hud!==false;q('#btRoundHud').checked=log.appearance?.round??log.hud??true;
-          tell('画面外观已应用，可撤销。');return;
-        }
-        try{publish(copy);}catch(err){s.page=page;throw err;}
-        back();tell(kind==='script'?(s.setup?'剧本已就绪。请摆好剧本中的角色，再进入战斗。':`已更新 ${log.moves.length} 条行动，可播放检查或撤销。`):'地图已应用，可撤销。');
-      };
-      const cancel=async()=>{
-        const current=tool;
-        if(tool.dirty&&!await compare('放弃未应用的修改？','只放弃当前编辑页的改动，原战斗记录和卡片不变。','放弃修改'))return;
-        if(!closed&&current===tool)back();
-      };
-      const lineup=()=>{close();show('lineup');};
-      // Widget previews may use an unconfirmed route. Only commit appearance changes.
-      const sample=returnToScript?.sample;
-      const preview=kind==='appearance'&&sample&&s.setup?
-        copy=>build({...copy,cast:sample.cast,lineup:sample.lineup}):build;
-      tool=MW.Features.Composer.BattleTools[kind](host,log,apply,cancel,fps,{...initial,build:preview,switchTo,lineup,setup:s.setup,fromPlay:s.page==='play'});
-      tool.sourceDirty=!!returnToScript?.dirty;box.dataset.tool=kind;syncHistory();
-    }
-    async function click(e){
-      if(tool||e.target.closest('#btTool')||e.target.closest('[data-tool]'))return;
-      const b=e.target.closest('button');if(!b||b.disabled||closed||busy)return;
-      if(b.id==='btNew')return MW.BattleWorkspace.open(null,true);
-      if(b.id==='btStash')return stash();
-      const [cmd,value]=(b.dataset.bt||'').split(':'),id=+value;
-      if(cmd==='stopTrial'||cmd==='audition'&&trial){stopTrial();return;}
-      if(cmd==='audition')return audition();
-      if(b.id==='btPlayRound')return reviewRound();
-      if(b.id==='btFocus')return desk.focus(!box.hasAttribute('data-monitor'));
-      stopTrial();
-      if(b.id==='btPlay'){
-        if(!raf)return play(resumeFrom??0,resumeTo??plan().total);
-        pause();return;
-      }
-      if(cmd==='replay'){const m=item(id);play(m.start,m.end);return;}
-      if(cmd==='reset'||cmd==='cancelStep'){reset();render(plan().total-1);tell('已取消这次编辑。');return;}
-      if(cmd==='viewReset'){mutate(d=>{d.view=neutral();},{partial:true});return;}
-      if(cmd==='viewIn'||cmd==='viewOut'){
-        mutate(d=>{const v=d.view??=neutral();v.zoom=clamp(Math.round((v.zoom+(cmd==='viewIn'?0.1:-0.1))*10)/10,0.7,1.5);},{partial:true});return;
-      }
-      if(s.page==='lineup'){
-        if(cmd==='place'||b.dataset.unit)return deploy(id||+b.dataset.unit);
-        if(cmd==='recall')return deploy(0,null);
-        if(b.dataset.btCell)return deploy(0,b.dataset.pos.split(',').map(Number));
-      }
-      if(b.dataset.btCell){
-        if(b.dataset.unit){pick(+b.dataset.unit);return;}
-        return step('forward',b.dataset.pos.split(',').map(Number));
-      }
-      if(cmd==='stepBack'||cmd==='emptyPath')return step(cmd);
-      if(b.id==='btUndo'&&canStepBack())return step('stepBack');
-      if(b.id==='btRedo'&&canRetrace())return step('forward');
-      if(cmd==='round')return endRound();
-      if(cmd==='rotate')return selectMode('rotate');
-      if(cmd==='edit'||cmd==='save'){saveAction();return;}
-      if(cmd==='back'){
-        s.mode='';s.action.round=B.currentRound(log);s.dirty=!!s.path.length;
-        if(s.action.actor===s.action.target)s.action.target=0;
-        if(s.walkShot)s.action.shot=s.walkShot;
-        controls();paint();return;
-      }
-      if(cmd==='appearance'||cmd==='bar')return openTool('appearance',cmd==='bar'?{page:'bars',actor:id}:{page:'widgets',sample:{moves:log.moves,frame}});
-      if(cmd==='self'){s.action.target=s.action.actor;selectMode('attack');return;}
-      if(['attack','walk','say','interact'].includes(cmd)){selectMode(cmd);return;}
-      if(pending()){
-        tell('这一步还没记录。请先确认，或点「取消这一步」。',true);q('#btReset').hidden=false;return;
-      }
-      tell();
-      switch(b.id){
-        case 'btUndo':return travel(undo,redo);
-        case 'btRedo':return travel(redo,undo);
-        case 'btApply':return finish(false);
-        case 'btPost':return finish(true);
-      }
-      if(cmd==='database'){MW.BattleWorkspace.showDatabase();return;}
-      if(cmd==='row'){
-        edit(id);render(item(id).hit);
-        if(!e.detail)q(`[data-bt="row:${id}"]`)?.focus({preventScroll:true});
-        return;
-      }
-      if(cmd==='actor'){pick(id);return;}
-      if(['up','down','before','delete'].includes(cmd))return reorder(cmd);
-      if(cmd==='map'||cmd==='script')return openTool(cmd);
-      if(['cards','manage','role'].includes(cmd)){
-        return show('cards','cast',cmd==='role'?id:null);
-      }
-      if(['home','lineup'].includes(cmd)&&s.page!==cmd)return show(cmd);
-      if(cmd==='doneCards')return show(s.back==='play'&&!s.setup?'play':'lineup');
-      if(cmd==='start')return publish(D.confirm(log,s.setup),{start:true});
-      if(s.page==='cards')cardUI.click(b,cmd,value,id);
-    }
-    function camera(canvas){
-      canvas.onpointerdown=e=>{
-        if(s.page!=='play'||e.button!==0||drag||busy)return;
-        stop();canvas.setPointerCapture(e.pointerId);
-        const view=log.view||neutral();drag={id:e.pointerId,x:e.clientX,y:e.clientY,from:view,view};
-      };
-      canvas.onpointermove=e=>{
-        if(drag?.id!==e.pointerId)return;
-        const {x,y,from}=drag,dx=e.clientX-x,dy=e.clientY-y;
-        drag.view={...from,yaw:clamp(Math.round(from.yaw+dx*0.32),-180,180),pitch:clamp(Math.round(from.pitch-dy*0.18),-15,35)};
-        paint();
-      };
-      canvas.onpointerup=e=>{
-        if(drag?.id!==e.pointerId)return;
-        const {from,view}=drag;drag=null;
-        if(view.yaw!==from.yaw||view.pitch!==from.pitch)mutate(d=>{d.view=view;},{partial:true});
-      };
-      canvas.onlostpointercapture=canvas.onpointercancel=e=>{if(drag?.id===e.pointerId){drag=null;paint();}};
-    }
-    function field(el){
-      if(s.page==='cards'&&['btName','btHp'].includes(el.id))typingCard=true;
-      if(s.page!=='play')return;
-      stopTrial();
-      if(el.id==='btDegrees'){
-        el.setCustomValidity(el.valueAsNumber===0?'旋转角度不能为 0。':'');
-        if(el.validity.valid){s.action.degrees=el.valueAsNumber;stop();planning=true;paint();}
-      }
-      const key={btText:'text',btDamage:'amount',btRound:'round',btShot:'shot',btGesture:'gesture',btSkill:'skill',btSeconds:'ms'}[el.id];
-      if(key)s.action[key]=key==='ms'?Math.round(+el.value*1000):['amount','round','skill'].includes(key)?+el.value:el.value;
-      if(key==='shot'||s.mode==='attack'&&['ms','amount'].includes(key))manual.add(key);
-      queueForecast();
-      s.dirty=true;
-      if(s.edit)q('[data-bt=reset]').textContent='放弃修改';
-    }
+    const st={
+      get anchor() { return anchor; }, set anchor(v) { anchor = v; },
+      get busy() { return busy; }, set busy(v) { busy = v; },
+      get checkpoint() { return checkpoint; }, set checkpoint(v) { checkpoint = v; },
+      get closed() { return closed; }, set closed(v) { closed = v; },
+      get drag() { return drag; }, set drag(v) { drag = v; },
+      get forecastFrame() { return forecastFrame; }, set forecastFrame(v) { forecastFrame = v; },
+      get frame() { return frame; }, set frame(v) { frame = v; },
+      get line() { return line; }, set line(v) { line = v; },
+      get log() { return log; }, set log(v) { log = v; },
+      get motion() { return motion; }, set motion(v) { motion = v; },
+      get planning() { return planning; }, set planning(v) { planning = v; },
+      get raf() { return raf; }, set raf(v) { raf = v; },
+      get resumeFrom() { return resumeFrom; }, set resumeFrom(v) { resumeFrom = v; },
+      get resumeTo() { return resumeTo; }, set resumeTo(v) { resumeTo = v; },
+      get revision() { return revision; }, set revision(v) { revision = v; },
+      get script() { return script; }, set script(v) { script = v; },
+      get tool() { return tool; }, set tool(v) { tool = v; },
+      get trial() { return trial; }, set trial(v) { trial = v; },
+      get typingCard() { return typingCard; }, set typingCard(v) { typingCard = v; },
+      get desk(){return desk;},get boardInput(){return boardInput;},
+    };
+    const viewUI=MW.Features.Composer.BattleEditorView.create({
+      st,box,s,fps,update,undo,redo,q,plan,item,cardUI,
+      canStepBack,canRetrace,savedHere,pending,
+      cards,stopDemo,stop,
+      draftRecord:(...a)=>draftRecord(...a),
+    });
+    const {guide,paint,anchors,historyList,syncHistory,mapCells,lineup,controls,overview,render,queueForecast,drawTrial}=viewUI;
+    const actionsUI=MW.Features.Composer.BattleEditorActions.create({
+      st,box,s,fps,update,undo,redo,manual,retrace,q,plan,item,tell,
+      sound,stop,stopMotion,follow,reset,edit,play,pause,reviewRound,show,
+      remember,publish,mutate,travel,held,pending,canDraw,canStepBack,canRetrace,
+      savedHere,build,compare,commit,onCommitted,cardUI,stopDemo,stopTrial,
+      audition,refreshAnchors:(...a)=>refreshAnchors(...a),
+      syncHistory,lineup,mapCells,controls,overview,render,paint,queueForecast,anchors,cards,
+    });
+    const {deploy,beginDrag,change,pick,step,showRoute,endRound,selectMode,suggestSkill,walkTime,draftRecord,saveAction,moveClip,reorder,finish,stash,openTool,click,camera,field}=actionsUI;
     function refreshAnchors(){
       if(update||script===MW.S.doc.rgl)return;
       script=MW.S.doc.rgl;line=MW.S.selection.line||1;

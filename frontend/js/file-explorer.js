@@ -64,10 +64,8 @@
   }
 
   function getRecent() {
-    try {
-      const a = JSON.parse(localStorage.getItem('mw.explorer.recent') || '[]');
-      return Array.isArray(a) ? a.filter((x) => typeof x === 'string' && x) : [];
-    } catch (e) { return []; }
+    const a = MW.Shared.readJSON('mw.explorer.recent', []);
+    return Array.isArray(a) ? a.filter((x) => typeof x === 'string' && x) : [];
   }
   function pushRecent(dir) {
     if (!dir) return;

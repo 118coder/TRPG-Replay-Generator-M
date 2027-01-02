@@ -221,17 +221,13 @@
   }
 
   function loadRecent() {
-    try {
-      const arr = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]');
-      return Array.isArray(arr) ? arr.filter((x) => typeof x === 'string') : [];
-    } catch (_) { return []; }
+    const arr = MW.Shared.readJSON(RECENT_KEY, []);
+    return Array.isArray(arr) ? arr.filter((x) => typeof x === 'string') : [];
   }
 
   function saveRecent(key) {
-    try {
-      const list = [key, ...loadRecent().filter((x) => x !== key)].slice(0, MAX_RECENT);
-      localStorage.setItem(RECENT_KEY, JSON.stringify(list));
-    } catch (_) {}
+    const list = [key, ...loadRecent().filter((x) => x !== key)].slice(0, MAX_RECENT);
+    MW.Shared.writeJSON(RECENT_KEY, list);
   }
 
   function isSubsequence(q, target) {

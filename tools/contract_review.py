@@ -147,7 +147,7 @@ timeline_ui = read(JS / "timeline.js")
 ok("普通检查器和 AVG 检查器共用本句淡入 API",
    "data-line-fade" in panels and "line-fade-clear" in panels and "data-avg-fade" in avg and "MW.setLineFade(b.line" in avg)
 ok("舞台从 Timeline cue 读取淡入且限制到原句/目标角色",
-   "c.kind==='alpha'" in stage and "c.line===seg.line" in stage and "c.target===sp.name" in stage and "lt/c.frames" in stage)
+   "c.kind === 'alpha'" in stage and "c.line === seg.line" in stage and "c.target === sp.name" in stage and "lt/c.frames" in stage)
 ok("剧本对白行显示本句淡入标记",
    "ov.fade?.frames" in editor and 'data-line="${line}"' in editor and "仅本句说话角色淡入" in editor)
 ok("时间轴淡入 cue 使用明确局部演出标签",
@@ -184,11 +184,11 @@ ok("前端唯一图层规则源：层序/槽位解析在 Rust layers.rs，经 la
    and 'op.starts_with("layers.")' in read(RS / "rules.rs")
    and "内核把立绘合成一组输出" not in order)
 ok("舞台按内核 layer 逐槽位绘制（不再按整组 Am 近似）",
-   "spriteLayer(sp)!==layer" in stage and "drawActors(ph.key)" in stage
+   "spriteLayer(sp) !== layer" in stage and "drawActors(ph.key)" in stage
    and "isActorLayer(ph.key)" in stage and "drawBubbles(ph.key)" in stage
    and "paintBgLayer(ph.key)" in stage and "if(ph.key==='Am')drawActors()" not in stage)
 ok("缩略图同样按逐槽位图层顺序绘制",
-   "spriteLayer(sp)!==layer" in stage and "drawActors(ph.key)" in stage and "drawBubbles(ph.key)" in stage
+   "spriteLayer(sp) !== layer" in stage and "drawActors(ph.key)" in stage and "drawBubbles(ph.key)" in stage
    and "MW.Stage.renderFrame(" in (thumb := stage.split("function renderThumb(")[1].split("function stagePoint(")[0])
    and all(op not in thumb for op in ("drawImage", "roundRect", "getContext", "drawBb(")))
 ok("一行角色数上限放宽到 10（超过才报 E_CHAR_MAX）",
@@ -298,7 +298,7 @@ ok("内置 bg:/bgm:/sfx:/tone: 逻辑键不再拼成 portraits/*.png",
    "MW.builtinAudioURL?.(k)" in core
    and "if (/^(?:bg|bgm|sfx|tone):/i.test(k))" in core
    and "if (/^(?:音乐_|音效_)/.test(k))" in core
-   and "if (/^(?:bgm|sfx|tone):/i.test(raw))return MW.assetURL(raw);" in stage)
+   and "if (/^(?:bgm|sfx|tone):/i.test(raw)) return MW.assetURL(raw);" in stage)
 ok("示例内置配乐与音效生成可播放 WAV 数据（实时/试听/离线同源）",
    "function builtinAudioURL(key)" in sound_magic and "function wavURL(pcm,sr)" in sound_magic
    and "function bgmPCM(key)" in sound_magic and "function sfxPCM(key)" in sound_magic
@@ -1319,7 +1319,7 @@ ok("时间轴打标：标尺小旗/下拉跳转、M/Shift+M/Ctrl+Shift+M、搜�
    and all(x in test_round13 for x in ("test_timeline_markers", "test_markers_persist_save_reload", "高潮开始", "关键转折"))
    and 'M / Shift+M / Ctrl+Shift+M' in read(JS / "dialogs.js"))
 ok("气泡文字换行严格遵守预览：按 line_limit 单行字数顺序填满，不再均衡借字或标点悬挂",
-   all(x in stage for x in ("按 line_limit 单行字数", "const hard = maxChars && line.chars.length >= maxChars;",
+   all(x in stage for x in ("MW.EchoText.lines", "const hard = maxChars && line.chars.length >= maxChars;",
                             "const over = maxW && line.width + c.w > maxW + 0.01;", "if (!manual && (hard || over) && line.chars.length) pushLine();"))
    and all(x not in stage for x in ("借字", "paragraphStart", "line.hang", "hangAllow"))
    and "test_bubble_wrap_respects_preview" in test_round13)
@@ -1378,9 +1378,9 @@ runtime_log_js = read(JS / "runtime-log.js")
 main_js = read(JS / "main.js")
 ok("预览播放防卡死：主循环异常保护/自动暂停/看门狗恢复，播放时自动拉起主循环",
    all(x in main_js for x in ("function schedulePreviewLoop()", "function startPreviewLoop()", "预览主循环异常（已保护继续运行）",
-                               "连续 3 次播放异常，已自动暂停", "预览播放时间超过 2 秒没有推进", "MW.__kickPreviewLoop",
-                               "MW.__resetPreviewClock", "schedulePreviewLoop();", "startPreviewLoop();"))
-   and all(x in core for x in ("MW.__resetPreviewClock?.(); MW.__kickPreviewLoop?.();", "MW.Log?.error('api'"))
+                               "连续 3 次播放异常，已自动暂停", "预览播放时间超过 2 秒没有推进", "MW.kickPreviewLoop",
+                               "MW.resetPreviewClock", "schedulePreviewLoop();", "startPreviewLoop();"))
+   and all(x in core for x in ("MW.resetPreviewClock?.(); MW.kickPreviewLoop?.();", "MW.Log?.error('api'"))
    and all(x in test_round16 for x in ("test_playback_survives_errors", "测试绘制异常", "连续 3 次播放异常")))
 
 ok("运行日志与导出日志：前端事件/异常落盘、服务端日志文件、运行日志弹窗、导出诊断日志并下载",
@@ -1405,8 +1405,9 @@ ok("定时 Tab 补全改用规范 duration（不再生成旧 hold=）+ 运行日
    all(x in rgl_editor_js for x in ("hasDuration", "keyOf", "snippet: ',duration='", "snippet: ',track='"))
    and "snippet: ',hold='" not in rgl_editor_js
    and all(x in read(JS / "command-zh.js") for x in ("parts.push('duration=' + v)", "parts.push('track=' + v)", "showText('时长', lang) + '=' + v"))
-   and all(x in dialogs for x in ('id="logCopy"', ">复制日志</button>", "async function copyText(text)", "navigator.clipboard",
-                                  "document.execCommand('copy')", "已复制当前窗口日志", "copyText,"))
+   and all(x in dialogs for x in ('id="logCopy"', ">复制日志</button>", "function copyText(text)", "MW.Shared.copyText",
+                                  "已复制当前窗口日志", "copyText,"))
+   and all(x in read(JS / "shared" / "utils.js") for x in ("const copyText =", "navigator.clipboard", "execCommand"))
    and all(x in test_round17 for x in ("test_at_duration_tab_and_compile", "test_runtime_log_copy_button",
                                        "test_stage_command_placeholders", "<at>:duration=59", "<定时>:时长=30",
                                        "复制日志按钮标记", "===== 本地服务日志 =====", "cmd.cut", "背景名"))
@@ -1483,8 +1484,8 @@ ok("回声旧工程气泡/文字坐标同源：字体文件度量基线 + Text/R
    and all(x in read(JS / "domain" / "echo-text.js") for x in ("AVOID_START", "AVOID_END", "forceManual", "MW.EchoText"))
    and all(x in stage for x in ("_metricsByFamily", "baselineOffset(g, family, size)", "MW.EchoText.lines(chars, maxChars",
                                  "echoWrapModeOf", "dynamicBubbleMetrics", "dynamicHeaderMetrics", "drawDynamicBubble",
-                                 "drawDynamicNineSlice(g, img, dx, dy, lay", "textClip", "plan.rows.slice(0,1)",
-                                 "font:h.font||''", "if (effect === 'all') return start + eFrames"))
+                                 "drawDynamicNineSlice(g, img, dx, dy, lay", "textClip", "plan.rows.slice(0, 1)",
+                                 "font: h.font || ''", "if (effect === 'all') return start + eFrames"))
    and "Math.ceil(m.ascent * size" in stage and "height/2+center" not in stage
    and ".cv-bubble-preview { position: relative; display: inline-block; overflow: hidden; }" in read(ROOT / "frontend" / "css" / "core" / "layout" / "echo-normal.css")
    and "dynamicSample" in read(JS / "echo-normal.js") and "paintDynamicSample" in read(JS / "echo-normal.js")
@@ -1653,7 +1654,7 @@ ok("第123轮：28 款 LUT 可视化图库 + 4 款程序化跑团背景 + openTe
    and "features/stage/background-painters-extra.js" in _raw(ROOT / "frontend" / "movie.html")
    and "LutGallery.html(" in _raw(JS / "composer.js")
    and "LutGallery.hydrate(" in _raw(JS / "composer.js")
-   and "delete l.p.lutdata" in _raw(JS / "composer.js")
+   and "delete l.p.lutdata" in read(JS / "composer.js")
    and "createExtraBackgrounds" in _raw(JS / "features" / "stage" / "stage-background.js")
    and all(k in _raw(JS / "avg-tools.js") for k in ("bg:library", "bg:forest", "bg:shrine", "bg:tavern"))
    and all(k in _raw(JS / "composer.js") for k in ("bg:library", "bg:forest", "bg:shrine", "bg:tavern"))
@@ -1874,7 +1875,8 @@ ok("第154轮：WASM 发布配置（opt-level=3 + fat LTO） / 并行预取 / �
    and "if(tree)mount();else if(S.mode==='pro')MW.Stage?.resize();" in _raw(JS / "workbench.js")
    and "editorRev" in _raw(JS / "editor.js")
    and "render({cached:true})" in _raw(JS / "timeline.js")
-   and "parseFragParts" in _raw(JS / "lens-pixels.js")
+   and "MODE_SNIPPETS" in _raw(JS / "lens-pixels.js")
+   and "MODE_SNIPPETS" in _raw(JS / "features" / "stage" / "lens-shaders.js")
    and "buildModeFragment" in _raw(JS / "lens-pixels.js"),
    "请检查第154轮 WASM、冷启动与着色器优化")
 
