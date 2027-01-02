@@ -12,28 +12,48 @@
 
   const CN = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
   const seatsName = (n) => (n === 2 ? '双人' : CN[n] + '人');
-  // 与内核 interactive::MAX_INTERACTIVE_SEATS 一致。
-  const MAX_SEATS = 10;
+
+  /* 面板参数的中文标签与说明留在前端；数值默认/范围/选项取值来自内核 `interactive.schema`
+   * （唯一真值 `InteractiveConfig::default()` 与各枚举定义），两边不再各写一份默认值。 */
+  const PARAM_LABELS = {
+    host: ['主角角色', '留空时，第一个开口的角色自动成为主角'],
+    major: { host: ['主角侧', '主角固定站在哪一侧，来客在另一侧轮换'], turn: ['首位站位', '第一个开口的角色站在哪一侧，其余座位从这一侧排向另一侧'] },
+    layout: ['站位阵型', '多人站位排布：弧形/双排/三阶会自动错落景深与缩放，避免 6–10 人重叠'],
+    weaken: ['未发言时', '不说话的角色怎么退后待命'],
+    rate: ['弱化幅度', '0 到 100，越大越明显'],
+    dur: ['切换时长', '发言权交接的过渡帧数'],
+    back: ['后退距离', '未发言者向舞台外侧后退的像素'],
+    down: ['下沉距离', '未发言者向下沉的像素'],
+    in_dur: ['入场时长', '新角色滑入的帧数'],
+    out_dur: ['退场时长', '让位或清场时滑出的帧数'],
+    dist: ['滑入距离', '入场时从多远的地方滑进来'],
+    system: ['同场席位制', '默认同场单席制；切换后对之后的互动生效'],
+  };
+  const OPTION_LABELS = {
+    major: [['left', '左'], ['right', '右']],
+    layout: [['linear', '线性（兼容旧工程）'], ['arc', '弧形透视（3–5人）'], ['two_row', '双排交错（6–8人）'], ['court', '三阶扇形（9–10人）']],
+    weaken: [['dim', '变暗'], ['opacity', '半透明'], ['blur', '模糊'], ['exit', '退场'], ['none', '保持原样']],
+    seatSystem: [['single', '同场单席制（老互动模式，默认）'], ['double', '同场双席制（多座位新互动模式）']],
+  };
+  let schemaCache = null;
+  function interactiveSchema() {
+    if (!schemaCache) schemaCache = MW.Rules.call('interactive.schema');
+    return schemaCache;
+  }
+  function schemaParam(p, labelPair, optionMap) {
+    const [label, doc] = labelPair;
+    if (p.type === 'enum') {
+      const options = (p.options || []).map((v) => {
+        const hit = (optionMap || []).find(([val]) => val === v);
+        return [v, hit ? hit[1] : v];
+      });
+      return pick(p.key, label, p.default, options, doc);
+    }
+    if (p.type === 'characters') return chars(p.key, label, p.default, doc);
+    return num(p.key, label, p.default, p.min, p.max, p.step, doc);
+  }
 
   /* ---------- 互动：座位与发言切换 ---------- */
-  // 默认值与内核 InteractiveConfig::default() 一一对应；tools/contract_review.py 对照检查，两边要一起改。
-  const IV = (host) => [
-    pick('major', host ? '主角侧' : '首位站位', 'left', [['left', '左'], ['right', '右']],
-      host ? '主角固定站在哪一侧，来客在另一侧轮换' : '第一个开口的角色站在哪一侧，其余座位从这一侧排向另一侧'),
-    pick('layout', '站位阵型', 'linear', [['linear', '线性（兼容旧工程）'], ['arc', '弧形透视（3–5人）'], ['two_row', '双排交错（6–8人）'], ['court', '三阶扇形（9–10人）']],
-      '多人站位排布：弧形/双排/三阶会自动错落景深与缩放，避免 6–10 人重叠'),
-    pick('weaken', '未发言时', 'dim', [['dim', '变暗'], ['opacity', '半透明'], ['blur', '模糊'], ['exit', '退场'], ['none', '保持原样']],
-      '不说话的角色怎么退后待命'),
-    num('rate', '弱化幅度', 65, 0, 100, 1, '0 到 100，越大越明显'),
-    num('dur', '切换时长', 15, 0, 600, 1, '发言权交接的过渡帧数'),
-    num('back', '后退距离', 45, 0, 300, 1, '未发言者向舞台外侧后退的像素'),
-    num('down', '下沉距离', 30, 0, 300, 1, '未发言者向下沉的像素'),
-    num('in_dur', '入场时长', 15, 0, 600, 1, '新角色滑入的帧数'),
-    num('out_dur', '退场时长', 15, 0, 600, 1, '让位或清场时滑出的帧数'),
-    num('dist', '滑入距离', 64, 0, 400, 1, '入场时从多远的地方滑进来'),
-  ];
-  const HOST = () => chars('host', '主角角色', '', '留空时，第一个开口的角色自动成为主角');
-
   function pairs(text) {
     const out = {};
     for (const piece of String(text || '').split(',')) {
@@ -70,7 +90,8 @@
 
   // 互动总设置：<互动:设置>:同场单席制 / 同场双席制。默认同场单席制（老互动模式）。
   function seatSetting() {
-    const params = [pick('system', '同场席位制', 'single', [['single', '同场单席制（老互动模式，默认）'], ['double', '同场双席制（多座位新互动模式）']], '默认同场单席制；切换后对之后的互动生效')];
+    const sys = interactiveSchema().seatSystem;
+    const params = [schemaParam({ key: 'system', type: 'enum', default: sys.default, options: sys.options }, PARAM_LABELS.system, OPTION_LABELS.seatSystem)];
     return {
       id: 'interactive.settings', group: 'interactive',
       name: '互动席位制',
@@ -91,7 +112,11 @@
 
   function interactive(host, seats) {
     const cmd = host ? 'host' : seats === 2 ? 'turn' : 'turn' + seats;
-    const params = host ? [HOST(), ...IV(true)] : IV(false);
+    const kind = host ? 'host' : 'turn';
+    const params = interactiveSchema().panels[kind].map((p) => {
+      const label = p.key === 'major' ? PARAM_LABELS.major[kind] : PARAM_LABELS[p.key];
+      return schemaParam(p, label, OPTION_LABELS[p.key]);
+    });
     const keys = params.map((p) => p.key);
     const reserved = ['on', 'off', 'double', 'single', 'mode', 'settings', 'set'];
     // 附加参数里写中文参数名也按系统参数处理（不与系统自带冲突）。
@@ -277,11 +302,19 @@
   };
   const groupOf = (id) => ({ ...GROUPS[id], id, name: GROUPS[id]?.name || id, icon: GROUPS[id]?.icon || 'sliders-horizontal' });
 
-  const BASE = [seatSetting(), interactive(true, 2), ...Array.from({ length: MAX_SEATS - 1 }, (_, i) => interactive(false, i + 2)), voice(), beat()];
-  function list() { return BASE.concat(catalogPanels); }
+  let BASE = null;
+  function baseList() {
+    if (!BASE) {
+      const maxSeats = interactiveSchema().maxSeats;
+      BASE = [seatSetting(), interactive(true, 2), ...Array.from({ length: maxSeats - 1 }, (_, i) => interactive(false, i + 2)), voice(), beat()];
+    }
+    return BASE;
+  }
+  function list() { return baseList().concat(catalogPanels); }
 
   MW.SystemPanels = {
-    MAX_SEATS, seatsName, GROUPS, groupOf, list,
+    get MAX_SEATS() { return interactiveSchema().maxSeats; },
+    seatsName, GROUPS, groupOf, list,
     get: (id) => list().find((p) => p.id === id) || null,
     setCatalog: (cat) => { catalogPanels = (cat?.effects || []).filter((e) => e.timing === 'persist' && !['video', 'flow'].includes(e.group)).map(catalogPanel); },
     defaultsOf: (panel, values) => panel.defaults(values || {}),

@@ -1,7 +1,7 @@
 /* Layer: shared
  * Responsibility: Framework-free tiny pure helpers shared by domain/feature/infra modules.
  * Depends on: window.MW namespace only (creates it when absent).
- * Exposes: MW.Shared = { clamp, roundTo, finiteNumber }.
+ * Exposes: MW.Shared = { clamp, roundTo, finiteNumber, esc }.
  */
 (function () {
   'use strict';
@@ -16,6 +16,7 @@
     const n = Number(v);
     return Number.isFinite(n) ? n : fallback;
   };
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-  MW.Shared = Object.assign(MW.Shared || {}, { clamp, roundTo, finiteNumber });
+  MW.Shared = Object.assign(MW.Shared || {}, { clamp, roundTo, finiteNumber, esc });
 })();

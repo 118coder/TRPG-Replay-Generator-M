@@ -87,7 +87,7 @@ def library_and_conflict(p):
       const cues=S.tl.cues.filter(c=>c.kind==='compose');
       const i=MW.lines().findIndex(l=>l.startsWith('<compose>'))+1;
       await C.edit(i);C.stackRecipe(R.list[2]);const draft=E.encode(C.doc),raw=E.encode(R.build(R.list[3]));
-      await MW.mutateScript(a=>{a[i-1]=raw;return a;},'改动原片段',{relocate:n=>n});await C.run('update');
+      await MW.mutateScript(a=>{a[i-1]=raw;return a;},'改动原片段',);await C.run('update');
       const protectedRow=MW.getLine(i)===raw,protectedDraft=E.encode(C.doc)===draft;MW.Dialogs.close();
       await MW.setMode('pro');await W.switchTo('script');const same=S.doc.rgl===script;
       await MW.setMode('stage');await C.enter();const different=E.encode(C.doc)!==draft;

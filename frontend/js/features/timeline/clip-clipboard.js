@@ -67,7 +67,7 @@
         arr.splice(line, 0, atLine, copyRaw);
       }, '复制片段', {
         select: newLineNo,
-        relocate: (n) => n > line ? n + 2 : n,
+        edits: [{op:'insert', at: line, lines: [atLine, copyRaw]}],
         afterApply: () => {
           if (ovSrc.fade) ovSrc.fade = { ...ovSrc.fade };
           delete ovSrc.id;
@@ -127,7 +127,7 @@
         arr.splice(insertAt, 0, atLine, copyRaw);
       }, '粘贴片段', {
         select: newLineNo,
-        relocate: (n) => n > insertAt ? n + 2 : n,
+        edits: [{op:'insert', at: insertAt, lines: [atLine, copyRaw]}],
         afterApply: () => {
           const ov = MW.clone ? MW.clone(data.ov) : JSON.parse(JSON.stringify(data.ov || {}));
           if(block)delete ov.editStart;

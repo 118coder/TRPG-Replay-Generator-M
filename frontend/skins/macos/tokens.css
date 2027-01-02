@@ -125,7 +125,7 @@
   --mac-btn-border: rgba(0, 0, 0, .13);
   --mac-btn-shadow: 0 .5px 1.5px rgba(0, 0, 0, .08), inset 0 1px 0 rgba(255, 255, 255, .9);
   --mac-btn-active-bg: rgba(0, 122, 255, .11);
-  --mac-primary-grad: linear-gradient(180deg, #1d8bff 0%, #006ee6 100%);
+  --mac-primary-grad: linear-gradient(180deg, #1d8bff 0%, #006ee6 100%) #006ee6;
   --mac-primary-hover: #0074e8;
   --mac-primary-press: #0062cf;
   --mac-primary-border: rgba(0, 84, 190, .38);
@@ -287,7 +287,7 @@ body[data-mode="normal"] {
   --mac-btn-border: rgba(255, 255, 255, .14);
   --mac-btn-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 1px 2px rgba(0, 0, 0, .25);
   --mac-btn-active-bg: rgba(10, 132, 255, .22);
-  --mac-primary-grad: linear-gradient(180deg, #2484ff 0%, #0b6cf0 100%);
+  --mac-primary-grad: linear-gradient(180deg, #2484ff 0%, #0b6cf0 100%) #0b6cf0;
   --mac-primary-hover: #227bf3;
   --mac-primary-press: #0b5fd6;
   --mac-primary-border: rgba(10, 80, 180, .55);

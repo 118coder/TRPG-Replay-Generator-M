@@ -1,5 +1,6 @@
 /* 离线出片的帧编码 worker：把主线程传过来的 ImageBitmap 编成 JPEG/PNG Blob 或原始像素。
  * 复用同一个 OffscreenCanvas 避免逐帧分配/销毁缓冲；编码在多线程并行进行，与主线程绘制重叠。 */
+'use strict';
 let workCanvas = null;
 let workCtx = null;
 

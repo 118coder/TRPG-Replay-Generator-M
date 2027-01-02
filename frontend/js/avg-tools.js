@@ -74,7 +74,7 @@
       const valid=()=>writeSafe()&&S.doc===owner&&MW.getLine(line)===raw;
       box.querySelector('#swExtend').onclick=async()=>{if(!valid())return hint('原句已变化');D.close();await MW.Timeline.trimLine(line,duration);MW.AVG.enter();};
       box.querySelector('#swSplit').onclick=async()=>{if(!valid()||!canSplit)return;const [first,second]=halves(),style=d.suffix.replace(/\{[^}]*\}/g,'');if(!first.trim()||!second.trim())return hint('请让两句都有内容');
-        D.close();await MW.mutateScript(a=>{a.splice(line-1,1,d.prefix+first+d.suffix,d.prefix+second+style);},'对白拆成两句',{select:line,relocate:n=>n>line?n+1:n});MW.AVG.enter();};
+        D.close();await MW.mutateScript(a=>{a.splice(line-1,1,d.prefix+first+d.suffix,d.prefix+second+style);},'对白拆成两句',{select:line,edits:[{op:'replace',from:line-1,to:line-1,lines:[d.prefix+first+d.suffix,d.prefix+second+style]}]});MW.AVG.enter();};
     }});
   }
   function continuity(b){
