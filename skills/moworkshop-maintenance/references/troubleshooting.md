@@ -157,3 +157,17 @@ ls -la bin/摸工坊-导出命名与滚动修复-20261223/
 | 容器设置没有内置模板卡片 / 点击不载入模板 | `rackTplOpen` 卡片只渲染 `templates()` 中 `builtIn` 项（最多 12 张，测试要求至少 8 张）；`useTemplate` 由 `composer.js` 注入；catalog 未加载或没有内置模板时为空 | 看 `#cmRack .cr-template-card`/`data-cm="rackTplOpen:*"`、`containers.js::templatesHTML`、`composer.js` 的 `useTemplate`；跑 `test_round45_ui_ae.py` |
 | 演出台仍看到 HUD/操作提示/角标/颗粒 | 测试指向旧前端/旧服务或浏览器缓存；工作树 `frontend/index.html` 已不再包含 `.stage-hud/#stageHint/.stage-grain/.stage-corner`（`stage.css` 旧选择器残留不代表有 DOM） | 设置 `MW_TEST_SERVER`/`MW_TEST_FRONTEND` 指向当前工作树或新成品；强刷缓存；跑 `test_round45_ui_ae.py` |
 | `test_round45_ui_ae.py` 找不到服务或直接失败 | 脚本用 `release_paths.default_server/default_frontend`，默认可能选到旧 `bin/摸工坊-*`；新前端脚本缺失会导致页面工厂 undefined | 显式设置 `MW_TEST_SERVER` 为当前 server、`MW_TEST_FRONTEND` 为当前 `frontend`；`node --check` 三个新模块；确认 `scene-prop-tracks.js` 在 `movie.html` 与 `index.html` 的 `scene-engine.js` 前；该测试在云端 `cloud_regression.py` 的 `editor` 组 |
+
+## 11. 六至九期（2027-01-02）· 控制器大拆分（`st` 代理 + `ctx` 注入）踩坑清单
+
+| 症状 | 根因 | 处理与验证 |
+|---|---|---|
+| 页面加载即报 `ReferenceError: Cannot access 'xxx' before initialization`（TDZ） | 控制器里原本靠函数声明提升的 `function foo(){}` 被改为 `const { foo } = MW.Features.X.createY(...)`，前置 `createZ({ foo })` 提前求值 | 前置注入一律改为惰性包装 `foo: (...a) => foo(...a)`；非函数引用改为 `getFoo: () => Foo`，并将 `xState` 与依赖它的接线块移到相关初始化之后 |
+| 运行时报错 `TypeError: getSound is not a function` 或 `Assets is undefined`，或 `syncPostFxSize is not defined` | ① 控制器传了 `getSound`/`getAssets` getter，但子模块仍解构 `Sound`/`Assets`；② 拆分脚本漏注入控制器后置函数或兄弟导出函数 | 严格对齐 `ctx` 解构键与传入键名；把控制器/兄弟辅助以 `(...a) => fn(...a)` 全量注入；离线 `test_movie.py` 必跑 `MW.Stage.proof` 覆盖 `stage-pipeline.js`/`stage-layers.js` |
+| 浏览器报错 `$ is not defined` / `$$ is not defined` / `S is not defined` / `esc is not defined` / `clamp is not defined` | `$`/`$$` 不是全局变量（`composer.js`/`containers.js` 更是按 `root` 作用域绑定的 `$`）；正则 `\b` 匹配不到 `$`；逗号连写 `const E=..., {esc,clamp,S}=MW` 漏被自动解析 | 严禁用 `document.querySelector` 盲替容器作用域 `$`；将控制器自身的 `$`/`$$`/`S`/`E`/`esc`/`clamp`/顶部常量显式写入子模块 `const { ... } = ctx` 和控制器实参；拆分后运行全仓 `ctx` 契约扫描 |
+| 控制器或兄弟模块报 `pendingWrite` / `request` / `deferredConflicts` / `previousHit` / `manualPan` / `followOnOpen` / `clipWindow` / `refreshTicks` / `replacing` / `realFor` / `indexedTimeline` / `byLine is not defined` | 可变状态 `let` 或内部工具函数被拆进子模块后，原控制器或其他子模块仍直接裸引用旧名 | 可变状态统一提升到控制器顶部并挂到 `xState`（`st.xxx` 读写）；被控制器调用的纯工具函数必须从子模块 `return { ... }` 导出并由控制器解构接收 |
+| `const st = ...` 引发难以察觉的类型异常或 TDZ（如 `composer-events.js`、`perf-shell.js`、`perf-trial.js`、`timeline-bind.js`、`rgl-find-keys.js`） | 子模块顶部已有 `const { st } = ctx;`，函数内局部 `const st = ...` 遮蔽共享状态代理 | 局部 `st` 统一重命名为语义名（`badge`/`stmt`/`pos` 等），不要与 `ctx.st` 同名 |
+| `movie.html` 加载报错或重复执行脚本 | `movie.html` 单行排布多个 `<script>` 标签，按前缀插入导致整行标签重复 | 每次改 HTML `<script>` 必跑 `py -3 -B tools/check_html_order.py`（检查 82/82 共享脚本零逆序、零重复） |
+| 静态提取重命名误伤解构键或局部变量（如 `const {st.doc:next}`、`st.log.moves[st.anchor].round`） | 文本替换未区分对象解构键或同名局部参数（`anchor`→`anchorIdx`） | 重写后做 `node --check`、全量 `ctx` 契约核对，并跑 `test_round92_battle.py`/`test_round102_battle.py` 等交互回归 |
+| 顶层 Node VM 加载通过，但云端 `regression (stage)/(cli)/(bench)` 才暴露运行期 `ReferenceError` | Node VM 顶层加载只执行脚本初始化，不会触发 `MW.Stage.proof`、`MW.emit(...)`、`setMode`、对话框/演出台入口等运行时分支 | 每次大拆分后用本机 `Playwright + channel='msedge'` + 多线程 Python 静态服务打开 `index.html` 与 `movie.html`，主动触发 `Stage.proof`、各控制器入口与 `MW.emit` 全事件，确保零 `pageerror`/`ReferenceError` 再推送云端 |
+| `timeline-polish.js` 对内置音频请求 `/api/audio/envelope` 报 404 | 内置合成/虚拟音频键不是磁盘文件路径 | 在 `resolveWavePath()` 中提前跳过内置音频键，不向服务端发无意义探测请求 |

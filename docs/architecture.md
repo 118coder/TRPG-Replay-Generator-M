@@ -377,7 +377,7 @@ entrypoints (server main/lib, cli, desktop, src-tauri)
 | CLI 依赖 server | `crates/cli/src/main.rs` 使用 `moworkshop_server::Headless` 提供工具/快照 | 复用服务端应用层是有意的；但 CLI 不应绕过 `Headless` 直接复制业务逻辑 |
 | 前端功能直接调用其他功能 | `stage.js` 调用 `MW.StagePro` 可选钩子；`composer.js`/`reel.js`/`motion-tools.js` 使用 `MW.SceneEngine`、`MW.Stage.compositeTools`；`echo-normal.js` 使用 `MW.Stage`/`MW.Rules` | 这些调用已是公开对象上的方法；稳定契约已写入模块文档与测试，避免相互读闭包变量 |
 | `core.js` 同时是共享层与文档控制器 | `frontend/js/core.js`（约 1.1k 行） | 已抽出 `frontend/js/infra/http.js`（HTTP 适配）与 `frontend/js/shared/utils.js`（纯工具）；`core.js` 保留 `MW.S`/`MW.api`/事件/事务/保存与 `window.MW` 导出，后续可继续拆分 |
-| 前端规则与 Rust 规则并存 | 已收口为 Rust op 薄壳：`echo-order.js` ↔ `layers.*`、`media-codec.js` ↔ `media.*`、`show-syntax.js` ↔ `show.*`、`system-panels.js` 互动默认值 ↔ `interactive.schema`、`interactive-preview.js` 座位坐标 ↔ `interactive.seatCoords`、`show-hub.js` 对话行生成 ↔ `interactive.dialogueLines`、`restore-at-end.js`/`preset-container.js` ↔ `perf.restore*`/`perf.presetContainer`、`char-ops.js` ↔ `chars.*`、`scene-engine.js` 复制 ↔ `template.duplicate`、剧本行号迁移 ↔ `script.edit` | 以 Rust 真值 + 契约测试收敛；共享规则通过 WASM revision 校验（见 §5.4，117 文件完整闭包）。仍待后续收敛：`rgl-context.js`/`rgl-completion.js` 的联想引擎 ↔ `snippets.rs`；`core.js` `parseLine`/`avg-tools.js` 效果回放 ↔ 内核逐行解析；`frame-layout.js` 的排版/交互数值 |
+| 前端规则与 Rust 规则并存 | 已收口为 Rust op 薄壳：`echo-order.js` ↔ `layers.*`、`media-codec.js` ↔ `media.*`、`show-syntax.js` ↔ `show.*`、`system-panels.js` 互动默认值 ↔ `interactive.schema`、`interactive-preview.js` 座位坐标 ↔ `interactive.seatCoords`、`show-hub.js` 对话行生成 ↔ `interactive.dialogueLines`、`restore-at-end.js`/`preset-container.js` ↔ `perf.restore*`/`perf.presetContainer`、`rgl-context.js` 核心上下文 ↔ `snippets.*`、`char-stage.js` 站位 ↔ `station.*`、`timeline.js`/`library-drop.js` 音效框 ↔ `soundBox.*`、`char-ops.js` ↔ `chars.*`、`scene-engine.js` 复制 ↔ `template.duplicate`、剧本行号迁移 ↔ `script.edit` | 以 Rust 真值 + 契约测试收敛；共享规则通过 WASM revision 校验（见 §5.4，122 文件完整闭包）。仍待后续收敛：`core.js` `parseLine`/`avg-tools.js` 效果回放 ↔ 内核逐行解析；`frame-layout.js` 的排版/交互数值 |
 | `server/lib.rs` 仍是控制器 + 共享工具集合 | 约 1.6k 行；路由已拆到 `infra/http/{get,routes_core,routes_perf,routes_workshop}.rs`，但 `App` 状态、路径白名单、保存/加载/打包辅助、`replay_build`、助手等仍集中在 `lib.rs` | 可继续把共享辅助拆到 `infra/` 子模块；模块内 `pub(crate)`/`pub(super)` 可见性需同步调整，先跑 clippy/lib 测试 |
 
 ## 4. 主要功能与模块边界
@@ -459,7 +459,7 @@ crates/kernel/src/rules.rs（+ richtext.rs / layout.rs / model.rs）
                    └─ scene-engine.js（decode/encode/pose/flipState/frame/validateGroups/retime...）
 ```
 
-- `rules::revision()` 对 `rules.rs`、`richtext.rs`、`layout.rs`、`model.rs` 做 FNV-1a 哈希（忽略 CR），写入 `catalog.revision`。
+- `rules::revision()` 对共享规则完整闭包（当前 122 个源码文件，由 `tools/check_revision_sources.py` 守护）做 FNV-1a 哈希（忽略 CR），写入 `catalog.revision`。
 - `kernel-rules.js` 在加载 WASM 后：
   - 若给了 `options.revision`（离线出片快照），校验 WASM 与快照一致；
   - 否则请求 `/api/rules` 的 `catalog`，校验原生服务与 WASM revision 相同；不一致直接拒绝启动。
@@ -591,3 +591,11 @@ dialogs.js 导出成片 / MCP render / CLI render
 ## 第 158 轮 · 媒体原件保护
 
 移除素材只改引用，不能删除、挪走或清空原件，包括上传库内的副本。视频由 Rust `media_links::detach_video` 复用打包/重定位索引定位当前稿独立片段及专属排程，生成保留行、新行号和计数。`video_store` 只把共享列表项标为 `detached`，按路径播放与打包仍可读，其他剧本不变。普通、专业模式共用确认、错误透传与撤销。服务拒绝旧删文件接口；删工程或模板不递归删目录。显式重命名与移除引用是两件事。
+
+## 六至九期（2027-01-02）· 架构治理、Rust 下沉与全面模块化基线
+
+- **当前规模**：非 vendor JS **309 个**；`index.html`（306 外链）与 `movie.html`（83 外链）共有 **82 个共享脚本**且顺序一致（`tools/check_html_order.py` 零逆序、零重复）；`rules::revision()` 哈希闭包 **122 个文件**（`tools/check_revision_sources.py`）；`tools/contract_review.py` **190 passed, 0 failed**；`tests/frontend/test_frontend_domain.mjs` **26 passes**；`tools/js_style_check.py` 与 `skin_lint.py --strict --warn-as-error` 均为 **0 错误 / 0 警告**。
+- **Rust 下沉增量**：`snippets.context`/`snippets.menu`、`station.*`（`features/timeline/plan.rs`）、`soundBox.*`（`features/syntax/modifiers.rs`）。
+- **工具链与发布保护**：`tools/cloud_branch.py` 先按 `--only` 过滤再做 4 MB 拦截，并自动与远端 `origin/tauri2` 公共祖先做三方差异告警；`tools/check_html_order.py` 接入 `tools/check.py` 与 `cloud_branch.py`。
+- **公共层与解耦**：Spine/Live2D 共享 `shared/rig-pack.js` 与 `shared/rig-studio.js`；基础工具统一收敛进 `shared/utils.js`；`features/stage/lens-shaders.js` 改为按模式 key 索引对象（60 模式）；`features/timeline/timeline-polish.js` 移除猴子补丁与 `setInterval(1500)` 轮询，改为显式钩子 + `resolveWavePath()`；私有字段访问替换为 `MW.bumpSeq()`、`MW.kickPreviewLoop`/`MW.resetPreviewClock`、`MW.MediaCodec.appendBackground`。
+- **16 控制器拆分与注入契约**：全部 16 个巨型控制器已完成拆分（明细见 `docs/modules/refactor-module-map.md` 与 `docs/FILE_MAP.md`），统一采用 `IIFE + MW.Features.<Area>.createX(ctx)`、`st` live getter/setter 代理、后置函数 `(...a) => fn(...a)` 惰性包装以及显式 `ctx` 注入（严禁漏传 `$`/`$$`/`S`/`esc`/`clamp` 或让控制器反向引用已迁入子模块的 `let` 变量）。`_BUNDLES` 已覆盖 `stage`、`echo-normal`、`timeline`、`dialogs`、`rgl-editor`、`avg-studio`、`perf-stage`、`panels`、`composer`、`stage-pro`、`editor`、`file-explorer`、`containers`、`core`、`main` 全部 15 组前端控制器及其对应 Rust 门面。

@@ -158,236 +158,82 @@
 
   /* ---------------- 试用：把指令行写进剧本 ---------------- */
   /** 自动位置：要让后面等的（闪白、幕布、镜头）放在这句台词之后；一直生效的（雨、滤镜）放在之前，这句台词就有 */
-  function autoIndex(arr, anchor, infos) {
-    if (P.place === 'before') return clamp(anchor - 1, 0, arr.length);
-    if (P.place === 'after') return clamp(anchor, 0, arr.length);
-    const first = infos.find((x) => x && x.id);
-    // 转场要用在下一次换背景之前
-    if (first && byId.get(first.id) && byId.get(first.id).tag === 'transition') {
-      for (let n = Math.max(1, anchor); n <= arr.length; n++) if (/^\s*<background>/i.test(arr[n - 1])) return n - 1;
-    }
-    return infos.some((x) => x && x.advance) ? clamp(anchor, 0, arr.length) : clamp(anchor - 1, 0, arr.length);
-  }
-
-  /** 把几行演出指令写进剧本（默认替换掉上一次试用；打开了「叠加」就接着往后加；打开了「结尾还原」就给会留下画面的演出补复位行） */
-  async function applyLines(texts, label) {
-    if (!S.doc || !CAT) return null;
-    Trial.relink(P.trial);
-    const original=S.doc.rgl;
-    const r = await MW.api.perfParse(texts);
-    if (!active || S.doc.rgl!==original) return null;
-    const infos = r.items || [];
-    const stack = P.stack && P.trial.length > 0;
-    const olds = stack ? [] : P.trial.map((t) => t.line).filter((n) => n >= 1).sort((a, b) => b - a);
-    const kept = stack ? P.trial.slice() : [];
-    const anchorText = MW.getLine(P.anchor);
-    const expectAnchor = P.anchor - olds.filter((n) => n <= P.anchor).length;
-    let first = 0;
-    // 结尾还原：演出前的画面状态决定复位行怎么写（镜头之前推过就写回推近值，滤镜之前开着就写回强度）
-    const st = MW.stmtOfLine(P.anchor);
-    const placedAfter = P.place === 'after' || (P.place === 'auto' && infos.some((x) => x && x.advance));
-    const prev = st ? stateBefore(placedAfter ? st.end - 1 : st.start - 1) : {};
-    // 并行叠加模式：为占时单行效果自动前置 <at>:time=(0,frames)，让它落在并行覆盖轨上，不推挤后续对白与音频
-    const finalTexts = P.overlay ? texts.map((text, i) => {
-      const inf = infos[i];
-      if (!inf || !inf.advance || /^\s*<at>/i.test(text) || /^<fx:trans\./i.test(text)) return text;
-      const dur = Math.max(1, Number(inf.frames) || 24);
-      return `<at>:time=(0,${dur})${text}`;
-    }) : texts;
-    const rows = [], tail = [];
-    let tailAt = [];
-    try {
-      await MW.mutateScript((a) => {
-        olds.forEach((n) => { if (n >= 1 && n <= a.length) a.splice(n - 1, 1); });
-        const anchor = Math.max(0, expectAnchor);
-        let idx;
-        if (stack) {
-          // 叠加：接在上一条试用后面；但如果这次的效果要占时间，而上一条在台词前面，就放到台词后面
-          const last = kept[kept.length - 1].line - olds.filter((n) => n < kept[kept.length - 1].line).length;
-          idx = clamp(infos.some((x) => x && x.advance) && !P.overlay && last < anchor ? anchor : last, 0, a.length);
-        } else idx = autoIndex(a, anchor, P.overlay ? infos.map((x) => (x ? Object.assign({}, x, { advance: false }) : x)) : infos);
-        first = idx + 1;
-        // 紧跟演出的复位行（end）和放到这一句末尾的复位行（persist）
-        const endRows = [], tailRows = [];
-        if (P.restore) {
-          const before = a[idx - 1] || '';
-          finalTexts.forEach((text, i) => {
-            const plan = Restore.plan(infos[i], text, before, prev);
-            if (!plan) return;
-            for (const line of plan.lines) (plan.when === 'end' ? endRows : tailRows).push({ text: line, effect: i, restore: true, plan });
-          });
-        }
-        rows.length = 0; tail.length = 0;
-        finalTexts.forEach((text, i) => {
-          rows.push({ text, info: infos[i], effect: i, restore: false, prev });
-          rows.push(...endRows.filter((x) => x.effect === i));
-        });
-        a.splice(idx, 0, ...rows.map((x) => x.text));
-        if (tailRows.length) {
-          // 这一句末尾：台词行（或放在它后面的演出行）之后，到下一句 / 它的定时前缀之前
-          const anchorIdx = Math.max(0, anchor - 1 + (idx < anchor ? rows.length : 0));
-          tail.push(...tailRows);
-          tailAt = insertRestoreLines(a, Math.max(anchorIdx, idx), anchorIdx, tailRows.map((x) => x.text)).map((k) => k + 1);
-        }
-        S.selection.line = first;
-      }, label || (stack ? '演出台：叠加效果' : '演出台：加效果'), { select: null });
-    } catch (e) { MW.toast('写入失败：' + e.message, 'err'); return null; }
-    if(!active)return null;
-    // 锚点 / 留下的试用：行号可能变了，按原文对回去
-    if (MW.getLine(P.anchor) !== anchorText) {
-      let hit = 0;
-      for (let d = 1; d <= texts.length + 2 && !hit; d++) {
-        if (MW.getLine(expectAnchor + d) === anchorText) hit = expectAnchor + d;
-        else if (MW.getLine(expectAnchor - d) === anchorText) hit = expectAnchor - d;
-      }
-      P.anchor = hit || computeAnchor();
-    }
-    const entries = rows.map((x, k) => trialEntry(first + k, x)).concat(tail.map((x, k) => trialEntry(tailAt[k], x)));
-    entries.sort((x, y) => x.line - y.line);
-    for (const e of entries) if (e.restore) {
-      const owner = entries.find((x) => !x.restore && x.effect === e.effect);
-      if (owner) { e.restoreOf = owner; (owner.restores || (owner.restores = [])).push(e); }
-    }
-    Trial.relink(kept);
-    P.trial = kept.concat(entries);
-    P.edit = null;
-    P.sel = P.trial.findIndex((t, i) => i >= kept.length && t.id && !t.restore);
-    await afterScriptChange();
-    return entries.filter((e) => !e.restore);
-  }
-
-  /* ---------------- 结尾还原：复位行跟演出一起插、一起撤、一起改时间 ---------------- */
-  /** 把「这一句结束时」的复位行放到这一句末尾；返回新插入行的下标（0 起） */
-  function insertRestoreLines(a, fromIdx, anchorIdx, texts) {
-    let end = Math.max(0, fromIdx, anchorIdx);
-    while (end + 1 < a.length && Trial.isAttachedLine(a[end + 1])) end++;
-    a.splice(end + 1, 0, ...texts);
-    return texts.map((_, k) => end + 1 + k);
-  }
-  /** 演出前的画面状态：这一帧之前最后一个画面段里的镜头 / 滤镜 / 色调 */
-  function stateBefore(frame) {
-    const seg = frame >= 0 && MW.segAt ? MW.segAt(frame) : null;
-    const sc = (seg && seg.scene) || {};
-    return { camera: sc.camera || {}, lens: sc.lens || {}, grade: sc.grade || '', vignette: sc.vignette || 0, dim: sc.dim || 0 };
-  }
-  function trialEntry(line, x) {
-    if (x.restore) {
-      const id = Restore.idOf(x.text), def = id ? byId.get(id) : null;
-      return { line, text: x.text, id: def ? id : null, name: def ? `↺ ${def.name}` : '↺ 结尾还原', params: {}, advance: false, frames: 0, advance0: false, restore: true, effect: x.effect, plan: x.plan };
-    }
-    const it = x.info || {};
-    return { line, text: x.text, id: it.id || null, name: it.name || '', params: it.params || {}, advance: !!it.advance, frames: it.frames || 0, advance0: !!it.advance, effect: x.effect, prev: x.prev || {} };
-  }
-  /** 演出的时长 / 定时变了之后，紧跟它的复位行该改成什么；没变化返回空数组 */
-  function restoreFixes(c) {
-    if (!c || c.restore || !c.restores) return [];
-    const rs = c.restores.filter((r) => r.restore && r.plan && r.plan.when === 'end' && MW.getLine(r.line) === r.text);
-    const plan = Restore.plan({ id: c.id, frames: Trial.framesOf(c) }, c.text, MW.getLine(c.line - 1), c.prev || {});
-    if (!plan || plan.lines.length !== rs.length) return [];
-    return rs.map((r, i) => ({ r, text: plan.lines[i] })).filter((f) => f.text !== f.r.text);
-  }
-  /** 复位行的时刻跟着演出走（在剧本里拖动演出条、改定时之后调用） */
-  async function retimeRestores(c, label) {
-    const fixes = restoreFixes(c);
-    if (!fixes.length) return;
-    try {
-      await MW.mutateScript((a) => { fixes.forEach((f) => { if (a[f.r.line - 1] === f.r.text) { a[f.r.line - 1] = f.text; f.r.text = f.text; } }); }, label || '调整结尾还原时刻', { select: null });
-    } catch (e) { MW.toast('结尾还原没有跟着改：' + e.message, 'err'); }
-  }
-  /** 给正在试用的这一条开 / 关结尾还原；开着的也作为之后新加演出的默认 */
-  async function setRestore(c, on) {
-    if (!c || c.restore || !c.id) return false;
-    if (!on) {
-      if (c.restores && c.restores.length) await removeLines(c.restores.map((r) => r.line), '演出台：取消结尾还原', true);
-      return true;
-    }
-    const plan = Restore.plan({ id: c.id, frames: Trial.framesOf(c) }, c.text, MW.getLine(c.line - 1), c.prev && Object.keys(c.prev).length ? c.prev : Trial.stateBeforeLine(c.line));
-    if (!plan) { MW.toast('这条演出结束时会自己恢复，不需要结尾还原', 'warn', 2200); return false; }
-    const prev = c.prev && Object.keys(c.prev).length ? c.prev : Trial.stateBeforeLine(c.line);
-    let at = [];
-    try {
-      await MW.mutateScript((a) => {
-        if (a[c.line - 1] !== c.text) return a;
-        const anchorIdx = Math.max(0, (P.anchor || 1) - 1);
-        at = plan.when === 'end'
-          ? (a.splice(c.line, 0, ...plan.lines), plan.lines.map((_, k) => c.line + k))
-          : insertRestoreLines(a, c.line - 1, anchorIdx, plan.lines);
-        S.selection.line = c.line;
-      }, '演出台：结尾还原', { select: c.line });
-    } catch (e) { MW.toast('写入失败：' + e.message, 'err'); return false; }
-    const entries = at.map((k) => trialEntry(k + 1, { text: MW.getLine(k + 1), restore: true, plan }));
-    c.prev = prev;
-    (c.restores || (c.restores = [])).push(...entries);
-    entries.forEach((e) => { e.restoreOf = c; });
-    P.trial.push(...entries);
-    P.trial.sort((x, y) => x.line - y.line);
-    if (P.sel >= 0) P.sel = P.trial.indexOf(c);
-    computeLoop(); await loadNear();
-    return true;
-  }
-  async function removeLines(victim, label, keepRest) {
-    // 撤掉一条演出时，它的结尾还原行一起走
-    const hit = new Set(victim);
-    const extra = P.trial.filter((t) => t.restore && t.restoreOf && hit.has(t.restoreOf.line)).map((t) => t.line);
-    victim = [...new Set(victim.concat(extra))].filter((n) => n >= 1).sort((a, b) => a - b);
-    const rest = P.trial.filter((t) => !victim.includes(t.line));
-    for (const t of rest) if (t.restores) t.restores = t.restores.filter((r) => !victim.includes(r.line));
-    if (victim.length) {
-      const anchorText = MW.getLine(P.anchor);
-      await MW.mutateScript((a) => {
-        victim.slice().sort((x, y) => y - x).forEach((n) => { if (n <= a.length) a.splice(n - 1, 1); });   // 从后往前删，行号才不会串
-        S.selection.line = Math.max(1, P.anchor - victim.filter((n) => n < P.anchor).length);
-      }, label);
-      if (MW.getLine(P.anchor) !== anchorText) { const at = MW.lines().indexOf(anchorText); if (at >= 0) P.anchor = at + 1; else P.anchor = computeAnchor(); }
-    }
-    Trial.relink(rest);
-    P.trial = keepRest ? rest : [];
-    if (P.edit && victim.includes(P.edit.line)) P.edit = null;
-    if (!P.trial.some((t, i) => i === P.sel && !t.restore)) P.sel = P.trial.findIndex((t) => t.id && !t.restore);
-    await afterScriptChange();
-  }
-  /** 试用里最后一条演出（跳过它带的结尾还原行）：「撤销上一条」撤的就是它 */
-  function lastEffect() {
-    for (let i = P.trial.length - 1; i >= 0; i--) if (P.trial[i] && !P.trial[i].restore) return P.trial[i];
-    return null;
-  }
-
-  async function afterScriptChange() {
-    S.selection.line = P.anchor || S.selection.line;
-    computeLoop();
-    await loadNear();
-    if(!active)return;
-    renderAll();
-    playFromStart();
-  }
-
-  /** 循环播放的范围：锚点这句台词前后，加上试用效果自己的时长 */
-  function computeLoop() {
-    const fps = (S.tl && S.tl.fps) || 30;
-    const total = (S.tl && S.tl.totalFrames) || 0;
-    if (!total) { loopA = loopB = 0; return; }
-    const st = MW.stmtOfLine(P.anchor);
-    let start = st ? st.start : 0;
-    let end = st ? st.end : start;
-    for (const t of P.trial) {
-      const s = MW.stmtOfLine(t.line);
-      if (!s) continue;
-      if (s.end > end) end = s.end;
-      if (s.start < start) start = s.start;
-    }
-    const holds = P.trial.some((t) => t.advance);
-    end += holds ? Math.round(fps * 0.7) : Math.round(fps * 2.5);     // 不占时的效果要往后多看一会儿
-    start = Math.max(0, start - Math.round(fps * 0.5));               // 往前留一点，看得见是从哪句开始的
-    if (end - start < fps * 2) end = start + fps * 2;
-    loopA = clamp(start, 0, Math.max(0, total - 2));
-    loopB = clamp(Math.max(end, loopA + 2), loopA + 2, total);
-  }
-  function playFromStart() {
-    computeLoop();
-    MW.seekFrame(loopA, { select: false });
-    MW.play();
-  }
-
+  const perfState = {
+    get CAT() { return CAT; }, set CAT(v) { CAT = v; },
+    get active() { return active; }, set active(v) { active = v; },
+    get built() { return built; }, set built(v) { built = v; },
+    get gesture() { return gesture; }, set gesture(v) { gesture = v; },
+    get libEl() { return libEl; }, set libEl(v) { libEl = v; },
+    get loopA() { return loopA; }, set loopA(v) { loopA = v; },
+    get loopB() { return loopB; }, set loopB(v) { loopB = v; },
+    get miniEl() { return miniEl; }, set miniEl(v) { miniEl = v; },
+    get paramEl() { return paramEl; }, set paramEl(v) { paramEl = v; },
+    get pending() { return pending; }, set pending(v) { pending = v; },
+    get sampleDoc() { return sampleDoc; }, set sampleDoc(v) { sampleDoc = v; },
+    get savedReal() { return savedReal; }, set savedReal(v) { savedReal = v; },
+    get viewEl() { return viewEl; }, set viewEl(v) { viewEl = v; },
+  };
+  const { autoIndex, applyLines, insertRestoreLines, stateBefore, trialEntry, restoreFixes, retimeRestores, setRestore, removeLines, lastEffect, afterScriptChange, computeLoop, playFromStart } = MW.Features.Perf.createPerfTrial({
+    MW,
+    st: perfState,
+    P,
+    Restore,
+    S,
+    Trial,
+    byId,
+    clamp,
+    computeAnchor: (...a) => computeAnchor(...a),
+    loadNear: (...a) => loadNear(...a),
+    renderAll: (...a) => renderAll(...a),
+    rows: (...a) => rows(...a),
+  });
+  const { setDemo, enter, exit, build, renderTrialStrip, renderAll, onTick, onClick, toggleRestore, handleKey } = MW.Features.Perf.createPerfShell({
+    MW,
+    st: perfState,
+    DEMO,
+    GROUPS,
+    NO_TRIAL,
+    P,
+    S,
+    Trial,
+    View,
+    byId,
+    clamp,
+    fmtTime,
+    paint,
+    savePref,
+    bindMiniTimeline: (...a) => bindMiniTimeline(...a),
+    computeAnchor: (...a) => computeAnchor(...a),
+    computeLoop: (...a) => computeLoop(...a),
+    copyText: (...a) => copyText(...a),
+    cur: (...a) => cur(...a),
+    encodeItems: (...a) => encodeItems(...a),
+    endGesture: (...a) => endGesture(...a),
+    ensureCatalog: (...a) => ensureCatalog(...a),
+    importDialog: (...a) => importDialog(...a),
+    lastEffect: (...a) => lastEffect(...a),
+    loadNear: (...a) => loadNear(...a),
+    onParam: (...a) => onParam(...a),
+    onRaw: (...a) => onRaw(...a),
+    pick: (...a) => pick(...a),
+    playFromStart: (...a) => playFromStart(...a),
+    removeLines: (...a) => removeLines(...a),
+    renderLib: (...a) => renderLib(...a),
+    renderMiniTimeline: (...a) => renderMiniTimeline(...a),
+    renderParams: (...a) => renderParams(...a),
+    renderView: (...a) => renderView(...a),
+    saveItem: (...a) => saveItem(...a),
+    setParam: (...a) => setParam(...a),
+    setRestore: (...a) => setRestore(...a),
+    showCode: (...a) => showCode(...a),
+    startEdit: (...a) => startEdit(...a),
+    stepAnchor: (...a) => stepAnchor(...a),
+    trackEdit: (...a) => trackEdit(...a),
+    trialItemsHTML: (...a) => trialItemsHTML(...a),
+    updateMiniPlayhead: (...a) => updateMiniPlayhead(...a),
+    updatePlayBtn: (...a) => updatePlayBtn(...a),
+    $,
+  });
   /* ---------------- 参数面板 ---------------- */
   function cur() { return P.edit || (P.sel >= 0 ? P.trial[P.sel] : null); }
   function curDef() { const c = cur(); return c && c.id ? byId.get(c.id) : null; }
@@ -607,240 +453,6 @@
   function copyText(text) { return Store.copyText(text); }
 
   /* ---------------- 示例画面：临时把示例工程换上来当舞台 ---------------- */
-  async function setDemo(on) {
-    if (on) {
-      if (savedReal) return;
-      if (!sampleDoc) { try { sampleDoc = (await MW.api.sample()).doc; } catch (e) { return MW.toast('拿不到示例工程：' + e.message, 'err'); } }
-      if(!active || S.mode!=='stage')return;
-      savedReal = { doc: S.doc, time: S.time, sel: S.selection.line, undo: S.undo, redo: S.redo, dirty: S.ui.dirty };
-      // 示例里做的改动都是一次性的：撤销栈清空，免得在示例里按撤销把真工程的内容翻出来
-      S.doc = { ...MW.clone(sampleDoc), rgl: DEMO.join('\n') };
-      S.undo = []; S.redo = []; S.ui.previewDoc = true; S.ui.dirty = false;
-      P.trial = []; P.edit = null; P.sel = -1; P.anchor = 2;
-    } else {
-      const r = savedReal;
-      if (!r) return;
-      savedReal = null;
-      P.trial = []; P.edit = null; P.sel = -1;
-      S.doc = r.doc; S.time = r.time; S.selection.line = r.sel; S.undo = r.undo; S.redo = r.redo; S.ui.dirty = r.dirty; S.ui.previewDoc = false;
-      P.anchor = computeAnchor();
-    }
-    P.demo = on; savePref('demo', on ? '1' : '0');
-    await MW.compileNow();
-    computeLoop();
-    const st = MW.stmtOfLine(P.anchor);
-    if (on && active && savedReal) { MW.seekFrame(st ? st.start : 0, { select: false }); S.selection.line = P.anchor; }
-    await loadNear();
-    if (active) renderAll();
-    MW.emit('history');
-  }
-
-  /* ---------------- 进出模式 ---------------- */
-  async function enter() {
-    active = true;
-    document.body.dataset.perfQuick = '1';
-    // 新手引导是模态的：挡在效果库上什么也点不了，进演出台先收起
-    try { if (MW.Dialogs && MW.Dialogs.closeTour && document.getElementById('tourRoot') && document.getElementById('tourRoot').innerHTML) MW.Dialogs.closeTour(); } catch (e) {}
-    build();
-    try { await ensureCatalog(); } catch (e) { MW.toast('读不到效果目录：' + e.message, 'err'); return; }
-    if (!active || S.mode !== 'stage') return;
-    if (!GROUPS.includes(P.group)) P.group = 'cmd';
-    MW.api.perfVideos().then((r) => { P.videos = r.videos || []; }).catch(() => {});
-    Trial.relink(P.trial);
-    if (!P.trial.some((t, i) => i === P.sel)) P.sel = P.trial.findIndex((t) => t.id);
-    if (savedReal) await setDemo(true);
-    else {
-      P.anchor = computeAnchor();
-      if (!P.anchor) P.anchor=1; P.demo=false;
-    }
-    computeLoop();
-    await loadNear();
-    renderAll();
-  }
-  function exit() {
-    delete document.body.dataset.perfQuick;
-    if (!active) return;
-    active = false;
-    // 离开即保留，返回时不能误删其它模式已经采用的演出。
-    P.trial = []; P.edit = null; P.sel = -1;
-    gesture = false;
-    View.stop();
-    if (savedReal) setDemo(false);
-  }
-  function build() {
-    if (built) return;
-    const root = $('#perfStudio');
-    if (!root) return;
-    built = true;
-    libEl = $('#perfLib'); viewEl = $('#perfView'); paramEl = $('#perfParams'); miniEl = $('#perfMini');
-    root.addEventListener('click', onClick);
-    bindMiniTimeline();
-    paramEl.addEventListener('input', (e) => onParam(e, true));
-    paramEl.addEventListener('change', async e=>{
-      if(e.target.id==='pfRaw')return trackEdit(onRaw());
-      if(e.target.id!=='pfPng')return onParam(e,false);
-      const file=e.target.files[0], item=cur();if(!file)return;
-      try {
-        if(!/\.png$/i.test(file.name) || file.size>4194304)throw Error('请选择 4 MB 以内的 PNG 图片');
-        const img=await createImageBitmap(file);const size=Math.max(img.width,img.height);img.close();
-        if(size>4096)throw Error('请使用长边不超过 4096 像素的贴图');
-        const r=await fetch('/api/perf/upload-texture?name='+encodeURIComponent(file.name),{method:'POST',headers:{'X-MW-Video':'1'},body:file});
-        const data=await r.json();if(!data.ok)throw Error(data.error?.message||'导入失败');
-        if(active && cur()===item){await setParam('tex',data.path,false);renderParams();}
-      } catch(err) {MW.toast(err.message,'warn')}
-    });
-    paramEl.addEventListener('focusout', (e) => { if (['text', 'number'].includes(e.target.type) && e.target.dataset.pfK) endGesture(); });
-    paramEl.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && e.target.id === 'pfRaw') { e.preventDefault(); trackEdit(onRaw()); }
-      // 开关用键盘也能切：空格 / 回车落在开关上时归开关，不触发播放
-      if ((e.key === ' ' || e.key === 'Enter') && e.target.closest('[data-pf-overlay]')) { e.preventDefault(); e.stopPropagation(); P.overlay = !P.overlay; savePref('overlay', P.overlay ? '1' : '0'); renderParams(); }
-      if ((e.key === ' ' || e.key === 'Enter') && e.target.closest('[data-pf-restore]')) { e.preventDefault(); e.stopPropagation(); toggleRestore(); }
-    });
-    MW.on('command-language', renderAll);
-    MW.on('tick', onTick);
-    MW.on('playing', () => { if (active) updatePlayBtn(); });
-    MW.on('compiled', () => {
-      if (!active) return;
-      Trial.relink(P.trial);
-      computeLoop();
-      renderMiniTimeline();
-      loadNear().then(() => { if (active) { renderTrialStrip(); if (!cur()) renderParams(); } });
-    });
-  }
-  function renderTrialStrip() {
-    if (!active) return;
-    const main = $('.pf-trialbar.pf-main', viewEl);
-    if (main) main.innerHTML = P.trial.length ? trialItemsHTML() : NO_TRIAL;
-    const side = $('.pf-trialbar.pf-side', paramEl);
-    if (side) { if (P.trial.length) side.innerHTML = trialItemsHTML(); else side.remove(); }
-    paramEl.querySelectorAll('[data-pf-sel]').forEach((b) => { const on = Number(b.dataset.pfSel) === P.sel && !P.edit; if (b.classList.contains('active') !== on) b.classList.toggle('active', on); });
-    renderMiniTimeline();
-  }
-  function renderAll() { if (active) { renderLib(); renderView(); renderParams(); renderMiniTimeline(); } }
-
-  function onTick() {
-    if (!active) return;
-    // 循环：播到这一段末尾就回到开头
-    if (S.playing && P.loop && loopB > loopA + 2 && S.time >= loopB) { MW.seekFrame(loopA, { select: false }); return; }
-    const t = $('#pfTime', viewEl), scrub = $('#pfScrub', viewEl);
-    if (t) t.textContent = fmtTime(S.time, (S.tl && S.tl.fps) || 30);
-    if (scrub && loopB > loopA && document.activeElement !== scrub) { scrub.value = clamp((S.time - loopA) / (loopB - loopA) * 1000, 0, 1000); paint(scrub); }
-    updateMiniPlayhead();
-  }
-
-  async function onClick(e) {
-    if (pending) await pending;
-    if (!active) return;
-    const pickBtn = e.target.closest('[data-pf-pick]');
-    if (pickBtn) { const [kind, id] = pickBtn.dataset.pfPick.split(/:(.+)/); await pick(kind, id); return; }
-    const lt = e.target.closest('[data-pf-libtab]');
-    if (lt) { P.libTab = ['effects', 'presets', 'commands'].includes(lt.dataset.pfLibtab) ? lt.dataset.pfLibtab : 'effects'; P.q = ''; savePref('libTab', P.libTab); renderLib(); return; }
-    const g = e.target.closest('[data-pf-group]');
-    if (g) { P.libTab = 'effects'; P.group = g.dataset.pfGroup; P.q = ''; savePref('libTab', P.libTab); savePref('group', P.group); renderLib(); return; }
-    const sel = e.target.closest('[data-pf-sel]');
-    if (sel) {
-      P.sel = Number(sel.dataset.pfSel); P.edit = null; gesture = false;
-      renderParams(); renderTrialStrip();
-      const st = MW.stmtOfLine((cur() || {}).line);
-      if (st) { MW.pause(); MW.seekFrame(Math.max(st.start - 6, 0), { select: false }); }
-      return;
-    }
-    const nearBtn = e.target.closest('[data-pf-near]');
-    if (nearBtn) { startEdit(Number(nearBtn.dataset.pfNear)); return; }
-    const del = e.target.closest('[data-pf-near-del]');
-    if (del) { await removeLines([Number(del.dataset.pfNearDel)], '删除演出', true); return; }
-    const item = (sel2) => CAT && CAT.items.find((i) => i.id === sel2);
-    const tune = e.target.closest('[data-pf-tune]');
-    if (tune) { const it = item(tune.dataset.pfTune); if (it) { P.stack = false; savePref('stack', false); await pick('preset', it.id); } return; }
-    const use = e.target.closest('[data-pf-use]');
-    if (use) { const it = item(use.dataset.pfUse); if (it) await pick(it.kind === 'command' ? 'command' : 'preset', it.id); return; }
-    const share = e.target.closest('[data-pf-share]');
-    if (share) {
-      const it = item(share.dataset.pfShare);
-      if (it) showCode('分享码', `「${it.name}」· 发给别人，对方点「导入分享码」就能用`, encodeItems([it]), '这是一段普通的文字，只包含这条预设或指令的内容。');
-      return;
-    }
-    const rm = e.target.closest('[data-pf-del]');
-    if (rm) {
-      const it = item(rm.dataset.pfDel);
-      if (it && it.builtIn) { MW.toast('内置预设不能删除', 'warn', 1800); return; }
-      if (it && await MW.native.confirm(`删除「${it.name}」？`)) {
-        try { const r = await MW.api.perfDelete(it.id); CAT.items = (r.items || []).filter(i=>i.kind!=='template'); renderLib(); } catch (err) { MW.toast('删除失败：' + err.message, 'err'); }
-      }
-      return;
-    }
-    const ovl = e.target.closest('[data-pf-overlay]');
-    if (ovl) { P.overlay = !P.overlay; savePref('overlay', P.overlay ? '1' : '0'); renderParams(); return; }
-    const rst = e.target.closest('[data-pf-restore]');
-    if (rst) { await toggleRestore(); return; }
-    const place = e.target.closest('[data-pf-place]');
-    if (place) { P.place = place.dataset.pfPlace; savePref('place', P.place); renderParams(); return; }
-    const simple = e.target.closest('[data-pf-simple]');
-    if (simple) { P.simple = simple.dataset.pfSimple === '1'; savePref('simple', P.simple ? '1' : '0'); renderParams(); return; }
-    const demo = e.target.closest('[data-pf-demo]');
-    if (demo) { await setDemo(demo.dataset.pfDemo === '1'); return; }
-    const act = e.target.closest('[data-pf-act]');
-    if (!act) return;
-    switch (act.dataset.pfAct) {
-      case 'anchor-prev': stepAnchor(-1); break;
-      case 'anchor-next': stepAnchor(1); break;
-      case 'replay': playFromStart(); break;
-      case 'stack': P.stack = !P.stack; savePref('stack', P.stack ? '1' : '0'); updatePlayBtn(); if (cur()) renderParams(); break;
-      case 'trial-undo': { const last = lastEffect(); await removeLines(last ? [last.line] : [], '演出台：撤销上一条', true); break; }
-      case 'trial-clear': await removeLines(P.trial.map((t) => t.line), '演出台：清空试用', false); break;
-      case 'trial-keep': { const n = P.trial.length; P.trial = []; P.sel = -1; computeLoop(); await loadNear(); renderAll(); MW.toast(`已保留 ${n} 条演出指令`, 'ok'); break; }
-      case 'edit-done': P.edit = null; renderParams(); renderTrialStrip(); break;
-      case 'edit-del': { const line = P.edit && P.edit.line; if (line) { P.edit = null; await removeLines([line], '删除演出', true); } break; }
-      case 'compose': MW.Composer.enter();break;
-      case 'save-preset': await saveItem('preset'); break;
-      case 'to-container': {
-        const c = cur();
-        const def = c && c.id ? byId.get(c.id) : null;
-        if (def && MW.Composer?.openPresetContainer) {
-          await MW.Composer.openPresetContainer({ id: def.id, name: c.name || def.name, def, params: c.params || {} });
-        }
-        break;
-      }
-      case 'save-command': await saveItem('command'); break;
-      case 'copy-lines': { const c = cur(); if (c) copyText(MW.CommandZh.showScript(P.trial.includes(c) ? P.trial.slice().sort((x, y) => x.line - y.line).map((t) => t.text).join('\n') : c.text)); break; }
-      case 'import': importDialog(); break;
-      case 'export-all': {
-        const shareItems = CAT.items.filter((i) => !i.builtIn);
-        if (shareItems.length) showCode('我的分享码', `一共 ${shareItems.length} 条预设和指令`, encodeItems(shareItems), '发给别人，对方点「导入分享码」就能全部拿到。');
-        break;
-      }
-    }
-  }
-
-  /** 参数面板里的「结尾还原」开关：管正在试用的这一条，同时作为之后新加演出的默认 */
-  async function toggleRestore() {
-    const c = cur();
-    if (!c || c.restore || !c.id) return;
-    const on = !(c.restores && c.restores.length);
-    if (!(await setRestore(c, on))) { if (active) renderParams(); return; }
-    P.restore = on; savePref('restore', on ? '1' : '0');
-    if (!active) return;
-    renderParams(); renderTrialStrip();
-    if (on) playFromStart();
-  }
-
-  /** 演出台里的快捷键：返回 true 表示已经处理 */
-  function handleKey(e) {
-    if (!active) return false;
-    const tag = (e.target.tagName || '').toLowerCase();
-    if (['input', 'textarea', 'select'].includes(tag) || e.target.isContentEditable) return false;
-    if (e.key === 'Delete' || e.key === 'Backspace') {
-      const last = lastEffect();
-      if (!last) return false;
-      e.preventDefault(); removeLines([last.line], '演出台：撤销上一条', true);
-      return true;
-    }
-    if (e.key === '[') { e.preventDefault(); stepAnchor(-1); return true; }
-    if (e.key === ']') { e.preventDefault(); stepAnchor(1); return true; }
-    if (e.key === 'r' || e.key === 'R') { e.preventDefault(); playFromStart(); return true; }
-    return false;
-  }
-
   /* ---------------- 给别的模式用：快捷演出条、「加效果」按钮 ---------------- */
   /** 把几行演出指令插到选中台词旁边（按「占不占时间」自动决定前后），选中的那一行保持不变 */
   async function quickInsert(lines, label) {

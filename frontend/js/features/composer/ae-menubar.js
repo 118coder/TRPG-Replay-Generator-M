@@ -21,7 +21,7 @@
     ['view', '视图'],
   ];
 
-  const LABEL_SWATCHES = [
+  const LABEL_SWATCHES = (MW.Features.Composer.LABEL_COLORS = MW.Features.Composer.LABEL_COLORS || [
     ['', '默认（按类型）'],
     ['blue', '湖蓝'],
     ['teal', '青绿'],
@@ -29,7 +29,7 @@
     ['amber', '琥珀橙'],
     ['purple', '紫罗兰'],
     ['red', '绯红'],
-  ];
+  ]);
 
   function createAeMenubar(ctx = {}) {
     const esc = ctx.esc || MW.esc || MW.Shared.esc;

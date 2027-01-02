@@ -11,51 +11,12 @@
   let disabled = false;
   let lastBackend = 'none';
 
-  let fragParts = null;
-  function parseFragParts() {
-    if (fragParts !== null) return fragParts;
-    fragParts = false;
-    if (!S?.FRAGMENT) return fragParts;
-    const src = S.FRAGMENT.replace(/\r\n/g, '\n');
-    const startIdx = src.indexOf('\n  if(mode <= 1){');
-    const footIdx = src.indexOf('\n  pixel = vec4(clamp(c, 0.0, 1.0), a.a);');
-    if (startIdx < 0 || footIdx <= startIdx) return fragParts;
-    const header = src.slice(0, startIdx + 1).replace(/\buniform\s+int\s+mode\s*;/, '');
-    const footer = src.slice(footIdx);
-    const body = src.slice(startIdx + 1, footIdx);
-    const closing = body.lastIndexOf('\n  }');
-    if (closing < 0) return fragParts;
-    const inner = body.slice(0, closing);
-    const map = new Map();
-    const re = /(?:^|\n  \}else )if\(([^)]+)\)\{\n/g;
-    const matches = [];
-    let m;
-    while ((m = re.exec(inner))) {
-      matches.push({ cond: m[1].trim(), headerStart: m.index, bodyStart: m.index + m[0].length });
-    }
-    if (!matches.length) return fragParts;
-    for (let k = 0; k < matches.length; k++) {
-      const cur = matches[k];
-      const bodyEnd = k + 1 < matches.length ? matches[k + 1].headerStart : inner.length;
-      const chunk = inner.slice(cur.bodyStart, bodyEnd);
-      if (cur.cond === 'mode <= 1') {
-        map.set(0, chunk);
-        map.set(1, chunk);
-      } else {
-        for (const nm of cur.cond.matchAll(/mode\s*==\s*(\d+)/g)) {
-          map.set(Number(nm[1]), chunk);
-        }
-      }
-    }
-    fragParts = { header, footer, map };
-    return fragParts;
-  }
-
   function buildModeFragment(i) {
-    const parts = parseFragParts();
-    if (parts && parts.map.has(i)) {
-      return parts.header.replace('out vec4 pixel;', `const int mode = ${i};\nout vec4 pixel;`)
-        + parts.map.get(i) + '\n' + parts.footer;
+    if (S?.MODE_SNIPPETS && Object.hasOwn(S.MODE_SNIPPETS, i) && S.FRAG_HEADER && S.FRAG_FOOTER) {
+      const header = S.FRAG_HEADER
+        .replace(/\buniform\s+int\s+mode\s*;/, '')
+        .replace('out vec4 pixel;', `const int mode = ${i};\nout vec4 pixel;`);
+      return header + S.MODE_SNIPPETS[i] + S.FRAG_FOOTER.replace(/^\n  \}/, '');
     }
     return S.FRAGMENT.replace(/\buniform\s+int\s+mode\s*;/, `const int mode = ${i};`);
   }

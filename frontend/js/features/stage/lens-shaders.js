@@ -2,7 +2,7 @@
  * Responsibility: GLSL ES 3.00 fragment shader definitions (60 GPU modes: 11 legacy + 6 GPU-accelerated AE upgrades
  *                 + 43 cinematic/TRPG/anime/darkroom shaders) and deterministic Canvas2D software fallback.
  * Depends on: window.MW (MW.FilmColor.pixels for LUT software fallback).
- * Exposes: MW.Features.Stage.LensShaders = { MODES, VERTEX, FRAGMENT, UNIFORMS, hexToVec3, packUniforms, software }.
+ * Exposes: MW.Features.Stage.LensShaders = { MODES, VERTEX, FRAGMENT, FRAG_HEADER, FRAG_FOOTER, MODE_SNIPPETS, UNIFORMS, hexToVec3, packUniforms, software }.
  */
 (function () {
   'use strict';
@@ -34,7 +34,7 @@ void main(){
   gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
 }`;
 
-  const FRAGMENT = `#version 300 es
+    const FRAG_HEADER = `#version 300 es
 precision highp float;
 precision highp sampler3D;
 uniform sampler2D photo;
@@ -118,13 +118,19 @@ void main(){
   vec2 delta = uv - center;
   vec3 c = a.rgb;
 
-  if(mode <= 1){
-    c = mix(c, texture(palette, (clamp(c, 0.0, 1.0) * (side - 1.0) + 0.5) / side).rgb, strength);
-  }else if(mode == 2){
-    a = sampleClamp(center + delta * (1.0 - 0.43 * strength * r * r / (1.0 + r * r)));
+`;
+  const FRAG_FOOTER = `
+  }
+
+  pixel = vec4(clamp(c, 0.0, 1.0), a.a);
+}`;
+  const MODE_GROUPS = [
+    { cond: 'mode <= 1', modes: [0, 1], body: `    c = mix(c, texture(palette, (clamp(c, 0.0, 1.0) * (side - 1.0) + 0.5) / side).rgb, strength);
+` },
+    { cond: 'mode == 2', modes: [2], body: `    a = sampleClamp(center + delta * (1.0 - 0.43 * strength * r * r / (1.0 + r * r)));
     c = a.rgb;
-  }else if(mode == 3 || mode == 7){
-    vec2 u = vec2(scale, 0.0) / DESIGN;
+` },
+    { cond: 'mode == 3 || mode == 7', modes: [3, 7], body: `    vec2 u = vec2(scale, 0.0) / DESIGN;
     vec2 d = vec2(0.0, scale) / DESIGN;
     vec3 l = sampleClamp(uv - u).rgb, h = sampleClamp(uv + u).rgb;
     vec3 t = sampleClamp(uv - d).rgb, b = sampleClamp(uv + d).rgb;
@@ -135,16 +141,16 @@ void main(){
       float edge = length(vec2(luma(l - h), luma(t - b)));
       c = mix(c, vec3(1.0 - smoothstep(0.03, 0.34, edge)), strength);
     }
-  }else if(mode == 4){
-    vec2 w = xy / max(8.0, scale);
+` },
+    { cond: 'mode == 4', modes: [4], body: `    vec2 w = xy / max(8.0, scale);
     vec2 d = vec2(sin(w.y + clock * 3.0 + sin(w.x)), cos(w.x * 1.35 - clock * 2.0 + sin(w.y + clock)));
     a = sampleClamp(uv + strength * d * vec2(17.0, 7.0) / DESIGN);
     c = a.rgb;
-  }else if(mode == 5){
-    a = sampleClamp(uv + (delta / max(0.001, r)) * (0.025 * strength * sin(r * freq - clock * TAU) / (1.0 + r)));
+` },
+    { cond: 'mode == 5', modes: [5], body: `    a = sampleClamp(uv + (delta / max(0.001, r)) * (0.025 * strength * sin(r * freq - clock * TAU) / (1.0 + r)));
     c = a.rgb;
-  }else if(mode == 6){
-    vec2 p = uv - 0.5;
+` },
+    { cond: 'mode == 6', modes: [6], body: `    vec2 p = uv - 0.5;
     vec2 q = uv + strength * p * dot(p, p) * 0.22;
     vec4 t = sampleClamp(q);
     float mask = float(all(lessThan(abs(q - 0.5), vec2(0.5))));
@@ -157,47 +163,47 @@ void main(){
     );
     c = mix(c, clamp(t.rgb * scan * grille, 0.0, 1.0) * mask, strength);
     a.a = mix(a.a, t.a, strength);
-  }else if(mode == 8){
-    vec2 q = mat2(cos(angle), sin(angle), -sin(angle), cos(angle)) * xy / max(1.0, scale);
+` },
+    { cond: 'mode == 8', modes: [8], body: `    vec2 q = mat2(cos(angle), sin(angle), -sin(angle), cos(angle)) * xy / max(1.0, scale);
     float d = length(fract(q) - 0.5);
     float radius = 0.67 * sqrt(max(0.0, 1.0 - luma(c)));
     c = mix(c, vec3(0.05, 0.055, 0.105) + vec3(0.95, 0.92, 0.82) * smoothstep(radius - 0.04, radius + 0.04, d), strength);
-  }else if(mode == 9){
-    ivec2 q = ivec2(floor(xy / max(1.0, scale))) % 4;
+` },
+    { cond: 'mode == 9', modes: [9], body: `    ivec2 q = ivec2(floor(xy / max(1.0, scale))) % 4;
     const float bayer[16] = float[16](0.0,8.0,2.0,10.0,12.0,4.0,14.0,6.0,3.0,11.0,1.0,9.0,15.0,7.0,13.0,5.0);
     float lv = max(1.0, levels - 1.0);
     c = mix(c, floor(c * lv + bayer[q.x + 4 * q.y] / 16.0) / lv, strength);
-  }else if(mode == 10){
-    c += strength * (hash12(floor(xy / max(1.0, scale)) + floor(clock * 30.0)) - 0.5) * 0.5;
-  }else if(mode == 11){
-    // levels: extra0 = (black, white, gamma, 0)
+` },
+    { cond: 'mode == 10', modes: [10], body: `    c += strength * (hash12(floor(xy / max(1.0, scale)) + floor(clock * 30.0)) - 0.5) * 0.5;
+` },
+    { cond: 'mode == 11', modes: [11], body: `    // levels: extra0 = (black, white, gamma, 0)
     float lo = min(extra0.x, extra0.y - 0.01);
     float span = max(0.01, extra0.y - lo);
     float invG = 1.0 / max(0.2, extra0.z);
     vec3 mapped = pow(clamp((c - lo) / span, 0.0001, 1.0), vec3(invG));
     c = mix(c, mapped, strength);
-  }else if(mode == 12){
-    // tint: color1=shadow, color2=highlight
+` },
+    { cond: 'mode == 12', modes: [12], body: `    // tint: color1=shadow, color2=highlight
     float lum = luma(c);
     c = mix(c, mix(color1, color2, lum), strength);
-  }else if(mode == 13){
-    // vignette: extra0 = (radius, feather, roundness, 0)
+` },
+    { cond: 'mode == 13', modes: [13], body: `    // vignette: extra0 = (radius, feather, roundness, 0)
     vec2 dv = (uv - center) * vec2(1.0, (1.0 / 1.777778) * max(0.3, extra0.z));
     float d = length(dv) * 2.0;
     float r0 = max(0.05, extra0.x);
     float r1 = r0 + max(0.05, extra0.y);
     float vig = smoothstep(r0, r1, d);
     c = mix(c, color1, vig * clamp(strength, 0.0, 1.0));
-  }else if(mode == 14){
-    // mosaic: extra0.x = block px
+` },
+    { cond: 'mode == 14', modes: [14], body: `    // mosaic: extra0.x = block px
     float blk = max(2.0, extra0.x);
     vec2 stepUv = vec2(blk) / DESIGN;
     vec2 q = (floor(uv / stepUv) + 0.5) * stepUv;
     vec4 m = sampleClamp(q);
     c = mix(c, m.rgb, strength);
     a.a = mix(a.a, m.a, strength);
-  }else if(mode == 15){
-    // chroma: extra0.x = distance px, extra1.x = radial flag (1=radial)
+` },
+    { cond: 'mode == 15', modes: [15], body: `    // chroma: extra0.x = distance px, extra1.x = radial flag (1=radial)
     float dist = extra0.x * strength;
     vec2 off = extra1.x > 0.5
       ? delta * (dist * 0.0032 * (0.4 + r * 1.4))
@@ -207,14 +213,14 @@ void main(){
     vec4 cb = sampleClamp(uv + off);
     c = vec3(cr.r, cg.g, cb.b);
     a.a = clamp(max(max(cr.a, cb.a), cg.a), 0.0, 1.0);
-  }else if(mode == 16){
-    // turbulence: 2D FBM organic warp
+` },
+    { cond: 'mode == 16', modes: [16], body: `    // turbulence: 2D FBM organic warp
     vec2 p = xy / max(12.0, scale) + vec2(clock * 0.65, -clock * 0.42);
     vec2 n = vec2(fbm(p) - 0.5, fbm(p + vec2(5.2, 1.3)) - 0.5);
     a = sampleClamp(uv + n * (strength * 96.0) / DESIGN);
     c = a.rgb;
-  }else if(mode == 17){
-    // glitch: extra0 = (splitPx, sliceDensity, 0, 0)
+` },
+    { cond: 'mode == 17', modes: [17], body: `    // glitch: extra0 = (splitPx, sliceDensity, 0, 0)
     float frameT = floor(clock * 14.0);
     float bandH = max(4.0, scale);
     float band = floor(xy.y / bandH);
@@ -234,8 +240,8 @@ void main(){
     gc = gc * scan + color1 * bar;
     c = mix(c, gc, clamp(strength, 0.0, 1.0));
     a.a = max(max(gr.a, gb.a), gg.a);
-  }else if(mode == 18){
-    // halation: film highlight warm red-orange halo (alpha-weighted so transparent sprites glow softly)
+` },
+    { cond: 'mode == 18', modes: [18], body: `    // halation: film highlight warm red-orange halo (alpha-weighted so transparent sprites glow softly)
     float thr = extra0.x;
     float rad = max(2.0, extra0.y);
     vec3 glowSum = vec3(0.0);
@@ -261,8 +267,8 @@ void main(){
       c = 1.0 - (1.0 - c) * (1.0 - halo);
       a.a = clamp(max(a.a, haloA), 0.0, 1.0);
     }
-  }else if(mode == 19){
-    // kuwahara: 4-quadrant painterly filter (alpha-weighted to avoid black fringes on cutout layers)
+` },
+    { cond: 'mode == 19', modes: [19], body: `    // kuwahara: 4-quadrant painterly filter (alpha-weighted to avoid black fringes on cutout layers)
     int R = int(clamp(round(extra0.x), 1.0, 5.0));
     vec2 px = vec2(max(1.0, scale)) / DESIGN;
     vec3 m0 = vec3(0.0), m1 = vec3(0.0), m2 = vec3(0.0), m3 = vec3(0.0);
@@ -289,8 +295,8 @@ void main(){
     if(w2 > 0.001){ m2 /= w2; float e2 = dot(abs(s2 / w2 - m2 * m2), vec3(1.0)); if(e2 < minS){ minS = e2; best = m2; } }
     if(w3 > 0.001){ m3 /= w3; float e3 = dot(abs(s3 / w3 - m3 * m3), vec3(1.0)); if(e3 < minS){ best = m3; } }
     c = mix(c, best, strength);
-  }else if(mode == 20){
-    // swirl: extra0.x = radius
+` },
+    { cond: 'mode == 20', modes: [20], body: `    // swirl: extra0.x = radius
     float rad = max(0.05, extra0.x);
     vec2 dv = (uv - center) * vec2(1.777778, 1.0);
     float d = length(dv);
@@ -302,8 +308,8 @@ void main(){
       a = sampleClamp(center + dv * vec2(1.0 / 1.777778, 1.0));
       c = a.rgb;
     }
-  }else if(mode == 21){
-    // kaleido: extra0.x = segments
+` },
+    { cond: 'mode == 21', modes: [21], body: `    // kaleido: extra0.x = segments
     float segs = max(3.0, floor(extra0.x + 0.5));
     vec2 dv = (uv - center) * vec2(1.777778, 1.0);
     float d = length(dv);
@@ -315,8 +321,8 @@ void main(){
     vec4 kcol = sampleClamp(kuv);
     c = mix(c, kcol.rgb, strength);
     a.a = mix(a.a, kcol.a, strength);
-  }else if(mode == 22){
-    // prism: 6-band spectral radial dispersion (alpha-weighted for clean cutout edges)
+` },
+    { cond: 'mode == 22', modes: [22], body: `    // prism: 6-band spectral radial dispersion (alpha-weighted for clean cutout edges)
     vec2 dir = r > 0.0001 ? normalize(delta) : vec2(cos(angle), sin(angle));
     vec2 baseDir = mix(vec2(cos(angle), sin(angle)), dir, 0.72);
     vec2 stepV = baseDir * (extra0.x * strength * (0.35 + r * 1.25)) / DESIGN;
@@ -338,8 +344,8 @@ void main(){
     );
     c = mix(c, dispersed, strength);
     a.a = mix(a.a, aSum / 6.0, strength);
-  }else if(mode == 23){
-    // posterize + manga ink edge: extra0.x = edge amount, color1 = ink
+` },
+    { cond: 'mode == 23', modes: [23], body: `    // posterize + manga ink edge: extra0.x = edge amount, color1 = ink
     float lv = max(2.0, floor(levels + 0.5));
     float lum = luma(c);
     float qLum = floor(lum * lv) / (lv - 1.0);
@@ -356,8 +362,8 @@ void main(){
       comic = mix(comic, color1, inkMask);
     }
     c = mix(c, comic, strength);
-  }else if(mode == 24){
-    // splittoning: color1=shadow, color2=highlight, extra0=(balance, contrast, 0, 0)
+` },
+    { cond: 'mode == 24', modes: [24], body: `    // splittoning: color1=shadow, color2=highlight, extra0=(balance, contrast, 0, 0)
     float lum = clamp(luma(c) + extra0.x * 0.35, 0.0, 1.0);
     float sh = 1.0 - smoothstep(0.0, 0.62, lum);
     float hi = smoothstep(0.38, 1.0, lum);
@@ -366,8 +372,8 @@ void main(){
     toned = mix(toned, mix(toned, color2 * (0.35 + lum * 0.95), 0.65), hi);
     toned = (toned - 0.5) * (1.0 + extra0.y) + 0.5;
     c = mix(c, clamp(toned, 0.0, 1.0), strength);
-  }else if(mode == 25){
-    // tiltshift: miniature DOF band (extra0 = focusWidth, radius, satBoost, 0)
+` },
+    { cond: 'mode == 25', modes: [25], body: `    // tiltshift: miniature DOF band (extra0 = focusWidth, radius, satBoost, 0)
     vec2 p = uv - center;
     float cs = cos(angle), sn = sin(angle);
     float dist = abs(-p.x * sn + p.y * cs);
@@ -392,8 +398,8 @@ void main(){
     float y = luma(col);
     col = mix(vec3(y), col, 1.0 + extra0.z * strength * 0.65);
     c = mix(c, col, strength);
-  }else if(mode == 26){
-    // nightvision: extra0 = (grain, vignette, modeFlag, 0)
+` },
+    { cond: 'mode == 26', modes: [26], body: `    // nightvision: extra0 = (grain, vignette, modeFlag, 0)
     float lum = clamp(pow(max(luma(c), 0.0001), 0.72) * 1.28, 0.0, 1.0);
     float scan = 0.88 + 0.12 * sin(xy.y * 2.1 + clock * 8.0);
     float n = (hash12(floor(xy / 2.0) + floor(clock * 24.0)) - 0.5) * 0.28 * extra0.x;
@@ -403,12 +409,12 @@ void main(){
     float optic = 1.0 - smoothstep(0.48, 0.78, length(dv)) * extra0.y;
     nv *= optic;
     c = mix(c, clamp(nv, 0.0, 1.0), strength);
-  }else if(mode == 27){
-    // thermal: extra0 = (contrast, palFlag, 0, 0)
+` },
+    { cond: 'mode == 27', modes: [27], body: `    // thermal: extra0 = (contrast, palFlag, 0, 0)
     float lum = clamp((luma(c) - 0.5) * extra0.x + 0.5, 0.0, 1.0);
     c = mix(c, thermalRamp(lum, extra0.y), strength);
-  }else if(mode == 28){
-    // bloomgpu: smooth multi-ring highlight bloom (alpha-weighted for soft glow around cutout layers)
+` },
+    { cond: 'mode == 28', modes: [28], body: `    // bloomgpu: smooth multi-ring highlight bloom (alpha-weighted for soft glow around cutout layers)
     float thr = extra0.x;
     float rad = max(4.0, extra0.y);
     vec3 acc = vec3(0.0);
@@ -434,8 +440,8 @@ void main(){
       c = 1.0 - (1.0 - c) * (1.0 - bloom);
       a.a = clamp(max(a.a, bloomA), 0.0, 1.0);
     }
-  }else if(mode == 29){
-    // radialblur: zoom/impact radial blur radiating from center (extra0 = spread)
+` },
+    { cond: 'mode == 29', modes: [29], body: `    // radialblur: zoom/impact radial blur radiating from center (extra0 = spread)
     vec2 dir = uv - center;
     float dist = length(dir);
     float spread = extra0.x * strength * (0.008 + dist * 0.032);
@@ -454,8 +460,8 @@ void main(){
     vec3 blurred = wSum > 0.001 ? acc / wSum : c;
     c = mix(c, blurred, strength);
     a.a = mix(a.a, aSum / 11.5, strength);
-  }else if(mode == 30){
-    // vhs: analog tape wobble, tracking bar, chroma smear & scanlines (extra0 = wobble, noise, 0, 0)
+` },
+    { cond: 'mode == 30', modes: [30], body: `    // vhs: analog tape wobble, tracking bar, chroma smear & scanlines (extra0 = wobble, noise, 0, 0)
     float tFrame = floor(clock * 18.0);
     float bandY = floor(xy.y / 14.0);
     float wave = (sin(xy.y * 0.032 + clock * 4.5) * 0.5 + (hash12(vec2(bandY, tFrame)) - 0.5) * 0.8) * extra0.x * 0.0012 * strength;
@@ -474,8 +480,8 @@ void main(){
     vc = (vc + vec3(snow)) * scan;
     c = mix(c, vc, clamp(strength, 0.0, 1.0));
     a.a = max(max(sr.a, sb.a), sg.a);
-  }else if(mode == 31){
-    // godrays: dithered 24-step volumetric light shafts radiating from center (no banding)
+` },
+    { cond: 'mode == 31', modes: [31], body: `    // godrays: dithered 24-step volumetric light shafts radiating from center (no banding)
     vec2 rayVec = center - uv;
     float rayLen = length(rayVec);
     vec2 deltaRay = (rayVec / 24.0) * min(1.35, extra0.y * 1.1);
@@ -504,8 +510,8 @@ void main(){
       c = 1.0 - (1.0 - c) * (1.0 - ray);
       a.a = clamp(max(a.a, rayA), 0.0, 1.0);
     }
-  }else if(mode == 32){
-    // rainglass: two-layer organic teardrop rain & streaks across lens (extra0 = density, blurAmt)
+` },
+    { cond: 'mode == 32', modes: [32], body: `    // rainglass: two-layer organic teardrop rain & streaks across lens (extra0 = density, blurAmt)
     vec2 refractTot = vec2(0.0);
     float dropTot = 0.0;
     float specTot = 0.0;
@@ -546,8 +552,8 @@ void main(){
     }
     c = mix(c, clamp(baseSample.rgb + vec3(specTot * strength), 0.0, 1.0), clamp(strength, 0.0, 1.0));
     a.a = mix(a.a, baseSample.a, strength);
-  }else if(mode == 33){
-    // crosshatch: anti-moiré hand-drawn ink hatching & contour lines (color1=ink, color2=paper)
+` },
+    { cond: 'mode == 33', modes: [33], body: `    // crosshatch: anti-moiré hand-drawn ink hatching & contour lines (color1=ink, color2=paper)
     float lum = luma(c);
     float sp = max(9.0, scale * 7.2);
     float jit = (hash12(floor(xy / 12.0)) - 0.5) * 0.14;
@@ -567,8 +573,8 @@ void main(){
     ink = max(ink, smoothstep(0.05, 0.20, edge) * extra0.x);
     vec3 paper = mix(color2, c * 0.36 + color2 * 0.64, 0.45);
     c = mix(c, mix(paper, color1, clamp(ink, 0.0, 1.0)), strength);
-  }else if(mode == 34){
-    // oldfilm: gate weave, flicker, sepia roll & vertical scratches (extra0 = scratches, flicker, 0, 0)
+` },
+    { cond: 'mode == 34', modes: [34], body: `    // oldfilm: gate weave, flicker, sepia roll & vertical scratches (extra0 = scratches, flicker, 0, 0)
     float ft = floor(clock * 16.0);
     vec2 weave = vec2((hash12(vec2(ft, 1.7)) - 0.5) * 0.004, (hash12(vec2(ft, 9.3)) - 0.5) * 0.005) * strength;
     vec4 s = sampleClamp(uv + weave);
@@ -584,13 +590,13 @@ void main(){
     vec3 fc = sepia * flick * vig + vec3(0.88, 0.82, 0.68) * (sc + sc2) * 0.55 - vec3(speck * 0.65);
     c = mix(c, clamp(fc, 0.0, 1.0), strength);
     a.a = s.a;
-  }else if(mode == 35){
-    // duotone: graphic-novel dual-tone ramp (color1=shadow, color2=highlight, extra0.x=contrast)
+` },
+    { cond: 'mode == 35', modes: [35], body: `    // duotone: graphic-novel dual-tone ramp (color1=shadow, color2=highlight, extra0.x=contrast)
     float lum = clamp((luma(c) - 0.5) * extra0.x + 0.5, 0.0, 1.0);
     vec3 dt = mix(color1, color2, smoothstep(0.02, 0.98, lum));
     c = mix(c, dt, strength);
-  }else if(mode == 36){
-    // anaglyph: cinema red-cyan stereogram offset split (alpha-aware for transparent layers)
+` },
+    { cond: 'mode == 36', modes: [36], body: `    // anaglyph: cinema red-cyan stereogram offset split (alpha-aware for transparent layers)
     vec2 dir = vec2(cos(angle), sin(angle));
     vec2 off = dir * (extra0.x * strength) / DESIGN;
     vec4 sL = sampleClamp(uv - off);
@@ -608,8 +614,8 @@ void main(){
       c = mix(c, ana, strength);
       a.a = mix(a.a, maxA, strength);
     }
-  }else if(mode == 37){
-    // waterripple: animated concentric radial ripple distortion (extra0 = decay, speed)
+` },
+    { cond: 'mode == 37', modes: [37], body: `    // waterripple: animated concentric radial ripple distortion (extra0 = decay, speed)
     vec2 dvec = (uv - center) * vec2(1.777778, 1.0);
     float dist = length(dvec);
     float wave = sin(dist * freq - clock * extra0.y * 5.0) * exp(-dist * max(0.1, extra0.x));
@@ -619,8 +625,8 @@ void main(){
     float sheen = max(0.0, wave) * 0.14 * strength * rs.a;
     c = clamp(rs.rgb + vec3(sheen), 0.0, 1.0);
     a.a = rs.a;
-  }else if(mode == 38){
-    // hexmosaic: axial hexagonal cell pixelation with subtle edge line (scale=radius px, extra0.x=edge, color1=edgeColor)
+` },
+    { cond: 'mode == 38', modes: [38], body: `    // hexmosaic: axial hexagonal cell pixelation with subtle edge line (scale=radius px, extra0.x=edge, color1=edgeColor)
     float hr = max(6.0, scale);
     vec2 p = xy / hr;
     vec2 s = vec2(1.0, 1.7320508);
@@ -636,8 +642,8 @@ void main(){
     vec3 res = mix(hc.rgb, color1, edgeMask);
     c = mix(c, res, strength);
     a.a = mix(a.a, hc.a, strength);
-  }else if(mode == 39){
-    // lightleak: warm organic diagonal film light-leak flare (color1/color2, angle, extra0 = speed, spread)
+` },
+    { cond: 'mode == 39', modes: [39], body: `    // lightleak: warm organic diagonal film light-leak flare (color1/color2, angle, extra0 = speed, spread)
     float cs = cos(angle), sn = sin(angle);
     vec2 p = uv - 0.5;
     vec2 rp = vec2(p.x * cs - p.y * sn, p.x * sn + p.y * cs);
@@ -650,8 +656,8 @@ void main(){
     float l2 = edge2 * (0.55 + 0.45 * fbm(vec2(rp.y * 4.2 - clock * extra0.x * 0.25, 3.7)));
     vec3 leak = clamp((color1 * l1 * 0.92 + color2 * l2 * 0.78) * strength, 0.0, 1.0);
     c = 1.0 - (1.0 - c) * (1.0 - leak);
-  }else if(mode == 40){
-    // inkwash: sumi-e ink wash painting on xuan paper (color1=ink, color2=paper, extra0.x=edge, scale=grain)
+` },
+    { cond: 'mode == 40', modes: [40], body: `    // inkwash: sumi-e ink wash painting on xuan paper (color1=ink, color2=paper, extra0.x=edge, scale=grain)
     float rad = max(1.0, scale * 1.4);
     vec2 dx = vec2(rad, 0.0) / DESIGN;
     vec2 dy = vec2(0.0, rad) / DESIGN;
@@ -671,8 +677,8 @@ void main(){
     vec3 washed = mix(color1, paper, smoothstep(0.06, 0.88, mixedLum));
     vec3 res = mix(washed, color1 * 0.72, clamp(inkLine * extra0.x * 1.15, 0.0, 1.0));
     c = mix(c, clamp(res, 0.0, 1.0), strength);
-  }else if(mode == 41){
-    // caustics: dual-layer underwater caustic light lattice (color1=light, extra0=speed, contrast, scale=cell)
+` },
+    { cond: 'mode == 41', modes: [41], body: `    // caustics: dual-layer underwater caustic light lattice (color1=light, extra0=speed, contrast, scale=cell)
     float cs = max(0.4, scale);
     vec2 p1 = uv * vec2(12.0, 6.8) * cs + vec2(clock * extra0.x * 0.45, clock * extra0.x * 0.22);
     vec2 p2 = vec2(p1.x * 0.78 - p1.y * 0.62, p1.x * 0.62 + p1.y * 0.78) * 1.18 - vec2(clock * extra0.x * 0.35, -clock * extra0.x * 0.28);
@@ -686,8 +692,8 @@ void main(){
     vec3 outCol = tint + color1 * (net * 0.56 + netGlow * 0.18) * strength * ws.a;
     c = clamp(outCol, 0.0, 1.0);
     a.a = ws.a;
-  }else if(mode == 42){
-    // orton: photographic Orton dream glow (extra0=radius px, boost; color1=glow tint)
+` },
+    { cond: 'mode == 42', modes: [42], body: `    // orton: photographic Orton dream glow (extra0=radius px, boost; color1=glow tint)
     float rad = max(4.0, extra0.x);
     vec3 acc = c * 0.16;
     for(int k = 0; k < 8; k++){
@@ -700,8 +706,8 @@ void main(){
     vec3 softMul = clamp(c * (0.72 + bloom * 0.65), 0.0, 1.0);
     vec3 screened = 1.0 - (1.0 - softMul) * (1.0 - bloom * 0.82);
     c = mix(c, clamp(screened, 0.0, 1.0), strength);
-  }else if(mode == 43){
-    // frosted: frosted glass stochastic jitter blur (extra0.x=spread px, scale=grain, color1=glass tint)
+` },
+    { cond: 'mode == 43', modes: [43], body: `    // frosted: frosted glass stochastic jitter blur (extra0.x=spread px, scale=grain, color1=glass tint)
     float sp = max(2.0, extra0.x) * strength;
     vec2 gxy = floor(xy / max(0.5, scale));
     vec4 acc = vec4(0.0);
@@ -715,8 +721,8 @@ void main(){
     vec3 frosted = mix(acc.rgb, color1, 0.14 * strength) + color1 * sheen * strength * acc.a;
     c = clamp(frosted, 0.0, 1.0);
     a.a = mix(a.a, acc.a, strength);
-  }else if(mode == 44){
-    // chromawave: psychedelic sinusoidal wave RGB phase split (alpha-aware; freq, extra0=split px, speed)
+` },
+    { cond: 'mode == 44', modes: [44], body: `    // chromawave: psychedelic sinusoidal wave RGB phase split (alpha-aware; freq, extra0=split px, speed)
     float ph = clock * extra0.y * 3.8;
     float wBase = sin(uv.y * freq + ph) * 0.6 + cos(uv.x * freq * 0.72 - ph * 0.8) * 0.4;
     float wR = sin(uv.y * freq + ph + 0.55) * (extra0.x * strength) / DESIGN.x;
@@ -731,8 +737,8 @@ void main(){
       : vec3(0.0);
     c = mix(c, clamp(waveRgb, 0.0, 1.0), strength);
     a.a = mix(a.a, maxA, strength);
-  }else if(mode == 45){
-    // sketchbook: colored-pencil storybook sketch on warm paper (extra0.x=edge, scale=stroke, color1=pencil, color2=paper)
+` },
+    { cond: 'mode == 45', modes: [45], body: `    // sketchbook: colored-pencil storybook sketch on warm paper (extra0.x=edge, scale=stroke, color1=pencil, color2=paper)
     vec2 dx = vec2(max(1.0, scale * 1.1), 0.0) / DESIGN;
     vec2 dy = vec2(0.0, max(1.0, scale * 1.1)) / DESIGN;
     float eX = luma(sampleClamp(uv - dx).rgb - sampleClamp(uv + dx).rgb);
@@ -752,24 +758,24 @@ void main(){
     vec3 baseCol = mix(color2 * paperGrain, pastel * color2 * 1.12, 0.76);
     baseCol = mix(baseCol, color1, clamp(hatch + edge * extra0.x * 1.1, 0.0, 1.0));
     c = mix(c, clamp(baseCol, 0.0, 1.0), strength);
-  }else if(mode == 46){
-    // emboss: directional relief bump shading (angle, scale=bump width, extra0.x=mixColor, color1=stone tint)
+` },
+    { cond: 'mode == 46', modes: [46], body: `    // emboss: directional relief bump shading (angle, scale=bump width, extra0.x=mixColor, color1=stone tint)
     vec2 dir = vec2(cos(angle), sin(angle)) * max(1.0, scale) / DESIGN;
     vec3 sA = sampleClamp(uv - dir).rgb;
     vec3 sB = sampleClamp(uv + dir).rgb;
     float relief = clamp(0.5 + (luma(sB) - luma(sA)) * 3.2, 0.0, 1.0);
     vec3 stone = mix(color1 * (0.35 + relief * 1.1), mix(vec3(relief), c * (0.4 + relief * 1.25), 0.5), clamp(extra0.x, 0.0, 1.0));
     c = mix(c, clamp(stone, 0.0, 1.0), strength);
-  }else if(mode == 47){
-    // solarize: Man Ray Sabattier partial tone inversion (extra0.x=threshold, extra0.y=softness, color1=tint)
+` },
+    { cond: 'mode == 47', modes: [47], body: `    // solarize: Man Ray Sabattier partial tone inversion (extra0.x=threshold, extra0.y=softness, color1=tint)
     float thr = clamp(extra0.x, 0.05, 0.95);
     float soft = max(0.02, extra0.y);
     vec3 inv = 1.0 - c;
     vec3 mask = smoothstep(thr - soft, thr + soft, c);
     vec3 sol = mix(c, inv * mix(vec3(1.0), color1, 0.35), mask);
     c = mix(c, clamp(sol, 0.0, 1.0), strength);
-  }else if(mode == 48){
-    // retropal: pixel-block 4-color retro palette mapping (scale=pixel size, extra0.x=palette 0..3)
+` },
+    { cond: 'mode == 48', modes: [48], body: `    // retropal: pixel-block 4-color retro palette mapping (scale=pixel size, extra0.x=palette 0..3)
     float px = max(2.0, scale);
     vec2 stepUv = vec2(px) / DESIGN;
     vec2 q = (floor(uv / stepUv) + 0.5) * stepUv;
@@ -784,8 +790,8 @@ void main(){
     vec3 mapped = lum < 0.25 ? p0 : lum < 0.52 ? p1 : lum < 0.78 ? p2 : p3;
     c = mix(c, mapped, strength);
     a.a = mix(a.a, s.a, strength);
-  }else if(mode == 49){
-    // focuspulse: breathing micro-zoom + edge vignette + subtle chromatic fringe (extra0=speed, depth; color1=edge tint)
+` },
+    { cond: 'mode == 49', modes: [49], body: `    // focuspulse: breathing micro-zoom + edge vignette + subtle chromatic fringe (extra0=speed, depth; color1=edge tint)
     float beat = sin(clock * extra0.x * 3.14159) * 0.5 + 0.5;
     float z = 1.0 + extra0.y * 0.08 * beat * strength;
     vec2 zuv = center + (uv - center) / z;
@@ -797,8 +803,8 @@ void main(){
     float vig = smoothstep(0.32, 1.05, r) * (0.28 + 0.42 * beat) * extra0.y * strength;
     c = mix(c, mix(col, color1, vig), strength);
     a.a = mix(a.a, sG.a, strength);
-  }else if(mode == 50){
-    // watercolor: wet-edge pigment pooling + soft cotton paper granulation (scale=bleed, extra0.x=edge, color1=paper tint)
+` },
+    { cond: 'mode == 50', modes: [50], body: `    // watercolor: wet-edge pigment pooling + soft cotton paper granulation (scale=bleed, extra0.x=edge, color1=paper tint)
     float rPx = max(2.2, scale * 3.8);
     vec2 nOff = (vec2(fbm(xy * 0.018), fbm(xy * 0.018 + 5.7)) - 0.5) * (rPx * 5.2) / DESIGN;
     vec3 w0 = sampleClamp(uv + nOff).rgb;
@@ -814,8 +820,8 @@ void main(){
     vec3 paper = mix(vec3(1.0), color1, 0.34) * (0.90 + 0.20 * fbm(xy * 0.07));
     vec3 pigment = mix(wash, wash * wash * 0.72, pool) * paper;
     c = mix(c, clamp(pigment, 0.0, 1.0), strength);
-  }else if(mode == 51){
-    // blueprint: Prussian-blue cyanotype technical drawing with coordinate grid + white Sobel edges
+` },
+    { cond: 'mode == 51', modes: [51], body: `    // blueprint: Prussian-blue cyanotype technical drawing with coordinate grid + white Sobel edges
     vec2 d = vec2(max(1.0, scale), 0.0) / DESIGN;
     vec2 dy = vec2(0.0, max(1.0, scale)) / DESIGN;
     float eX = luma(sampleClamp(uv - d).rgb - sampleClamp(uv + d).rgb);
@@ -828,8 +834,8 @@ void main(){
     vec3 bgCol = mix(color1, color1 * 1.45, lum * 0.45);
     vec3 bp = mix(bgCol, color2, clamp(edge + minor + major, 0.0, 1.0));
     c = mix(c, clamp(bp, 0.0, 1.0), strength);
-  }else if(mode == 52){
-    // neonedge: glowing neon contour lines over moody dark scene (extra0.x=edgeGain, extra0.y=bgDim, color1/color2)
+` },
+    { cond: 'mode == 52', modes: [52], body: `    // neonedge: glowing neon contour lines over moody dark scene (extra0.x=edgeGain, extra0.y=bgDim, color1/color2)
     vec2 dx = vec2(max(1.0, scale), 0.0) / DESIGN;
     vec2 dy = vec2(0.0, max(1.0, scale)) / DESIGN;
     float gX = luma(sampleClamp(uv + dx).rgb - sampleClamp(uv - dx).rgb);
@@ -840,8 +846,8 @@ void main(){
     vec3 nCol = mix(color1, color2, clamp(uv.x * 0.7 + uv.y * 0.3, 0.0, 1.0));
     vec3 dark = c * clamp(extra0.y, 0.0, 1.0);
     c = mix(c, clamp(dark + nCol * (e * 1.35 + eWide * 0.45), 0.0, 1.0), strength);
-  }else if(mode == 53){
-    // anamorphic: horizontal sci-fi blue/gold lens flare streaks off bright highlights (extra0=threshold, intensity)
+` },
+    { cond: 'mode == 53', modes: [53], body: `    // anamorphic: horizontal sci-fi blue/gold lens flare streaks off bright highlights (extra0=threshold, intensity)
     vec3 streak = vec3(0.0);
     float thr = clamp(extra0.x, 0.15, 0.96);
     for(int k = -12; k <= 12; k++){
@@ -853,8 +859,8 @@ void main(){
     }
     vec3 flare = (streak * 0.42) * mix(color1, vec3(1.0), 0.28) * max(0.2, extra0.y);
     c = mix(c, clamp(1.0 - (1.0 - c) * (1.0 - clamp(flare, 0.0, 1.0)), 0.0, 1.0), strength);
-  }else if(mode == 54){
-    // frostedge: crystalline ice frost creeping from frame borders (extra0.x=reach, scale=crystal, color1=ice)
+` },
+    { cond: 'mode == 54', modes: [54], body: `    // frostedge: crystalline ice frost creeping from frame borders (extra0.x=reach, scale=crystal, color1=ice)
     vec2 p = (uv - 0.5) * 2.0;
     float edgeDist = max(abs(p.x), abs(p.y));
     float ice = fbm(xy * 0.025 / max(0.5, scale)) * 0.55 + fbm(xy * 0.09 / max(0.5, scale)) * 0.45;
@@ -865,8 +871,8 @@ void main(){
     vec3 icy = mix(fs.rgb, color1 * (0.78 + 0.35 * ice), mask * 0.68) + vec3(sparkle * 0.45);
     c = mix(c, clamp(icy, 0.0, 1.0), strength);
     a.a = mix(a.a, fs.a, strength);
-  }else if(mode == 55){
-    // infrared: Kodak Aerochrome false-color infrared (foliage/greens -> crimson, blue skies -> deep obsidian)
+` },
+    { cond: 'mode == 55', modes: [55], body: `    // infrared: Kodak Aerochrome false-color infrared (foliage/greens -> crimson, blue skies -> deep obsidian)
     vec3 ir = vec3(
       clamp(c.g * 1.48 + c.r * 0.25 - c.b * 0.12, 0.0, 1.0),
       clamp(c.r * 0.72 + c.g * 0.18 + (1.0 - c.b) * 0.08, 0.0, 1.0),
@@ -876,8 +882,8 @@ void main(){
     ir = mix(ir, vec3(0.03, 0.04, 0.08) + color1 * 0.12, skyMask * 0.75);
     ir = clamp((ir - 0.5) * max(0.5, extra0.x) + 0.5, 0.0, 1.0);
     c = mix(c, ir, strength);
-  }else if(mode == 56){
-    // ledmatrix: glowing circular RGB diode screen billboard (scale=pitch px, extra0.x=glow)
+` },
+    { cond: 'mode == 56', modes: [56], body: `    // ledmatrix: glowing circular RGB diode screen billboard (scale=pitch px, extra0.x=glow)
     float pitch = max(4.0, scale);
     vec2 cell = (floor(xy / pitch) + 0.5) * pitch;
     vec2 cellUv = clamp(cell / DESIGN, 0.0, 1.0);
@@ -889,8 +895,8 @@ void main(){
     vec3 diode = pow(max(sc, vec3(0.0)), vec3(0.8)) * (dotMask * (1.35 + extra0.x * 0.65) + glowRing);
     vec3 led = mix(vec3(0.025, 0.03, 0.04) + sc * glowRing * 0.5, clamp(diode, 0.0, 1.0), dotMask);
     c = mix(c, led, strength);
-  }else if(mode == 57){
-    // filmweave: vintage projector gate weave jitter + rounded aperture matte + warm corner flicker
+` },
+    { cond: 'mode == 57', modes: [57], body: `    // filmweave: vintage projector gate weave jitter + rounded aperture matte + warm corner flicker
     float fi = floor(clock * 18.0);
     vec2 jit = (vec2(hash12(vec2(fi, 1.7)), hash12(vec2(fi, 9.3))) - 0.5) * vec2(0.008, 0.012) * max(0.2, extra0.x) * strength;
     vec4 ws = sampleClamp(uv + jit);
@@ -901,8 +907,8 @@ void main(){
     vec3 aged = ws.rgb * flick * mix(vec3(1.0), vec3(1.06, 0.97, 0.86), 0.45) * gate;
     c = mix(c, clamp(aged, 0.0, 1.0), strength);
     a.a = mix(a.a, ws.a, strength);
-  }else if(mode == 58){
-    // prismtunnel: radial kaleidoscopic zoom vortex with spectral dispersion (extra0=rings, speed)
+` },
+    { cond: 'mode == 58', modes: [58], body: `    // prismtunnel: radial kaleidoscopic zoom vortex with spectral dispersion (extra0=rings, speed)
     vec2 dv = (uv - center) * vec2(1.777778, 1.0);
     float dist = max(0.002, length(dv));
     float ang = atan(dv.y, dv.x) + clock * extra0.y * 0.4 + sin(log(dist) * extra0.x - clock * extra0.y) * 0.25;
@@ -913,8 +919,8 @@ void main(){
     vec2 uvB = center + baseDir * (rad * 0.975);
     vec3 tCol = vec3(sampleClamp(uvR).r, sampleClamp(uvG).g, sampleClamp(uvB).b);
     c = mix(c, clamp(tCol, 0.0, 1.0), strength);
-  }else if(mode == 59){
-    // comicink: crisp manga screentone dots + bold inked outlines + high-key contrast
+` },
+    { cond: 'mode == 59', modes: [59], body: `    // comicink: crisp manga screentone dots + bold inked outlines + high-key contrast
     vec2 dx = vec2(max(1.0, scale * 0.9), 0.0) / DESIGN;
     vec2 dy = vec2(0.0, max(1.0, scale * 0.9)) / DESIGN;
     float edge = smoothstep(0.04, 0.24, length(vec2(
@@ -927,11 +933,11 @@ void main(){
     float dot2 = step(length(fract(q) - 0.5), 0.20);
     float tone = lum > 0.72 ? 0.97 : lum > 0.48 ? mix(0.95, 0.32, dot2) : lum > 0.26 ? mix(0.86, 0.16, dot) : lum > 0.12 ? mix(0.42, 0.08, dot) : 0.06;
     vec3 manga = mix(color2 * tone, color1, edge);
-    c = mix(c, clamp(manga, 0.0, 1.0), strength);
-  }
-
-  pixel = vec4(clamp(c, 0.0, 1.0), a.a);
-}`;
+    c = mix(c, clamp(manga, 0.0, 1.0), strength);` },
+  ];
+  const MODE_SNIPPETS = {};
+  for (const g of MODE_GROUPS) for (const k of g.modes) MODE_SNIPPETS[k] = g.body;
+  const FRAGMENT = FRAG_HEADER + MODE_GROUPS.map((g, i) => (i === 0 ? '  ' : '  }else ') + `if(${g.cond}){\n${g.body}`).join('') + FRAG_FOOTER;
 
   function hexToVec3(hex, fb = [0, 0, 0]) {
     const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || ''));
@@ -1420,5 +1426,5 @@ void main(){
     g.putImageData(buf, 0, 0);
   }
 
-  MW.Features.Stage.LensShaders = { MODES, UNIFORMS, VERTEX, FRAGMENT, hexToVec3, packUniforms, software };
+  MW.Features.Stage.LensShaders = { MODES, UNIFORMS, VERTEX, FRAGMENT, FRAG_HEADER, FRAG_FOOTER, MODE_SNIPPETS, hexToVec3, packUniforms, software };
 })();

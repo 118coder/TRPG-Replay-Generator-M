@@ -2,7 +2,7 @@
 (function(MW){
   'use strict';
   const {S,esc,Dialogs:D}=MW,$=s=>document.querySelector(s),svg=n=>`<svg aria-hidden="true"><use href="#i-${n}"/></svg>`;
-  const pref=(k,d)=>{try{return JSON.parse(localStorage.getItem('mw.'+k))??d;}catch{return d;}};
+  const pref=(k,d)=>MW.Shared.readJSON('mw.'+k,d)??d;
   const save=(k,v)=>MW.pref(k,JSON.stringify(v));
   const toastUndo=(where,what,redo)=>{
     MW.toast(`${where} · 已撤销：${what}`,'ok',5200);
@@ -88,7 +88,7 @@
     if(MW.Composer.active)MW.Composer.exit();MW.Perf.exit();
     // 不得先清 practice 标志，否则 suspend 会把范例写成原稿的演出台草稿。
     if(p.zoom!==MW.Timeline.zoom&&S.tl)MW.Timeline.setZoom(p.zoom);
-    MW.Composer.suspend();S._seq++;
+    MW.Composer.suspend();MW.bumpSeq();
     const {doc,source,localBundle,mediaSource,episodes,time,undo,redo,tl,summary,diags}=p;
     Object.assign(S,{doc,source,localBundle,mediaSource,episodes,time,undo,redo,tl,summary,diags});
     Object.assign(S.selection,p.selection);Object.assign(S.ui,p.ui,{compileBusy:false});
