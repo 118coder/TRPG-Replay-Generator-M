@@ -1,0 +1,33 @@
+[workspace]
+resolver = "2"
+exclude = ["vendor/wry", "vendor/dom_query"]
+members = [
+    "crates/mw-ui-core",
+    "crates/mw-ui-echo",
+    "crates/mw-ui-egui",
+    "crates/mw-native-app",
+]
+
+# 独立 workspace：不加入仓库根 Cargo.toml，避免 Tauri / 内核构建链被原生 UI 依赖污染。
+# 与前端、crates/*、src-tauri 完全解耦，只通过 HTTP 契约访问 moworkshop-server。
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+authors = ["摸工坊 contributors"]
+
+[workspace.dependencies]
+# 渲染宿主统一钉在 0.29 线：API 稳定、Windows GNU/MSVC 均可编译
+egui = "=0.29.1"
+eframe = "=0.29.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# 仅用于本机回环 HTTP（无 TLS 需求），体积小
+ureq = { version = "2.10", default-features = false, features = ["json"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
