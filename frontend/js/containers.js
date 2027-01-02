@@ -661,7 +661,7 @@
         const lyr=byId(focus);if(!lyr||isSys(lyr)||lyr.lock)return;
         e.preventDefault();const dir=e.deltaY<0?1:-1,frame=previewFrame(lyr);
         try{change(()=>{const k=ensureKey(lyr,frame);k.s=clamp(Math.round((+k.s||100)+dir*5),5,500);});}catch(err){MW.toast(err.message,'warn');return;}
-        if(l.dataset){/* keep details */}updateQuickInputs(lyr,frame);schedulePreview();MW.toast(`缩放 ${Math.round(E.pose(lyr,frame).s)}%`,'ok',900);
+        updateQuickInputs(lyr,frame);schedulePreview();MW.toast(`缩放 ${Math.round(E.pose(lyr,frame).s)}%`,'ok',900);
       },{passive:false});
       cv.addEventListener('dblclick',()=>{const lyr=byId(focus);if(lyr&&!lyr.lock){const frame=previewFrame(lyr);change(()=>{const k=ensureKey(lyr,frame);k.x=960;k.y=540;});updateQuickInputs(lyr,frame);schedulePreview();cards();}});
     }
@@ -1307,7 +1307,7 @@
       const el=e.target;if(!el.closest('#cmRack'))return;
       if(el.id==='crExtraFilter'){extra=el.value;picking=null;selected=new Set();gridScroll=0;savePrefs();cards();return;}
       if(el.id==='crSort'){sort=el.value;savePrefs();cards();return;}
-      const l=all().find(x=>x.id===(el.dataset.use?+el.dataset.use:(el.dataset.crQuick?focus:focus)));if(!l)return;
+      const l=all().find(x=>x.id===(el.dataset.use?+el.dataset.use:focus));if(!l)return;
       gridScroll=$('#crGrid')?.scrollTop||0;
       if(el.dataset.use){focus=l.id;if(selected.size>1)selected.add(l.id);change(()=>{l.off=!el.checked;});if(el.checked)used?.(l);countsUI();cards();return;}
       if(el.hasAttribute('data-sys-extra')&&isSys(l)){

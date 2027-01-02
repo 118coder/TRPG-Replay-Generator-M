@@ -5,7 +5,7 @@
  */
 (function (MW) {
   'use strict';
-  const esc = MW.esc || (s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])));
+  const esc = MW.esc || MW.Shared.esc;
   const ico = (name, size = 14, cls = '') => MW.Features?.GuideIcons?.svg ? MW.Features.GuideIcons.svg(name, size, cls) : '';
   const PER_PAGE = 10;
   const RAIL_KEY = 'mw.homeChangelogRail';

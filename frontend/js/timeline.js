@@ -107,37 +107,18 @@
   const soundLength = (seconds) => (seconds ? ` · 长 ${MW.Features.Editor.formatSoundSeconds ? MW.Features.Editor.formatSoundSeconds(seconds) : seconds.toFixed(1) + 's'}` : '');
   const isVoiceSound = (box) => { const nm = cleanSoundName(box.name); return box.star || /^@?voice[:/]/i.test(nm) || nm.startsWith('@/voice') || nm.startsWith('@/convert') || nm.includes('/') || nm.includes('\\'); };
   function soundBoxes(raw) {
-    // 与内核 strip_sounds 一样从末尾向前读；正文里同名的 {括号} 不是声音。
-    const line = String(raw || ''), boxes = [];
-    let end = line.trimEnd().length;
-    while (end && line[end-1] === '}') {
-      const index = line.lastIndexOf('{',end-1);
-      if (index < 0) break;
-      const full = line.slice(index,end), inner = full.slice(1,-1);
-      const [name, time = ''] = inner.split(';'), nameRaw = name.trim(), tail = time.trim();
-      const star = tail.startsWith('*');
-      if (inner.includes('}') || (tail && (star ? tail.length === 1 || !Number.isFinite(Number(tail.slice(1))) : !/^\d+$/.test(tail)))) break;
-      boxes.push({index,full,nameRaw,name:cleanSoundName(nameRaw),star});
-      end = index;
-      while (end && /\s/.test(line[end-1])) end--;
-    }
-    return boxes.reverse();
-  }
-  function changeSoundBox(raw, tokenIndex, replace) {
-    const box = soundBoxes(raw)[tokenIndex];
-    if (!box) return raw;
-    return raw.slice(0,box.index) + replace(box) + raw.slice(box.index+box.full.length);
+    return MW.Rules.call('soundBox.parse', { raw: String(raw || '') });
   }
   function updateSoundBoxDelay(raw, tokenIndex, delay) {
-    return changeSoundBox(raw,tokenIndex,b => '{'+b.nameRaw+(delay>0?';'+Math.round(delay):'')+'}');
+    return MW.Rules.call('soundBox.updateDelay', { raw: String(raw || ''), tokenIndex: Number(tokenIndex), delay: Number(delay) || 0 });
   }
   function removeSoundBox(raw, tokenIndex) {
-    return changeSoundBox(raw,tokenIndex,()=> '');
+    return MW.Rules.call('soundBox.remove', { raw: String(raw || ''), tokenIndex: Number(tokenIndex) });
   }
   function appendSoundBox(raw, name, delay) {
-    const body = raw.trimEnd();
-    if (!MW.dialogParts(body) || !name || /[{}\r\n]/.test(name)) return null;
-    return body + '{' + name + (delay > 0 ? ';' + Math.round(delay) : '') + '}' + raw.slice(body.length);
+    const line = String(raw || '');
+    if (!MW.dialogParts(line.trimEnd())) return null;
+    return MW.Rules.call('soundBox.append', { raw: line, name: String(name || ''), delay: Number(delay) || 0 });
   }
   function dialogSegmentAtFrame(frame) {
     const segs = ((MW.S.tl && MW.S.tl.segments) || []).filter((s) => s && s.dialogue && s.frames > 0);
@@ -1033,7 +1014,7 @@
     const sk = hit?.superkey || {};
     const loop = sk.loop === 'pingpong' || sk.loop === '2' ? '2' : sk.loop === 'none' || sk.loop === '0' ? '0' : (hit && hit.loop === 'none' ? '0' : '1');
     const mute = !!(hit && (hit.mute || sk.mute));
-    return { mute, loop, volume: mute ? '0' : '0', keyParams: videoKeyScriptParams(sk) };
+    return { mute, loop, volume: '0', keyParams: videoKeyScriptParams(sk) };
   }
   async function videoAssetPrefsAsync(path, name) {
     let list = (MW.VideoLibrary?.videos?.() || []);
