@@ -5,12 +5,13 @@ description: 摸工坊（MoWorkshop）长期维护技能：当需要维护、重
 
 # 摸工坊（MoWorkshop）长期维护手册
 
-> 基线：2026-12-24（第四十五轮 · 素材库精简与 AE 容器时间轴改造；云端 run 51436141387 12/12 通过，PR #33 已合并；文档/技能 PR #34）。第四十四轮 · 前端与内核模块化重构 PR #32（云端 run 51427436341 12/12），交接文档均见 `交接文档/`（索引见 `references/handoff-index.md`）。
-> 云端基线（第四十四轮）：分支 `codex/daybreak-20261223-201038-d9d9623`，提交 `de27aae14cd29f1dc9c7dc9c97ef181424755614`，run `51427436341`，**12/12 作业通过**；第四十五轮为工作树增量，尚未产生新云端基线。上一份云端基线是第四十三轮 `云端交付/MoWorkshop-Windows-b96babf7878687d5bcef8c8e01990c1590705c0f.zip`（run `51395399639` 12/12，PR #31 之后）。本机 `git HEAD` 仍停在旧提交 `a3357f5`，以工作树为准。交接文档按既定规则不入库，远端克隆里没有 `交接文档/`，上一行路径只在本机工作树有效。
+> 基线：2027-01-02（**六至九期**：架构治理、Rust 下沉与全部 16 个前端控制器拆分；云端分支 `codex/daybreak-20270102-151952-2028f00`，提交 `42a0295f5300ff63f0fac36ecf9445fe44d9bc65`，run `53316597285`，**12/12 作业通过，尚未合并 `tauri2`**）。历史基线：2026-12-24（第四十五轮 run `51436141387` PR #33；第四十四轮 run `51427436341` PR #32；第四十三轮 run `51395399639`），交接文档均见 `交接文档/`（索引见 `references/handoff-index.md`，不入库）。
 > 仓库内 `skills/moworkshop-maintenance/` 是维护源；不是执行授权。未明确要求时，不调用技能、不同步或覆盖用户目录里的安装副本。
 > 口径：工作树代码与本次实测 > 同版本交接 > 历史文档。分别记录源码、离线体验版、全量通过的桌面版，三者不能互相代替。
 >
 > **实现功能先走最短路径（强制，第 116 轮起）**：先把用户真正要做的操作写成最短流程，再用最少步骤、原生格式和已有能力实现——**简单高效、直接闭环**。能用「导出 ZIP（标准工程 + 同目录素材）→ 解压 → 直接打开工程」解决的，绝不再加网页上传中心、分块上传、导入向导、旁路协议、额外入口或重复数据格式；**不许把复杂度转嫁给用户**。方案比用户描述还绕就立刻停下重新设计；废弃方案要连代码、测试、文档、技能一起删干净，不留冗余代码。
+>
+> **编码前硬门禁（强制，防重复重构，2027-01-02 起）**：任何新增功能、修 Bug 或拆分模块动笔前，先读 [docs/AI编码与架构规范.md](../../docs/AI编码与架构规范.md)（唯一权威 AI 编码规范）与 [references/domain-rules-and-invariants.md](references/domain-rules-and-invariants.md) §11.1：① 先走最短路径；② 先查 `MW.Shared.*` / `MW.Rules` / `MW.EchoOrder` / `features/<area>/` 禁造重复轮子；③ 先守体量预算（feature 200–450 行、硬线 800；控制器 300–750、`composer.js` 上限 1060；单函数 ≤ 80 行）；④ 前端严格遵循 `st` 代理 + `ctx` 注入 8 条铁律（后置函数惰性包装、非函数对象直传、`getFoo()` 配对、禁遮蔽 `st`、禁逗号连写解构、必显式注入 `$`/`$$`、禁 TDZ、遵循 `js_style_check.py`）；⑤ 推云端前必跑 `check_html_order.py`、`js_style_check.py`、`check_revision_sources.py`、`contract_review.py` 及**真实无头 Edge 运行期冒烟**（零 `pageerror`/`ReferenceError`）。
 
 ## 0. 开始前先确认三件事
 
@@ -34,7 +35,7 @@ description: 摸工坊（MoWorkshop）长期维护技能：当需要维护、重
 | 本地服务 | `crates/server` | 纯标准库 HTTP、路由组 `infra/http/*`、MCP/JSON-RPC、离线出片、配音、素材找回/打包、xlsx、原生对话框 |
 | 入口 | `crates/cli`（`moworkshop.exe`）、`crates/desktop`（旧入口 `moworkshop-desktop.exe`）、`src-tauri`（`摸工坊.exe`，Tauri 2 独立 workspace） | 桌面宿主进程内起服务，首选 `127.0.0.1:18786`，冲突随机端口；WebView2 无边框单实例 |
 | 浏览器共享规则 | `crates/rules-wasm` → `frontend/assets/moworkshop-rules.wasm` | `kernel::rules` 编成 WASM，与原生 `/api/rules` 共用 revision；`frontend/js/kernel-rules.js` 适配 |
-| 前端 | `frontend/index.html`、`frontend/movie.html`、`frontend/js`（168 个 .js，含 vendor 7 个）、`frontend/css`（58 个 CSS）、`frontend/skins` | **无打包器、无 TypeScript、无框架**；经典 `<script>` 顺序加载，`window.MW` 命名空间协作；控制器（`stage/echo-normal/timeline/dialogs/rgl-editor/avg-studio/perf-stage`）保留状态/编排/公开 API，功能拆在 `features/<area>/`（IIFE + `'use strict'` + `MW.Features.<Area>.createX(ctx)` 工厂）；第45轮新增 `features/library/material-panels.js`、`features/composer/timeline-props.js`、`features/stage/scene-prop-tracks.js`；`core.js` 维护 `MW.S` 与文档事务 |
+| 前端 | `frontend/index.html`（308 个外链脚本）、`frontend/movie.html`（83 个外链脚本，82 共享）、`frontend/js`（**309 个非 vendor .js**）、`frontend/css`（**69 个 CSS**）、`frontend/skins` | **无打包器、无 TypeScript、无框架**；经典 `<script>` 顺序加载，`window.MW` 命名空间协作；全部 16 个控制器已拆分至 `features/<area>/`（IIFE + `'use strict'` + `MW.Features.<Area>.createX(ctx)` 工厂 + 单一 `st` 状态代理）；规范见 `docs/AI编码与架构规范.md`；`core.js` 维护 `MW.S` 与文档事务 |
 | 皮肤 | `frontend/skins/{echo,macos,studio}` | 默认 `echo`；CSS 单一层序 `avgFallback, tokens, structure, components, skin`（`frontend/css/core/reset.css`） |
 | 工具/测试 | `tools/*.py`、`tools/*.mjs`、`tools/ui_skin/`、`tools/parity/`、`tests/frontend/test_frontend_domain.mjs` | 门禁、无头/浏览器回归、parity、云端发布；不进入应用运行时 |
 
@@ -60,6 +61,7 @@ description: 摸工坊（MoWorkshop）长期维护技能：当需要维护、重
 
 ### 2.1 强制阅读顺序（任何源码改动前）
 
+0. **`docs/AI编码与架构规范.md`**：动笔前 6 步硬门禁、体量预算、`MW.Shared.*` 复用清单、`st`/`ctx` 模板与 8 条铁律、测试防抖动与 12 项发布前登记矩阵。
 1. **`docs/FILE_MAP.md`**：找到目标文件在哪一层、职责、依赖与备注；新增/移动文件后同步更新它。
 2. **`docs/architecture.md`**（+ `docs/adr/0001-layered-feature-first.md`）、`docs/modules/refactor-module-map.md`（第44轮控制器↔feature/门面映射）：分层边界、依赖方向、数据流、关键不变量、已知偏离。
 3. **`docs/维修手册.md`**（若存在且已落地）：按操作场景的维修步骤；与 `docs/modules/*.md` 配套。对应模块文档 `docs/modules/*.md`：按能力看入口、边界、测试命令、扩展点。
@@ -486,7 +488,8 @@ py -3 -B tools/ci_windows.py --app "<摸工坊.exe>" --server "<moworkshop-serve
 
 **仓库主文档（相对本技能目录）：**
 - [docs/README.md](../../docs/README.md)：文档总入口与运行/测试入口
-- [docs/FILE_MAP.md](../../docs/FILE_MAP.md)：逐文件维护地图（第44轮后需按新拆分文件更新；旧口径 454 文件含本技能包）
+- [docs/AI编码与架构规范.md](../../docs/AI编码与架构规范.md)：**唯一权威 AI 编码与防重复重构规范**（动笔前 6 步、体量预算、`MW.Shared.*` 复用、`st`/`ctx` 模板、12 项发布前登记矩阵）
+- [docs/FILE_MAP.md](../../docs/FILE_MAP.md)：逐文件维护地图
 - [docs/architecture.md](../../docs/architecture.md)：分层、依赖规则、数据流、关键不变量
 - [docs/testing.md](../../docs/testing.md)：测试地图、环境变量、Windows 坑
 - [docs/维修手册.md](../../docs/维修手册.md)：若已落地，按场景的维修/排障操作手册
@@ -535,9 +538,10 @@ py -3 -B tools/ci_windows.py --app "<摸工坊.exe>" --server "<moworkshop-serve
 
 > 本节为 2027-01-02 最新工作树口径（覆盖前文旧的 165/168/173 JS、148 契约、19 领域测试计数；历史轮次段落保留作决策溯源）。
 
+- **云端验收基线（尚未合并 `tauri2`）**：分支 `codex/daybreak-20270102-151952-2028f00`，提交 `42a0295f5300ff63f0fac36ecf9445fe44d9bc65`，run `53316597285`（**12/12 `success`**；`regression (editor)` 曾因 `test_editor_fixes.py:1451` DOM 等待竞态单点失败，单作业重跑通过）。
 - **门禁与规模最新口径**：
-  - 非 vendor JS：**309 个**（`node --check` 309/0、`tools/js_style_check.py` 0 问题）
-  - HTML 顺序一致性：`frontend/index.html`（306 外链）与 `frontend/movie.html`（83 外链）共享 **82/82 个脚本**零逆序零重复（`py -3 -B tools/check_html_order.py`）
+  - 非 vendor JS：**309 个**（`node --check` 309/0、`tools/js_style_check.py` 0 问题）；CSS：**69 个**
+  - HTML 顺序一致性：`frontend/index.html`（308 外链，含 `skins/index.js`）与 `frontend/movie.html`（83 外链）共享 **82/82 个脚本**零逆序零重复（`py -3 -B tools/check_html_order.py`）
   - WASM 哈希闭包：`rules::revision()` 覆盖 **122 个文件**（`py -3 -B tools/check_revision_sources.py`）
   - 语义契约：`py -3 -B tools/contract_review.py` → **190 passed, 0 failed**（`_BUNDLES` 已补齐 `stage-pro/editor/file-explorer/containers/core/main.js`）
   - 皮肤 Lint：`py -3 -B tools/ui_skin/skin_lint.py --strict --warn-as-error` → **0 错误 / 0 警告**
@@ -545,13 +549,13 @@ py -3 -B tools/ci_windows.py --app "<摸工坊.exe>" --server "<moworkshop-serve
 - **Rust 下沉增量**：`snippets.rs`（`snippets.context`/`snippets.menu`）、`features/timeline/plan.rs` + `timeline.rs`（`station.*`）、`features/syntax/modifiers.rs` + `syntax.rs`（`soundBox.*`）。
 - **工具与耦合治理**：
   - `tools/cloud_branch.py`：`--only` 过滤提前到 4 MB 校验前，并自动与远端 `origin/tauri2` 公共祖先做三方差异提示；发布时始终排除 `frontend/assets/moworkshop-rules.wasm`、`frontend/guide/zh-CN/changelog.json`、`tools/test_aliyun_voice_and_guides.py`。
-  - 共享模块与去重：`shared/rig-pack.js`、`shared/rig-studio.js`（Spine/Live2D 共享）；`shared/utils.js` 扩展并收敛工具函数；`features/stage/lens-shaders.js` 按模式 key 索引（60 模式）；`features/timeline/timeline-polish.js` 改为显式事件钩子 + `resolveWavePath()`；公开接口替代私有字段读写（`MW.bumpSeq()`、`MW.kickPreviewLoop`/`MW.resetPreviewClock`、`MW.MediaCodec.appendBackground`）。
-- **16 个前端控制器当前行数**（详细映射见 `docs/modules/refactor-module-map.md` 与 `docs/FILE_MAP.md`）：
-  `composer.js` 3833→1021、`echo-normal.js` 2970→753、`stage.js` 2779→813、`timeline.js` 2205→768、`core.js` 1757→641、`dialogs.js` 1665→306、`panels.js` 1637→573、`main.js` 1543→609、`containers.js` 1472→672、`editor.js` 1267→451、`avg-studio.js` 1239→559、`file-explorer.js` 1119→639、`stage-pro.js` 1052→478、`rgl-editor.js` 1005→742、`perf-stage.js` 899→510、`features/composer/battle-editor.js` 873→384。
-- **拆分必查 6 项清单（详见 `references/troubleshooting.md` §11）**：
-  1. 控制器里被拆走的函数若仍被前置 `createX({...})` 调用，必须写成 `fn: (...a) => fn(...a)` 防 TDZ；非函数对象用 `getFoo: () => Foo` 且子模块必须解构 `getFoo` 而非 `Foo`。
-  2. 共享可变状态统一放控制器 `st` 代理对象（`get v()/set v(x)`），禁止控制器或兄弟模块裸引用已迁入子模块的 `let`。
-  3. 逗号连写的 `const a=..., {b,c}=MW, d=...` 及 `$`/`$$`（非 `\w` 字符）极易被静态拆解脚本漏传，拆分后必须核对 `ctx` 解构键与实参一一匹配。
-  4. 子模块局部 `const st = ...` 会遮蔽 `ctx.st`，遇到 `MW.stmtOfLine` / DOM 节点等局部变量必须改名（如 `stmt`/`badge`）。
+  - 共享模块与去重：`shared/rig-pack.js`、`shared/rig-studio.js`（Spine/Live2D 共享）；`shared/utils.js` 扩展并收敛工具函数（新代码一律调用 `MW.Shared.*`）；`features/stage/lens-shaders.js` 按模式 key 索引（60 模式）；`features/timeline/timeline-polish.js` 改为显式事件钩子 + `resolveWavePath()`；公开接口替代私有字段读写（`MW.bumpSeq()`、`MW.kickPreviewLoop`/`MW.resetPreviewClock`、`MW.MediaCodec.appendBackground`）。
+- **16 个前端控制器实测行数（`42a0295f` 工作树，详细映射见 `docs/modules/refactor-module-map.md` 与 `docs/FILE_MAP.md`）**：
+  `composer.js` 3833→1054、`stage.js` 2779→840、`echo-normal.js` 2970→821、`timeline.js` 2205→794、`rgl-editor.js` 1005→750、`containers.js` 1472→689、`file-explorer.js` 1119→651、`core.js` 1757→646、`main.js` 1543→616、`panels.js` 1637→578、`avg-studio.js` 1239→564、`perf-stage.js` 899→511、`stage-pro.js` 1052→478、`editor.js` 1267→455、`features/composer/battle-editor.js` 873→384、`dialogs.js` 1665→307。
+- **规范与拆分必查清单**：完整可执行标准见 [docs/AI编码与架构规范.md](../../docs/AI编码与架构规范.md)，踩坑排查见 [references/troubleshooting.md](references/troubleshooting.md) §11；要点：
+  1. 控制器里被拆走的函数若仍被前置 `createX({...})` 调用，必须写成 `fn: (...a) => fn(...a)` 防 TDZ；**非函数对象直接透传**（严禁 `API: (...a) => API(...a)`）；`getFoo: () => Foo` 与子模块 `getFoo()` 严格配对。
+  2. 共享可变状态统一放控制器单一 `st` 代理对象（`get v()/set v(x)`，扩充既有对象用 `Object.defineProperties(st, ...)` 防重复键），禁止控制器或兄弟模块裸引用已迁入子模块的 `let`。
+  3. 禁止逗号连写解构头 `const a=..., {b,c}=MW, d=...`；控制器自身的 `$`/`$$`/`S`/`E`/`esc`/`clamp` 必须显式注入 `ctx`。
+  4. 子模块局部 `const st = ...` 会遮蔽 `ctx.st`，遇到 `MW.stmtOfLine` / DOM 节点 / 位置等局部变量必须改名（如 `stmt`/`badge`/`pos`）。
   5. 发布前除了 `node --check` 和静态门禁，务必跑 **真实无头 Edge（Playwright `channel='msedge'`，多线程静态服务）** 对 `index.html` 与 `movie.html` 做启动 + 跨模式 + 事件触发 + `MW.Stage.proof` 冒烟（零 `pageerror` / `ReferenceError`）。
-  6. 改 `skills/moworkshop-maintenance/` 后按用户授权同步安装副本 `C:\Users\12290\.agents\skills\moworkshop-maintenance\`，保持两者一致。
+  6. 改 `skills/moworkshop-maintenance/` 后按用户授权运行 `py -3 -B tools/sync_skill.py` 同步安装副本 `C:\Users\12290\.agents\skills\moworkshop-maintenance\`，保持逐字节一致。
