@@ -68,9 +68,7 @@
     function useImage(src){
       // Reuse the regular media codec and its unique-name logic. The existing
       // packer, file relocation and offline renderer all know Background paths.
-      const existing=A.library().backgrounds.find(m=>m.args?.filepath===src);
-      const media=MW.MediaCodec.parseMediaText(MW.S.doc.media||'');
-      const name=existing?.name||MW.Features.EchoNormal.createMediaOps({MW,S:{media}}).addMedia('Background',src,'战斗控件_'+current);
+      const name=MW.MediaCodec.appendBackground(MW.S.doc,src,'战斗控件_'+current);
       if(!name)throw Error('图片没能加入媒体库，请检查当前工程。');
       update({background:name});render();
     }

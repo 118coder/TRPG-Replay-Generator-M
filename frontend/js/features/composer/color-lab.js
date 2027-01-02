@@ -32,13 +32,11 @@
   let splitPos = 0.5;
 
   function readPresets() {
-    try {
-      const raw = JSON.parse(localStorage.getItem(PRESETS_KEY) || '[]');
-      return Array.isArray(raw) ? raw.filter((x) => x && typeof x.name === 'string' && x.state) : [];
-    } catch (_) { return []; }
+    const raw = MW.Shared.readJSON(PRESETS_KEY, []);
+    return Array.isArray(raw) ? raw.filter((x) => x && typeof x.name === 'string' && x.state) : [];
   }
   function savePresets(list) {
-    try { localStorage.setItem(PRESETS_KEY, JSON.stringify(list.slice(0, 24))); } catch (_) {}
+    MW.Shared.writeJSON(PRESETS_KEY, list.slice(0, 24));
   }
 
   // Convert wheel polar puck offset (x,y in [-1,1]) to RGB directional bias
