@@ -3,7 +3,7 @@
   'use strict';
   const {esc,BattlePresets:presets}=MW;
   const B=MW.Features.Composer.BattleDocument;
-  const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
+  const clamp=MW.Shared.clamp;
   const lens={wide:'全景',push:'推进',orbit:'环绕'};
   function open({log,fps,edit=0,owner=0,apply}){
     const base=log.skills.find(k=>k.id===edit),catalog=MW.Rules.battlePresets();

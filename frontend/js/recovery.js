@@ -20,7 +20,7 @@
   const lastAutoAt = new Map();
 
   const $ = (sel, root = document) => root.querySelector(sel);
-  const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const esc = MW.Shared.esc;
   const clone = (v) => (typeof structuredClone === 'function' ? structuredClone(v) : JSON.parse(JSON.stringify(v)));
 
   function warn(message) {

@@ -132,7 +132,7 @@
         if(d.operation==='slip')return await slip(d.section,d.slip);
         if(!d.rate||d.rate.rate===1)return;
         if(video(d.section))await videoRate(d);else await bake(d.section,{...d.rate,pitch:follow});
-      }catch(err){warn(err);}finally{lanes()._content=null;render();}
+      }catch(err){warn(err);}finally{MW.Timeline?.invalidateLanes?.();render();}
     }
     function mediaLength(src,kind){
       if(!src)return Promise.resolve(0);

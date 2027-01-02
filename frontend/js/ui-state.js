@@ -3,7 +3,7 @@
 (function () {
   'use strict';
   const MW = (window.MW = window.MW || {});
-  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const esc = MW.Shared.esc;
   const icon = (name) => `<svg aria-hidden="true"><use href="#i-${esc(name)}"/></svg>`;
   const actionHTML = (actions) => {
     const list = (actions || []).filter(Boolean);

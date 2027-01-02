@@ -25,10 +25,7 @@
   };
   const NARRATION = /^(?:旁白|narrator|KP)$/i;
 
-  function escHtml(v) {
-    if (typeof MW.esc === 'function') return MW.esc(v);
-    return String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  }
+  const escHtml = (v) => (typeof MW.esc === 'function' ? MW.esc(v) : MW.Shared.esc(v));
 
   /** 解析结果或原文 → 角色名数组（保持出现顺序，去掉空名） */
   function speakerNames(p) {

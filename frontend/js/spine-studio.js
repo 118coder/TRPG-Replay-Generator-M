@@ -1,10 +1,9 @@
 /* Spine media editor. Selection stays local until the complete batch is prepared. */
 ((MW)=>{
   'use strict';
-  const api=MW.Spine,{esc}=MW;
+  const api=MW.Spine,{esc}=MW,{cleanName:clean,isValidRigName,previewLoop,bindPlayerControls,uploadRigBatch}=MW.Shared.RigStudio;
   const translations=new Map(Object.entries({IDLE:'待机',LAUGH:'大笑',DESPAIR:'绝望',HATE:'厌恶',NOANI:'静止',PRIDE:'得意',SERIOUS:'严肃',SURPRISE:'惊讶',TOUCH:'触碰',HAPPY:'开心',SAD:'难过',ANGRY:'生气',SMILE:'微笑',TALK:'说话',BLINK:'眨眼'}));
   const label=name=>translations.get(name.toUpperCase())||name||'初始姿态';
-  const clean=s=>s.replace(/[^\p{L}\p{N}_]+/gu,'_').replace(/^_+|_+$/g,'').slice(0,52);
   function open({editing,characters,commit}){
     const doc=MW.S.doc;
     if(!doc||MW.S.ui.previewDoc||MW.Atelier?.practicing)return MW.toast('请先回到可编辑的工程','warn');
@@ -56,7 +55,7 @@
         const selected=()=>batch()?[...picked]:[options.action];
         function refresh(){
           if(!model)return;
-          const title=el('name').value.trim(),names=selected(),nameOK=editing||/^[\p{L}_][\p{L}\p{N}_]{0,47}$/u.test(title);
+          const title=el('name').value.trim(),names=selected(),nameOK=editing||isValidRigName(title);
           for(const b of el('list').children){
             b.setAttribute('aria-pressed',String(names.includes(b.dataset.action)));
             b.classList.toggle('sp-current',b.dataset.action===options.action);
@@ -166,11 +165,10 @@
         el('source-use').onclick=()=>choose(sourceFiles,{skeleton:el('source-set').value,atlas:el('atlas-set').value});
         el('layer-search').oninput=()=>{if(model)layerFields();};
         el('layer-reset').onclick=()=>{options.attachments={};layerFields();safeDraw();};
-        el('pick').onclick=()=>el('folder').click();el('pick-files').onclick=()=>el('files').click();
-        el('reselect').onclick=()=>{el('editor').hidden=true;el('source').hidden=false;el('save').disabled=true;cancelAnimationFrame(raf);el('source-choice').hidden=true;status('请选择同一套文件');};
-        for(const id of ['files','folder'])el(id).onchange=e=>{const files=[...e.target.files];e.target.value='';if(files.length)choose(files);};
-        const drop=el('source');for(const type of ['dragover','dragleave','drop'])drop.addEventListener(type,e=>{
-          e.preventDefault();e.stopPropagation();drop.classList.toggle('sp-over',type==='dragover');if(type==='drop')choose([...e.dataTransfer.files]);
+        bindPlayerControls({
+          el,canvas,choose,cancelLoop:()=>cancelAnimationFrame(raf),status,
+          getState:()=>({playing}),setPlaying:v=>{playing=v;previous=0;},
+          onSeek:ratio=>{elapsed=duration()*ratio;safeDraw();},onPickReset:'请选择同一套文件',
         });
         el('list').onclick=e=>{
           const btn=e.target.closest('[data-action]');if(!btn||busy)return;
@@ -193,26 +191,17 @@
           }catch(e){if(!closed&&seq===token){el('pma').value=prevOpts.pma||'auto';status(e.message,true);el('save').disabled=false;}}
           finally{loading=false;}
         };
-        el('zoom').onclick=()=>{const flag=canvas.classList.toggle('sp-zoom');el('zoom').setAttribute('aria-pressed',String(flag));el('zoom').textContent=flag?'看全身':'看表情';};
-        el('play').onclick=()=>{playing=!playing;previous=0;el('play').textContent=playing?'暂停':'播放';};
-        el('seek').oninput=()=>{playing=false;el('play').textContent='播放';elapsed=duration()*Math.min(.99999,+el('seek').value/1000);safeDraw();};
         el('save').onclick=async()=>{
           if(closed||busy||loading||!model||el('editor').hidden||doc!==MW.S.doc||MW.S.ui.previewDoc)return;
           if(!safeDraw())return;
           const actions=selected(),name=editing?.name||el('name').value.trim(),actor=el('actor')?.value;
-          const before=doc.media,chars=doc.chars,rows=[];busy=true;el('save').disabled=true;el('editor').inert=true;
+          const before=doc.media,chars=doc.chars;busy=true;el('save').disabled=true;el('editor').inert=true;
           try{
-            for(const [i,action] of actions.entries()){
-              status(`正在保存 ${i+1} / ${actions.length}`);
-              const index=Math.max(0,model.data.animations.findIndex(a=>a.name===action));
-              const filename=`mwspine_${model.id}_${index}_${crypto.randomUUID().slice(0,8)}.png`;
-              const blob=await api.pack(model,{...options,action});
-              if(closed||doc!==MW.S.doc)throw Error('已切换工程');
-              const res=await fetch('/api/media/upload?name='+encodeURIComponent(filename),{method:'POST',headers:{'X-MW-Video':'1'},body:blob});
-              const body=await res.json();if(!res.ok||!body.path)throw Error(body.error?.message||'保存失败');
-              const diff=clean(label(action))||'差分';
-              rows.push({name:actions.length>1?name+'_'+diff:name,diff,path:body.path,view:model.view});
-            }
+            const rows=await uploadRigBatch({
+              items:actions,doc,isClosed:()=>closed,status,prefix:'mwspine',model,baseName:name,
+              packItem:async action=>({index:Math.max(0,model.data.animations.findIndex(a=>a.name===action)),blob:await api.pack(model,{...options,action}),diff:clean(label(action))||'差分'}),
+              diffOf:action=>clean(label(action))||'差分',
+            });
             if(closed||doc!==MW.S.doc||doc.media!==before||doc.chars!==chars)throw Error('工程已改变，请重新选择');
             const actual=commit(rows,actor,editing);busy=false;MW.Dialogs.close(true);MW.toast(actual,'ok',3600);
           }catch(e){busy=false;el('editor').inert=false;el('save').disabled=false;status(e.message,true);}
@@ -221,22 +210,6 @@
       }
     });
   }
-  function preview(canvas,path){
-    const started=performance.now();let last=0;
-    function draw(now){
-      if(!canvas.isConnected)return;
-      if(now-last>33&&canvas.offsetWidth&&MW.S.mode==='normal'&&!document.querySelector('.modal-root.open .sp-window')&&!document.hidden){
-        const rec=api.entry(path);
-        if(rec.loadError)return;
-        if(!rec.model){requestAnimationFrame(draw);return;}
-        let img;
-        try{img=api.paint(rec.model,rec.options,(now-started)/1000);}catch(e){MW.toast(e.message,'warn');return;}
-        if(canvas.width!==img.width||canvas.height!==img.height){canvas.width=img.width;canvas.height=img.height;}
-        const ctx=canvas.getContext('2d');ctx.clearRect(0,0,img.width,img.height);ctx.drawImage(img,0,0);last=now;
-      }
-      requestAnimationFrame(draw);
-    }
-    requestAnimationFrame(draw);
-  }
+  const preview=(canvas,path)=>previewLoop(api,canvas,path);
   MW.SpineStudio={open,preview};
 })(window.MW);

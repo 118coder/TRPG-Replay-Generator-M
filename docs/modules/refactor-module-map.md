@@ -401,3 +401,41 @@
 ## 第 156 轮 · 工程入口边界
 
 `frontend/js/core.js` 负责请求和界面状态；`project_session.rs` 负责合并与事务；`project_store.rs` 负责校验和容器；`project_open.rs` 负责来源登记；`package.rs` 负责整本归集与离线彩排；内核 `features/rgpj` 负责回声转换。新增入口必须复用这些边界，不能自行用当前稿拼一份总工程。
+
+## 六至九期（2027-01-02）· Rust 下沉、工具治理与 16 个控制器彻底拆分
+
+- **Rust 下沉与共享闭包**：下沉 `snippets.rs`（`snippets.context`/`snippets.menu`）、`features/timeline/plan.rs` + `timeline.rs`（`station.*`）、`features/syntax/modifiers.rs` + `syntax.rs`（`soundBox.*`）；`rules::revision()` 闭包覆盖 **122 个文件**，由 `tools/check_revision_sources.py` 校验。
+- **发布与一致性门禁**：
+  - `tools/cloud_branch.py`：`--only` 过滤提前到 4 MB 体积校验之前，新增与当前远端 `origin/tauri2` 公共祖先的三方差异提示。
+  - `tools/check_html_order.py`：接入 `tools/check.py` 与 `cloud_branch.py`，校验 `index.html` 与 `movie.html` 的 **82/82 个共享脚本**零逆序、零重复。
+  - `tools/js_style_check.py`：校验 **309 个非 vendor JS** 风格与尾随空白。
+  - `tools/contract_review.py`：`_BUNDLES` 补齐 `stage-pro.js`、`editor.js`、`file-explorer.js`、`containers.js`、`core.js`、`main.js`，28 处 `_raw(JS / ctrl)` 改为 `read(JS / ctrl)`，当前 **190 passed, 0 failed**。
+- **跨模块重复与隐式耦合收敛**：
+  - 共享模块：`shared/rig-pack.js`、`shared/rig-studio.js` 收敛 Spine/Live2D 重复模态框与 PNG CRC32 编解码；`shared/utils.js` 扩展并收敛 `localStorage`/转义/剪贴板/哈希/路径归一/`clamp`。
+  - `features/stage/lens-shaders.js` 改为按模式 key 存放的 `MODE_GROUPS`/`MODE_SNIPPETS`（60 模式），消除空白敏感切片。
+  - `features/timeline/timeline-polish.js` 移除猴子补丁与轮询，改为显式事件钩子 + `resolveWavePath()`。
+  - 私有字段改为公开接口：`MW.bumpSeq()`、`MW.kickPreviewLoop`/`MW.resetPreviewClock`、`MW.MediaCodec.appendBackground`。
+  - `ui-audit.js` 的 `eval(probe)` 收敛为 localhost 门控。
+- **全部 16 个前端巨型控制器拆分结果（共 309 个非 vendor JS）**：
+
+| 控制器 | 拆分前 | 拆分后 | 拆出模块（均挂在 `features/` 下） |
+|---|---:|---:|---|
+| `frontend/js/composer.js` | 3833 | 1021 | `features/composer/composer-{tpl-cards,doc-ops,keyframes,library,inspector,timeline-ui,keys,pointer,dnd,events,io,session,actions,pages}.js` |
+| `frontend/js/echo-normal.js` | 2970 | 753 | `features/echo-normal/{en-render-left,en-cards,en-preview,en-canvas,en-canvas-drag,en-actions,bind-events,edit-actions}.js` |
+| `frontend/js/stage.js` | 2779 | 813 | `features/stage/stage-{curtain,layers,pipeline,bubbles,scene,type,sound}.js` |
+| `frontend/js/timeline.js` | 2205 | 768 | `features/timeline/timeline-{render,helpers,bind,video-dialog}.js` |
+| `frontend/js/core.js` | 1757 | 641 | `features/core/{native-dialogs,core-api,core-doc,core-compile,core-project}.js` |
+| `frontend/js/dialogs.js` | 1665 | 306 | `features/dialogs/{movie-export,export-dialog,settings-dialogs,context-cmdk}.js` |
+| `frontend/js/panels.js` | 1637 | 573 | `features/library/{lib-drop-actions,insp-render,insp-events}.js` |
+| `frontend/js/main.js` | 1543 | 609 | `features/main/shell-{layout,bind,window,modes}.js` |
+| `frontend/js/containers.js` | 1472 | 672 | `features/composer/containers-{cards,details,commands}.js` |
+| `frontend/js/editor.js` | 1267 | 451 | `features/editor/script-{cards,list-events,code}.js` |
+| `frontend/js/avg-studio.js` | 1239 | 559 | `features/avg-studio/avg-{views,menus,bind}.js` |
+| `frontend/js/file-explorer.js` | 1119 | 639 | `features/library/explorer-{nav,list}.js` |
+| `frontend/js/stage-pro.js` | 1052 | 478 | `features/stage/stage-pro-{edit,overlay,float}.js` |
+| `frontend/js/rgl-editor.js` | 1005 | 742 | `features/editor/rgl-{popup,find-keys}.js` |
+| `frontend/js/perf-stage.js` | 899 | 510 | `features/perf/perf-{trial,shell}.js` |
+| `frontend/js/features/composer/battle-editor.js` | 873 | 384 | `features/composer/battle-editor-{view,actions}.js` |
+
+- **有意保留单文件高内聚模块**：`lens-shaders.js`（1430，着色器表）、`post-fx.js`（1064，后处理管线）、`timeline-bind.js`（912，单一时间轴事件绑定）、`command-zh.js`（740，词典）、`battle-scenery.js`（637，战斗场景渲染）。
+- **状态代理与注入约定**：控制器保留可写 `let` 变量并通过 `const xState = { get v() { return v; }, set v(x) { v = x; } }` 暴露 `st` 代理给子模块；所有被子模块调用但定义在调用点之后的控制器/兄弟函数一律以 `fn: (...a) => fn(...a)` 惰性包装传入，非函数对象用 `getFoo: () => Foo`；`$`/`$$`/`S`/`E`/`esc`/`clamp` 等控制器头变量必须显式注入 `ctx`，不得依赖全局或跳过逗号连写 `const`。

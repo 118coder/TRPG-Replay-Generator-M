@@ -69,7 +69,7 @@
 
     function loadVisible() {
       try {
-        const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+        const raw = MW.Shared.readJSON(STORAGE_KEY, null);
         if (Array.isArray(raw)) {
           const clean = [...new Set(raw.filter((id) => TOOL_MAP.has(id)))];
           if (clean.length) return clean;
