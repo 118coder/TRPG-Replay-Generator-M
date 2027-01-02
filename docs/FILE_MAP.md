@@ -1271,3 +1271,14 @@
 | `frontend/js/domain/media-codec.js`、`features/library/library-files.js`、`features/editor/rgl-completion.js`、`features/stage/{stage-interaction,stage-sound-tts}.js`、`film-color.js`、`features/timeline/{show-syntax,track-state}.js`、`features/perf/mini-timeline.js`、`features/dialogs/project-extra.js`、`scene-engine.js` | 全面复用已暴露的 Rust op：`media.parseDefs`/`media.patchArg`（删除 `media-codec.js` 残留 `splitTop`/`parseVal`）、`chars.parse`、`film.unpack`、`show.quoteVal`/`show.parseInternal`、`cut.pack` 与 `MW.EchoOrder.DEFAULT_ZORDER` |
 | `frontend/js/{core,edit-workspace,echo-normal,stage,optics,containers,composer,panels,ui-audit,dev-live,smart-project,rgl-editor,command-zh,frame-layout,ui-gallery}.js`、`features/echo-normal/*`、`features/composer/{color-lab,lut-gallery}.js`、`features/guide/guide.js`、`features/timeline/timeline-polish.js`、`features/perf/preset-store.js`、`domain/{command-languages,sound-magic,system-panels}.js`、`shared/script-card.js` | 修复全仓排查出的真实 bug（中文角色名 `\b`、`MW.pushUndo`、`pickIconFiles` 切片偏移、`insertWait`、`data-video-path`、双转义、`rackExtra:missing`、`applySfx`、`MW.ensureOv`、`ui-audit` 去重键、`timeline-polish` 帧/秒与暂停卷屏、`stage.js` 漏传 `seeded` 与重复键、重复 `cine.vhs`、`LEX` 重复键、`unescape/escape`），统一 `MW.esc || MW.Shared.esc` 安全回退与「」引号，去重 `openLive2D/openSpine` 并消除 `MW._norm*` 泄漏 |
 | `tools/js_style_check.py` | 增强门禁：新增禁止非 `null`/`undefined` 宽松相等 `==`/`!=` 与疑似恒等 `esc`/`safe` 回退检查 |
+
+## 逻辑下沉 Rust 固化六期（2027-01-02）
+
+| 位置 | 职责与验证 |
+|---|---|
+| `crates/kernel/src/snippets.rs`、`rules.rs` | 新增 `snippets.context` / `snippets.menu` 并纳入 `revision()` 闭包（122 文件）；`frontend/js/features/editor/rgl-context.js` 保留 MW 扩展后委托官方 30 个上下文分支 |
+| `crates/kernel/src/features/timeline/plan.rs`、`timeline.rs` | 新增 `station.constants` / `parseMark` / `formatMark` / `solve`；`frontend/js/char-stage.js` 收口为薄壳（`STATION` 改为惰性 getter） |
+| `crates/kernel/src/features/syntax/modifiers.rs`、`syntax.rs` | 新增 `soundBox.parse` / `updateDelay` / `remove` / `append`（UTF-16 偏移）；`timeline.js` 与 `features/timeline/library-drop.js` 统一复用 |
+| `frontend/js/shared/utils.js` | 扩充零业务纯工具：`fmtSize`、`normPath`、`bytesToB64`、`b64ToBytes`、`readJSON`、`writeJSON`；消除 `echo-order/recovery/stage-pro/ui-state/updater/sound-chips/changelog/film-color/preset-store/dialogs` 重复实现，共享 `MW.Features.Composer.LABEL_COLORS` |
+| `tools/cloud_branch.py` | 先按 `--only` 过滤再读字节，避免未选中的本地 `moworkshop-rules.wasm` 阻断发布 |
+| `frontend/js/{dialogs,containers,timeline}.js`、`tools/test_kernel_rules.mjs` | 移除开发机硬编码路径与死分支/冗余三元；新增 `snippets.*`/`station.*`/`soundBox.*` 单测与原生↔WASM 双端比对 |

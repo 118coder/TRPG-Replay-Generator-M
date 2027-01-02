@@ -49,19 +49,8 @@
 
     /* ---------------- 分享码：一段文字，存着一到多条预设 / 指令 ---------------- */
     const CODE_PREFIX = 'MOWORKSHOP-PERF1.';
-    function bytesToB64(bytes) {
-      let bin = '';
-      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-      return btoa(bin);
-    }
-    function b64ToBytes(b64) {
-      const bin = atob(b64);
-      const out = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-      return out;
-    }
     function encodeItems(items) {
-      const b64 = bytesToB64(new TextEncoder().encode(JSON.stringify({ v: 1, items })));
+      const b64 = MW.Shared.bytesToB64(new TextEncoder().encode(JSON.stringify({ v: 1, items })));
       return CODE_PREFIX + b64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     }
     function decodeItems(code) {
@@ -69,7 +58,7 @@
       if (!t.startsWith(CODE_PREFIX)) throw new Error('这不是摸工坊的分享码');
       let b64 = t.slice(CODE_PREFIX.length).replace(/-/g, '+').replace(/_/g, '/');
       while (b64.length % 4) b64 += '=';
-      const data = JSON.parse(new TextDecoder().decode(b64ToBytes(b64)));
+      const data = JSON.parse(new TextDecoder().decode(MW.Shared.b64ToBytes(b64)));
       const items = (data && data.items) || [];
       if (!Array.isArray(items) || !items.length) throw new Error('分享码里没有内容');
       return items.filter((i) => i && i.name && (i.kind === 'command' ? Array.isArray(i.lines) && i.lines.length : i.effectId && byId.get(i.effectId)))

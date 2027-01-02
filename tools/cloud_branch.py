@@ -74,6 +74,12 @@ def source_files(only=None):
     # 否则云端只剩 tools/sync_skill.py 而没有可同步的 skills/。交接文档、截图、参考素材仍不进候选。
     for folder in ('skills', 'docs'):
         paths.update(p for p in (ROOT/folder).rglob('*.md') if p.is_file())
+    if only:
+        # 补传：先按前缀过滤再读字节，避免工作树里未选中的构建产物（如 >4MB WASM）阻断发布。
+        keys = tuple(o.rstrip('/') for o in only)
+        paths = {p for p in paths if any(p.relative_to(ROOT).as_posix() == x or p.relative_to(ROOT).as_posix().startswith(x + '/') for x in keys)}
+        if not paths:
+            raise ValueError('--only 没有匹配到任何候选文件：' + ' '.join(only))
     files = {}
     for p in sorted(paths):
         k = p.relative_to(ROOT).as_posix()
@@ -92,12 +98,6 @@ def source_files(only=None):
         if len(data) > 4_000_000:
             raise ValueError('文件过大，请单独复核：'+k)
         files[k] = data
-    if only:
-        # 补传：只保留命中前缀的文件，避免把工作树里其他未完成改动一并带上。
-        keys = tuple(o.rstrip('/') for o in only)
-        files = {k: v for k, v in files.items() if any(k == x or k.startswith(x + '/') for x in keys)}
-        if not files:
-            raise ValueError('--only 没有匹配到任何候选文件：' + ' '.join(only))
     return files
 
 

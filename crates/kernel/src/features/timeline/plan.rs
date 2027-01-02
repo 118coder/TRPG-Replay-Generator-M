@@ -547,3 +547,183 @@ fn plan_pass(
         custom_tracks,
     }
 }
+
+fn round2(n: f64) -> f64 {
+    (n * 100.0).round() / 100.0
+}
+
+fn fmt_round2(n: f64) -> String {
+    let v = round2(n);
+    if v == 0.0 {
+        "0".to_string()
+    } else if v.fract() == 0.0 && v.abs() < 1e15 {
+        format!("{}", v as i64)
+    } else {
+        format!("{v}")
+    }
+}
+
+fn parse_pos_mark(raw: &str) -> Option<(u32, StageMark)> {
+    let t = raw.trim().strip_prefix('#')?.trim();
+    let rest = t.strip_prefix("mw-pos:").or_else(|| {
+        t.get(..7)
+            .filter(|p| p.eq_ignore_ascii_case("mw-pos:"))
+            .map(|_| &t[7..])
+    })?;
+    let n = rest.split(|c: char| !c.is_ascii_digit()).next().unwrap_or("");
+    let line = n.parse::<u32>().ok()?;
+    let mut mark = StageMark::default();
+    for kv in rest.split_whitespace() {
+        if let Some(v) = kv.strip_prefix("dist=") {
+            let v = v.trim_matches(',');
+            if v != "-" && v.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+                mark.dist = v.to_string();
+            }
+        } else if let Some(v) = kv.strip_prefix("pos=") {
+            let v = v.trim_matches(',');
+            if matches!(v, "left" | "cleft" | "center" | "cright" | "right") {
+                mark.pos = v.to_string();
+            }
+        } else if let Some(v) = kv.strip_prefix("dx=") {
+            mark.dx = v.trim_matches(',').parse::<f64>().ok().filter(|x| x.is_finite());
+        } else if let Some(v) = kv.strip_prefix("dy=") {
+            mark.dy = v.trim_matches(',').parse::<f64>().ok().filter(|x| x.is_finite());
+        } else if let Some(v) = kv.strip_prefix("scale=") {
+            mark.scale = v.trim_matches(',').parse::<f64>().ok().filter(|x| x.is_finite());
+        }
+    }
+    Some((line, mark))
+}
+
+fn format_pos_mark(line: u32, mark: &StageMark) -> String {
+    let has_dx = mark.dx.is_some_and(f64::is_finite);
+    let has_dy = mark.dy.is_some_and(f64::is_finite);
+    let has_sc = mark.scale.is_some_and(|s| s.is_finite() && s > 0.0);
+    if mark.dist.is_empty() && mark.pos.is_empty() && !has_dx && !has_dy && !has_sc {
+        return String::new();
+    }
+    let mut parts = vec![
+        format!("# mw-pos:{line}"),
+        format!("dist={}", if mark.dist.is_empty() { "-" } else { &mark.dist }),
+        format!("pos={}", if mark.pos.is_empty() { "-" } else { &mark.pos }),
+    ];
+    if let Some(dx) = mark.dx.filter(|x| x.is_finite()) {
+        parts.push(format!("dx={}", fmt_round2(dx)));
+    }
+    if let Some(dy) = mark.dy.filter(|x| x.is_finite()) {
+        parts.push(format!("dy={}", fmt_round2(dy)));
+    }
+    if let Some(sc) = mark.scale.filter(|s| s.is_finite() && *s > 0.0) {
+        parts.push(format!("scale={}", fmt_round2(sc)));
+    }
+    parts.join(" ")
+}
+
+/// `station.*` 规则 op（供 `char-stage.js` 与内核共享 `# mw-pos:` 解析/格式化与站位坐标解算）。
+pub fn station_dispatch(op: &str, r: &serde_json::Value) -> Result<serde_json::Value, String> {
+    use serde_json::{json, Value};
+    let f64_opt = |obj: Option<&Value>, k: &str| -> Option<f64> {
+        obj.and_then(|o| o.get(k))
+            .and_then(Value::as_f64)
+            .filter(|x| x.is_finite())
+    };
+    let str_of = |obj: Option<&Value>, k: &str| -> &str {
+        obj.and_then(|o| o.get(k)).and_then(Value::as_str).unwrap_or("")
+    };
+    match op {
+        "station.constants" => Ok(json!({
+            "pos": { "left": -192.0, "cleft": -96.0, "center": 0.0, "cright": 96.0, "right": 192.0 },
+            "dist": {
+                "far": { "scale": 0.86, "dy": -40.0 },
+                "mid": { "scale": 1.0, "dy": 0.0 },
+                "near": { "scale": 1.18, "dy": 0.0 }
+            },
+            "headroom": STATION_HEADROOM,
+        })),
+        "station.parseMark" => {
+            let raw = r.get("raw").and_then(Value::as_str).unwrap_or("");
+            Ok(match parse_pos_mark(raw) {
+                Some((target_line, m)) => json!({
+                    "targetLine": target_line,
+                    "dist": m.dist,
+                    "pos": m.pos,
+                    "dx": m.dx,
+                    "dy": m.dy,
+                    "scale": m.scale,
+                }),
+                None => Value::Null,
+            })
+        }
+        "station.formatMark" => {
+            let line = r.get("line").and_then(Value::as_u64).unwrap_or(0) as u32;
+            let mark = StageMark {
+                dist: str_of(Some(r), "dist").to_string(),
+                pos: str_of(Some(r), "pos").to_string(),
+                dx: f64_opt(Some(r), "dx"),
+                dy: f64_opt(Some(r), "dy"),
+                scale: f64_opt(Some(r), "scale"),
+            };
+            Ok(json!(format_pos_mark(line, &mark)))
+        }
+        "station.solve" => {
+            let m = r.get("mark");
+            let b = r.get("base");
+            let dist = str_of(m, "dist");
+            let pos = str_of(m, "pos");
+            let explicit_dx = f64_opt(m, "dx");
+            let explicit_dy = f64_opt(m, "dy");
+            let explicit_scale = f64_opt(m, "scale").filter(|s| *s > 0.0);
+            let (dist_scale, dist_dy) = station_dist(dist);
+            let factor = explicit_scale.unwrap_or(dist_scale);
+            let dx = explicit_dx.unwrap_or_else(|| station_dx(pos));
+            let raw_dy = explicit_dy.unwrap_or(dist_dy);
+            let base_x = f64_opt(b, "x").unwrap_or(470.0);
+            let base_y = f64_opt(b, "y").unwrap_or(1080.0);
+            let base_h = f64_opt(b, "height").unwrap_or(1000.0);
+            let base_scale = f64_opt(b, "scale").unwrap_or(1.0);
+            let mode = str_of(b, "mode");
+            let anchor = str_of(b, "anchor");
+            let x = base_x + dx;
+            let mut y = base_y + raw_dy;
+            if explicit_dy.is_none() && mode != "natural" && anchor == "bottom" && factor > 1.0 {
+                y = y.max(base_h * base_scale * factor + STATION_HEADROOM);
+            }
+            Ok(json!({
+                "dx": dx,
+                "dy": y - base_y,
+                "rawDy": raw_dy,
+                "factor": factor,
+                "x": x,
+                "y": y,
+                "scale": base_scale * factor,
+                "hasDy": explicit_dy.is_some(),
+                "hasScale": explicit_scale.is_some(),
+            }))
+        }
+        _ => Err("不支持的内核规则操作".into()),
+    }
+}
+
+#[cfg(test)]
+mod station_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn station_mark_roundtrip_and_solve() {
+        let p = station_dispatch("station.parseMark", &json!({ "raw": "# mw-pos:12 dist=near pos=left dx=-50.5" })).unwrap();
+        assert_eq!(p["targetLine"], 12);
+        assert_eq!(p["dist"], "near");
+        assert_eq!(p["pos"], "left");
+        assert_eq!(p["dx"], -50.5);
+        let fmt = station_dispatch("station.formatMark", &json!({ "line": 12, "dist": "near", "pos": "left", "dx": -50.556 })).unwrap();
+        assert_eq!(fmt, "# mw-pos:12 dist=near pos=left dx=-50.56");
+        let solved = station_dispatch("station.solve", &json!({
+            "mark": { "dist": "near", "pos": "left" },
+            "base": { "x": 470, "y": 1080, "height": 1000, "scale": 1, "mode": "height", "anchor": "bottom" }
+        })).unwrap();
+        assert_eq!(solved["x"], 278.0);
+        assert_eq!(solved["y"], 1204.0);
+        assert_eq!(solved["factor"], 1.18);
+    }
+}

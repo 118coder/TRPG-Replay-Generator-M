@@ -490,12 +490,7 @@
       if(range&&!still&&!quick&&!multiEp)$('#movieTimes').textContent=`仅导出范围 · 第 ${range.start}–${range.end-1} 帧 · ${range.end-range.start} 帧`;
       const estEl=$('#movieEstimate');
       if(estEl){
-        const fmtSize=(bytes)=>{
-          if(!Number.isFinite(bytes)||bytes<=0)return '—';
-          if(bytes>=1024*1024*1024)return (bytes/(1024*1024*1024)).toFixed(2)+' GB';
-          if(bytes>=1024*1024)return (bytes/(1024*1024)>=100?Math.round(bytes/(1024*1024)):(bytes/(1024*1024)).toFixed(1))+' MB';
-          return Math.max(1,Math.round(bytes/1024))+' KB';
-        };
+        const fmtSize = (bytes) => MW.Shared.fmtSize(bytes) || '—';
         const count=range&&!multiEp&&!quick?range.end-range.start:total;
         const durSec=Math.max(0,count/Math.max(1,fps));
         const durStr=MW.fmtTime(count,fps);
@@ -1145,7 +1140,7 @@
             <div class="kv-table"><table>
               <tr><td>内核</td><td>Rust ${MW.S.server ? 'v' + MW.S.server.version : ''} · 本地 HTTP</td></tr>
               <tr><td>接口</td><td class="mono">${location.origin || 'http://127.0.0.1:8787'} /api</td></tr>
-              <tr><td>工程目录</td><td class="mono">${esc((MW.S.server && MW.S.server.projectsDir) || 'E:/网页小工具/摸工坊/projects')}</td></tr>
+              <tr><td>工程目录</td><td class="mono">${esc((MW.S.server && MW.S.server.projectsDir) || 'projects')}</td></tr>
               <tr><td>当前来源</td><td>${MW.S.source ? '回声工坊 .rgpj · ' + esc(MW.S.source.episode) : '内置示例'}</td></tr>
               <tr><td>编译器</td><td class="mono">moworkshop ${MW.S.server ? MW.S.server.version : esc(MW.PRODUCT_VERSION)}</td></tr>
             </table></div>

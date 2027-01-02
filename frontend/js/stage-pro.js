@@ -18,7 +18,7 @@
     if (!Number.isFinite(v)) return '0';
     return String(Math.round(v * 1000) / 1000);
   };
-  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const esc = MW.Shared.esc;
   const icon = (id) => `<svg aria-hidden="true"><use href="#i-${id}"/></svg>`;
 
   /* ---------------- 状态 ---------------- */
