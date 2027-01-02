@@ -68,7 +68,7 @@
       const target=[...body?.querySelectorAll('[data-name],[data-char],[data-path]')||[]].find(el=>el.dataset.name===name||el.dataset.char===name||el.dataset.path===m.path);
       target?.scrollIntoView({block:'center'});if(m.line&&m.field!=='filepath')jump(m.line);
     }
-    const norm=p=>String(p||'').replace(/\\/g,'/').toLowerCase();
+    const norm = (p) => MW.Shared.normPath(p, true);
     async function prReport(host,report,progress){
       host.replaceChildren();if(!report.missing.length)return;
       const doc=S.doc;let version=S.tl,plan=await MW.api.relink(doc,{});

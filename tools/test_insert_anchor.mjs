@@ -5,8 +5,8 @@
 import { readFileSync } from 'node:fs';
 
 const root = new URL('../', import.meta.url);
-const core = readFileSync(new URL('frontend/js/core.js', root), 'utf8');
-const avg = readFileSync(new URL('frontend/js/avg-studio.js', root), 'utf8');
+const core = readFileSync(new URL('frontend/js/features/core/core-doc.js', root), 'utf8');
+const avg = readFileSync(new URL('frontend/js/features/avg-studio/avg-menus.js', root), 'utf8');
 
 let pass = 0, fail = 0;
 function ok(name, cond) {

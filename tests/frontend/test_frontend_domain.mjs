@@ -8,10 +8,11 @@ import vm from 'node:vm';
 import {installRules} from '../../tools/rules_harness.mjs';
 
 const root = new URL('../../', import.meta.url);
-const sandbox = { window: { MW: {} }, console, Blob, URL, AbortController };
+const sandbox = { window: { MW: {} }, console, Blob, URL, AbortController, TextEncoder, TextDecoder, btoa, atob };
 sandbox.MW = sandbox.window.MW;
 for (const file of [
   'frontend/js/shared/utils.js',
+  'frontend/js/shared/rig-pack.js',
   'frontend/js/domain/media-codec.js',
   'frontend/js/domain/font-metrics.js',
   'frontend/js/domain/echo-text.js',
@@ -42,12 +43,24 @@ function ok(name, fn) {
 }
 
 /* ---------------- shared ---------------- */
-ok('shared helpers: clamp / roundTo / finiteNumber', () => {
+ok('shared helpers: clamp / roundTo / finiteNumber / esc / fmtSize / normPath / b64 / fnv1a / RigPack', () => {
   assert.equal(MW.Shared.clamp(5, 0, 3), 3);
   assert.equal(MW.Shared.clamp(-1, 0, 3), 0);
   assert.equal(MW.Shared.roundTo(1.23456, 3), 1.235);
   assert.equal(MW.Shared.finiteNumber('2.5', 0), 2.5);
   assert.equal(MW.Shared.finiteNumber('x', 7), 7);
+  assert.equal(MW.Shared.esc('<a b="1">&\''), '&lt;a b=&quot;1&quot;&gt;&amp;&#39;');
+  assert.equal(MW.Shared.fmtSize(0), '');
+  assert.equal(MW.Shared.fmtSize(2048), '2 KB');
+  assert.equal(MW.Shared.fmtSize(2 * 1024 * 1024), '2.0 MB');
+  assert.equal(MW.Shared.normPath('a\\b\\C.PNG', true), 'a/b/c.png');
+  const raw = new Uint8Array([0, 1, 127, 128, 255]);
+  assert.deepEqual(Array.from(MW.Shared.b64ToBytes(MW.Shared.bytesToB64(raw))), Array.from(raw));
+  assert.equal(MW.Shared.fnv1a('abc'), 0x1a47e90b);
+  assert.equal(MW.Shared.fnv1a('😀', true) !== MW.Shared.fnv1a('😀', false), true);
+  assert.equal(MW.Shared.RigPack.normalPath('a/./b/../c\\d.png'), 'a/c/d.png');
+  assert.equal(MW.Shared.RigPack.imgStem('Dir\\Hero.WEBP'), 'hero');
+  assert.equal(Array.from(MW.Shared.RigPack.crc(new TextEncoder().encode('123456789'))).map((b) => b.toString(16).padStart(2, '0')).join(''), 'cbf43926');
 });
 
 /* ---------------- media-codec（薄壳：规则在 Rust media.* op，这里只验证对外行为） ---------------- */

@@ -38,3 +38,84 @@ pub use menus::{
     color_menu, command_menu, dot_menu, fontsize_values, rich_menu, setting_menu, unrich_menu,
     value_menu, value_menu_items, MenuItem,
 };
+
+use serde_json::{json, Value};
+
+/// 把 [`ContextKind`] 转成前端 `rgl-context.js` 使用的 JSON 对象。
+pub fn context_json(kind: &ContextKind) -> Value {
+    match kind {
+        ContextKind::NoMenu => Value::Null,
+        ContextKind::Charactor { dot } => json!({ "type": kind.menu_key(), "dot": dot }),
+        ContextKind::Subtype { name, dot } => {
+            json!({ "type": kind.menu_key(), "name": name, "dot": dot })
+        }
+        ContextKind::Dot { comma, dot } => {
+            json!({ "type": kind.menu_key(), "comma": comma, "dot": dot })
+        }
+        ContextKind::Audio { asterisk } => json!({ "type": kind.menu_key(), "asterisk": asterisk }),
+        _ => json!({ "type": kind.menu_key() }),
+    }
+}
+
+/// `snippets.*` 规则 op（经 `rules::dispatch` 同时提供给浏览器 WASM 与原生 `/api/rules`）。
+pub fn dispatch(op: &str, r: &Value) -> Result<Value, String> {
+    match op {
+        "snippets.context" => {
+            let up = r.get("up").and_then(Value::as_str).unwrap_or("");
+            let down = r.get("down").and_then(Value::as_str).unwrap_or("");
+            Ok(context_json(&context_of(up, down)))
+        }
+        "snippets.menu" => {
+            let key = r.get("key").and_then(Value::as_str).unwrap_or("");
+            let items = match key {
+                "command" => command_menu(),
+                "set" => setting_menu(),
+                "rich" => rich_menu(),
+                "unrich" => unrich_menu(),
+                "dot" => dot_menu(),
+                "color" => color_menu(),
+                "fontsize" => return Ok(json!(fontsize_values())),
+                other => {
+                    let v = value_menu_items(other);
+                    if v.is_empty() {
+                        return Err(format!("未知联想菜单: {other}"));
+                    }
+                    v
+                }
+            };
+            Ok(json!(items))
+        }
+        _ => Err("不支持的内核规则操作".into()),
+    }
+}
+
+#[cfg(test)]
+mod dispatch_tests {
+    use super::*;
+
+    #[test]
+    fn dispatch_context_and_menu_match_expected_shapes() {
+        assert_eq!(
+            dispatch("snippets.context", &json!({ "up": "", "down": "" })).unwrap(),
+            json!({ "type": "command" })
+        );
+        assert_eq!(
+            dispatch("snippets.context", &json!({ "up": "[小白.", "down": "" })).unwrap(),
+            json!({ "type": "subtype", "name": "小白", "dot": false })
+        );
+        assert_eq!(
+            dispatch("snippets.context", &json!({ "up": "[小白", "down": "]:hi" })).unwrap(),
+            json!({ "type": "dot", "comma": true, "dot": true })
+        );
+        assert_eq!(
+            dispatch("snippets.context", &json!({ "up": "nope", "down": "nope" })).unwrap(),
+            Value::Null
+        );
+        let formula = dispatch("snippets.menu", &json!({ "key": "formula" })).unwrap();
+        assert_eq!(formula.as_array().unwrap().len(), 7);
+        assert_eq!(formula[0]["template"], "linear");
+        let fs = dispatch("snippets.menu", &json!({ "key": "fontsize" })).unwrap();
+        assert_eq!(fs.as_array().unwrap().len(), 10);
+        assert!(dispatch("snippets.menu", &json!({ "key": "nope" })).is_err());
+    }
+}

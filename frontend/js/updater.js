@@ -5,7 +5,7 @@
 (() => {
   'use strict';
   const MW = (window.MW = window.MW || {});
-  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const esc = MW.Shared.esc;
 
   const isTauri = () => !!(window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke)
     || !!window.__TAURI_INVOKE__;
@@ -31,10 +31,7 @@
 
   function close() { if (root) { root.replaceChildren(); } }
 
-  function fmtSize(n) {
-    if (!n || n <= 0) return '';
-    return n >= 1024 * 1024 ? (n / 1024 / 1024).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
-  }
+  const fmtSize = MW.Shared.fmtSize;
 
   /** 弹非模态小浮窗：发现新版本，用户可下载或稍后。 */
   function show(info) {

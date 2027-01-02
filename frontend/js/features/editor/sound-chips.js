@@ -17,9 +17,7 @@
   const AUDIO_EXT = /\.(?:wav|mp3|ogg|opus|flac|aac|m4a|m4b|wma|aiff|aif)$/i;
   const MAX_CHIPS = 3;
 
-  function escHtml(v) {
-    return String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  }
+  const escHtml = MW.Shared.esc;
 
   /** 时长短写：10 秒内保留一位小数，之后取整，超过一分钟用 分:秒 */
   function formatSeconds(sec) {

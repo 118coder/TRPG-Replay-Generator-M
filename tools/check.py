@@ -222,6 +222,7 @@ def main():
     run_step("皮肤登记表检查", [sys.executable, "-B", str(TOOLS_SKIN / "skin_registry.py"), "--check"], env=env)
     run_step("CSS 契约与皮肤钩子严格检查", [sys.executable, "-B", str(TOOLS_SKIN / "skin_lint.py"), "--strict", "--warn-as-error"], env=env)
     run_step("语义契约门禁（内核真值↔前端消费点）", [sys.executable, "-B", str(ROOT / "tools" / "contract_review.py")], env=env)
+    run_step("HTML 脚本加载顺序检查 (check_html_order.py)", [sys.executable, "-B", str(ROOT / "tools" / "check_html_order.py")], env=env)
     run_step("规则哈希清单守护 (check_revision_sources.py)", [sys.executable, "-B", str(ROOT / "tools" / "check_revision_sources.py")], env=env)
     run_step("发布目录定位回归 (test_release_paths.py)", [sys.executable, "-B", str(ROOT / "tools" / "test_release_paths.py")], env=env)
     run_step("演出模板兼容回归", ["node", str(ROOT / "tools" / "test_scene_roundtrip.mjs")], env=env)

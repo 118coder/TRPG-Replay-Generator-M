@@ -124,7 +124,7 @@ def test_blink_soft(page):
       return {params:c&&c.params, frames:c&&c.frames};
     }""")
     assert data['params']['mode'] == 'eye' and 'soft' in data['params'], data
-    src = (ROOT / 'frontend' / 'js' / 'stage.js').read_text(encoding='utf-8')
+    src = (ROOT / 'frontend' / 'js' / 'stage.js').read_text(encoding='utf-8') + '\n' + (ROOT / 'frontend' / 'js' / 'features' / 'stage' / 'stage-curtain.js').read_text(encoding='utf-8')
     assert "bezierCurveTo" in src and "g.filter = `blur(" in src and "drawLid(true" in src, '缺少柔边眼睑绘制'
     # 舞台实际画一下：不抛异常
     ok = ev("""()=>{try{const c=document.createElement('canvas');c.width=480;c.height=270;MW.Stage.proof(c,MW.S.doc,MW.S.tl,12);return true;}catch(e){return String(e);}}""")

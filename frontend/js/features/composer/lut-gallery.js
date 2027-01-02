@@ -18,13 +18,11 @@
   let activeQuery = '';
 
   function readFavs() {
-    try {
-      const raw = JSON.parse(localStorage.getItem(FAV_KEY) || '[]');
-      return new Set(Array.isArray(raw) ? raw.filter((v) => typeof v === 'string') : []);
-    } catch (_) { return new Set(); }
+    const raw = MW.Shared.readJSON(FAV_KEY, []);
+    return new Set(Array.isArray(raw) ? raw.filter((v) => typeof v === 'string') : []);
   }
   function saveFavs(set) {
-    try { localStorage.setItem(FAV_KEY, JSON.stringify(Array.from(set))); } catch (_) {}
+    MW.Shared.writeJSON(FAV_KEY, Array.from(set));
   }
 
   const CATEGORIES = [

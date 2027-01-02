@@ -390,10 +390,11 @@
     return ()=>{stopPreview();};
   }
   function ttsKeys(){
-    try{return JSON.parse(localStorage.getItem('mw.ttsKeys')||'{}')||{};}catch{return {};}
+    const v=MW.Shared.readJSON('mw.ttsKeys',{});
+    return v&&typeof v==='object'?v:{};
   }
   function saveTtsKeys(obj){
-    try{localStorage.setItem('mw.ttsKeys',JSON.stringify(obj||{}));}catch{}
+    MW.Shared.writeJSON('mw.ttsKeys',obj||{});
   }
   let previewAudio=null,previewUrl='';
   function stopPreview(){

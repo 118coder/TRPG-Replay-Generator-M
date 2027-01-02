@@ -126,7 +126,7 @@
     return { name, text: `${name} = ${type}(${pairs.map(([k, v]) => `${k}=${codec.ser(v)}`).join(',')})` };
   }
 
-  const norm = (s) => String(s || '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+  const norm = (s) => MW.Shared.normPath(s, true).replace(/\/+$/, '');
   const under = (p, dir) => { const d = norm(dir); return !!d && (p === d || p.startsWith(d + '/')); };
   /**
    * 这个素材文件是不是「工程自己管得到的」：工程目录里的（`@/…` 或绝对路径落在工程目录内）
@@ -158,7 +158,7 @@
     const text = String(mediaText == null ? '' : mediaText);
     const codec = MW.MediaCodec;
     if (!codec || !oldPath || !newPath || oldPath === newPath || !text) return { text, changed: 0 };
-    const norm = (s) => String(s == null ? '' : s).trim().replace(/\\/g, '/').toLowerCase();
+    const norm = (s) => MW.Shared.normPath(s, true);
     const target = norm(oldPath);
     const pathKeys = new Set(['filepath', 'fontfile', 'eyepath', 'mouthpath', 'fg_path', 'bg_path', 'sub_icon']);
     const lines = text.split('\n');
