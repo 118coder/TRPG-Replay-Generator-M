@@ -1,0 +1,66 @@
+name: Native UI (Rust egui 原生界面)
+on:
+  workflow_dispatch:
+  push:
+    branches: ['codex/**']
+    paths:
+      - 'native-ui/**'
+      - '.github/workflows/native-ui.yml'
+permissions:
+  contents: read
+concurrency:
+  group: native-ui-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  CARGO_INCREMENTAL: '0'
+  PYTHONUTF8: '1'
+  PYTHONDONTWRITEBYTECODE: '1'
+  CARGO_PROFILE_DEV_DEBUG: '0'
+  CARGO_PROFILE_TEST_DEBUG: '0'
+defaults:
+  run:
+    shell: pwsh
+jobs:
+  native-ui:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: 确认 Rust 工具链
+        run: |
+          rustup show
+          cargo --version
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: |
+            ~/.cargo/registry
+            native-ui/target
+          key: native-ui-${{ runner.os }}-${{ hashFiles('native-ui/Cargo.lock') }}-${{ hashFiles('native-ui/crates/**/*.rs') }}
+          restore-keys: native-ui-${{ runner.os }}-${{ hashFiles('native-ui/Cargo.lock') }}-
+      - name: 静态单源校验（sync_from_web --check）
+        run: python -B native-ui/tools/sync_from_web.py --check
+      - name: 运行原生 UI 全部测试
+        working-directory: native-ui
+        run: cargo test --workspace --locked
+      - name: 构建 release 原生 UI
+        working-directory: native-ui
+        run: cargo build --release -p mw-native-app --locked
+      - name: 整理产物
+        run: |
+          New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item native-ui/target/release/moworkshop-native.exe out/
+          $dll = Get-ChildItem -Path native-ui/target/release -Recurse -Filter WebView2Loader.dll -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $dll) {
+            $dll = Get-ChildItem -Path "$env:USERPROFILE\.cargo\registry\src" -Recurse -Filter WebView2Loader.dll -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match 'x64' } | Select-Object -First 1
+          }
+          if ($dll) { Copy-Item $dll.FullName out/WebView2Loader.dll } else { Write-Error 'WebView2Loader.dll not found' }
+          Copy-Item native-ui/dist/moworkshop-server.exe out/ -ErrorAction SilentlyContinue
+          Get-ChildItem out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: MoWorkshop-Native-UI-${{ github.sha }}
+          path: out/*
+          retention-days: 10
+          if-no-files-found: error

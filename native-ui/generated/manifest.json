@@ -1,0 +1,79 @@
+{
+  "asset_counts": {
+    "changelog_entries": 125,
+    "changelog_versions": 22,
+    "cmd_common": 6,
+    "cmd_method_word": 31,
+    "cmd_music": 1,
+    "cmd_setting": 35,
+    "cmd_tag_name": 27,
+    "effect_catalog": 198,
+    "files_generated": 10,
+    "icons": 113,
+    "shortcuts": 101,
+    "synthetic_effects": 9,
+    "tokens": 999
+  },
+  "consumer_integration": "#[path = \"gen_assets/mod.rs\"] pub mod gen_assets;",
+  "frontend_dir": "E:\\网页小工具\\摸工坊-wt\\frontend",
+  "generated_at": "2027-01-02T21:03:53+00:00",
+  "generated_files": [
+    "changelog.rs",
+    "cmd_zh.rs",
+    "effect_catalog.rs",
+    "icons.rs",
+    "mod.rs",
+    "mw-ui-echo/src/changelog_data.rs",
+    "sample_compile.rs",
+    "sample_doc.rs",
+    "shortcuts.rs",
+    "tokens.rs"
+  ],
+  "icons_data_diff": {
+    "content_changed": [],
+    "diff_count": 0,
+    "existing_count": 113,
+    "extra_in_existing": [],
+    "missing_in_existing": [],
+    "web_count": 113
+  },
+  "live_fetch": {
+    "effect_origin": "cache:existing effect_catalog.rs（离线复用上次生成结果）",
+    "online": false
+  },
+  "output_dir": "E:\\网页小工具\\摸工坊\\native-ui\\crates\\mw-ui-core\\src\\gen_assets",
+  "schema": 1,
+  "shortcuts_sources": {
+    "builtin": 13,
+    "core_shortcut_rs": 30,
+    "dialogs_help": 28,
+    "main_js": 31,
+    "merged_total": 101
+  },
+  "snapshots": {
+    "compile_present": true,
+    "live_fetched": false,
+    "sample_present": true,
+    "snapshots": {
+      "sample_compile.json": "7431c964f6414b7b7c063adcb5cf1bbdc70bc2e0da1a41e423f8584ee26c9c55",
+      "sample_doc.json": "d0987b44ca4e5566f670a6ab82b523ef8080c06cca7f67527764e079b15b120f"
+    }
+  },
+  "source_sha256": {
+    "crates/kernel/src/lib.rs": "85d9bc4f6bbb81cbc8d4f5b15314848c2e34a0fbedba6863c189f1d68a25ab01",
+    "frontend/guide/zh-CN/changelog.json": "6e7bddf4aad4525d74ba2385a3ba22d55cb1bcd3b6ba21ebe062cd45b2bedffe",
+    "frontend/index.html": "94eef57a1ca92cc10bad9fce1a13a3019ae033d5031e123785a199d0b157ed3a",
+    "frontend/js/command-zh.js": "874d9994c040d7ea03a7bed380fa14e7b42c62eb3bca405352cb47accbf86f97",
+    "frontend/js/dialogs.js": "22c255843cb98b48832a916b8bd37fb3ebd4e38685f31cdc9fb05a5e3100a504",
+    "frontend/js/domain/show-syntax.js": "14d8a4b8c8a4e70df3b4da21c77b6ebc60da9505dba456751eac50cb5a7e2d99",
+    "frontend/js/features/dialogs/context-cmdk.js": "3cd957c1da6a4122741c0c30c1461e04a7e30896b611a7495b9ba8b19b6be020",
+    "frontend/js/main.js": "d2ecee64d3043fe23a2f1809b498d2792555dca94c75956dbd57ecb5c3d5a96a",
+    "frontend/skins/echo/tokens.css": "d0d81cd38fd85d8cfc7af433b1c7e5f17c5b4f8a9ad69950a78a9423c5611e6f",
+    "frontend/skins/macos/tokens.css": "aa778dfda9d40658b64fa4509856cbf7d28cc98a46b933f9c000d43077b24fac",
+    "frontend/skins/studio/tokens.css": "4e74adcfc88128d6ad45aaaa31744331669cb43be5fd0ae69d4c92e695cc061d",
+    "native-ui/crates/mw-ui-core/src/shortcut.rs": "c21eb9539c34bbbb350a9f99662ddc5bc6d09407be341e6809fa89e308581751",
+    "native-ui/crates/mw-ui-core/src/show_catalog.json": "34f2d2a7775d82a93b0ecfeb62b66e86b7485483c7f84301abf0d797d33cfd36",
+    "native-ui/tools/sync_from_web.py": "4a8cf7ab87f85c5104b153f8a45172582de0b1f0fd8945c46c4790654d11c657"
+  },
+  "sync_bridge_integration": "#[path = \"sync_bridge.rs\"] pub mod sync_bridge;"
+}

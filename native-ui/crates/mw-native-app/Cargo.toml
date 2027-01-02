@@ -1,0 +1,25 @@
+[package]
+name = "mw-native-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "moworkshop-native"
+path = "src/main.rs"
+
+[dependencies]
+serde_json = { workspace = true }
+eframe = { workspace = true }
+egui = { workspace = true }
+mw-ui-core = { path = "../mw-ui-core" }
+mw-ui-echo = { path = "../mw-ui-echo" }
+mw-ui-egui = { path = "../mw-ui-egui" }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+# 内嵌 WebView2 像素级舞台：只使用 wry 的纯 WebView2 封装（不带 tao 事件循环），挂载到 eframe 现有 HWND 子窗口
+wry = { path = "../../vendor/wry", default-features = false }
+raw-window-handle = "0.6"
+
+http = "1.1"
+ureq = { version = "2.10", default-features = false, features = ["json"] }
