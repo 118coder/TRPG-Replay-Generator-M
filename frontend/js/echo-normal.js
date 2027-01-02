@@ -2950,6 +2950,18 @@
     if (m) m.remove();
   }
 
+  // 跨模块只经公开入口访问普通模式编辑器与会话（不直接读写内部字段）。
+  MW.echoNormalEditor = () => MW._normEditor;
+  MW.closeEchoNormal = () => {
+    const ed = MW._normEditor;
+    MW._normEditor = null;
+    clearTimeout(MW._normRenderTimer);
+    MW._normRenderTimer = null;
+    try { ed?.destroy(); } catch (e) { /* 忽略销毁期异常 */ }
+    const host = document.getElementById('echoNormal');
+    if (host) host.replaceChildren();
+  };
+
   window.MWEcho = {
     reload: () => load(),
     locateMedia: () => openRelocateDialog(),

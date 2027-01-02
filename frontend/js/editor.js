@@ -33,7 +33,9 @@
       drawPage(jump);
     }).observe($('#scriptList'));
     $('#scriptList').addEventListener('scroll',()=>{
-      if($('#scriptList').scrollTop > 0) pendingReveal = 0;
+      // 程序自己设置的滚动位置不清掉待落位目标；只有用户滚动才放弃本次定位。
+      const top=$('#scriptList').scrollTop;
+      if(top > 0 && Math.abs(top - lastAutoScroll) > 1) pendingReveal = 0;
       if(!scrollRAF)scrollRAF=requestAnimationFrame(()=>{scrollRAF=0;drawPage();});
     },{passive:true});
     $('#scriptList').addEventListener('click', onListClick);
@@ -362,7 +364,7 @@
 
   /* ---------------- 段落视图 ---------------- */
   // 提词板上只挂可视行附近的卡片。保留完整行号和筛选结果，快速滚动、跨模式跳行都能定位原文。
-  let page, scrollRAF=0, pendingReveal=0;
+  let page, scrollRAF=0, pendingReveal=0, lastAutoScroll=-1;
   // 未上屏的卡片按种类估算，已经浏览的用真实高度。二分找行，不能用同一行高去除滚动量。
   function offsets(rows) {
     const sums = new Float64Array(rows.length + 1);
@@ -524,7 +526,7 @@
       // 保持视口顶部原本看到的那一行和行内偏移不变；不主动吸到底部。
       target=Math.max(0,page.sums[current]+(top-sums[current]));
     }
-    if (Math.abs(list.scrollTop-target)>0.5) list.scrollTop=target;
+    if (Math.abs(list.scrollTop-target)>0.5) { lastAutoScroll=target; list.scrollTop=target; }
     markSelected();
     progressLine = 0; progressBar = null;
     paintProgress();
@@ -1165,6 +1167,7 @@
     if (!line || !page || editing || !followEnabled() || !MW.S.playing || MW.S.mode !== 'pro' || MW.S.ui.dock !== 'script') return;
     if (!page.rows.some(r => r.line === line)) return;
     followLineNo = line;
+    pendingReveal = line;
     drawPage(line);
     const list = $('#scriptList');
     if (!list || !list.clientHeight) { paintFollow(); return; }
@@ -1186,7 +1189,7 @@
     if (mode === 'normal') {
       try { if (window.MWEcho && typeof window.MWEcho.openScript === 'function') await window.MWEcho.openScript(); } catch (e) {}
       MW.selectLine(target, { seek: true });
-      const ed = MW._normEditor;
+      const ed = MW.echoNormalEditor ? MW.echoNormalEditor() : null;
       if (ed && typeof ed.revealLine === 'function') { try { ed.revealLine(target); } catch (e) {} }
       else if (ed && typeof ed.setLine === 'function') { try { ed.setLine(target); ed.input?.focus?.({ preventScroll: true }); } catch (e) {} }
       return true;
@@ -1245,12 +1248,15 @@
     refresh() { if (locateMark) { paintCode(); revealCode(locateMark); } } };
 
   function revealLine(line){
+    // 记录最近一次显式定位目标：列表尺寸随后变化（切模式/拖坞/字体回流）时 ResizeObserver 仍落回这一行。
+    if (line) pendingReveal = line;
     drawPage(line);
     const list=$('#scriptList'),row=list.querySelector(`.srow[data-line="${line}"]`);
     if(!row||!list.clientHeight)return;
     const r=row.getBoundingClientRect(),v=list.getBoundingClientRect();
     if(r.top<v.top)list.scrollTop+=r.top-v.top;
     else if(r.bottom>v.bottom)list.scrollTop+=Math.min(r.top-v.top,r.bottom-v.bottom);
+    lastAutoScroll=list.scrollTop;
   }
   MW.Editor = {
     init, render, setMode,

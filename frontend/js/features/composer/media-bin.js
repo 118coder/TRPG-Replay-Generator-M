@@ -25,7 +25,7 @@
   ];
 
   function createMediaBin(ctx = {}) {
-    const esc = ctx.esc || ((s) => String(s == null ? '' : s));
+    const esc = ctx.esc || MW.esc || MW.Shared.esc;
     const icon = ctx.icon || (() => '');
     const closed = ctx.closedSet || new Set();
     const sourcesFn = typeof ctx.sources === 'function' ? ctx.sources : () => [];

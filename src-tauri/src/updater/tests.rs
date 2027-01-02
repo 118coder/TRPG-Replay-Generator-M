@@ -11,7 +11,8 @@ impl Drop for Fixture {
 
 impl Fixture {
     fn new() -> Self {
-        let path = std::env::temp_dir().join(format!(
+        // 4 个测试并行起夹具：Windows 时钟精度有限，纯时间戳目录名可能撞车，撞了就换一个再建。
+        let mut path = std::env::temp_dir().join(format!(
             "mw 补丁 [演示] '{}-{}",
             std::process::id(),
             SystemTime::now()
@@ -19,7 +20,22 @@ impl Fixture {
                 .unwrap()
                 .as_nanos()
         ));
-        fs::create_dir(&path).unwrap();
+        for _ in 0..100 {
+            match fs::create_dir(&path) {
+                Ok(()) => break,
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                    path.set_file_name(format!(
+                        "mw 补丁 [演示] '{}-{}",
+                        std::process::id(),
+                        SystemTime::now()
+                            .duration_since(UNIX_EPOCH)
+                            .unwrap()
+                            .as_nanos()
+                    ));
+                }
+                Err(e) => panic!("{e}"),
+            }
+        }
         let fixture = Self(path);
         let tools = std::env::var_os("MW_UPDATE_TEST_TOOLS")
             .map(PathBuf::from)

@@ -14,7 +14,7 @@
   const HOME_LABEL = '演出台首页';
 
   function createCompTabs(ctx = {}) {
-    const esc = ctx.esc || ((s) => String(s == null ? '' : s));
+    const esc = ctx.esc || MW.esc || MW.Shared.esc;
     const icon = ctx.icon || (() => '');
     const tabs = [];
     const heads = new Map();

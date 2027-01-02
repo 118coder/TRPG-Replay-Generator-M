@@ -40,7 +40,7 @@
   }
 
   function createAeToolstrip(ctx = {}) {
-    const esc = ctx.esc || ((v) => String(v == null ? '' : v));
+    const esc = ctx.esc || MW.esc || MW.Shared.esc;
     let activeTool = 'select';
     const ov = { safe: true, grid: false, path: true };
 
