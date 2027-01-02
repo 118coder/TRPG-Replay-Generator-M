@@ -335,14 +335,14 @@
           if(!groups.has(color))groups.set(color,[]);
           groups.get(color).push(it);
         }
-        const labels={Lavender:'薰衣草紫',Violet:'紫罗兰',Rose:'玫瑰红',Mango:'芒果黄',Caribbean:'海蓝',Tan:'棕黄',Forest:'森林绿',Orange:'橙色',Yellow:'黄色',Green:'绿色',Blue:'蓝色',Purple:'紫色',Magenta:'品红',Red:'红色'};
+        const labelOf = (k) => MW.EchoLabels?.resolve?.(k)?.zh || k;
         const base=[...other];
-        for(const [k,list] of groups)base.push({label:(Object.hasOwn(labels,k)?labels[k]:k)+' · '+list.length+' 项 ›',group:list});
+        for(const [k,list] of groups)base.push({label:labelOf(k)+' · '+list.length+' 项 ›',group:list});
         if(mode==='label'){
           items=items.map(it=>{
             if(!colors.has(it.label)||it.act||it.force)return it;
             const k=colors.get(it.label);
-            return {...it,label:it.label+' · '+(Object.hasOwn(labels,k)?labels[k]:k)};
+            return {...it,label:it.label+' · '+labelOf(k)};
           });
         }else items=base;
       }
@@ -809,7 +809,9 @@
         const moved={...st,start:offset(st.start),end:offset(st.end)};
         moved.top+=(map.get(first)-first)*(parseFloat(getComputedStyle(input).lineHeight)||20);
         const back=new Map([...map].map(([old,next])=>[next,old]));
-        replaceRange(0,input.value.length,view,moved,true,{forward:n=>map.get(n),back:n=>back.get(n)});
+        const forward=Array.from({length:input.value.split('\n').length},(_,i)=>map.get(i+1)||0);
+        const backward=Array.from({length:rows.length},(_,i)=>back.get(i+1)||0);
+        replaceRange(0,input.value.length,view,moved,true,{forward,back:backward});
       });
     }
     rail.addEventListener('click',e=>{

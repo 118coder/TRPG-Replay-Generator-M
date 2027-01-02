@@ -10,28 +10,26 @@
  * 繁中、日语、韩语按词表映射，显示后可以原样回译；旧的简写 每= / 首= 继续兼容读取。 */
 (function (MW) {
   'use strict';
-  const WORDS = {
-    global:      { 'zh-CN': '全局',   'zh-TW': '全域',       ja: 'グローバル',       ko: '전역',         en: 'global' },
-    soundmagic:  { 'zh-CN': '音效魔术', 'zh-TW': '音效魔術',   ja: 'サウンドマジック', ko: '사운드매직',   en: 'soundmagic' },
-    beat:        { 'zh-CN': '节奏音', 'zh-TW': '節奏音',     ja: 'リズム音',         ko: '리듬음',       en: 'beat' },
-    soundpreset: { 'zh-CN': '音效预设', 'zh-TW': '音效預設',   ja: 'サウンドプリセット', ko: '사운드프리셋', en: 'soundpreset' },
-    off:         { 'zh-CN': '关闭',   'zh-TW': '關閉',       ja: 'オフ',             ko: '끄기',         en: 'off' },
-    original:    { 'zh-CN': '原声',   'zh-TW': '原聲',       ja: '原音',             ko: '원음',         en: 'original' },
-    mix:         { 'zh-CN': '强度',   'zh-TW': '強度',       ja: '強度',             ko: '강도',         en: 'mix' },
-    pitch:       { 'zh-CN': '音高',   'zh-TW': '音高',       ja: 'ピッチ',           ko: '음높이',       en: 'pitch' },
-    echo:        { 'zh-CN': '回声',   'zh-TW': '回聲',       ja: 'エコー',           ko: '에코',         en: 'echo' },
-    count:       { 'zh-CN': '句数',   'zh-TW': '句數',       ja: '文数',             ko: '문장수',       en: 'count' },
-    every:       { 'zh-CN': '每几轮播放一次节奏音', 'zh-TW': '每幾輪播放一次節奏音', ja: '何回ごとにリズム音を再生', ko: '몇주기마다리듬음재생', en: 'every' },
-    first:       { 'zh-CN': '从第几句开始', 'zh-TW': '從第幾句開始', ja: '何句目から', ko: '몇번째문장부터', en: 'first' },
-    gap:         { 'zh-CN': '间距',   'zh-TW': '間距',       ja: '音間隔',           ko: '간격',         en: 'gap' },
-    tone:        { 'zh-CN': '音高',   'zh-TW': '音高',       ja: 'ピッチ',           ko: '음높이',       en: 'tone' },
-    volume:      { 'zh-CN': '音量',   'zh-TW': '音量',       ja: '音量',             ko: '음량',         en: 'volume' },
-    mode:        { 'zh-CN': '模式',   'zh-TW': '模式',       ja: 'モード',           ko: '모드',         en: 'mode' },
-    replace:     { 'zh-CN': '替换',   'zh-TW': '替換',       ja: '置換',             ko: '교체',         en: 'replace' },
-    overlay:     { 'zh-CN': '叠加',   'zh-TW': '疊加',       ja: '重ね',             ko: '겹치기',       en: 'overlay' },
-    keep:        { 'zh-CN': '空白',   'zh-TW': '空白',       ja: '空白',             ko: '공백',         en: 'keep' },
-    random_typing: { 'zh-CN': '随机打字音', 'zh-TW': '隨機打字音', ja: 'ランダムタイプ音', ko: '랜덤타자음', en: 'random' }
+  // 四语词表真值在 command-languages.js 的 LEX（简中 → 繁/日/韩），这里只登记「规范键 → 简中词」和英文原生写法。
+  // `pitch` 与 `tone` 都写作「音高」，由调用方给的候选键（SM_KEYS / BEAT_KEYS）按语境区分，不再各维护一张表。
+  const WORD_KEYS = {
+    global: ['全局', 'global'], soundmagic: ['音效魔术', 'soundmagic'], beat: ['节奏音', 'beat'], soundpreset: ['音效预设', 'soundpreset'],
+    off: ['关闭', 'off'], original: ['原声', 'original'], mix: ['强度', 'mix'], pitch: ['音高', 'pitch'], echo: ['回声', 'echo'], count: ['句数', 'count'],
+    every: ['每几轮播放一次节奏音', 'every'], first: ['从第几句开始', 'first'], gap: ['间距', 'gap'], tone: ['音高', 'tone'], volume: ['音量', 'volume'],
+    mode: ['模式', 'mode'], replace: ['替换', 'replace'], overlay: ['叠加', 'overlay'], keep: ['空白', 'keep'], random_typing: ['随机打字音', 'random']
   };
+  // 惰性构建：本文件可能先于 command-languages.js 加载（Node 领域测试），首次用到时再查 LEX。
+  let WORDS = null;
+  function words() {
+    if (WORDS) return WORDS;
+    const lex = (MW.CommandLanguages && MW.CommandLanguages.LEX) || {};
+    WORDS = {};
+    for (const [canon, [zh, en]] of Object.entries(WORD_KEYS)) {
+      const row = lex[zh] || [zh, zh, zh]; // 词表缺项时回退简中，保证往返不丢
+      WORDS[canon] = { 'zh-CN': zh, 'zh-TW': row[0], ja: row[1], ko: row[2], en };
+    }
+    return WORDS;
+  }
   // 内置音效魔术预设、节奏音与组合预设：中文简中是工程内部真值，其余语言作为显示/输入别名。
   // 用户自定义预设名与音效库素材名不在表内，保持原样。
   const BUILTIN_PRESETS = {
@@ -100,13 +98,13 @@
     if (s === 'ko' || s === 'kr' || s === 'korean') return 'ko';
     return 'zh-CN';
   }
-  function word(canon, lang) { return WORDS[canon][normLang(lang)]; }
+  function word(canon, lang) { return words()[canon][normLang(lang)]; }
   function matchWord(token, candidates) {
     const raw = String(token == null ? '' : token).trim();
     if (!raw) return null;
     const low = raw.toLowerCase();
     for (const canon of candidates) {
-      const row = WORDS[canon];
+      const row = words()[canon];
       for (const l of LANGS) {
         const w = row[l];
         if (l === 'en' ? low === w : raw === w) return canon;
@@ -521,9 +519,11 @@
   function mightHaveSound(text) { return CANDIDATE.test(String(text == null ? '' : text)); }
 
   MW.SoundSyntax = {
-    WORDS, LANGS, SM_KEYS, BEAT_KEYS, KEY_ALIASES, BUILTIN_PRESETS, BUILTIN_BEATS, BUILTIN_COMBOS,
+    LANGS, SM_KEYS, BEAT_KEYS, KEY_ALIASES, BUILTIN_PRESETS, BUILTIN_BEATS, BUILTIN_COMBOS, WORD_KEYS,
     normLang, word, matchWord, tokenize, splitEq,
     translateDirectiveLine, translateInlineTags, translateLine, translateRaw,
     translateStandaloneTag, toChineseLine, toChineseScript, mightHaveSound
   };
+  // 兼容旧调用方：WORDS 仍可读，但内容惰性取自 LEX。
+  Object.defineProperty(MW.SoundSyntax, 'WORDS', { enumerable: true, get: words });
 })(window.MW);

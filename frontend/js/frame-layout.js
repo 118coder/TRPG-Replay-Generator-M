@@ -1,9 +1,9 @@
 /* 原稿保留原图锚点；只有实际可见区域相撞时才对当前帧做分区。 */
 (() => {
+  'use strict';
   const masks = new WeakMap(), edgeMasks = new WeakSet(), W=1920,H=1080;
   const clamp=(v,lo,hi)=>Math.min(hi,Math.max(lo,v));
   // 工程像素与实际显示内容矩形间的唯一换算。不修改媒体或关键帧。
-  const finite=(n,fallback=0)=>Number.isFinite(Number(n))?Number(n):fallback;
   const rules=(op,args)=>window.MW.Rules.call(op,args);
   const fit=(width,height,w=W,h=H,zoom=1)=>rules('fit',{width,height,w,h,zoom});
   const fromClient=(rect,x,y,w=W,h=H)=>rules('fromClient',{rect:{left:rect.left,top:rect.top,width:rect.width,height:rect.height},x,y,w,h});

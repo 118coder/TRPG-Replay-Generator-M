@@ -80,7 +80,6 @@
     const label=document.getElementById('tlSourceLabel');if(label)label.textContent=source==='timeline'?'自由编排':'剧本时间轴';
     const fb=document.getElementById('tlFreedomBanner');if(fb)fb.hidden=!(MW.S.mode==='pro'&&source==='timeline');
   }
-  function pushUndoSafe(label){try{MW.pushUndo?.(label);}catch(_){}}
   MW.EditWorkspace={ensure,restorePosition(doc){const s=state(doc),row=s?.sources[s.active];if(!row)return;
     MW.S.time=Math.max(0,Number(row.time)||0);MW.S.selection.line=Math.min(doc.rgl.split('\n').length,Math.max(0,Math.trunc(row.line)||0));},
     get battleLibrary(){return state()?.battleLibrary;},
@@ -115,10 +114,10 @@
 确定合并回剧本并退出自由编排吗？`,'合并自由编排到剧本');
         if(!ok)return false;
       }
-      const scriptBackup=clone(s.sources.script);
-      pushUndoSafe('合并自由编排到剧本');
       // 写回 doc.rgl 与 doc.overrides，并把剧本来源同步为合并结果
-      MW.mutateScript(arr=>{arr.splice(0,arr.length,...merged.rgl.split(String.fromCharCode(10)));return arr;},'合并自由编排到剧本',{forceMove:true,relocate:n=>n});
+      // 整段按位替换：旧行 i 对应新行 i，覆盖层行号保持不变（mutateScript 会自动记一条撤销）。
+      const mergedLines=merged.rgl.split(String.fromCharCode(10));let count=0;
+      MW.mutateScript(arr=>{count=arr.length;arr.splice(0,arr.length,...mergedLines);return arr;},'合并自由编排到剧本',{forceMove:true,edits:()=>[count?{op:'replace',from:0,to:count-1,lines:mergedLines}:{op:'insert',at:0,lines:mergedLines}]});
       s.sources.script={...merged};s.sources.timeline=null;s.active='script';
       s.history.script={undo:S.undo,redo:S.redo,refs:MW.takeLineRefs(owner)};
       S.ui.dirty=true;

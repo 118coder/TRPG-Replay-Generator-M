@@ -42,7 +42,7 @@
     /** 官方“新建空白项目”（GUI_NewProject）：名称/画布/帧率/图层，建空工程并立即保存 */
     function openNewProject(purpose) {
       if(!purpose)return MW.Atelier.start();
-      const zorder = ['BG2', 'BG1', 'Am3', 'Am2', 'Am1', 'AmS', 'Bb', 'BbS'];
+      const zorder = MW.EchoOrder.DEFAULT_ZORDER;
       open({
         title: '新建空白工程', eyebrow: 'New Project', size: '',
         sub: '名称、画布、帧率、图层；可选起始模板（与回声工坊一致：内建 + 创意工坊合并为一个下拉列表）。',

@@ -34,17 +34,15 @@
       return t.startsWith('<at>:') ? { idx: prev, body: t.slice(5) } : null;
     }
     function miniAtTokens(body) {
-      const S = MW.ShowSyntax;
-      return S ? S.splitTop(body || '', ',，').map((t) => t.trim()).filter(Boolean) : String(body || '').split(',').map((t) => t.trim()).filter(Boolean);
+      return MW.ShowSyntax.splitTop(body || '').map((t) => t.trim()).filter(Boolean);
     }
     function miniAtSetTime(tokens, offset, dur) {
       const S = MW.ShowSyntax, out = [];
       let hit = false;
       for (const tok of tokens) {
-        const eq = S?.splitEq(tok);
+        const eq = S.splitEq(tok);
         const key = eq ? eq[0].trim() : '';
-        if (key === 'time' || key === '时间') { out.push(`time=(${offset},${offset + dur})`); hit = true; }
-        else if (key === 'duration' || key === '时长') { out.push(`time=(${offset},${offset + dur})`); hit = true; }
+        if (S.isTimeKey(key) || key === 'duration' || key === '时长') { out.push(`time=(${offset},${offset + dur})`); hit = true; }
         else if (key === 'hold' || key === '持续帧数') { /* 旧键丢弃，统一 time=(开始,结束) */ }
         else out.push(tok);
       }
@@ -107,15 +105,11 @@
       const span = Math.max(1, maxRel - minRel);
       const pct = (f) => clamp(((f - minRel) / span) * 100, 0, 100);
       const ticks = [0, 1, 2, 3, 4].map((i) => `<span>${esc(fmtTime(Math.max(0, A + minRel + (span * i) / 4), fps))}</span>`).join('');
-      const rows = [];
-      const placed = clips.slice().sort((a, b) => a.rel - b.rel).map((c) => {
-        let r = rows.findIndex((end) => end <= c.rel);
-        if (r < 0) { r = rows.length; rows.push(0); }
-        rows[r] = c.rel + c.dur;
-        c.row = r;
-        return c;
-      });
-      const fxHeight = Math.max(30, rows.length * 30);
+      const packed = clips.length
+        ? MW.Rules.call('cut.pack', { clips: clips.map((c) => ({ start: Math.max(0, Math.round(c.rel - minRel)), frames: Math.max(1, Math.round(c.dur)) })) })
+        : { rows: [], count: 0 };
+      const placed = clips.map((c, idx) => { c.row = packed.rows[idx] || 0; return c; }).sort((a, b) => a.rel - b.rel);
+      const fxHeight = Math.max(30, (packed.count || 0) * 30);
       const clipHTML = (c) => {
         const rr = Math.round(c.rel);
         return `<button type="button" class="pf-mini-clip fx${c.active ? ' active' : ''}" data-pf-mt-kind="${c.kind}" data-pf-mt-idx="${c.idx}" style="left:${pct(c.rel)}%;width:${Math.max(2, (c.dur / span) * 100)}%;top:${c.row * 30}px" title="${esc(c.name)} · 第 ${c.entry.line} 行 · 相对本句 ${rr >= 0 ? '+' : ''}${rr} 帧 · 拖动调整开始时间"><span>${esc(c.name)}</span><small>${rr >= 0 ? '+' : ''}${rr}f</small></button>`;
@@ -156,10 +150,12 @@
       const atIdx = at ? at.idx : entry.line - 1;
       const line = entry.line;
       try {
-        await MW.mutateScript((arr) => {
-          const text = '<at>:' + nextAt.join(',');
-          if (at) arr[atIdx] = text; else arr.splice(atIdx, 0, text);
-        }, '调整演出开始时间', { select: line + delta, relocate: (n) => (delta && n >= line ? n + 1 : n) });
+        let edit;
+      await MW.mutateScript((arr) => {
+        const text = '<at>:' + nextAt.join(',');
+        edit = at ? {op:'replace', from: atIdx, to: atIdx, lines: [text]} : {op:'insert', at: atIdx, lines: [text]};
+        if (at) arr[atIdx] = text; else arr.splice(atIdx, 0, text);
+      }, '调整演出开始时间', { select: line + delta, edits: () => [edit] });
       } catch (e) {
         MW.toast('调整演出时间失败：' + (e && e.message || e), 'warn');
         render();

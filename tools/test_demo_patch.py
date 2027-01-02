@@ -58,6 +58,8 @@ def fixture(work):
     assert hot['revision'] == 1
     with zipfile.ZipFile(second[1]) as z:
         assert z.namelist() == ['frontend/index.html']
+    # 在继续生成 r2 之前把 r1 清单固化成 hot.json：后面 make() 会原地覆盖 dist/update-manifest.json
+    (work / 'hot.json').write_bytes(second[-1].read_bytes())
     assert not dp.build_release(art, dist, '0.2.1', '', hot, 'native-1')
     # 沿用的历史补丁必须改写为补丁仓库地址并丢弃主仓库 api_id（更名前旧地址会被更新器白名单拒绝）
     stale = json.loads(json.dumps(hot))
@@ -70,7 +72,6 @@ def fixture(work):
     assert 'api_id' not in carried
     assert carried['url'] == f'https://github.com/{dp.PATCH_REPO}/releases/download/patch-0.2.1-r0-to-0.2.1-r1/MoWorkshop-patch-x.zip'
     assert r2['revision'] == 2
-    (work / 'hot.json').write_bytes(second[-1].read_bytes())
     (art / dp.EXE).write_bytes(b'updated-exe')
     (art / 'frontend/新增.js').write_bytes(b'new')
     final, third = make('0.2.2', hot)

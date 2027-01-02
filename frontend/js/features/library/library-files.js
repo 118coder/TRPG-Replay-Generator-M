@@ -175,7 +175,7 @@
       const edits = [];
       for (const arg of args) {
         if (!arg.key || !pathKeys.has(arg.key)) continue;
-        const val = codec.parseVal(arg.raw);
+        const val = arg.value;
         let next = null, hit = false;
         if (typeof val === 'string' && norm(val) === target) { next = newPath; hit = true; }
         else if (Array.isArray(val) && val.some((x) => typeof x === 'string' && norm(x) === target)) {

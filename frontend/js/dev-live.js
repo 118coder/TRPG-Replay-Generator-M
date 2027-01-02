@@ -37,7 +37,8 @@
     }
     sessionStorage.setItem(key,minimal);
   }
-  const saved=JSON.parse(sessionStorage.getItem(key)||'null');
+  let saved = null;
+  try { saved = JSON.parse(sessionStorage.getItem(key) || 'null'); } catch { saved = null; }
   if(saved && Date.now()-saved.when<120000){
     MW.DevResume=async r=>{
       // Re-register media permissions after a Rust restart, before compiling the restored document.

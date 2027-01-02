@@ -174,10 +174,12 @@
 
   function run() {
     const out = { lowContrast: [], smallText: [], clipped: [], overflowX: false, stats: {}, probe: undefined };
-    const seen = new Set();
+    const seen = new WeakMap();
     const push = (list, key, item, cap) => {
-      if (seen.has(list + key)) return;
-      seen.add(list + key);
+      let bucket = seen.get(list);
+      if (!bucket) { bucket = new Set(); seen.set(list, bucket); }
+      if (bucket.has(key)) return;
+      bucket.add(key);
       if (list.length < cap) list.push(item);
     };
     let texts = 0, minRatio = 99;
@@ -252,7 +254,19 @@
     document.head.appendChild(freeze);
     setTimeout(run, 80);
   }
-  // 等业务脚本把界面画完
-  if (document.readyState === 'complete') setTimeout(start, 1200);
-  else window.addEventListener('load', () => setTimeout(start, 1200));
+  // 等业务脚本把工程加载完（main.js 写 data-mw-ready）、?shot= 的弹窗/画面开出来（data-mw-shot）再量。
+  // 固定延时在慢机器上会在加载完成前抢跑，量到的是首页/加载中画面（曾导致 macos dark 的 settings-ai 误报）。
+  function waitReady(budget, fn) {
+    const root = document.documentElement;
+    const ready = () => root.dataset.mwReady === '1' && (!q.get('shot') || root.dataset.mwShot === '1');
+    const t0 = Date.now();
+    (function poll() {
+      if (ready() || Date.now() - t0 > budget) { setTimeout(fn, ready() ? 250 : 80); return; }
+      setTimeout(poll, 50);
+    })();
+  }
+  const loaded = document.readyState === 'complete'
+    ? Promise.resolve()
+    : new Promise((res) => window.addEventListener('load', res, { once: true }));
+  loaded.then(() => waitReady(12000, start));
 })();

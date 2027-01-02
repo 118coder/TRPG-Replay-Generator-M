@@ -4,28 +4,20 @@
   const {esc,S}=MW;
   let opening=false;
   function characters(){return [...new Set((S.summary?.characters||[]).map(c=>c.name).filter(n=>n&&n!=='KP'))];}
-  function dialogueLines({names,speakers,lines=[],seats=4,layout='arc',weaken='dim',seconds=.35,host='',mode='turn'}){
-    names=[...new Set(names)].filter(n=>typeof n==='string'&&n.trim());
-    if(!names.length||names.length>10)throw Error('请选择 1–10 位参与角色');
-    const known=new Set(characters());if(names.some(n=>!known.has(n)||/[\[\]\r\n,，]/.test(n)))throw Error('参与角色已变化，请重新选择');
-    const count=Math.max(2,Math.min(10,Math.round(Number(seats)||names.length)));
-    const kind=mode==='host'?'host':count===2?'turn':'turn'+count;
-    const fps=S.tl?.fps||30,dur=Math.max(0,Math.min(120,Math.round((Number(seconds)||0)*fps)));
-    const parameters=[`layout=${['linear','arc','two_row','court'].includes(layout)?layout:'arc'}`,`weaken=${['dim','opacity','blur','exit','none'].includes(weaken)?weaken:'dim'}`,`dur=${dur}`];
-    if(mode==='host'){if(!names.includes(host))throw Error('请选择参与角色中的常驻主角');parameters.push('host='+host);}
-    const order=speakers??names;if(!order.length)throw Error('请至少添加一句发言');
-    if(order.some(n=>!names.includes(n)))throw Error('发言顺序包含未参与的角色');
-    if(order.length>80)throw Error('单次最多插入 80 句，后续可继续添加');
-    const rows=['<interactive:settings>:double',`<interactive:${kind}:settings>:${parameters.join(',')}`];
-    // Silent participants join the first dialogue. Only its first speaker owns the bubble/audio.
-    order.forEach((name,i)=>{
-      const rest=i?[]:names.filter(n=>n!==name);
-      if(mode==='host')rest.sort((a,b)=>Number(b===host)-Number(a===host));
-      const text=String(lines[i]||'').trim()||name+'的台词';
-      if(/[\r\n]/.test(text))throw Error('每句台词请写在一行内');
-      rows.push(`[${[name,...rest.slice(0,mode==='host'?1:count-1)].join(',')}]:${text}`);
+  function dialogueLines({ names, speakers, lines = [], seats = 4, layout = 'arc', weaken = 'dim', seconds = 0.35, host = '', mode = 'turn' }) {
+    return MW.Rules.call('interactive.dialogueLines', {
+      names: Array.isArray(names) ? names : [],
+      known: characters(),
+      ...(speakers !== undefined ? { speakers } : {}),
+      lines: Array.isArray(lines) ? lines : [],
+      seats,
+      layout,
+      weaken,
+      seconds,
+      host,
+      mode,
+      fps: S.tl?.fps || 30,
     });
-    rows.push(`<interactive:${kind}>:off`);return rows;
   }
   async function open(tab='templates',anchorLine=S.selection.line,returnFocus){
     if(opening||!S.doc||S.ui.previewDoc)return;opening=true;

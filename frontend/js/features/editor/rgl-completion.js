@@ -70,13 +70,17 @@
     const CH_HEAD = ['Name', 'Subtype', 'Animation', 'Bubble', 'PitchRate', 'SpeechRate', 'Voice'];
     function doc() { return root.S && root.S.doc; }
     function charsText() { return (doc() && doc().chars) || ''; }
+    function charParsed() {
+      return root.Rules.call('chars.parse', { text: String(charsText()) });
+    }
     function charRows() {
-      const all = String(charsText()).split('\n').map((l) => l.replace(/\r$/, '').split('\t'));
-      if (!all.length) return [];
-      const head = all.shift().map((h) => h.trim());
-      return all.filter((r) => r.length > 1).map((r) => {
+      const p = charParsed();
+      const head = p?.columns || [];
+      if (head.length < 2) return [];
+      return (p?.rows || []).map((r) => {
         const o = {};
-        head.forEach((h, i) => { o[h] = (r[i] == null ? '' : String(r[i])).trim(); });
+        const cells = r.cells || {};
+        head.forEach((h) => { o[String(h).trim()] = (cells[h] == null ? '' : String(cells[h])).trim(); });
         return o;
       });
     }
@@ -91,8 +95,7 @@
       return out;
     }
     function charHeader() {
-      const first = String(charsText()).split('\n')[0] || '';
-      return first.split('\t').map((h) => h.trim()).filter(Boolean);
+      return (charParsed()?.columns || []).map((h) => String(h).trim()).filter(Boolean);
     }
     function customCols() {
       return charHeader().filter((c) => CH_HEAD.indexOf(c) < 0);
@@ -103,14 +106,13 @@
       return hit ? hit[field] : '';
     }
     function mediaDefs() {
-      const out = [];
-      String((doc() && doc().media) || '').split('\n').forEach((raw) => {
-        const line = raw.trim();
-        if (!line || line.charAt(0) === '#') return;
-        const m = line.match(/^([^=]+?)\s*=\s*([A-Za-z_]\w*)\s*\((.*)\)\s*$/);
-        if (m) out.push({ name: m[1].trim(), type: m[2], color:m[3].match(/\blabel_color\s*=\s*['"]([^'"]+)['"]/)?.[1]||'未标色' });
-      });
-      return out;
+      const list = root.MediaCodec ? root.MediaCodec.parseMediaText((doc() && doc().media) || '') : [];
+      return list.map((d) => ({
+        name: d.name,
+        type: d.type,
+        color: typeof d.args?.label_color === 'string' && d.args.label_color ? d.args.label_color : '未标色',
+        pos: Array.isArray(d.args?.pos) ? d.args.pos : null,
+      }));
     }
     function mediaNames(kind) {
       const map = {
@@ -125,11 +127,10 @@
     function posCoords() {
       const set = [];
       mediaDefs().forEach((m) => {
-        const raw = String((doc() && doc().media) || '');
-        const line = raw.split('\n').find((l) => l.trim().indexOf(m.name + ' = ') === 0);
-        if (!line) return;
-        const mm = line.match(/pos\s*=\s*\(([-\d.\s]+),([-\d.\s]+)\)/);
-        if (mm) { const c = `(${Math.round(+mm[1])},${Math.round(+mm[2])})`; if (set.indexOf(c) < 0) set.push(c); }
+        if (m.pos && m.pos.length >= 2 && Number.isFinite(+m.pos[0]) && Number.isFinite(+m.pos[1])) {
+          const c = `(${Math.round(+m.pos[0])},${Math.round(+m.pos[1])})`;
+          if (set.indexOf(c) < 0) set.push(c);
+        }
       });
       return set.sort();
     }
