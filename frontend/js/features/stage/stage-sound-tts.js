@@ -77,11 +77,12 @@
       const sp=d?.speakers?.[0], {text}=MW.dialogueText(d);
       const plain=MW.plain(text).replace(/#(?=【)/g,'，').trim();
       if(!plain)return false;
-      const [head,...rows]=String(MW.S.doc?.chars||'').split(/\r?\n/).map(x=>x.split('\t'));
-      const col=k=>head.indexOf(k), sub=sp?.subtype||'default';
-      const cast=rows.filter(r=>r[col('Name')]===sp?.name);
-      const row=cast.find(r=>r[col('Subtype')]===sub)||cast.find(r=>r[col('Subtype')]==='default')||[];
-      return speak(plain,sp?.name,row[col('SpeechRate')],row[col('PitchRate')],row[col('Voice')],manual);
+      const parsed=MW.Rules.call('chars.parse',{text:String(MW.S.doc?.chars||'')});
+      const cols=(parsed?.columns||[]).map((c)=>String(c).trim()), sub=sp?.subtype||'default';
+      const val=(row,key)=>{const idx=cols.indexOf(key);return idx>=0?(row?.cells?.[idx]??''):'';};
+      const cast=(parsed?.rows||[]).filter((r)=>String(r.name||'').trim()===sp?.name);
+      const row=cast.find((r)=>String(r.subtype||'').trim()===sub)||cast.find((r)=>String(r.subtype||'').trim()==='default')||null;
+      return speak(plain,sp?.name,val(row,'SpeechRate'),val(row,'PitchRate'),val(row,'Voice'),manual);
     }
     function pauseSpeech() {
       if(currentUtter)try{window.speechSynthesis.pause();}catch{cancelSpeak();}

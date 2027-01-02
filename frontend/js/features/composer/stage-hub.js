@@ -11,7 +11,7 @@
 
   function renderHub(host, ctx = {}) {
     if (!host) return;
-    const esc = ctx.esc || ((s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
+    const esc = ctx.esc || MW.esc || MW.Shared.esc;
     const icon = ctx.icon || (() => '');
     const doc = ctx.doc || null;
     const resume = ctx.resume || null;
@@ -78,7 +78,7 @@
   function openNewCompModal(ctx = {}) {
     const D = MW.Dialogs;
     if (!D || !D.open) return;
-    const esc = ctx.esc || ((s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
+    const esc = ctx.esc || MW.esc || MW.Shared.esc;
     const w = Number(MW.S.doc?.config?.width || MW.S.tl?.width || 1920) || 1920;
     const h = Number(MW.S.doc?.config?.height || MW.S.tl?.height || 1080) || 1080;
     const fps = Number(ctx.fps || MW.S.tl?.fps || 30) || 30;

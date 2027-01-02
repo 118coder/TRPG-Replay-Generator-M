@@ -520,7 +520,7 @@
       const raw=before.slice(0,before.indexOf('<compose>'))+value+(before.endsWith('\r')?'\r':'');
       const bound=instance;
       writing=true;
-      const p=MW.mutateScript(rows=>{rows[line-1]=raw;return rows;},`调整演出：${doc.name}`,{select:line,relocate:n=>n});
+      const p=MW.mutateScript(rows=>{rows[line-1]=raw;return rows;},`调整演出：${doc.name}`,{select:line,edits:[{op:'replace',from:line-1,to:line-1,lines:[raw]}]});
       if(MW.getLine(line)!==raw)throw Error('剧本行写入失败，请保存模板后再试');
       Object.assign(bound,{line,raw,baseline:value,warning:''});
       pendingWrite=p;
@@ -1694,7 +1694,7 @@
     const sysSection=show('sys')&&(!q||sysFiltered.length)?`<section class="cm-tpl-sec">${sysSingle?'':`<header class="cr-sec-head"><b>${icon('sliders-horizontal')}系统规则模板</b><small>${sysFiltered.length} 个 · 悬停预览微动画</small></header>`}${sysFiltered.length?groupedSysHTML():'<p class="cm-tpl-note">当前没有可用的系统规则模板。</p>'}</section>`:'';
     const usedSection=show('used')&&((tplTab==='used')||scriptLines.length>0)&&(!q||scriptLines.length)?`<section class="cm-tpl-sec"><header class="cr-sec-head"><b>${icon('book-open-text')}当前剧本已用演出</b><small>${scriptLines.length} 条</small></header>${scriptLines.length?`<div class="cm-tpl-scripts">${scriptLines.map(({s,i})=>`<button type="button" class="cm-tpl-script" data-cm="edit:${i+1}"><span class="cm-tpl-script-no">第 ${i+1} 行</span><b>${esc(nameOf(s)||'未命名演出')}</b><span class="cm-tpl-script-go">编辑${icon('chevron-right')}</span></button>`).join('')}</div>`:`<div class="cm-tpl-empty-card is-slim" role="status"><span class="cm-tpl-empty-ico">${icon('book-open-text')}</span><b>当前剧本还没有插入演出</b><p>在时间轴编排完成后点击右上角「应用到剧本」，这里就会列出每一条已用演出。</p></div>`}</section>`:'';
     const noHits=q&&shownCount===0?`<div class="cm-tpl-empty-card" role="status"><span class="cm-tpl-empty-ico">${icon('search')}</span><b>没有找到「${esc(tplQuery)}」相关模板</b><p>试试更换关键词，或清空搜索查看全部分类。</p><div class="cm-tpl-empty-acts">${btn('tplClearSearch','清空搜索','close','primary')}</div></div>`:'';
-    const headHint=q?`筛选中 · “${esc(tplQuery)}”`:'点卡片先预览与替换容器，不抢占时间轴';
+    const headHint=q?`筛选中 · 「${esc(tplQuery)}」`:'点卡片先预览与替换容器，不抢占时间轴';
     host.innerHTML=`<div class="cm-tpl-page">
       <aside class="cm-tpl-rail" aria-label="模板分类与操作">
         <div class="cm-tpl-search">
@@ -1739,7 +1739,7 @@
   function render(){
     if(!active||!doc||!cat)return;
     mark();
-    mount();root.querySelectorAll("#swGuide").forEach(el=>el.remove());document.body.dataset.cmPage=page;toolbar();
+    mount();root.querySelectorAll('#swGuide').forEach(el=>el.remove());document.body.dataset.cmPage=page;toolbar();
     MW.Atelier.locator();MW.Atelier.drawer();
     if(page==='hub'){renderHubPage();return;}
     if(page==='rack'){rack.refresh();return;}
@@ -1819,8 +1819,8 @@
       stop();
       const d=fresh(false);
       d.name=`${l.name||'新演出'}`;
-      const copy=JSON.parse(JSON.stringify(l));
-      copy.id=E.nextId?E.nextId(d):((d.layers.reduce((m,x)=>Math.max(m,x.id||0),0))+1);
+      const copy=MW.clone(l);
+      copy.id=(d.layers.reduce((m,x)=>Math.max(m,x.id||0),0))+1;
       copy.off=false;copy.target=0;copy.parent=0;
       d.layers.push(copy);
       replace(d);selected=copy.id;page='edit';group='效果预设';inspTab='fx';
@@ -2159,7 +2159,7 @@
       while(idx>0&&/^(?:#e\b|<at>)/.test(lines[idx-1].trim()))idx--;
     }
     const owner=S.doc, template=doc;
-    const p=MW.mutateScript(a=>{a.splice(idx,0,raw);return a;},'插入演出模板',{select:idx+1,relocate:n=>n>idx?n+1:n});
+    const p=MW.mutateScript(a=>{a.splice(idx,0,raw);return a;},'插入演出模板',{select:idx+1,edits:[{op:'insert',at:idx,lines:raw.split('\n')}]});
     instance=connect(idx+1,raw);render();
     await p;
     if(owner!==S.doc||template!==doc)return;
@@ -2447,7 +2447,7 @@
     }
     if(cmd==='align'&&aeOps&&doc){
       if(dirty)draw();
-      if(arg!=='fit'&&(pickedIds(selected).length>1||desk.reference!=='canvas'||arg==='dx'||arg==='dy')){stop();return desk.align(arg);} 
+      if(arg!=='fit'&&(pickedIds(selected).length>1||desk.reference!=='canvas'||arg==='dx'||arg==='dy')){stop();return desk.align(arg);}
       const target=current();if(!target||target.lock||['效果','音效','场景'].includes(target.type))return;
       const box=boxes.find(b=>b.id===target.id),pose=E.pose(target,here(target));
       const patch=aeOps.alignPatch(arg,box,pose);if(!patch)return;

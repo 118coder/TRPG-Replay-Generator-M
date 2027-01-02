@@ -79,17 +79,12 @@
 
   function unpack(raw) {
     if (typeof raw !== 'string' || raw.length > 144000) return null;
-    const colon = raw.indexOf(':');
-    if (colon < 1) return null;
-    const n = +raw.slice(0, colon);
-    if (!Number.isInteger(n) || n < 2 || n > 33) return null;
-    const expectedB64 = Math.ceil((3 * n ** 3) / 3) * 4;
-    if (raw.length !== colon + 1 + expectedB64) return null;
     try {
-      const bytes = b64ToBytes(raw.slice(colon + 1));
-      if (bytes.length === 3 * n ** 3) return { n, bytes };
-    } catch {}
-    return null;
+      const r = MW.Rules.call('film.unpack', { raw });
+      return r && r.bytesB64 ? { n: r.n, bytes: b64ToBytes(r.bytesB64) } : null;
+    } catch {
+      return null;
+    }
   }
 
   const cache = new Map();

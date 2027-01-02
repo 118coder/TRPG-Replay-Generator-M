@@ -13,7 +13,7 @@
   MW.Features.Composer = MW.Features.Composer || {};
 
   function createTemplatePreview(ctx = {}) {
-    const esc = ctx.esc || ((s) => String(s == null ? '' : s));
+    const esc = ctx.esc || MW.esc || MW.Shared.esc;
     const E = ctx.E || MW.SceneEngine;
     const getSources = ctx.sources || (() => []);
     const isSlot = ctx.isSlot || ((l) => ['场景', '角色', '常驻立绘', '视频', '文字', '音效'].includes(l?.type));

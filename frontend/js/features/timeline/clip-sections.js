@@ -80,7 +80,7 @@
       const duration = MW.stmtOfLine(line)?.frames;
       // 删除 *秒数 不能连带收短这句。文本、剪辑点和时长放入同一条撤销记录。
       return MW.mutateScript(a => { a[line - 1] = next; }, title, {
-        select: line, relocate: n => n,
+        select: line, edits: [{op:'replace',from:line-1,to:line-1,lines:[next]}],
         afterApply: () => {
           if (!Object.keys(patch).length) return;
           const ov = MW.ensureOv(line);
@@ -108,7 +108,7 @@
       const relocate=n=>remove.has(n)?0:n-Number(n>line)-Number(!!at&&n>at.idx+1);
       clear();ctx.armTimeline();
       await MW.mutateScript(arr=>arr.filter((_,i)=>!remove.has(i+1)),'波纹删除大节',{
-        select:Math.max(1,line-remove.size+1),relocate,
+        select:Math.max(1,line-remove.size+1),edits:[...remove].sort((a,b)=>b-a).map(n=>({op:'delete',from:n-1,to:n-1})),
         afterApply:()=>{
           const ov=doc.overrides ||= {lines:{}};
           ov.markers=plan.markers;

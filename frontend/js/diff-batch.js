@@ -1,5 +1,6 @@
 /* 角色总表与单角色批改共用同一事务。行号只对弹窗打开时的工程快照有效。 */
 (() => {
+  'use strict';
   const labels = new Map(Object.entries({Animation:'立绘',Bubble:'气泡',Voice:'声音',SpeechRate:'语速',PitchRate:'音调'}));
   const kinds = {Animation:['Animation','Sprite','GroupedAnimation','BuiltInAnimation'],Bubble:['Bubble','Balloon','DynamicBubble','ChatWindow']};
   const rate = f => f==='SpeechRate'||f==='PitchRate';

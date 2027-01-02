@@ -13,7 +13,7 @@
     const MW = ctx.MW || window.MW;
     const S = ctx.S || {};
     const TYPE_META = ctx.TYPE_META || {};
-    const esc = typeof ctx.esc === 'function' ? ctx.esc : (s) => String(s == null ? '' : s);
+    const esc = typeof ctx.esc === 'function' ? ctx.esc : (MW.esc || MW.Shared.esc);
     const icon = typeof ctx.icon === 'function' ? ctx.icon : () => '';
     const cardKindTag = (...args) => (typeof ctx.cardKindTag === 'function' ? ctx.cardKindTag(...args) : '');
     const toolbarHTML = (...args) => (typeof ctx.toolbarHTML === 'function' ? ctx.toolbarHTML(...args) : '');
@@ -77,33 +77,11 @@
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
   }
-  function normVideoRef(p) { return String(p == null ? '' : p).trim().replace(/\\/g, '/').toLowerCase(); }
-  function sameVideoRef(a, b) { return normVideoRef(a) === normVideoRef(b); }
-  /** 把剧本里引用该视频的 <fx:video.*> 行改成新的参数；返回新行，未命中返回原行。 */
-  function patchVideoLine(raw, matchSrc, patch) {
-    const Sx = MW.ShowSyntax;
-    const a = Sx?.parseInternalLine?.(raw);
-    if (!a || !String(a.action || '').startsWith('video.') || a.action === 'video.stop') return raw;
-    const tokens = Sx.splitTop(a.body || '', ',，').map((t) => t.trim()).filter(Boolean);
-    if (!tokens.length) return raw;
-    const srcTok = tokens.find((tok) => { const eq = Sx.splitEq(tok); return eq && eq[0].trim() === 'src'; });
-    if (!srcTok) return raw;
-    const srcEq = Sx.splitEq(srcTok);
-    if (!matchSrc(Sx.decodeVal(srcEq[1]))) return raw;
-    const out = [], seen = new Set();
-    for (const tok of tokens) {
-      const eq = Sx.splitEq(tok), k = eq ? eq[0].trim() : '';
-      if (k && Object.hasOwn(patch, k)) { out.push(k + '=' + Sx.quoteVal(patch[k])); seen.add(k); continue; }
-      out.push(tok);
-    }
-    for (const k of Object.keys(patch)) if (!seen.has(k)) out.push(k + '=' + Sx.quoteVal(patch[k]));
-    return Sx.internalLine(a.def, a.target, out.join(','));
-  }
   async function patchVideoScripts(matchSrc, patch, label) {
     const arr = MW.lines();
     let count = 0;
     for (let i = 0; i < arr.length; i++) {
-      const next = patchVideoLine(arr[i], matchSrc, patch);
+      const next = MW.patchVideoLine(arr[i], matchSrc, patch);
       if (next !== arr[i]) { arr[i] = next; count++; }
     }
     if (count) await MW.mutateScript((lines) => { for (let i = 0; i < arr.length; i++) lines[i] = arr[i]; return lines; }, label);
@@ -182,7 +160,7 @@
       edge: String(saved.edge ?? 0),
       feather: String(saved.feather ?? 0),
     };
-    const count = await patchVideoScripts((src) => sameVideoRef(src, v.path), patch, '应用视频超级键');
+    const count = await patchVideoScripts((src) => MW.sameVideoRef(src, v.path), patch, '应用视频超级键');
     const label = saved.key === 'none' ? '已关闭超级键' : `超级键已应用 · ${{ green: '绿幕', blue: '蓝幕', custom: '自定义' }[saved.key] || saved.key}`;
     MW.toast(label + (count ? `，同步 ${count} 处引用` : ''), 'ok', 2400);
     render();
@@ -212,7 +190,7 @@
       loop: saved.loop === 'pingpong' ? '2' : saved.loop === 'loop' ? '1' : '0',
     };
     if (saved.mute) patch.volume = '0';
-    const count = await patchVideoScripts((src) => sameVideoRef(src, v.path), patch, label || '保存视频播放设置');
+    const count = await patchVideoScripts((src) => MW.sameVideoRef(src, v.path), patch, label || '保存视频播放设置');
     const modeLabel = { none: '不循环', loop: '从头循环', pingpong: '倒退循环' }[saved.loop] || '不循环';
     MW.toast((saved.mute ? '已静音' : '保留声音') + ' · ' + modeLabel + (count ? `，同步 ${count} 处引用` : ''), 'ok', 2400);
     render();
@@ -599,7 +577,7 @@
       const nx = Math.max(0, Math.min(list.length - 1, idx + (e.key === 'ArrowDown' ? 1 : -1)));
       S.videoSel = list[nx].path;
       render();
-      root.querySelector(`.en-card[data-video-path="${CSS.escape(S.videoSel)}"]`)?.scrollIntoView({ block: 'nearest' });
+      root.querySelector(`.en-card[data-video-card="${CSS.escape(S.videoSel)}"]`)?.scrollIntoView({ block: 'nearest' });
       e.preventDefault();
     }
     return true;

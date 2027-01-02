@@ -530,7 +530,7 @@
       }else{
         let at=clamp(MW.S.selection.line||lines.length,0,lines.length);
         while(at>0&&/^(?:#e\b|<at>)/.test(lines[at-1].trim()))at--;
-        await MW.mutateScript(a=>{a.splice(at,0,line);return a;},`写入系统设置：${l.name}`,{select:at+1,relocate:n=>n>at?n+1:n});
+        await MW.mutateScript(a=>{a.splice(at,0,line);return a;},`写入系统设置：${l.name}`,{select:at+1,edits:[{op:'insert',at,lines:line.split('\n')}]});
         for(const s of systems)if(s!==l&&s.line>at)s.line++;
         Object.assign(l,{line:at+1,raw:line,auto:false});
         MW.toast(`已写入第 ${at+1} 行：${l.name}`,'ok');
@@ -730,7 +730,7 @@
       if(banner){
         banner.hidden=!miss.length;
         if(miss.length){
-          banner.innerHTML=`${icon('warning')}<span>发现 <b>${miss.length}</b> 个容器素材缺失（可能被改名、移动或删除）。</span><span class="grow"></span><button type="button" class="mini" data-cm="rackExtra:missing">只看缺失</button><button type="button" class="mini" data-cm="rackBatchRelink">${icon('folder-search')}重新定位缺失</button>`;
+          banner.innerHTML=`${icon('warning')}<span>发现 <b>${miss.length}</b> 个容器素材缺失（可能被改名、移动或删除）。</span><span class="grow"></span><button type="button" class="mini" data-cm="rackExtra:缺失素材">只看缺失</button><button type="button" class="mini" data-cm="rackBatchRelink">${icon('folder-search')}重新定位缺失</button>`;
         }
       }
       // 筛选控件同步
@@ -743,13 +743,6 @@
       if(dens){dens.setAttribute('aria-pressed',String(density==='compact'));dens.textContent=density==='compact'?'紧凑列表':'大图网格';dens.title=density==='compact'?'切换为大图网格':'切换为紧凑列表';}
       const sideBtn=panel.querySelector('[data-cm="rackSideToggle"]');if(sideBtn)sideBtn.title=sideCollapsed?'展开分类栏':'收起分类栏';
       const footer=panel.querySelector('.cr-footer span');if(footer)footer.innerHTML=`${icon('check')}勾选=加入演出；取消勾选只候场，保留关键帧`;
-    }
-    function templatesHTML(){
-      const tpls=(typeof templates==='function'?templates():templates)||[];
-      const builtin=tpls.filter(t=>t&&t.builtIn).slice(0,12);
-      if(!builtin.length)return '';
-      return `<header class="cr-sec-head cr-templates-head"><b>${icon('sparkle')}系统内置演出模板</b><small>${builtin.length} 个 · 一键填充容器与动作</small></header>
-        <div class="cr-template-list">${builtin.map(t=>`<button type="button" class="cr-template-card" data-cm="rackTplOpen:${esc(t.id)}" title="${esc(t.name)}"><b>${esc(t.name)}</b><small>${esc(cleanTplDoc(t))}</small></button>`).join('')}</div>`;
     }
     function refresh(){
       const panel=$('#cmRack');if(!panel)return;

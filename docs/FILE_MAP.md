@@ -1248,3 +1248,26 @@
 | `crates/server/src/{project_session,project_store}.rs`、`infra/http/routes_perf.rs` | `NameConflict`、`free_copy_name`、`write_checked`、`publish_new` | 目录查重、版本、备份和整本写入在 Rust。 |
 | `frontend/js/{core,dialogs}.js`、`features/dialogs/project-extra.js`、`features/echo-normal/episodes.js`、`css/components/feedback.css` | `saveWithChoice`、`resolveSaveConflict` | 只显示一个浮窗，取消不切集或丢稿。 |
 | `frontend/index.html`、`js/project-home.js`、`js/features/guide/changelog.js`、`css/components/{workspace-views,changelog}.css` | `.home-status`、`refreshVoice` | 版本入口不依赖更新数据，状态只代表 `dubbing::local_status`。 |
+
+## 逻辑下沉 Rust 固化四期（2027-01-02）
+
+| 位置 | 职责与验证 |
+|---|---|
+| `crates/kernel/src/features/perf/show/dispatch.rs`（新增） | `show.*` 规则 op：合成效果目录、字段/主参数规格、顶层切分与值编解码、`parseEntries`、`bodyState`、`<compose>` 信息与 `<fx:…>` 内部行拆解；`frontend/js/domain/show-syntax.js` 变薄壳（只保留目录查询、多语言显示名与包装），`rules.rs` 按 `show.` 前缀分发 |
+| `crates/kernel/src/template_edit.rs`（新增） | `template.duplicate`：模板图层复制（parent/target 链收集、256 层上限、编号重映射、副本名/锁定/候场）；`scene-engine.js` 只补随机 `uid`/`kid` 并插入 |
+| `crates/kernel/src/interactive.rs` | 新增 `schema()` / `interactive.schema`：互动面板参数默认值/范围/枚举选项取 `InteractiveConfig::default()`；`domain/system-panels.js` 懒建面板并只保留中文标签/说明 |
+| `crates/kernel/src/media_edit.rs` | 新增 `chars.ensureHead`：角色表标准列补齐与默认值（`NA`/`0`/`init`）；`char-ops.js` 不再内置默认值表 |
+| `frontend/js/{core,rgl-editor,sequences,project-home,echo-normal,editor}.js`、`features/echo-normal/video-page.js`、`shared/utils.js`、`features/composer/*` | 移除手写 `relocate` 过渡闭包（改 `edits`/`map`）；`sequences` 预览覆盖层迁移改调 `script.edit`；视频引用 helper 去重；`MW.echoNormalEditor/closeEchoNormal` 公开入口替代跨模块读 `_norm*`；`MW.Shared.esc` 统一父级转义回退（不再出现恒等降级） |
+| `tools/js_style_check.py`（新增）、`tools/{check,contract_review,cloud_branch}.py`、`.github/workflows/{ci,codex-windows}.yml` | JS 风格门禁（禁用 `var`、统一单引号、要求 `'use strict'`、无制表符缩进/行尾空白、文件尾换行）；已接入本地 `check.py` 与云端 `checks`/`frontend-syntax` |
+| `tests/frontend/test_frontend_domain.mjs`、`tools/test_{kernel_rules,media_edit_rules,script_edit_rules,command_zh}.mjs` | `show.*`/`interactive.schema`/`template.duplicate`/`chars.ensureHead` 行为断言与原生↔WASM 双端比对；`test_command_zh.mjs` 启动前加载并初始化同源 WASM 规则包 |
+
+## 逻辑下沉 Rust 固化五期（2027-01-02）
+
+| 位置 | 职责与验证 |
+|---|---|
+| `crates/kernel/src/features/perf/restore.rs`（新增） | `perf.restoreIdOf/InlineTime/Supports/TimeOf/Plan` 与 `perf.presetContainer`：演出台「结尾还原」规划与参数化 `<compose>` v2 容器构建；`frontend/js/features/perf/{restore-at-end,preset-container}.js` 收口为薄壳 |
+| `crates/kernel/src/interactive.rs` | 新增 `interactive.seatCoords`（复用 `config::seat_coords` 与朝外符号 `sign`）与 `interactive.dialogueLines`（生成多人互动对话片段）；`interactive-preview.js` 与 `show-hub.js` 改薄壳 |
+| `crates/kernel/src/rules.rs`、`tools/check_revision_sources.py` | `revision()` 补齐遗漏的 `domain/layers.rs` 与新增 `features/perf/restore.rs`（117 文件闭包）；修复 `check_revision_sources.py` 二段路径解析盲区，避免 `crate::domain::layers` 漏检 |
+| `frontend/js/domain/media-codec.js`、`features/library/library-files.js`、`features/editor/rgl-completion.js`、`features/stage/{stage-interaction,stage-sound-tts}.js`、`film-color.js`、`features/timeline/{show-syntax,track-state}.js`、`features/perf/mini-timeline.js`、`features/dialogs/project-extra.js`、`scene-engine.js` | 全面复用已暴露的 Rust op：`media.parseDefs`/`media.patchArg`（删除 `media-codec.js` 残留 `splitTop`/`parseVal`）、`chars.parse`、`film.unpack`、`show.quoteVal`/`show.parseInternal`、`cut.pack` 与 `MW.EchoOrder.DEFAULT_ZORDER` |
+| `frontend/js/{core,edit-workspace,echo-normal,stage,optics,containers,composer,panels,ui-audit,dev-live,smart-project,rgl-editor,command-zh,frame-layout,ui-gallery}.js`、`features/echo-normal/*`、`features/composer/{color-lab,lut-gallery}.js`、`features/guide/guide.js`、`features/timeline/timeline-polish.js`、`features/perf/preset-store.js`、`domain/{command-languages,sound-magic,system-panels}.js`、`shared/script-card.js` | 修复全仓排查出的真实 bug（中文角色名 `\b`、`MW.pushUndo`、`pickIconFiles` 切片偏移、`insertWait`、`data-video-path`、双转义、`rackExtra:missing`、`applySfx`、`MW.ensureOv`、`ui-audit` 去重键、`timeline-polish` 帧/秒与暂停卷屏、`stage.js` 漏传 `seeded` 与重复键、重复 `cine.vhs`、`LEX` 重复键、`unescape/escape`），统一 `MW.esc || MW.Shared.esc` 安全回退与「」引号，去重 `openLive2D/openSpine` 并消除 `MW._norm*` 泄漏 |
+| `tools/js_style_check.py` | 增强门禁：新增禁止非 `null`/`undefined` 宽松相等 `==`/`!=` 与疑似恒等 `esc`/`safe` 回退检查 |

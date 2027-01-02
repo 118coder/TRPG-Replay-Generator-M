@@ -87,7 +87,7 @@
   }
   function visual(raw){
     const sound=MW.SoundSyntax?MW.SoundSyntax.mightHaveSound(raw):(raw.includes('音效魔术')||raw.includes('节奏音')||raw.includes('音效预设'));
-    if(!sound&&!raw.includes('：')&&!raw.includes('\:'))return raw;
+    if(!sound&&!raw.includes('：')&&!raw.includes(':'))return raw;
     const norm=normLine(raw);
     if(globalTag.test(norm)||defTag.test(norm))return '# '+raw.trim();
     return split(raw)?.clean??raw;
@@ -106,8 +106,8 @@
       const m=defTag.exec(row);if(!m)continue;
       if(!validName(m[1])){warn?.(line,'预设名无效或与内置名称重复。');continue;}
       const pair=bundle(m[2]);
-      if(!pair){warn?.(line,`“${m[1]}”中的变声或节奏音无法识别。`);continue;}
-      if(defs.has(m[1]))warn?.(line,`“${m[1]}”已定义过，本集将使用最后一次定义。`);
+      if(!pair){warn?.(line,`「${m[1]}」中的变声或节奏音无法识别。`);continue;}
+      if(defs.has(m[1]))warn?.(line,`「${m[1]}」已定义过，本集将使用最后一次定义。`);
       defs.set(m[1],pair);
     }
     return defs;
@@ -207,7 +207,7 @@
       let fx=layers.音效魔术.at(-1),beat=layers.节奏音.at(-1);
       for(const tag of split(raw)?.audio||[]){
         const items=resolve(tag.kind,tag.value,defs);
-        if(!items.length)warn(line,`未识别${tag.kind}“${tag.value.slice(0,36)}”，本句忽略此标签。`);
+        if(!items.length)warn(line,`未识别${tag.kind}「${tag.value.slice(0,36)}」，本句忽略此标签。`);
         for(const r of items){
           const one={...r,at:index,line,count:1};
           if(r.kind==='音效魔术'){

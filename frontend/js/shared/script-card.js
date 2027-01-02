@@ -213,7 +213,7 @@
       } else {
         const map = { set: '设置', move: '移动', table: '表格', BGM: '背景音乐', bgm: '背景音乐', clear: '清除', wait: '等待' };
         title = map[cmd] || zhTag(cmd) || cmd;
-        icon = ICO[cmd] || (cmd === 'compose' ? 'settings' : 'settings');
+        icon = ICO[cmd] || 'settings';
         text = p.body || '';
       }
       const body = cmd === 'compose' ? (MW.ShowSyntax?.composeInfo(raw)?.name || '') : zhBody(cmd, p.body || '', p.target || '');
@@ -237,10 +237,6 @@
       icon = 'note';
     } else if (!raw.trim()) {
       title = '空行'; text = ''; arg = '';
-    } else if (p.type === 'command' && /^(at|perf|particle|transition|curtain|video)$/i.test(p.cmd || '')) {
-      title = '演出'; text = p.body || raw; arg = p.body || raw; icon = ICO[p.cmd] || 'settings';
-    } else if (tag && p.type === 'raw') {
-      title = KIND_LABEL.raw || '原文';
     }
     return { title, text, arg, icon };
   }

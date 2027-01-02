@@ -36,7 +36,7 @@
     function syncCustomZorder(doc) {
       if (!doc) return;
       doc.config = doc.config || {};
-      const base = (MW.EchoOrder?.list?.(doc) || ['BG2', 'BG1', 'Am3', 'Am2', 'Am1', 'AmS', 'Bb', 'BbS']).filter((k) => !/^X\d+$/.test(k));
+      const base = (MW.EchoOrder?.list?.(doc) || MW.EchoOrder.DEFAULT_ZORDER).filter((k) => !/^X\d+$/.test(k));
       const custom = TrackState.customTracks();
       const groups = { 'below-bg': [], 'above-bg': [], 'below-sprite': [], 'above-sprite': [], 'above-bubble': [], 'top': [] };
       for (const ct of custom) {

@@ -12,7 +12,7 @@
   function createDialogsIO(ctx = {}) {
     const MW = ctx.MW || window.MW;
     const S = ctx.S || {};
-    const esc = typeof ctx.esc === 'function' ? ctx.esc : (s) => String(s == null ? '' : s);
+    const esc = typeof ctx.esc === 'function' ? ctx.esc : (MW.esc || MW.Shared.esc);
     const icon = typeof ctx.icon === 'function' ? ctx.icon : () => '';
     const render = (...args) => { if (typeof ctx.render === 'function') return ctx.render(...args); };
     const syncMedia = (...args) => { if (typeof ctx.syncMedia === 'function') return ctx.syncMedia(...args); };

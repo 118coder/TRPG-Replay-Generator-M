@@ -377,7 +377,7 @@ entrypoints (server main/lib, cli, desktop, src-tauri)
 | CLI 依赖 server | `crates/cli/src/main.rs` 使用 `moworkshop_server::Headless` 提供工具/快照 | 复用服务端应用层是有意的；但 CLI 不应绕过 `Headless` 直接复制业务逻辑 |
 | 前端功能直接调用其他功能 | `stage.js` 调用 `MW.StagePro` 可选钩子；`composer.js`/`reel.js`/`motion-tools.js` 使用 `MW.SceneEngine`、`MW.Stage.compositeTools`；`echo-normal.js` 使用 `MW.Stage`/`MW.Rules` | 这些调用已是公开对象上的方法；稳定契约已写入模块文档与测试，避免相互读闭包变量 |
 | `core.js` 同时是共享层与文档控制器 | `frontend/js/core.js`（约 1.1k 行） | 已抽出 `frontend/js/infra/http.js`（HTTP 适配）与 `frontend/js/shared/utils.js`（纯工具）；`core.js` 保留 `MW.S`/`MW.api`/事件/事务/保存与 `window.MW` 导出，后续可继续拆分 |
-| 前端规则与 Rust 规则并存 | `echo-order.js` ↔ `domain/layers.rs`/`model.rs`；`frame-layout.js`/`scene-engine.js` ↔ `rules.rs`；`core.js` 的 `parseRich` ↔ `richtext.rs`/`rules.rs` | 以 Rust 真值 + 契约测试收敛；共享规则通过 WASM revision 校验（见 §5.4） |
+| 前端规则与 Rust 规则并存 | 已收口为 Rust op 薄壳：`echo-order.js` ↔ `layers.*`、`media-codec.js` ↔ `media.*`、`show-syntax.js` ↔ `show.*`、`system-panels.js` 互动默认值 ↔ `interactive.schema`、`interactive-preview.js` 座位坐标 ↔ `interactive.seatCoords`、`show-hub.js` 对话行生成 ↔ `interactive.dialogueLines`、`restore-at-end.js`/`preset-container.js` ↔ `perf.restore*`/`perf.presetContainer`、`char-ops.js` ↔ `chars.*`、`scene-engine.js` 复制 ↔ `template.duplicate`、剧本行号迁移 ↔ `script.edit` | 以 Rust 真值 + 契约测试收敛；共享规则通过 WASM revision 校验（见 §5.4，117 文件完整闭包）。仍待后续收敛：`rgl-context.js`/`rgl-completion.js` 的联想引擎 ↔ `snippets.rs`；`core.js` `parseLine`/`avg-tools.js` 效果回放 ↔ 内核逐行解析；`frame-layout.js` 的排版/交互数值 |
 | `server/lib.rs` 仍是控制器 + 共享工具集合 | 约 1.6k 行；路由已拆到 `infra/http/{get,routes_core,routes_perf,routes_workshop}.rs`，但 `App` 状态、路径白名单、保存/加载/打包辅助、`replay_build`、助手等仍集中在 `lib.rs` | 可继续把共享辅助拆到 `infra/` 子模块；模块内 `pub(crate)`/`pub(super)` 可见性需同步调整，先跑 clippy/lib 测试 |
 
 ## 4. 主要功能与模块边界

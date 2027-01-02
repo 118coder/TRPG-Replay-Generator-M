@@ -12,7 +12,7 @@
   function createCharPage(ctx = {}) {
     const MW = ctx.MW || window.MW;
     const S = ctx.S || {};
-    const esc = typeof ctx.esc === 'function' ? ctx.esc : (s) => String(s == null ? '' : s);
+    const esc = typeof ctx.esc === 'function' ? ctx.esc : (MW.esc || MW.Shared.esc);
     const icon = typeof ctx.icon === 'function' ? ctx.icon : () => '';
     const charTableLines = (...args) => { if (typeof ctx.charTableLines === 'function') return ctx.charTableLines(...args); return []; };
     const charTableHead = (...args) => (typeof ctx.charTableHead === 'function' ? ctx.charTableHead(...args) : []);

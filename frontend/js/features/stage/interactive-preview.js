@@ -12,36 +12,19 @@
 
   // 与内核 interactive.rs::seat_coords 严格同源：线性 / 弧形 / 双排交错 / 三阶扇形。
   function seatCoords(layout, seat, n, major) {
-    const mirror = (x, a, b) => (major === 'right' ? a + b - x : x);
-    const lerp = (a, b, i, cnt) => a + (b - a) * (cnt <= 1 ? 0.5 : i / (cnt - 1));
-    let eff = layout || 'linear';
-    if (eff === 'court' && n <= 4) eff = 'arc';
-    if (eff === 'two_row' && n <= 3) eff = 'arc';
-    if (eff === 'arc' && n > 2) {
-      const a = 220, b = 1700, t = seat / (n - 1), u = 2 * t - 1, d = Math.max(0, 1 - u * u);
-      return { x: mirror(a + (b - a) * t, a, b), yOff: -34 * d, scale: Math.max(0.72, 1 - 0.08 * d) };
-    }
-    if (eff === 'two_row') {
-      const front = Math.ceil(n / 2), back = n - front;
-      if (seat < front) return { x: mirror(lerp(260, 1660, seat, front), 260, 1660), yOff: 0, scale: 0.98 };
-      return { x: mirror(lerp(340, 1580, seat - front, back), 340, 1580), yOff: -85, scale: 0.82 };
-    }
-    if (eff === 'court') {
-      const r0 = Math.max(2, Math.floor(n / 3)), r2 = Math.max(1, Math.floor(n / 3)), r1 = Math.max(0, n - r0 - r2);
-      if (seat < r0) return { x: mirror(lerp(240, 1680, seat, r0), 240, 1680), yOff: 0, scale: 0.98 };
-      if (seat < r0 + r1) return { x: mirror(lerp(320, 1600, seat - r0, r1), 320, 1600), yOff: -65, scale: 0.86 };
-      return { x: mirror(lerp(400, 1520, seat - r0 - r1, r2), 400, 1520), yOff: -125, scale: 0.74 };
-    }
-    const x = 460 + 1000 * (n <= 1 ? 0 : seat / (n - 1));
-    return { x: major === 'right' ? 1920 - x : x, yOff: 0, scale: 1 };
+    return MW.Rules.call('interactive.seatCoords', {
+      layout: layout || 'linear',
+      seat: Number(seat) || 0,
+      n: Number(n) || 1,
+      major: major === 'right' ? 'right' : 'left',
+      natural: false,
+    });
   }
   function anchor(seat, n, major) {
     return seatCoords('linear', seat, n, major).x;
   }
   function sign(seat, n, major) {
-    let t = n <= 1 ? 0.5 : seat / (n - 1);
-    if (major === 'right') t = 1 - t;
-    return Math.abs(t - 0.5) < 1e-9 ? 0 : t < 0.5 ? -1 : 1;
+    return seatCoords('linear', seat, n, major).sign;
   }
   // 优先用工程里角色的默认立绘，不够时用内置示例补齐。
   function portraits(count) {

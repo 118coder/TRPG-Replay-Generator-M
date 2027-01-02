@@ -419,7 +419,6 @@
 
   function tickAutoScroll(ts) {
     const d = MW.Timeline?.getDragging?.();
-    if (!d || !MW.S.playing) stopAutoScroll();
     if (!d || d.kind === 'seek' || d.kind === 'lane-seek') {
       if (!d) { stopAutoScroll(); return; }
     }
@@ -535,7 +534,7 @@
 
   function currentPlayLine() {
     const segs = MW.S.tl?.segments || [], t = MW.S.time || 0;
-    let cur = segs.find((s) => t >= s.startFrame && t < s.endFrame) || segs.find((s) => t >= (s.start * (MW.S.tl.fps || 30)) && t < s.end * (MW.S.tl.fps || 30));
+    const cur = segs.find((s) => t >= s.start && t < s.end);
     return cur ? cur.line : 0;
   }
 

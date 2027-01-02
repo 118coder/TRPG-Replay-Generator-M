@@ -20,7 +20,7 @@
 
   /* ---------------- 小工具 ---------------- */
   const $ = (sel, root) => (root || document).querySelector(sel);
-  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const esc = window.MW?.Shared?.esc || ((s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
   const icon = (id) => `<svg aria-hidden="true"><use href="#i-${id}"/></svg>`;
   const item = (cap, html) => `<div class="g-item">${html}<span class="g-cap">${cap}</span></div>`;
 

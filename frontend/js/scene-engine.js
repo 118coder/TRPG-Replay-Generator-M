@@ -89,18 +89,13 @@
   const encode=doc=>rule('encode',{doc:seal(doc)});
   const validateGroups=layers=>rule('validateGroups',{layers});
   function duplicate(doc,layer,park=false){
-    const ids=new Set([layer.id]);
-    for(let depth=0;depth<7;depth++)for(const l of doc.layers)if(ids.has(l.parent)||ids.has(l.target))ids.add(l.id);
-    if(doc.layers.length+ids.size>256)throw Error('复制后超过 256 层，请先拆分模板');
-    let next=Math.max(0,...doc.layers.map(l=>l.id),...(doc.lineups||[]).flatMap(x=>x.ids));
-    const map=new Map([...ids].map(id=>[id,++next]));
-    const copies=structuredClone(doc.layers.filter(l=>ids.has(l.id)));
+    const r=rule('template.duplicate',{doc,layerId:layer.id,park:!!park});
+    const copies=r.copies;
     for(const c of copies){
-      c.id=map.get(c.id);c.target=map.get(c.target)??c.target;c.parent=map.get(c.parent)??c.parent;
       c.uid=newId('layer');
       for(const k of c.keys||[])k.kid=newId('key');
     }
-    const copy=copies.find(l=>l.id===map.get(layer.id));copy.name+=' 副本';copy.lock=false;copy.off=park;
+    const copy=copies.find(l=>l.id===r.copyId);
     doc.layers.splice(doc.layers.indexOf(layer)+1,0,...copies);return copy;
   }
   const decode=line=>seal(rule('decode',{line}));
@@ -430,7 +425,7 @@
     let doc=cache.get(c);
     if(doc===undefined){
       try{
-        const name=/[,"]/.test(c.params.name)?JSON.stringify(c.params.name):c.params.name;
+        const name=rule('show.quoteVal',{value:String(c.params.name??'')});
         doc=decode(`<compose>:name=${name},time=(0,${c.params.frames}),data=${c.params.data}`);
       }catch{doc=null;}
       cache.set(c,doc);
