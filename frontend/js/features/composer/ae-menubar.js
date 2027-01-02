@@ -32,7 +32,7 @@
   ];
 
   function createAeMenubar(ctx = {}) {
-    const esc = ctx.esc || ((s) => String(s == null ? '' : s));
+    const esc = ctx.esc || MW.esc || MW.Shared.esc;
     const showCtx = ctx.showContext || ((x, y, items) => MW.showContext?.(x, y, items));
     const getDoc = ctx.getDoc || (() => null);
     const getCat = ctx.getCatalog || (() => null);

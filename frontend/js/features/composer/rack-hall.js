@@ -58,7 +58,7 @@
 
   function templateCardHTML(panel, opts = {}) {
     if (!panel) return '';
-    const esc = opts.esc || ((s) => String(s == null ? '' : s));
+    const esc = opts.esc || MW.esc || MW.Shared.esc;
     const nParams = (panel.params || []).length;
     const doc = String(panel.doc || '').slice(0, 72);
     const active = opts.active ? ' active' : '';

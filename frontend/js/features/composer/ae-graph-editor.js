@@ -34,7 +34,7 @@
   };
 
   function createAeGraphEditor(ctx = {}) {
-    const esc = ctx.esc || ((v) => String(v == null ? '' : v));
+    const esc = ctx.esc || MW.esc || MW.Shared.esc;
     const E = ctx.E || MW.SceneEngine;
     const PT = ctx.PT || MW.Features?.Scene?.PropTracks;
     let open = false;

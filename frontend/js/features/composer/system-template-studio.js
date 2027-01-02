@@ -14,7 +14,7 @@
   MW.Features.Composer = MW.Features.Composer || {};
 
   function createSystemStudio(ctx = {}) {
-    const esc = ctx.esc || ((s) => String(s == null ? '' : s));
+    const esc = ctx.esc || MW.esc || MW.Shared.esc;
     const icon = ctx.icon || (() => '');
     const clamp = ctx.clamp || ((n, lo, hi) => Math.max(lo, Math.min(hi, n)));
     const SP = ctx.SP || (() => MW.SystemPanels);
