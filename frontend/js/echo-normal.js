@@ -75,7 +75,7 @@
     filter: '', swapFrom: null,
     audioMagic: {},
     pickPos: false, pickKey: 'pos', lineSel: 0,
-    charOpen: {}, fold: {}, groupFold: {}, menu: null, ready: false,
+    charOpen: {}, fold: {}, groupFold: {}, openFolder: {}, selFolder: null, menu: null, ready: false,
     ipwSel: null, multi: [], attrClip: null, clipMedia: [], fixed: [], canvasFull: false,
     fitRestore: {},
     videos: [], videoSel: '', videoDoc: null, videoPending: null, videoKeyDraft: {},
@@ -171,6 +171,33 @@
     bindDiffCards, validCharName, renameChar, renameDiff, openVoiceChooser,
   } = CharPage;
 
+  const Folders = MW.Features.EchoNormal.createMediaFolders({
+    MW,
+    S,
+    esc,
+    icon,
+    syncMedia: (...a) => syncMedia(...a),
+    render: (...a) => render(...a),
+    activeTab: (...a) => activeTab(...a),
+    deleteMedia: (...a) => deleteMedia(...a),
+    setCharMedia: (...a) => setCharMedia(...a),
+    displayImage: (...a) => displayImage(...a),
+    spriteCompositeHTML: (...a) => spriteCompositeHTML(...a),
+    getRoot: () => root,
+  });
+
+  const SmartFolders = MW.Features.EchoNormal.createSmartFolders({
+    MW,
+    S,
+    Folders,
+    EDITORS,
+    esc,
+    icon,
+    charNames: () => charGroups(true).map((g) => g.name),
+    syncMedia: (...a) => syncMedia(...a),
+    render: (...a) => render(...a),
+  });
+
   const MediaTools = MW.Features.EchoNormal.createMediaTools({
     MW, S, esc, TYPE_META, EDITORS, NEW_BUTTONS, MEDIA_DEFAULTS,
     fileStem, makeMediaLine, ser,
@@ -179,6 +206,7 @@
     activeTab: (...a) => activeTab(...a),
     patchMedia: (...a) => patchMedia(...a),
     refreshVideoList: (...a) => refreshVideoList(...a),
+    renameFolderMember: (...a) => Folders.renameMember(...a),
     getRoot: () => root,
   });
   const {
@@ -194,6 +222,7 @@
     setCharCell,
     audioMagicFor: (...a) => audioMagicFor(...a),
     renameMedia: (...a) => renameMedia(...a),
+    animSelectOptionsHTML: (...a) => Folders.animSelectOptionsHTML(...a),
     charsRows, diffsOf, portraitOf, animMediaOf, charField, charTableHead,
   });
   const {
@@ -401,7 +430,7 @@
     scrollCharToActive: (...a) => scrollCharToActive(...a),
     syncDiffSelection: (...a) => syncDiffSelection(...a),
   });
-  const { centerHTML, toolbarHTML, filterOptions, mediaOf, openRigStudio, openLive2D, openSpine, mediaBody, displayImage, isImagePath, groupedPreviewPath, spriteCompositeHTML, cardKindLabel, cardKindTag, cardHTML } = MW.Features.EchoNormal.createCardsView({
+  const { centerHTML, toolbarHTML, filterOptions, mediaOf, shownMediaOf, openRigStudio, openLive2D, openSpine, mediaBody, displayImage, isImagePath, groupedPreviewPath, spriteCompositeHTML, cardKindLabel, cardKindTag, cardHTML } = MW.Features.EchoNormal.createCardsView({
     MW,
     ECHO_BG_SOLID,
     ECHO_EMPTY_KEYS,
@@ -409,6 +438,7 @@
     MediaCodec,
     S,
     TYPE_META,
+    Folders,
     esc,
     icon,
     parseMediaText,
@@ -486,6 +516,8 @@
     MW,
     st: enState,
     S,
+    Folders,
+    activeTab: (...a) => activeTab(...a),
     canvasHTML: (...a) => canvasHTML(...a),
     act: (...a) => act(...a),
     audioMagicFor: (...a) => audioMagicFor(...a),
@@ -509,6 +541,8 @@
     S,
     TYPE_META,
     VARIANTS,
+    Folders,
+    SmartFolders,
     newEpisode,
     activeTab: (...a) => activeTab(...a),
     fitCanvasObject: (...a) => fitCanvasObject(...a),
@@ -517,6 +551,7 @@
     lineOrOne: (...a) => lineOrOne(...a),
     load: (...a) => load(...a),
     mediaOf: (...a) => mediaOf(...a),
+    shownMediaOf: (...a) => shownMediaOf(...a),
     openSoundStudioWithAudio: (...a) => openSoundStudioWithAudio(...a),
     openTab: (...a) => openTab(...a),
     refocus: (...a) => refocus(...a),
@@ -563,6 +598,7 @@
   /* ---------------- 交互绑定（实现见 features/echo-normal/bind-events.js） ---------------- */
   const { bind } = MW.Features.EchoNormal.createBindEvents({
     MW, S, TYPE_META, MEDIA_DEFAULTS, EDITORS, NEW_BUTTONS,
+    Folders,
     getRoot: () => root,
     openTab: (...a) => openTab(...a),
     openEpisode: (...a) => openEpisode(...a),
@@ -570,6 +606,7 @@
     syncLeftState: (...a) => syncLeftState(...a),
     render: (...a) => render(...a),
     mediaOf: (...a) => mediaOf(...a),
+    shownMediaOf: (...a) => shownMediaOf(...a),
     diffsOf: (...a) => diffsOf(...a),
     closeTab: (...a) => closeTab(...a),
     openTabMenu: (...a) => openTabMenu(...a),
@@ -691,6 +728,7 @@
         if(!S.ready)S.ready=true;
         if(!keepTabs){S.tabs=[];S.active='';}
         S.lineSel=0;S.sel=S.selDiff=null;S.menu=null;S.audioMagic={};
+        S.openFolder={};S.selFolder=null;Folders.closeAnimPicker();
         S.fitRestore={};S.videos=[];S.videoSel='';S.videoDoc=null;S.videoPending=null;
         if(currentEp())activateScript(currentEp());
         syncMedia();ensureTab();

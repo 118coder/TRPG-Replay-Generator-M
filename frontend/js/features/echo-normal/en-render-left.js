@@ -79,7 +79,7 @@
       return JSON.stringify([
         S._normRev || 0, currentEp(), S.active, S.tabs.length, S.tabs.map((t) => t.id).join('|'),
         S.sel?.name || '', S.selDiff?.name || '', S.selDiff?.diff || '', (S.multi || []).join(','),
-        JSON.stringify(S.charOpen || {}), JSON.stringify(S.groupFold || {}), S.menu ? 1 : 0, S.videoSel || ''
+        JSON.stringify(S.charOpen || {}), JSON.stringify(S.groupFold || {}), JSON.stringify(S.openFolder || {}), S.selFolder || '', S.menu ? 1 : 0, S.videoSel || ''
       ]);
     }
 

@@ -12,8 +12,8 @@
   function createNormalActions(ctx = {}) {
     const MW = ctx.MW || window.MW;
     const {
-      st, EDITORS, S, TYPE_META, VARIANTS, newEpisode, activeTab, fitCanvasObject,
-      fixPreview, ipwRefine, lineOrOne, load, mediaOf, openSoundStudioWithAudio, openTab, refocus,
+      st, EDITORS, S, TYPE_META, VARIANTS, Folders, SmartFolders, newEpisode, activeTab, fitCanvasObject,
+      fixPreview, ipwRefine, lineOrOne, load, mediaOf, shownMediaOf, openSoundStudioWithAudio, openTab, refocus,
       refreshCanvasOnly, render, restoreFitCanvas, unfixPreview,
       pickedDiffs, addChar, addDiff, animMediaOf, batchCharacters, charField, charGroups, clearDiffPicks, copyAttributes, copyDiffRows, copyElements, deleteCharOrDiff, deleteDiffs, deleteMedia, diffId, diffsOf, duplicateMedia, exportScripts, handleVideoKey, moveMedia, openProjectSettings, openRelocateDialog, pasteAttributes, pasteDiffAttrs, pasteDiffRows, pasteElements, patchMedia, pickDiff, selectedDiffList, setCharCell, sortMedia, syncDiffSelection, validCharName,
     } = ctx;
@@ -50,6 +50,7 @@
         case 'allDiffs': batchCharacters(null);break;
         case 'batchDiff': if(t?.kind==='char')batchCharacters(t.name);break;
         case 'search': render(); break;
+        case 'smartFolders': if (t?.kind === 'media' && SmartFolders) SmartFolders.openSmartDialog(t.type); break;
         case 'clear-filter': S.q = ''; S.filter = ''; render(); refocus('#enSearch'); break;
         case 'swap': toggleSwap(); break;
         case 'apply': doApply(); break;
@@ -342,6 +343,7 @@
       if (handleVideoKey(e, t0)) return;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || (e.target && e.target.isContentEditable)) return;
       if (e.key === 'F2' && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        if (t0?.kind === 'media' && S.selFolder && Folders) { e.preventDefault(); void Folders.renameFolder(t0.type, S.selFolder); return; }
         if (t0?.kind === 'media' && S.sel) { e.preventDefault(); void act('rename'); return; }
         if (t0?.kind === 'char' && S.selDiff) { e.preventDefault(); void act('renameDiff'); return; }
       }
@@ -396,7 +398,7 @@
         if ((e.ctrlKey || e.metaKey) && String(e.key).toLowerCase() === 'c' && mediaTab) { e.preventDefault(); copyElements(); return; }
         if ((e.ctrlKey || e.metaKey) && String(e.key).toLowerCase() === 'v' && mediaTab) { e.preventDefault(); pasteElements(); return; }
         if ((e.ctrlKey || e.metaKey) && String(e.key).toLowerCase() === 'a' && mediaTab) {
-          e.preventDefault(); S.multi = mediaOf(t0).map((m) => m.name); render(); return;
+          e.preventDefault(); S.multi = (shownMediaOf ? shownMediaOf(t0) : mediaOf(t0)).map((m) => m.name); render(); return;
         }
         if (e.ctrlKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown') && mediaTab) {
           e.preventDefault(); moveMedia(e.key === 'ArrowUp' ? -1 : 1); return;
@@ -407,6 +409,11 @@
       if (e.key === 'Delete' && t && t.kind === 'char') {
         e.preventDefault();
         void deleteDiffs(t.name, selectedDiffList(t.name));
+        return;
+      }
+      if (e.key === 'Delete' && t && t.kind === 'media' && S.selFolder && Folders) {
+        e.preventDefault();
+        void Folders.deleteFolder(t.type, S.selFolder);
         return;
       }
       if (e.key === 'Delete' && t && t.kind === 'media' && (S.sel || (S.multi && S.multi.length))) {
@@ -436,7 +443,7 @@
           ed.selectLine((ed.getLine()||1)+(e.key==='ArrowDown'?1:-1));
           e.preventDefault(); return;
         }
-        const list = t && t.kind === 'char' ? diffsOf(t.name) : mediaOf(t);
+        const list = t && t.kind === 'char' ? diffsOf(t.name) : (shownMediaOf ? shownMediaOf(t) : mediaOf(t));
         if (!list || !list.length) return;
         const curName = S.sel ? S.sel.name : '';
         let idx = 0;

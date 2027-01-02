@@ -124,6 +124,8 @@ def closure(listed: list[str]) -> tuple[set[str], dict[str, str]]:
 
 
 def main() -> int:
+    if hasattr(sys.stdout, 'reconfigure'):
+        sys.stdout.reconfigure(encoding='utf-8', errors='replace')
     arg = argparse.ArgumentParser(description=__doc__)
     arg.add_argument('--print', action='store_true', help='输出完整闭包的 include_str! 行')
     opts = arg.parse_args()

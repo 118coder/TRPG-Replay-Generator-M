@@ -345,6 +345,8 @@ def check_file(p: Path):
 
 
 def main(argv):
+    if hasattr(sys.stdout, 'reconfigure'):
+        sys.stdout.reconfigure(encoding='utf-8', errors='replace')
     args = [a for a in argv if not a.startswith('-')]
     files = list(iter_files(args))
     errs = []

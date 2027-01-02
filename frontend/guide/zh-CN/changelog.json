@@ -1,12 +1,273 @@
 {
   "product": "回声工坊：M",
   "structure": "summary-detail",
-  "latestVersion": "v0.2.1",
+  "latestVersion": "v0.2.2",
   "versions": [
+    {
+      "version": "v0.2.2",
+      "date": "2027.01.03",
+      "current": true,
+      "title": "媒体虚拟文件夹、智能整理、分类打包、皮肤重做与架构治理",
+      "summary": "新增媒体立绘虚拟文件夹、智能文件夹一键整理与便携 ZIP 按文件夹分类打包，角色差分选立绘同步支持分组与折叠缩略图选择器；同时收录 macOS 与剪辑台皮肤原生质感重做、更新记录分类栏等宽网格优化、热更新地址与重试修复、一～九期 Rust 内核下沉与 16 个前端控制器全面拆分，以及《AI编码与架构规范》维护文档。",
+      "entries": [
+        {
+          "category": "summary",
+          "isOverview": true,
+          "shortTitle": "总更新公告 · 媒体文件夹、智能整理、皮肤重做与架构治理",
+          "sections": [
+            {
+              "heading": "版本总览",
+              "items": [
+                {
+                  "bullets": [
+                    "新增媒体立绘虚拟文件夹、智能文件夹一键整理与便携 ZIP 按文件夹分类打包，角色差分选立绘同步支持分组与折叠缩略图选择器；同时收录 macOS 与剪辑台皮肤原生质感重做、更新记录分类栏等宽网格优化、热更新地址与重试修复、一～九期 Rust 内核下沉与 16 个前端控制器全面拆分，以及《AI编码与架构规范》维护文档。",
+                    "本版共收录 **10 条分更新记录**（功能添加 3 项、体验优化 4 项、BUG修复 2 项、文档教程 1 项），点击下方分记录索引即可查阅详情。",
+                    "首次使用请完整解压 `MoWorkshop-0.2.2-portable.zip` 并运行 `MoWorkshop-portable.exe`；后续可在「设置 → 关于 → 检查更新」获取热补丁。"
+                  ]
+                }
+              ]
+            },
+            {
+              "heading": "分更新记录一览",
+              "items": [
+                {
+                  "bullets": [
+                    "**[功能添加]** 媒体立绘虚拟文件夹：右键同名建夹、新建/改名/解散/删除与分组选立绘",
+                    "**[功能添加]** 智能文件夹一键整理：三层算法自动归类并支持预览勾选与单步撤销",
+                    "**[功能添加]** 便携工程 ZIP 导出打包自动按虚拟文件夹分类归档",
+                    "**[体验优化]** macOS 与剪辑台皮肤重做为原生 AppKit / Adobe Spectrum 质感",
+                    "**[体验优化]** 更新记录分类栏改等宽网格，左侧基线与焦点环统一对齐",
+                    "**[体验优化]** 一～九期核心逻辑下沉 Rust 内核并完成共享规则闭包校验",
+                    "**[体验优化]** 16 个前端大型控制器按职责全面拆分，收敛重复工具与消除隐式耦合",
+                    "**[BUG修复]** 修复热更新补丁仓库改名后的地址归一化与检查更新失败重试体验",
+                    "**[BUG修复]** 修复云端 Windows 前端语法与闭包检查脚本因 cp1252 输出中文报错",
+                    "**[文档教程]** 新增《AI编码与架构规范》并同步六～九期维护文档与技能包"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "category": "feature",
+          "shortTitle": "媒体立绘虚拟文件夹：右键同名建夹、改名、解散、删除与分组选立绘",
+          "parentSummary": true,
+          "sections": [
+            {
+              "heading": "右键建夹与日常整理",
+              "items": [
+                {
+                  "sub": "按立绘名称自动提取文件夹名，无侵入兼容旧工程",
+                  "bullets": [
+                    "普通模式媒体页右键任意立绘卡片，新增 **「放入「<前缀>」文件夹」**：优先按 `.` 切分（如 `小明.日常` → `小明`），无 `.` 时自动回退 `_` / `-` / `－`（如 `阿丽塔_恐惧` → `阿丽塔`），若同名文件夹已存在则直接移入。",
+                    "媒体页空白处右键新增 **「新建文件夹」**，支持卡片拖拽进文件夹、进入/返回文件夹层级、搜索穿透提示角标，以及立绘重命名时自动同步成员引用。",
+                    "每个文件夹右键提供 **改名（F2）**、**解散**（仅删除文件夹分组，保留内部全部立绘定义）与 **删除**（仅移除 `doc.media` 中引用的立绘定义，**绝不删除磁盘原文件**），全部操作支持 `Ctrl+Z` 撤销。",
+                    "分组信息以 `# mw-folders:` 注释行保存在剧集 `doc.media` 中，回声工坊与既有 `.rgpj` 往返均安全忽略或原样保留。"
+                  ]
+                }
+              ]
+            },
+            {
+              "heading": "角色页分组选立绘",
+              "items": [
+                {
+                  "sub": "立绘折叠进文件夹后仍可一键选到目标差分",
+                  "bullets": [
+                    "角色配置页的立绘下拉框改为按文件夹输出 `<optgroup>` 分组，并将**当前角色同名文件夹自动置顶**，未分组立绘归入独立分区。",
+                    "下拉框旁新增**可折叠缩略图选立绘弹窗**，按文件夹展开或收起直观挑选差分立绘；底部空间不足时自动向上弹出，避免被窗口边缘遮挡。"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "category": "feature",
+          "shortTitle": "智能文件夹一键整理：三层算法自动归类并支持预览勾选与单步撤销",
+          "parentSummary": true,
+          "sections": [
+            {
+              "heading": "三层确定性聚类算法",
+              "items": [
+                {
+                  "sub": "离线可用、结果可预期、不生成单条零碎文件夹",
+                  "bullets": [
+                    "媒体页顶部新增 **「智能整理」** 按钮，对尚未归类的媒体项执行三层匹配：① 分隔符前缀（自动剥离通用外层前缀）；② `doc.chars` 角色表名匹配；③ 最长公共前缀聚类，确保不生成仅含 1 项的零碎文件夹。",
+                    "命中既有文件夹名时自动标记为 **「追加已有」**，不会重复建出同名文件夹。",
+                    "执行前弹出可编辑预览窗口：支持修改目标文件夹名、勾选或取消单项/整组归类，确认后以单步原子事务写入，一次 `Ctrl+Z` 即可完整撤销。"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "category": "feature",
+          "shortTitle": "便携工程 ZIP 导出打包自动按虚拟文件夹分类归档",
+          "parentSummary": true,
+          "sections": [
+            {
+              "heading": "导出目录结构更直观，素材引用零断链",
+              "items": [
+                {
+                  "sub": "便携包内自动生成 `立绘-<文件夹名>` 等中文分类子目录",
+                  "bullets": [
+                    "导出便携工程 ZIP 时，服务端解析各剧集 `doc.media` 中的 `# mw-folders:` 分组定义，自动将已分组素材打包至 `media/<分类>-<文件夹名>/`（如 `media/立绘-小明/0001-xm_daily.png`、`media/背景-教室/...`），通配符序列放入 `media/<分类>-<文件夹名>/序列-xxxx/`。",
+                    "若同一磁盘文件同时被多个文件夹引用，优先归入 **`立绘-`** 分类目录；未分组素材保持 `media/图片|声音|字体|视频/` 原有结构，路径经过安全文件名清洗防止目录穿越。",
+                    "同步更新便携包内 README 说明，解压后直接打开 `.emprojects` 即可自动定位同目录素材。"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "category": "optimize",
+          "shortTitle": "macOS 与剪辑台皮肤重做为原生 AppKit / Adobe Spectrum 质感",
+          "parentSummary": true,
+          "sections": [
+            {
+              "heading": "macOS 皮肤（Sequoia / AppKit v3）",
+              "items": [
+                {
+                  "bullets": [
+                    "升级为原生 AppKit 视觉语言：推式白按钮、圆角矩形分段控件、绿色开关与白钮滑杆，搭配 `systemBlue`（`#0071e3`）强调色体系。",
+                    "普通模式移除同心圆横幅与蓝字下划线，改为 Finder 源列表与实心系统蓝选中行；专业工作区与 AVG 改为无缝发丝线分隔面板并搭配深色监看外框，菜单毛玻璃、Sheet 弹窗实底更清晰。"
+                  ]
+                }
+              ]
+            },
+            {
+              "heading": "剪辑台皮肤（Adobe Spectrum 2 v3）",
+              "items": [
+                {
+                  "bullets": [
+                    "按 Adobe Spectrum 2 官方色阶重做亮暗双主题（暗色 `#111/#1b1b1b/#222/#2c2c2c`，亮色 `#fff/#f8f8f8/#f3f3f3/#e9e9e9`，Spectrum 蓝 亮 `#3b63fb` / 暗 `#4069fd`）。",
+                    "启用 38px 紧凑顶栏工作区标签、深石墨图标轨、1px 暗缝 dock 面板、亮暗一致深色监看工具条、平面灰按钮与暗内凹输入框，不再混入旧部件样式，修正 hover 方向与暗色预览亮灰竖柱。"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "category": "optimize",
+          "shortTitle": "更新记录分类栏改等宽网格，左侧基线与焦点环统一对齐",
+          "parentSummary": true,
+          "sections": [
+            {
+              "heading": "阅读与筛选体验细节优化",
+              "items": [
+                {
+                  "bullets": [
+                    "更新记录左侧分类筛选栏由单行横向滚动改为**等宽网格**（300px 窄栏下为 3×2，宽屏自动 6 列），6 个分类无需拖动即可一次全部露出。",
+                    "标题栏、分类栏与列表行左缘统一收齐至 12px 基线，版本头与条目内容严格对齐。",
+                    "分类标签统一最小宽度并居中，「BUG修复」与四字标签等宽，右侧标题起点齐整，同时补齐键盘 `focus-visible` 焦点环。"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "category": "optimize",
+          "shortTitle": "一～九期核心逻辑下沉 Rust 内核并完成共享规则闭包校验",
+          "parentSummary": true,
+          "sections": [
+            {
+              "heading": "原生与浏览器 WASM 规则同源固化",
+              "items": [
+                {
+                  "bullets": [
+                    "连续完成一～九期逻辑下沉：把 `snippets.context` / `snippets.menu`、`station.*`、`soundBox.*` 等原本散落在前端的规则逻辑固化到 Rust 内核，减少 JS 重复实现与跨端行为偏差。",
+                    "新增 `check_revision_sources.py` 传递闭包守卫，确保 `rules::revision()` 覆盖全部 **122 个源文件**，避免改动规则却未刷新版本号造成原生与 WASM 不一致。",
+                    "前端纯领域测试扩展至 **26 项**，语义契约门禁 `contract_review.py` 扩展至 **190 项全通过**。"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "category": "optimize",
+          "shortTitle": "16 个前端大型控制器按职责全面拆分，消除重复工具与隐式耦合",
+          "parentSummary": true,
+          "sections": [
+            {
+              "heading": "长期可维护性与运行稳定性提升",
+              "items": [
+                {
+                  "bullets": [
+                    "将 `composer.js`、`stage.js`、`echo-normal.js`、`timeline.js`、`rgl-editor.js`、`containers.js`、`file-explorer.js`、`core.js`、`main.js`、`panels.js`、`avg-studio.js`、`perf-stage.js`、`stage-pro.js`、`editor.js`、`battle-editor.js`、`dialogs.js` 共 **16 个大型控制器**按职责拆分为 `features/<area>/` 模块，统一采用单一 `st` 状态代理与 `ctx` 工厂注入。",
+                    "收敛重复实现：Spine / Live2D 抽出共享 `rig-pack.js` 与 `rig-studio.js`，扩充 `MW.Shared.*` 公共工具层，`lens-shaders.js` 改为按模式 key 字典索引（60 模式），`timeline-polish.js` 移除猴子补丁与轮询改为显式事件钩子，并清理跨模块私有字段直读。",
+                    "新增 `check_html_order.py` 校验 `index.html` 与 `movie.html` 共享脚本（82/82）加载顺序一致性；同时优化发布工具 `cloud_branch.py` 先过滤后校验体积，并自动与 `origin/tauri2` 做三方差异对比。"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "category": "fix",
+          "shortTitle": "修复热更新补丁仓库改名后的地址归一化与检查更新失败重试体验",
+          "parentSummary": true,
+          "sections": [
+            {
+              "heading": "热补丁分发与更新器可靠性修复",
+              "items": [
+                {
+                  "bullets": [
+                    "修复补丁仓库更名后旧地址（`moworkshop-tauri` / `echo-workshop-m`）被更新器来源白名单拒绝的问题：打包沿用历史补丁与主仓库兜底清单同步时统一归一到当前补丁仓库地址并清理失效 `api_id`。",
+                    "为热补丁巡检工作流授予 `contents: write` 权限，解决替换主仓库 Release 上 `update-manifest.json` 资产时返回 `403` 的问题。",
+                    "完善桌面端检查更新失败（如网络波动或 API 限流）时的可重试返回与静默/手动提醒体验。"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "category": "fix",
+          "shortTitle": "修复云端 Windows 前端语法检查脚本因编码输出中文报错的问题",
+          "parentSummary": true,
+          "sections": [
+            {
+              "heading": "CI 门禁稳定化",
+              "items": [
+                {
+                  "bullets": [
+                    "排查修复 `CI (Rust 内核 + 前端语法)` 工作流在 Windows runner 默认 `cp1252` 控制台下运行 `js_style_check.py` 输出中文全角冒号时抛 `UnicodeEncodeError` 的问题。",
+                    "为 `tools/js_style_check.py` 与 `tools/check_revision_sources.py` 统一补齐 `sys.stdout.reconfigure(encoding=\"utf-8\", errors=\"replace\")`，确保各终端与云端 CI 均能稳定通过。"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "category": "docs",
+          "shortTitle": "新增《AI编码与架构规范》并同步六～九期维护文档与技能包",
+          "parentSummary": true,
+          "sections": [
+            {
+              "heading": "工程规范与知识库同步",
+              "items": [
+                {
+                  "bullets": [
+                    "新增唯一权威规范文档 `docs/AI编码与架构规范.md`，固化动笔前检查、体量预算、`MW.Shared.*` 复用、`st`/`ctx` 注入铁律与发布前登记矩阵，降低后续重复重构成本。",
+                    "同步更新 `docs/README.md`、`docs/adr/0001-layered-feature-first.md`、`docs/FILE_MAP.md`、`docs/维修手册.md` 与 `skills/moworkshop-maintenance/` 全部维护技能文档，并登记本版虚拟文件夹、智能整理与分类打包模块说明。"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "v0.2.1",
       "date": "2027.01.01",
-      "current": true,
+      "current": false,
       "title": "更名回声工坊：M、独立热补丁分发、录制关键帧与云端语音",
       "summary": "全模式切换大幅提速接近秒切，并修复角色列表点击跳滚动条问题；语音接口改为大白话分块说明，未连上云端语音时红底白字明确提醒；同时包含软件更名「回声工坊：M」、独立热补丁分发、演出台录制关键帧与阿里云云端语音。",
       "entries": [

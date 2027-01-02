@@ -370,8 +370,9 @@ body[data-mode="normal"] .workspace {
   display: flex;
   align-items: center;
   gap: 5px;
-  flex: 0 1 268px;
-  min-width: min(100%, 140px);
+  flex: 1 1 140px;
+  max-width: 268px;
+  min-width: min(100%, 116px);
 }
 
 .en-search input {
@@ -1383,4 +1384,270 @@ body[data-mode="normal"] .en-dlg .en-dlg-azure {
 }
 @layer structure {
   .en-left-tools .echo-ico { width: 16px; height: 16px; }
+
+  /* 媒体文件夹面包屑 / 文件夹卡片 / 搜索所属徽标 */
+  .en-folder-crumb {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    padding: 6px 12px;
+    flex: 0 0 auto;
+  }
+  .en-folder-crumb .mini {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 24px;
+    padding: 0 8px;
+  }
+  .en-folder-crumb .mini svg { width: 13px; height: 13px; }
+  .en-folder-crumb-name {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+  }
+  .en-folder-crumb-name svg { width: 14px; height: 14px; flex: 0 0 auto; }
+  .en-folder-crumb-acts {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .en-folder-head .en-folder-ico { width: 13px; height: 13px; flex: 0 0 auto; }
+  .en-folder-body { position: relative; }
+  .en-folder-collage {
+    width: 100%;
+    height: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+    gap: 2px;
+    padding: 4px;
+    box-sizing: border-box;
+  }
+  .en-folder-collage[data-count="1"] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .en-folder-collage[data-count="2"] {
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .en-folder-cell {
+    position: relative;
+    overflow: hidden;
+    display: grid;
+    place-items: center;
+  }
+  .en-folder-cell img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
+  }
+  .en-folder-ph svg { width: 20px; height: 20px; }
+  .en-folder-empty {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+  }
+  .en-folder-empty svg { width: 28px; height: 28px; }
+  .en-card-folder {
+    position: absolute;
+    left: 4px;
+    bottom: 4px;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    max-width: calc(100% - 8px);
+    padding: 1px 5px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+  .en-card-folder svg { width: 11px; height: 11px; flex: 0 0 auto; }
+
+  /* 角色属性栏「立绘」下拉 + 折叠缩略图选择器按钮 */
+  .en-row-picker { flex-wrap: nowrap; }
+  .en-row-picker .en-select { flex: 1 1 80px; min-width: 0; }
+
+  /* 可折叠文件夹缩略图立绘选择器浮层 */
+  .en-anim-picker {
+    position: fixed;
+    z-index: var(--z-cmdk);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .en-ap-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px;
+    flex: 0 0 auto;
+  }
+  .en-ap-search {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 28px;
+    padding: 0 8px;
+  }
+  .en-ap-head .mini {
+    height: 28px;
+    padding: 0 8px;
+    flex: 0 0 auto;
+  }
+  .en-ap-close {
+    width: 26px;
+    height: 26px;
+    display: grid;
+    place-items: center;
+    flex: 0 0 auto;
+  }
+  .en-ap-close svg { width: 14px; height: 14px; }
+  .en-ap-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 6px 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .en-ap-group { display: flex; flex-direction: column; gap: 4px; }
+  .en-ap-ghead {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    width: 100%;
+    height: 28px;
+    padding: 0 6px;
+    text-align: left;
+  }
+  .en-ap-chev, .en-ap-fico { width: 13px; height: 13px; flex: 0 0 auto; }
+  .en-ap-gname {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .en-ap-tag { padding: 1px 5px; flex: 0 0 auto; }
+  .en-ap-gcnt { margin-left: auto; flex: 0 0 auto; }
+  .en-ap-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+    gap: 6px;
+    padding: 2px 2px 4px;
+  }
+  .en-ap-tile {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    text-align: center;
+    padding: 0;
+  }
+  .en-ap-thumb {
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+  }
+  .en-ap-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
+  }
+  .en-ap-ph svg { width: 20px; height: 20px; }
+  .en-ap-label {
+    padding: 3px 4px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .en-ap-empty {
+    padding: 24px 12px;
+    text-align: center;
+  }
+
+  /* 工具栏「智能整理」按钮 & 预览确认弹窗 */
+  .en-smart-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 24px;
+    padding: 0 8px;
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+  .en-smart-btn svg { width: 13px; height: 13px; flex: 0 0 auto; }
+  .en-sf-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 56vh;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding-right: 2px;
+    min-width: 0;
+  }
+  .en-sf-row {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px 10px;
+    box-sizing: border-box;
+    min-width: 0;
+    width: 100%;
+  }
+  .en-sf-row-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    width: 100%;
+  }
+  .en-sf-check {
+    display: inline-flex;
+    align-items: center;
+    flex: 0 0 auto;
+  }
+  .en-sf-ico { width: 14px; height: 14px; flex: 0 0 auto; }
+  .en-sf-name {
+    flex: 1 1 0;
+    width: 0;
+    min-width: 80px;
+    height: 26px;
+    padding: 0 8px;
+    box-sizing: border-box;
+  }
+  .en-sf-badge {
+    padding: 1px 6px;
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+  .en-sf-meta {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+  .en-sf-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding-left: 22px;
+  }
+  .en-sf-chip {
+    padding: 1px 6px;
+    max-width: 220px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 }
