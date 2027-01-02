@@ -481,6 +481,7 @@
 | 文件 | 层/类别 | 职责 | 关键依赖 | 备注 |
 |---|---|---|---|---|
 | `docs/README.md` | docs | 文档索引：定位/运行/构建/测试/分层映射/现有文档/维护约定 | — | 本轮新建 |
+| `docs/AI编码与架构规范.md` | docs | 唯一权威 AI 编码与防重复重构规范：动笔前 6 步、体量预算、`MW.Shared.*` 复用、`st`/`ctx` 模板与 8 条铁律、测试防抖动、12 项发布前登记矩阵 | — | 2027-01-02 新增；编码前必读 |
 | `docs/architecture.md` | docs | 轻量六边形 + feature-first 架构：分层、依赖规则、数据流、关键不变量、当前偏离 | — | 本轮新建；架构变更同步 |
 | `docs/adr/0001-layered-feature-first.md` | docs | ADR：在现有 Rust workspace + 无打包器 JS 上落地分层/feature-first 的决策与取舍 | — | 本轮新建 |
 | `docs/FILE_MAP.md` | docs | 本文件：逐文件维护地图 + 本轮新增模块最终位置（已落地） | — | 本轮新建；持续维护 |

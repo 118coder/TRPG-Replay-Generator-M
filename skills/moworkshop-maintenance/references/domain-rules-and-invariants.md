@@ -215,3 +215,30 @@ formula=linear                auto_hold=0
   - 控制器与新模块之间、控制器与其他公开对象之间只通过 `MW.*` 公开数据契约/事件协作，不导出内部闭包/状态对象。
 - **拆分登记清单（缺一不可）**：`docs/FILE_MAP.md`；`docs/modules/*.md` + `docs/modules/refactor-module-map.md`；`docs/维修手册.md`（若已存在）；`frontend/index.html` 与 `frontend/movie.html`；`tools/contract_review.py` `_BUNDLES`；测试与 `tools/cloud_branch.py` `FILES`（二进制 `BINARY`）+ `tools/cloud_regression.py` 组；必要时 `.github/workflows/codex-windows.yml` 与 `tools/check.py`。
 - **兼容与安全**：保留旧入口文件、旧 `crate::<module>::*` 路径、旧公开函数/对象；不改 `model.rs` 序列化字段名/camelCase 契约；拆分不得改变输出/坐标/计时/导出结果；`contract_review.py` 合并读取模型依赖模块路径不被删除/改名；拆完先跑 clippy + workspace lib 测试与对应浏览器回归，再交云端同源构建。
+
+### 11.1 防重构与 AI 规范化编码硬约束（2027-01-02 六至九期固化）
+
+> 完整模板与 12 项发布前登记矩阵以 [docs/AI编码与架构规范.md](../../../docs/AI编码与架构规范.md) 为唯一权威源；以下为编码时必须立刻遵守的浓缩规则。
+
+1. **体量与复杂度预算**（达到硬拆分线必须先拆再加功能）：
+   - 前端 `features/<area>/*.js`：目标 200–450 行，软警 >600，硬线 >800（静态表例外：`lens-shaders.js`、`post-fx.js`、`timeline-bind.js`、`ui-gallery.js`、`command-zh.js`、`battle-scenery.js`）。
+   - 前端控制器：目标 300–750 行，软警 >800，硬线 >900（`composer.js` 上限 1060；当前 16 个控制器实测 307–1054 行）。
+   - 单函数目标 ≤80 行（软警 >120，硬线 >200）；逻辑嵌套 ≤3 层（早返回展平）；Rust `features/` 单文件目标 150–450 行（硬线 >900）。
+2. **`MW.Shared.*` 强制复用**：`clamp`/`roundTo`/`finiteNumber`/`esc`/`fmtSize`/`normPath`/`bytesToB64`/`b64ToBytes`/`readJSON`/`writeJSON`/`fnv1a`/`copyText` 统一引用 `frontend/js/shared/utils.js`；Spine/Live2D 共用 `shared/rig-pack.js` 与 `shared/rig-studio.js`；严禁跨文件读写 `_`/`__` 私有字段（用 `MW.bumpSeq()`、`MW.kickPreviewLoop`、`MW.resetPreviewClock`、`MW.MediaCodec.appendBackground`）、严禁猴子补丁与 `setInterval` 轮询、严禁对 GLSL/代码做空白敏感切片、严禁保留双份 `MW.Features?.X ? ... : fallback` 兜底。
+3. **`st` 代理 + `ctx` 注入 8 条铁律**：
+   - `fn: (...a) => fn(...a)` 只用于后置声明函数防 TDZ，**绝不包裹非函数对象**（如 `API`、`TrackState`）；
+   - `getFoo: () => Foo` 与子模块 `getFoo()` 调用严格配对；
+   - 共享可变 `let` 提升进单一 `st` 代理（扩充既有对象用 `Object.defineProperties(st, ...)`，禁重复键 `st`）；
+   - 子模块内严禁局部 `const st = ...` 遮蔽 `ctx.st`；
+   - 禁止逗号连写解构头，控制器作用域 `$`/`$$`/`S`/`E`/`esc`/`clamp` 显式注入 `ctx`；
+   - `bind()`/`loadDir()` 必须在所有 `createX(...)` 完成之后执行（防 TDZ）；
+   - 语法风格由 `tools/js_style_check.py` 把关（UTF-8 无 BOM/LF/尾换行/禁 tab/禁 `var`/代码单引号/`===`/禁恒等 `esc` 降级/禁弯引号）；
+   - 禁止盲目正则重命名（区分对象解构键与属性访问，如 `pos.hits` vs `st.hits`），从子模块导出的纯辅助必放 `return { ... }`。
+4. **Rust/WASM 与 HTML/CSS 门禁**：
+   - `rules::revision()` 传递闭包当前 **122 个文件**，必跑 `py -3 -B tools/check_revision_sources.py`；7 个核心直哈希文件不拆；
+   - `index.html`（308 外链）与 `movie.html`（83 外链，82 共享）必跑 `py -3 -B tools/check_html_order.py`（注意 `movie.html` 单行多 `<script>` 防重复，并保留 `media-codec.js` 紧邻 `core.js`）；
+   - CSS 必跑 `skin_registry.py --check` 与 `skin_lint.py --strict --warn-as-error`（0/0）。
+5. **测试防抖动与真浏览器冒烟**：
+   - 源码断言测试禁止只读已拆分的控制器，须走 `_BUNDLES` 或读对应 `features/` 子模块并登记进 `cloud_branch.py` `FILES`；
+   - Playwright 删集/保存/编译后须等真实 DOM 变化而非仅等 JS 内存状态，录制类测试避免固定短 `wait_for_timeout` 竞态；
+   - 大拆分/改状态代理/改 HTML 顺序后必跑 **真实无头 Edge（`channel='msedge'` + 多线程静态服务）** 对 `index.html` 与 `movie.html` 触发 `MW.Stage.proof`、`MW.compileNow()`、`MW.emit` 与控制器入口，确认零 `pageerror`/`ReferenceError`；不能只靠 Node VM 顶层加载。

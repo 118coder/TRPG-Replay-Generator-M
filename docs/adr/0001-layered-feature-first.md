@@ -78,3 +78,9 @@
 2. **先抽纯规则，再抽界面**：已迁移纯规则到 `domain/layers.rs`、`rules.rs` 与前端 `domain/*`（图层、坐标、模板求值、富文本样式），用 `tests/frontend/test_frontend_domain.mjs`、`tools/test_kernel_rules.mjs`、`tools/test_coordinate_contract.mjs`、`tools/test_scene_roundtrip.mjs`、`tools/test_scene_flip.mjs`、`tools/contract_review.py`、`tools/test_echo_layer_order.py` 锁定。
 3. **公共契约绿灯**：`py -3 tools/check.py`（已含递归 JS 语法与前端纯领域回归）、`py -3 tools/check.py --live`（按环境）、Rust `cargo test -p moworkshop-kernel --lib`、`cargo test --workspace --lib` 及关键浏览器回归（`test_stage_coordinates.py`、`test_stage_editing.py`、`test_free_workspace.py`、`test_drag_gpu.py`、`test_richtext_rules_ui.py`、`test_scene_ui.py`、`test_movie.py` 等）保持通过。
 4. **文档同步**：每新增/移动文件更新 `docs/FILE_MAP.md`；架构边界变化更新 `docs/architecture.md`；新增共享规则更新 `docs/modules/*.md` 与 `docs/API.md`。
+
+## 后续演进补记（2027-01-02，六至九期）
+
+- **全量控制器收口**：在保留零打包器经典 `<script>` + `window.MW` 架构的前提下，全部 16 个前端巨型控制器（含 `composer.js`、`echo-normal.js`、`stage.js`、`timeline.js`、`core.js`、`dialogs.js`、`panels.js`、`main.js`、`containers.js`、`editor.js`、`avg-studio.js`、`file-explorer.js`、`stage-pro.js`、`rgl-editor.js`、`perf-stage.js`、`battle-editor.js`）均已拆分为 `features/<area>/` 工厂模块 + 单一 `st` 状态代理（非 vendor JS 共 **309 个**，控制器实测 307–1054 行；见 [refactor-module-map.md](../modules/refactor-module-map.md)）。
+- **静态一致性门禁补齐**：新增 `tools/check_html_order.py`（校验 `index.html` 308 与 `movie.html` 83 中 **82/82 共享脚本**零逆序零重复）、`tools/js_style_check.py`（309 个非 vendor JS 风格与安全检查）、`tools/check_revision_sources.py`（守卫 `rules::revision()` **122 文件**传递闭包），并将 `contract_review.py` `_BUNDLES` 补齐至 **190 passed, 0 failed**。
+- **反漂移规范固化**：编码时须先遵循唯一权威规范 [AI编码与架构规范.md](../AI编码与架构规范.md)（体量预算、`MW.Shared.*` 强制复用、`st`/`ctx` 8 条铁律、真实无头 Edge 运行期冒烟与 12 项发布前登记矩阵），减少重复重构。

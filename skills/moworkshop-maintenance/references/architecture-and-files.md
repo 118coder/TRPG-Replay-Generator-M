@@ -1,7 +1,8 @@
 # 架构与文件地图（维护速查）
 
-> 口径：**2026-12-24 第45轮（素材库/演出台/容器时间轴 UI 增量）后的现状**；逐文件权威清单见 [docs/FILE_MAP.md](../../../docs/FILE_MAP.md)（第44/45轮新增文件后需更新统计；旧口径 454 个源码/配置/测试/文档/技能文件，不含 `交接文档/`、私有参考、`bin/`、`frontend/assets/` 产物等），分层规则与偏离见 [docs/architecture.md](../../../docs/architecture.md)、[docs/modules/refactor-module-map.md](../../../docs/modules/refactor-module-map.md)（控制器↔feature/门面映射）与 [docs/adr/0001-layered-feature-first.md](../../../docs/adr/0001-layered-feature-first.md)。
-> 本文只做导航与数据流摘要，不复制完整清单。当前前端 `frontend/js` 共 **168 个 .js**（含 vendor 7）、`frontend/css` **58 个 CSS**；第44轮前端控制器 7 个拆分、Rust 9 个门面 + `perf` 三个复合模块 + `server/lib.rs` 拆分；第45轮新增 `features/library/material-panels.js`、`features/composer/timeline-props.js`、`features/stage/scene-prop-tracks.js`（UI/交互重构，未改 Rust/CSS 数量）。
+> **2027-01-02 六至九期最新基线**：前端非 vendor JS **309 个**（`node --check` 309/0、`js_style_check.py` 0 问题），CSS **69 个**（`skin_lint.py --strict --warn-as-error` 0/0），`frontend/index.html` **308 个**外链脚本（含 `skins/index.js`），`frontend/movie.html` **83 个**外链脚本（**82/82 共享脚本**零逆序零重复，由 `tools/check_html_order.py` 校验），`rules::revision()` 传递闭包 **122 个文件**（由 `tools/check_revision_sources.py` 校验），`contract_review.py` **190 passed / 0 failed**，`test_frontend_domain.mjs` **26 passes**。全部 16 个前端控制器已拆分（实测行数 307–1054，详情见 [docs/modules/refactor-module-map.md](../../../docs/modules/refactor-module-map.md) 与 [docs/AI编码与架构规范.md](../../../docs/AI编码与架构规范.md)）。
+>
+> 以下目录树主体保留 2026-12-24 第45轮说明供分层与数据流导航；旧口径 `168 个 .js / 58 个 CSS` 已由上方 2027-01-02 基线取代。逐文件权威清单见 [docs/FILE_MAP.md](../../../docs/FILE_MAP.md)，分层规则与偏离见 [docs/architecture.md](../../../docs/architecture.md) 与 [docs/adr/0001-layered-feature-first.md](../../../docs/adr/0001-layered-feature-first.md)。
 
 ## 1. 仓库一眼图
 
@@ -254,5 +255,5 @@ dialogs.js / MCP render / CLI render
 **文件维护约定：**
 1. 改动/新增/移动源码后同步 `docs/FILE_MAP.md`（层级、职责、依赖、备注、统计）；架构边界/拆分变化同步 `docs/architecture.md`、`docs/modules/refactor-module-map.md`、`docs/adr/` 与 `docs/维修手册.md`（若已落地）。
 2. 新增模块/能力同步 `docs/modules/*.md`，新增 API/工具同步 `docs/API.md` 与 `moworkshop.exe tools` 实际契约。
-3. 新增/移动前端脚本必须检查 `frontend/index.html`（以及 `frontend/movie.html` 是否需要）顺序；`tools/check.py` 会递归语法检查 `frontend/js/**/*.js`（当前 **168 个 .js**，含 features 子目录），但不会自动校验 HTML 引入；控制器/features 目录变化后同步 `contract_review.py` `_BUNDLES`（走合并读取，见 SKILL.md §3.1）。
+3. 新增/移动前端脚本必须检查 `frontend/index.html`（以及 `frontend/movie.html` 是否需要）顺序，并跑 `py -3 -B tools/check_html_order.py`（当前 82/82 共享脚本零逆序零重复）、`py -3 -B tools/js_style_check.py`（当前 **309 个**非 vendor JS 零问题）与 `py -3 -B tools/check.py`（递归语法检查 + `test_frontend_domain.mjs` 26 passes + `contract_review.py` 190/0）；控制器/features 目录变化后同步 `contract_review.py` `_BUNDLES`（走合并读取，见 SKILL.md §3.1 与 [docs/AI编码与架构规范.md](../../../docs/AI编码与架构规范.md) §8）。
 4. 任何新文件不要放进会被误上传到云端的白名单目录；确认 `.gitignore` 排除 `.ui-*`、`.build-tmp`、个人 profile 等。新增必需测试/夹具未进 `cloud_branch.py` `FILES`/`BINARY` 会被云端漏掉。

@@ -13,6 +13,7 @@
 | 想找什么 | 先看 |
 |---|---|
 | 整体分层、依赖方向、数据流、关键不变量 | [architecture.md](architecture.md) |
+| **AI 编码与防重复重构规范（动笔前必读）** | [AI编码与架构规范.md](AI编码与架构规范.md) |
 | 为什么采用「六边形 + 按功能优先」的折中方案 | [adr/0001-layered-feature-first.md](adr/0001-layered-feature-first.md) |
 | 每个文件做什么、归哪层、依赖谁 | [FILE_MAP.md](FILE_MAP.md) |
 | 测试工具地图、环境变量与本地坑 | [testing.md](testing.md) |
@@ -45,8 +46,8 @@ moworkshop.exe serve [目录] --port 8787 --frontend frontend --projects project
 
 主要入口页面：
 
-- `frontend/index.html`：编辑器主页面（当前 159 个外链脚本）。启动顺序见脚本（`js/shared/utils.js` → `js/shared/script-card.js` → `js/infra/http.js` → `js/domain/font-metrics.js` → `js/domain/echo-text.js` → `core.js` → ... → 全部 stage feature → `stage.js` → ... → `main.js` → 各模式控制器；完整实际顺序见 `docs/architecture.md` §2.2.2）。
-- `frontend/movie.html`：离线出片隔离页面（当前 46 个外链脚本），只加载绘制所需模块（`js/shared/utils.js`、`js/infra/http.js`、`domain/{font-metrics,echo-text,media-codec}.js`、`core.js`、`echo-order.js`、`kernel-rules.js`、`frame-layout.js`、`domain/stage-math.js`、`js/features/stage/*`、`stage.js`、`preferences.js`、`scene-engine.js`、`containers.js`、`dialog-design.js`、`studio-camera.js` 等）和 `movie.js`；实际顺序见同一节。
+- `frontend/index.html`：编辑器主页面（2027-01-02 基线：**308 个**外链脚本，含 `skins/index.js`；无重复）。完整加载顺序以 `frontend/index.html` 实际为准（`docs/architecture.md` §2.2.2 保留架构说明）。
+- `frontend/movie.html`：离线出片隔离页面（2027-01-02 基线：**83 个**外链脚本，与 `index.html` 共享 **82/82 个脚本**零逆序零重复，由 `py -3 -B tools/check_html_order.py` 校验；`media-codec.js` 紧邻 `core.js` 之前）。
 
 ### 构建
 
@@ -68,7 +69,7 @@ cargo build --release --manifest-path src-tauri/Cargo.toml
 
 ## 怎么测试
 
-最快门槛（皮肤/契约 148 项 + 规则/坐标/模板脚本 + 前端纯领域 19 passes + 全部前端 JS 递归语法 165 个脚本 + Rust clippy + workspace lib 单测）：
+最快门槛（2027-01-02 六至九期基线：皮肤 Lint 0/0、契约 **190 项**、HTML 顺序 **82/82**、JS 风格 **309 个**非 vendor 脚本、`rules::revision()` 闭包 **122 文件**、前端纯领域 **26 passes** + Rust clippy + workspace lib 单测）：
 
 ```bash
 py -3 tools/check.py
@@ -106,6 +107,7 @@ py -3 tools/check.py --audit-skin echo --audit-theme dark
 | 文件 | 内容 |
 |---|---|
 | `docs/README.md` | 本索引：定位、运行/测试入口、分层映射 |
+| `docs/AI编码与架构规范.md` | **唯一权威 AI 编码与防重复重构规范**：动笔前 6 步、体量预算、`MW.Shared.*` 复用、`st`/`ctx` 模板与 8 条铁律、测试防抖动、12 项发布前登记矩阵 |
 | `docs/architecture.md` | 轻量六边形 + feature-first 架构：分层、依赖规则、数据流、关键不变量、现有偏离 |
 | `docs/adr/0001-layered-feature-first.md` | 架构决策记录：在现有 Rust workspace + 无打包器 JS 上落地分层与 feature-first |
 | `docs/FILE_MAP.md` | 全仓源码/配置/测试文件维护地图（逐文件职责、依赖、备注） |
@@ -163,4 +165,11 @@ py -3 tools/check.py --audit-skin echo --audit-theme dark
 - **Rust 门面**：`export.rs`/`interactive.rs`/`timeline.rs`/`rgpj.rs`/`boardcast.rs`/`echo_log.rs`/`syntax.rs`/`snippets.rs`/`importer.rs` 及 `features/perf/{catalog_build,show,apply}.rs` 用 `#[path]` 拆子模块 + `pub use` 保留 API；`crates/server/src/lib.rs` 拆出 `project_store.rs`、`project_open.rs`、`asset_serve.rs`、`http_transport.rs`、`perf_support.rs`、`video_list.rs`、`assistant_ops.rs` 并 `pub(crate) use`；共享规则 revision 7 文件（`rules/richtext/layout/model/media/motion/formulas.rs`）未拆。
 - **硬规则**：新增复杂功能必须拆模块并登记 `FILE_MAP` / `docs/modules/*.md` / `docs/维修手册.md`（及 `contract_review.py` `_BUNDLES`、云端清单），详见 [architecture.md](architecture.md) §2.4。
 - **测试入口**：`node tests/frontend/test_frontend_domain.mjs`（19 passes）、`py -3 -B tools/contract_review.py`（148 passed, 0 failed）、`py -3 -B tools/check.py`（JS 语法 165 个脚本；Rust clippy + lib 单测）、`py -3 -B tools/check.py --live`（浏览器回归）；Rust 计数：kernel 214、`snippets_context` 7、server 40。云端 `codex-windows.yml` 4 job / regression 9 组；第三轮 run `51427436341`（分支 `codex/daybreak-20261223-201038-d9d9623`，提交 `de27aae14cd29f1dc9c7dc9c97ef181424755614`）12/12 作业通过。
-- **逐文件维护地图**：`docs/FILE_MAP.md`；**长期维护手册**：[维修手册.md](维修手册.md)（第 44 轮约定路径，若尚未创建由维护任务补建）。
+- **逐文件维护地图**：`docs/FILE_MAP.md`；**长期维护手册**：[维修手册.md](维修手册.md)（已落地）。
+
+## 六至九期入口（2027-01-02，当前基线）
+
+- **编码与防重构唯一规范**：[AI编码与架构规范.md](AI编码与架构规范.md)（动笔前 6 步、体量预算、`MW.Shared.*` 复用清单、`st`/`ctx` 注入 8 条铁律、Rust/WASM/HTML/CSS 门禁、测试防抖动与真浏览器冒烟、12 项发布前登记矩阵）。
+- **模块化现状**：16 个前端控制器已全部拆至 `frontend/js/features/<area>/`（实测 307–1054 行；非 vendor JS 共 **309 个**），详细映射见 [modules/refactor-module-map.md](modules/refactor-module-map.md) 与 [FILE_MAP.md](FILE_MAP.md)；CSS **69 个**（`skin_lint.py --strict --warn-as-error` 0/0）。
+- **自动化门禁实况**：`check_html_order.py`（82/82 共享脚本零逆序零重复）、`js_style_check.py`（309/0）、`check_revision_sources.py`（122 文件）、`contract_review.py`（190 passed, 0 failed）、`tests/frontend/test_frontend_domain.mjs`（26 passes）。
+- **云端基线（尚未合并 `tauri2`）**：分支 `codex/daybreak-20270102-151952-2028f00`，提交 `42a0295f5300ff63f0fac36ecf9445fe44d9bc65`，run `53316597285`（**12/12 `success`**）。
