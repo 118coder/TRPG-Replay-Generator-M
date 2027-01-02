@@ -39,7 +39,7 @@ mod entry;
 mod tests;
 
 pub use entry::{expand_sugar, expand_sugar_line, parse_rgl, parse_rgl_with_diags};
-pub use modifiers::{method_to_string, parse_method, parse_sound, sound_to_string};
+pub use modifiers::{method_to_string, parse_method, parse_sound, sound_box_dispatch, sound_to_string};
 pub use pos::parse_pos_expr;
 
 pub(crate) use entry::parse_script_line;

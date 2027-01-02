@@ -13,7 +13,7 @@
   MW.Features = MW.Features || {};
   MW.Features.Composer = MW.Features.Composer || {};
 
-  const LABEL_COLORS = [
+  const LABEL_COLORS = (MW.Features.Composer.LABEL_COLORS = MW.Features.Composer.LABEL_COLORS || [
     ['', '默认（按类型）'],
     ['blue', '湖蓝'],
     ['teal', '青绿'],
@@ -21,7 +21,7 @@
     ['amber', '琥珀橙'],
     ['purple', '紫罗兰'],
     ['red', '绯红'],
-  ];
+  ]);
 
   function uid(prefix) {
     return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;

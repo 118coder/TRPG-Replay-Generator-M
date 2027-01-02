@@ -32,14 +32,20 @@ def ok(name, cond, detail=""):
 
 _BUNDLES = {
     "frontend/js/stage.js": "frontend/js/features/stage",
+    "frontend/js/stage-pro.js": "frontend/js/features/stage",
     "frontend/js/echo-normal.js": "frontend/js/features/echo-normal",
     "frontend/js/timeline.js": "frontend/js/features/timeline",
     "frontend/js/dialogs.js": "frontend/js/features/dialogs",
     "frontend/js/rgl-editor.js": "frontend/js/features/editor",
+    "frontend/js/editor.js": "frontend/js/features/editor",
     "frontend/js/avg-studio.js": "frontend/js/features/avg-studio",
     "frontend/js/perf-stage.js": "frontend/js/features/perf",
     "frontend/js/panels.js": "frontend/js/features/library",
+    "frontend/js/file-explorer.js": "frontend/js/features/library",
     "frontend/js/composer.js": "frontend/js/features/composer",
+    "frontend/js/containers.js": "frontend/js/features/composer",
+    "frontend/js/core.js": "frontend/js/features/core",
+    "frontend/js/main.js": "frontend/js/features/main",
     "crates/kernel/src/export.rs": "crates/kernel/src/features/export",
     "crates/kernel/src/interactive.rs": "crates/kernel/src/features/interactive",
     "crates/kernel/src/timeline.rs": "crates/kernel/src/features/timeline",
@@ -147,7 +153,7 @@ timeline_ui = read(JS / "timeline.js")
 ok("普通检查器和 AVG 检查器共用本句淡入 API",
    "data-line-fade" in panels and "line-fade-clear" in panels and "data-avg-fade" in avg and "MW.setLineFade(b.line" in avg)
 ok("舞台从 Timeline cue 读取淡入且限制到原句/目标角色",
-   "c.kind==='alpha'" in stage and "c.line===seg.line" in stage and "c.target===sp.name" in stage and "lt/c.frames" in stage)
+   "c.kind === 'alpha'" in stage and "c.line === seg.line" in stage and "c.target === sp.name" in stage and "lt/c.frames" in stage)
 ok("剧本对白行显示本句淡入标记",
    "ov.fade?.frames" in editor and 'data-line="${line}"' in editor and "仅本句说话角色淡入" in editor)
 ok("时间轴淡入 cue 使用明确局部演出标签",
@@ -184,11 +190,11 @@ ok("前端唯一图层规则源：层序/槽位解析在 Rust layers.rs，经 la
    and 'op.starts_with("layers.")' in read(RS / "rules.rs")
    and "内核把立绘合成一组输出" not in order)
 ok("舞台按内核 layer 逐槽位绘制（不再按整组 Am 近似）",
-   "spriteLayer(sp)!==layer" in stage and "drawActors(ph.key)" in stage
+   "spriteLayer(sp) !== layer" in stage and "drawActors(ph.key)" in stage
    and "isActorLayer(ph.key)" in stage and "drawBubbles(ph.key)" in stage
    and "paintBgLayer(ph.key)" in stage and "if(ph.key==='Am')drawActors()" not in stage)
 ok("缩略图同样按逐槽位图层顺序绘制",
-   "spriteLayer(sp)!==layer" in stage and "drawActors(ph.key)" in stage and "drawBubbles(ph.key)" in stage
+   "spriteLayer(sp) !== layer" in stage and "drawActors(ph.key)" in stage and "drawBubbles(ph.key)" in stage
    and "MW.Stage.renderFrame(" in (thumb := stage.split("function renderThumb(")[1].split("function stagePoint(")[0])
    and all(op not in thumb for op in ("drawImage", "roundRect", "getContext", "drawBb(")))
 ok("一行角色数上限放宽到 10（超过才报 E_CHAR_MAX）",
@@ -298,7 +304,7 @@ ok("内置 bg:/bgm:/sfx:/tone: 逻辑键不再拼成 portraits/*.png",
    "MW.builtinAudioURL?.(k)" in core
    and "if (/^(?:bg|bgm|sfx|tone):/i.test(k))" in core
    and "if (/^(?:音乐_|音效_)/.test(k))" in core
-   and "if (/^(?:bgm|sfx|tone):/i.test(raw))return MW.assetURL(raw);" in stage)
+   and "if (/^(?:bgm|sfx|tone):/i.test(raw)) return MW.assetURL(raw);" in stage)
 ok("示例内置配乐与音效生成可播放 WAV 数据（实时/试听/离线同源）",
    "function builtinAudioURL(key)" in sound_magic and "function wavURL(pcm,sr)" in sound_magic
    and "function bgmPCM(key)" in sound_magic and "function sfxPCM(key)" in sound_magic
@@ -790,7 +796,7 @@ ok("AVG 跟随播放不被输入焦点拦截（avgFollowReady 不再检查 isTyp
    and "isTypingInAvg" not in avg_follow_body)
 ok("AVG 双击已选卡片取消选中，多选/选中卡片试播从选中卡开始",
    all(x in avg_js for x in ("// 已选中的卡片再次双击（未双击进入编辑）：取消选中。",
-                              "const wasSelected = !!lastSelectWasSelected && lastSelectWasSelected.id === b.id",
+                              "const wasSelected = !!st.lastSelectWasSelected && st.lastSelectWasSelected.id === b.id",
                               "if (wasSelected) {",
                               "A.selected = A.selected.filter((x) => x !== b.id);",
                               "function selectedSegmentRange() {",
@@ -826,7 +832,7 @@ ok("普通模式音频页：底部音效/背景音乐/音效魔术师三入口�
                                         'data-act="openSoundStudio"', "音效魔术师"))
    and echo_normal_js.count(echo_audio_filter) >= 2
    and "test_sound_magician_audio_library" in test_fixes)
-char_footer = echo_normal_js.split("if (t.kind === 'char') {")[1].split("// 音频页底部")[0]
+char_footer = echo_normal_js.split("function footerHTML(t) {")[1].split("if (t.kind === 'char') {")[1].split("// 音频页底部")[0]
 ok("普通模式角色差分页对齐回声工坊：列表式卡片/绿色标题条/角色媒体语音自定义分组/自定义列/底部仅【角色差分】",
    all(x in echo_normal_js for x in ('<div class="en-grid en-grid-diffs">',
                                      '<button class="en-card en-diff-card ${sel}" data-diffcard="${i}"',
@@ -1023,7 +1029,7 @@ ok("模板外部控制面板 + 固定/伸缩/循环区域元数据与时间轴�
                                   "data-rgn-start=", "data-rgn-end=", "rgnAdd", "rgnDrop", "cm-region-band",
                                   "current_diff", "当前差分（随情绪切换）", "current_persistent", "当前常驻对象",
                                   "if(kind==='current_diff')", "if(kind==='current_persistent')",
-                                  "if(el.hasAttribute('data-control')&&doc)"))
+                                  "if(el.hasAttribute('data-control')&&st.doc)"))
    and all(x in read(ROOT / "frontend" / "css" / "components" / "composer.css") for x in (".cm-template-panels", ".cm-ctl-row", ".cm-rgn-row", ".cm-region-band", ".cm-chip")))
 
 # ---- 契约 36：复杂多标记冲突清单 + 总剪辑台序列/全局片段/派生片段全部可拖动 ----
@@ -1037,7 +1043,7 @@ ok("总剪辑台：多标记冲突清单（重复/逆序/越界/空标记/格式
                                       "kind:'sequence'", "kind:'global'", "移动序列", "移动全局片段",
                                       "data-drag-line=", "previousLineMatching(r.line,/^<background>",
                                       "previousLineMatching(r.line,/^<BGM>", "dragLine", "suppressClipClick",
-                                      "if (dragging.kind === 'sequence')", "if (dragging.kind === 'global')",
+                                      "if (st.dragging.kind === 'sequence')", "if (st.dragging.kind === 'global')",
                                       "clip.hasAttribute('data-global-line')", "clip.hasAttribute('data-sequence')"))
    and "test_pro_sequence_drag_and_conflicts" in test_fixes
    and "test_pro_template_controls_and_slot_bindings" in test_fixes)
@@ -1155,7 +1161,7 @@ ok("剧本卡片列出本句声音的名称和时长（最多 3 条，其余 +N�
    all(x in read(JS / "features" / "editor" / "sound-chips.js") for x in ("function createSoundChips(MW)", "const MAX_CHIPS = 3", "function formatSeconds(sec)",
        "for (const ev of (tl && tl.audio) || [])", "el.preload = 'metadata';", "MW.api.audioProbe(path)", "function hydrate(root)"))
    and all(x in editor_js for x in ("const SoundChips = MW.Features.Editor.createSoundChips(MW);", "const sounds = SoundChips.chipHTML(line);",
-       "${header}\n        ${sounds}", "SoundChips.hydrate(shell.host);"))
+       "${header}\n          ${sounds}", "SoundChips.hydrate(shell.host);"))
    and "🔊" not in editor_js and "test_sound_chips" in test_round9)
 ok("演出台「结尾还原」：复位行按演出前的画面状态生成（镜头之前推过就写回原值；氛围关掉会清零滤镜，所以逐项写回），跟演出一起插 / 撤 / 改时间",
    all(x in read(JS / "features" / "perf" / "restore-at-end.js") for x in ("function createRestore({ find } = {})", "function supports(id)", "function plan(info, text, before, prev)",
@@ -1249,7 +1255,7 @@ ok("媒体音量持久化：属性面板确认写回媒体定义，试听/舞台
    and all(x in read(JS / "movie.js") for x in ("MW.mediaVolumeGain?.(track.name)", "MW.mediaVolumeGain?.(c.name)", "const magicGain=Number(c.volume)||1"))
    and "MW.mediaVolumeGain(S.sel.name)" in read(JS / "echo-normal.js")
    and "MW.mediaVolumeGain(key)" in panels_js
-   and '<script src="js/domain/media-codec.js"></script><script src="js/core.js"></script>' in read(ROOT / "frontend" / "movie.html")
+   and read(ROOT / "frontend" / "movie.html").index("js/domain/media-codec.js") < read(ROOT / "frontend" / "movie.html").index("js/core.js")
    and all(x in test_round11 for x in ("test_media_volume_persist_and_playback", "volume=80", "MW.mediaVolumeGain")))
 ok("改名同步剧本引用 + 校验：音效框与节奏音指令精确替换，同名普通文字/其他资源不改，失败不改动并明确提示",
    all(x in read(RS / "boardcast.rs") for x in ("pub fn rename_media_checked", "fn validate_media_rename(", "fn validate_media_rename_result(",
@@ -1276,7 +1282,7 @@ ok("同一视频可重复插入：整屏/背景视频都按播放头落位，不
                                   "params.at=String(off);", "else at=main.line;", "off===0"))
    and "同一视频重复插入：整屏视频按 0:30 / 25:00 落位" in test_round12)
 ok("PR 式时间轴快捷键：Ctrl+K 添加编辑点 / Ctrl+Shift+K 多轨 / 点击片段不跳播放头 / Alt 拖拽复制 / Ctrl+C/V / S 吸附 / 缩放 / 全局搜索迁到 Ctrl+Shift+P",
-   all(x in timeline_js for x in ("addEditAtPlayhead(e.shiftKey)", "if (e.altKey) dragging.copy = true;",
+   all(x in timeline_js for x in ("addEditAtPlayhead(e.shiftKey)", "if (e.altKey) st.dragging.copy = true;",
                                   "if (d.copy || e.altKey)", "duplicateClipLineAt(targetLine",
                                   "pasteTimelineClip()", "k === 's'", "e.key === '+' || e.key === '='",
                                   "e.key === '-'", "e.key === '\\\\'"))
@@ -1319,7 +1325,7 @@ ok("时间轴打标：标尺小旗/下拉跳转、M/Shift+M/Ctrl+Shift+M、搜�
    and all(x in test_round13 for x in ("test_timeline_markers", "test_markers_persist_save_reload", "高潮开始", "关键转折"))
    and 'M / Shift+M / Ctrl+Shift+M' in read(JS / "dialogs.js"))
 ok("气泡文字换行严格遵守预览：按 line_limit 单行字数顺序填满，不再均衡借字或标点悬挂",
-   all(x in stage for x in ("按 line_limit 单行字数", "const hard = maxChars && line.chars.length >= maxChars;",
+   all(x in stage for x in ("MW.EchoText.lines", "const hard = maxChars && line.chars.length >= maxChars;",
                             "const over = maxW && line.width + c.w > maxW + 0.01;", "if (!manual && (hard || over) && line.chars.length) pushLine();"))
    and all(x not in stage for x in ("借字", "paragraphStart", "line.hang", "hangAllow"))
    and "test_bubble_wrap_respects_preview" in test_round13)
@@ -1378,9 +1384,9 @@ runtime_log_js = read(JS / "runtime-log.js")
 main_js = read(JS / "main.js")
 ok("预览播放防卡死：主循环异常保护/自动暂停/看门狗恢复，播放时自动拉起主循环",
    all(x in main_js for x in ("function schedulePreviewLoop()", "function startPreviewLoop()", "预览主循环异常（已保护继续运行）",
-                               "连续 3 次播放异常，已自动暂停", "预览播放时间超过 2 秒没有推进", "MW.__kickPreviewLoop",
-                               "MW.__resetPreviewClock", "schedulePreviewLoop();", "startPreviewLoop();"))
-   and all(x in core for x in ("MW.__resetPreviewClock?.(); MW.__kickPreviewLoop?.();", "MW.Log?.error('api'"))
+                               "连续 3 次播放异常，已自动暂停", "预览播放时间超过 2 秒没有推进", "MW.kickPreviewLoop",
+                               "MW.resetPreviewClock", "schedulePreviewLoop();", "startPreviewLoop();"))
+   and all(x in core for x in ("MW.resetPreviewClock?.(); MW.kickPreviewLoop?.();", "MW.Log?.error('api'"))
    and all(x in test_round16 for x in ("test_playback_survives_errors", "测试绘制异常", "连续 3 次播放异常")))
 
 ok("运行日志与导出日志：前端事件/异常落盘、服务端日志文件、运行日志弹窗、导出诊断日志并下载",
@@ -1405,8 +1411,9 @@ ok("定时 Tab 补全改用规范 duration（不再生成旧 hold=）+ 运行日
    all(x in rgl_editor_js for x in ("hasDuration", "keyOf", "snippet: ',duration='", "snippet: ',track='"))
    and "snippet: ',hold='" not in rgl_editor_js
    and all(x in read(JS / "command-zh.js") for x in ("parts.push('duration=' + v)", "parts.push('track=' + v)", "showText('时长', lang) + '=' + v"))
-   and all(x in dialogs for x in ('id="logCopy"', ">复制日志</button>", "async function copyText(text)", "navigator.clipboard",
-                                  "document.execCommand('copy')", "已复制当前窗口日志", "copyText,"))
+   and all(x in dialogs for x in ('id="logCopy"', ">复制日志</button>", "function copyText(text)", "MW.Shared.copyText",
+                                  "已复制当前窗口日志", "copyText,"))
+   and all(x in read(JS / "shared" / "utils.js") for x in ("const copyText =", "navigator.clipboard", "execCommand"))
    and all(x in test_round17 for x in ("test_at_duration_tab_and_compile", "test_runtime_log_copy_button",
                                        "test_stage_command_placeholders", "<at>:duration=59", "<定时>:时长=30",
                                        "复制日志按钮标记", "===== 本地服务日志 =====", "cmd.cut", "背景名"))
@@ -1483,8 +1490,8 @@ ok("回声旧工程气泡/文字坐标同源：字体文件度量基线 + Text/R
    and all(x in read(JS / "domain" / "echo-text.js") for x in ("AVOID_START", "AVOID_END", "forceManual", "MW.EchoText"))
    and all(x in stage for x in ("_metricsByFamily", "baselineOffset(g, family, size)", "MW.EchoText.lines(chars, maxChars",
                                  "echoWrapModeOf", "dynamicBubbleMetrics", "dynamicHeaderMetrics", "drawDynamicBubble",
-                                 "drawDynamicNineSlice(g, img, dx, dy, lay", "textClip", "plan.rows.slice(0,1)",
-                                 "font:h.font||''", "if (effect === 'all') return start + eFrames"))
+                                 "drawDynamicNineSlice(g, img, dx, dy, lay", "textClip", "plan.rows.slice(0, 1)",
+                                 "font: h.font || ''", "if (effect === 'all') return start + eFrames"))
    and "Math.ceil(m.ascent * size" in stage and "height/2+center" not in stage
    and ".cv-bubble-preview { position: relative; display: inline-block; overflow: hidden; }" in read(ROOT / "frontend" / "css" / "core" / "layout" / "echo-normal.css")
    and "dynamicSample" in read(JS / "echo-normal.js") and "paintDynamicSample" in read(JS / "echo-normal.js")
@@ -1639,7 +1646,7 @@ ok("第122轮：3D LUT 调色引擎固化进 Rust/WASM + 模块化 WebGL2 着色
    and "l.fx==='transform.flipX'?-1:1,l.fx==='transform.flipY'?-1:1" in _raw(JS / "scene-engine.js")
    and "STATIC_DRAW" in _raw(JS / "features" / "live2d" / "renderer.js")
    and "disposeModel" in _raw(JS / "live2d-portrait.js")
-   and "Ctrl+Shift+P 命令" in _raw(JS / "main.js")
+   and "Ctrl+Shift+P 命令" in read(JS / "main.js")
    and '["Ctrl+Shift+P", "命令面板"]' in _raw(RS / "lib.rs")
    and "test_shaders_and_fx.py" in _raw(ROOT / "tools" / "cloud_branch.py")
    and "shaders_and_fx" in _raw(ROOT / "tools" / "cloud_regression.py"),
@@ -1651,12 +1658,12 @@ ok("第123轮：28 款 LUT 可视化图库 + 4 款程序化跑团背景 + openTe
    and "features/composer/lut-gallery.js" in _raw(ROOT / "frontend" / "index.html")
    and "features/stage/background-painters-extra.js" in _raw(ROOT / "frontend" / "index.html")
    and "features/stage/background-painters-extra.js" in _raw(ROOT / "frontend" / "movie.html")
-   and "LutGallery.html(" in _raw(JS / "composer.js")
-   and "LutGallery.hydrate(" in _raw(JS / "composer.js")
-   and "delete l.p.lutdata" in _raw(JS / "composer.js")
+   and "LutGallery.html(" in read(JS / "composer.js")
+   and "LutGallery.hydrate(" in read(JS / "composer.js")
+   and "delete l.p.lutdata" in read(JS / "composer.js")
    and "createExtraBackgrounds" in _raw(JS / "features" / "stage" / "stage-background.js")
    and all(k in _raw(JS / "avg-tools.js") for k in ("bg:library", "bg:forest", "bg:shrine", "bg:tavern"))
-   and all(k in _raw(JS / "composer.js") for k in ("bg:library", "bg:forest", "bg:shrine", "bg:tavern"))
+   and all(k in read(JS / "composer.js") for k in ("bg:library", "bg:forest", "bg:shrine", "bg:tavern"))
    and "grid-auto-rows:max-content" in _raw(ROOT / "frontend" / "css" / "core" / "layout" / "composer.css"),
    "请检查 lut-gallery.js、background-painters-extra.js、HTML 加载顺序、LUT 网格防压缩 CSS 与背景发现列表")
 
@@ -1670,14 +1677,14 @@ ok("第124–125轮：透明图层着色器光晕/防黑边 + 35 个着色器/10
 ok("第127轮：4 款新增跑团背景（共 8 扩展 / 12 总程序化场景）+ 4 款新增转场（共 32 种）",
    all(k in _raw(JS / "features" / "stage" / "background-painters-extra.js") for k in ("paintHospital", "paintTrain", "paintClassroom", "paintCourt"))
    and all(k in _raw(JS / "avg-tools.js") for k in ("bg:hospital", "bg:train", "bg:classroom", "bg:court"))
-   and all(k in _raw(JS / "composer.js") for k in ("bg:hospital", "bg:train", "bg:classroom", "bg:court"))
+   and all(k in read(JS / "composer.js") for k in ("bg:hospital", "bg:train", "bg:classroom", "bg:court"))
    and all(k in _raw(JS / "features" / "stage" / "post-fx.js") for k in ("case 'curtain_lr':", "case 'hexgrid':", "case 'slashwipe':", "case 'swirlwipe':"))
    and all(k in _raw(RS / "features" / "perf" / "catalog_build" / "transitions.rs") for k in ('"curtain_lr"', '"hexgrid"', '"slashwipe"', '"swirlwipe"')),
    "请检查 background-painters-extra.js、post-fx.js、transitions.rs 与 avg-tools/composer 场景下拉")
 
 ok("第128轮：LUT 图库分类筛选/搜索/拖入 .cube 导入 + test_system_containers 同步",
    all(k in _raw(JS / "features" / "composer" / "lut-gallery.js") for k in ("CATEGORIES", "LOOK_CAT", "onDropFile", "cm-lut-search", "data-lut-cat"))
-   and "applyLutFile" in _raw(JS / "composer.js")
+   and "applyLutFile" in read(JS / "composer.js")
    and "is-drop-over" in _raw(ROOT / "frontend" / "css" / "components" / "composer.css"),
    "请检查 lut-gallery.js 分类/搜索/拖入导入与 composer.js::applyLutFile")
 
@@ -1704,7 +1711,7 @@ ok("第130轮：Rust .cube 导出往返 + LUT 一键导出按钮 + 5 款新 GLSL
    and '"film.exportCube"' in _raw(RS / "film_color.rs")
    and "exportCube" in _raw(JS / "film-color.js")
    and "data-lut-export" in _raw(JS / "features" / "composer" / "lut-gallery.js")
-   and "exportLutCube" in _raw(JS / "composer.js")
+   and "exportLutCube" in read(JS / "composer.js")
    and all(k in _raw(JS / "features" / "stage" / "lens-shaders.js") for k in ("'duotone'", "'anaglyph'", "'waterripple'", "'hexmosaic'", "'lightleak'"))
    and all(k in _raw(JS / "features" / "stage" / "optics-shaders.js") for k in ("'posterDuo'", "'dreamRipple'")),
    "请检查 film_color.rs format_cube/exportCube、lut-gallery 导出按钮与 lens-shaders.js 40 模式")
@@ -1722,7 +1729,7 @@ ok("第132轮：4 款模块化新跑团背景（共 16 总程序化场景）+ cl
    and "background-painters-more.js" in _raw(ROOT / "frontend" / "movie.html")
    and "createMoreBackgrounds" in _raw(JS / "features" / "stage" / "stage-background.js")
    and all(k in _raw(JS / "avg-tools.js") for k in ("bg:cathedral", "bg:harbor", "bg:office", "bg:attic"))
-   and all(k in _raw(JS / "composer.js") for k in ("bg:cathedral", "bg:harbor", "bg:office", "bg:attic"))
+   and all(k in read(JS / "composer.js") for k in ("bg:cathedral", "bg:harbor", "bg:office", "bg:attic"))
    and "system_containers" in _raw(ROOT / "tools" / "cloud_regression.py"),
    "请检查 background-painters-more.js、HTML 加载顺序、stage-background.js 与 cloud_regression.py")
 
@@ -1735,12 +1742,12 @@ ok("第133轮：4 款新粒子（共 33：天灯/奥术符文/雷电电弧/流�
 ok("第134轮：4 款剧场幕布预设（共 8：圆孔/菱形/快门/红绒帷幕）",
    all(k in _raw(RS / "features" / "perf" / "catalog_build.rs") for k in ('"iris"', '"diamond"', '"shutter"', '"velvet"'))
    and all(k in _raw(RS / "features" / "perf" / "catalog_build" / "curtains.rs") for k in ('"iris_close"', '"diamond_close"', '"shutter_snap"', '"velvet_drop"'))
-   and all(k in _raw(JS / "stage.js") for k in ("case 'iris':", "case 'diamond':", "case 'shutter':", "case 'velvet':")),
+   and all(k in read(JS / "stage.js") for k in ("case 'iris':", "case 'diamond':", "case 'shutter':", "case 'velvet':")),
    "请检查 catalog_build.rs、curtains.rs、apply.rs 与 stage.js::drawCurtain")
 
 ok("第135轮：LUT 按住对比原图 + 自定义纹理上浮粒子列表补齐",
    "data-lut-compare" in _raw(JS / "features" / "composer" / "lut-gallery.js")
-   and "bypassLayerId" in _raw(JS / "composer.js")
+   and "bypassLayerId" in read(JS / "composer.js")
    and '"lantern"' in _raw(RS / "particles.rs").split("let rising =", 1)[-1].split(";", 1)[0],
    "请检查 lut-gallery.js 对比原图按钮、composer.js bypassLayerId 与 particles.rs rising 列表")
 
@@ -1769,7 +1776,7 @@ ok("第140轮：4 款新跑团背景（共 20：地下石牢/黄昏天台/月夜
    and "background-painters-atlas.js" in _raw(ROOT / "frontend" / "movie.html")
    and "createAtlasBackgrounds" in _raw(JS / "features" / "stage" / "stage-background.js")
    and all(k in _raw(JS / "avg-tools.js") for k in ("bg:dungeon", "bg:rooftop", "bg:cemetery", "bg:museum"))
-   and all(k in _raw(JS / "composer.js") for k in ("bg:dungeon", "bg:rooftop", "bg:cemetery", "bg:museum")),
+   and all(k in read(JS / "composer.js") for k in ("bg:dungeon", "bg:rooftop", "bg:cemetery", "bg:museum")),
    "请检查 background-painters-atlas.js、HTML 加载顺序与下拉菜单")
 
 ok("第141轮：Rust/WASM film.histogram 64 阶 RGB/亮度直方图与自动色阶建议 + LUT Scope",
@@ -1788,7 +1795,7 @@ ok("第142轮：4 款新转场（共 36：书页翻卷/聚光/镜面碎裂/信�
 
 ok("第143轮：cine.levels 直方图 Scope + 一键应用自动色阶",
    all(k in _raw(JS / "features" / "composer" / "lut-gallery.js") for k in ("scopeHtml", "hydrateScope", "data-lut-auto"))
-   and "applyAutoLevels" in _raw(JS / "composer.js"),
+   and "applyAutoLevels" in read(JS / "composer.js"),
    "请检查 lut-gallery.js scopeHtml/hydrateScope 与 composer.js::applyAutoLevels")
 
 ok("第144轮：4 款暗房/TRPG 着色器（共 50 模式里程碑）+ 2 组滤镜组合（共 17）",
@@ -1804,8 +1811,8 @@ ok("第146轮：Rust/WASM 自动白平衡 / CDL 3D LUT 烘焙 / 矢量示波器"
 ok("第147轮：DaVinci 式 ColorLab 三向色轮工作台 + A/B 分屏对比",
    (JS / "features" / "composer" / "color-lab.js").is_file()
    and "color-lab.js" in _raw(ROOT / "frontend" / "index.html")
-   and "ColorLab" in _raw(JS / "composer.js")
-   and "splitCompare" in _raw(JS / "composer.js")
+   and "ColorLab" in read(JS / "composer.js")
+   and "splitCompare" in read(JS / "composer.js")
    and "cm-color-lab" in _raw(ROOT / "frontend" / "css" / "components" / "composer.css"),
    "请检查 color-lab.js、index.html、composer.js 与 composer.css")
 
@@ -1825,7 +1832,7 @@ ok("第150轮：8 款新模块化跑团背景（共 28 总程序化场景）",
    and "background-painters-night.js" in _raw(ROOT / "frontend" / "index.html")
    and "background-painters-urban.js" in _raw(ROOT / "frontend" / "movie.html")
    and all(k in _raw(JS / "avg-tools.js") for k in ("bg:observatory", "bg:bamboo", "bg:castle", "bg:bridge", "bg:subway", "bg:lab", "bg:bazaar", "bg:ocean"))
-   and all(k in _raw(JS / "composer.js") for k in ("bg:observatory", "bg:bamboo", "bg:castle", "bg:bridge", "bg:subway", "bg:lab", "bg:bazaar", "bg:ocean")),
+   and all(k in read(JS / "composer.js") for k in ("bg:observatory", "bg:bamboo", "bg:castle", "bg:bridge", "bg:subway", "bg:lab", "bg:bazaar", "bg:ocean")),
    "请检查 background-painters-night.js / urban.js、HTML 加载顺序与下拉菜单")
 
 ok("第151轮：22 款演出效果扩展（6 粒子 + 4 闪效 + 4 氛围 + 4 幕布 + 4 动作）",
@@ -1837,7 +1844,7 @@ ok("第151轮：22 款演出效果扩展（6 粒子 + 4 闪效 + 4 氛围 + 4 �
    and all(f'"{k}"' in _particle_rust for k in ("talisman", "gold_coin", "snow_storm"))
    and all(k in _particle_scene for k in ("case 'shake_head':", "case 'bow':"))
    and all(k in _raw(JS / "features" / "stage" / "post-fx.js") for k in ("case 'critical_cross':", "case 'heartbeat_red':", "case 'rune_circle':", "case 'static_burst':"))
-   and all(k in _raw(JS / "stage.js") for k in ("case 'diag':", "case 'blinds':", "case 'barndoor':", "case 'heart':")),
+   and all(k in read(JS / "stage.js") for k in ("case 'diag':", "case 'blinds':", "case 'barndoor':", "case 'heart':")),
    "请检查第151轮演出效果目录与前端渲染")
 
 ok("第152轮：冷启动与运行期性能优化（虚拟打包/ETag 304/WASM 流式编译/并行启动/目录缓存）",
@@ -1845,22 +1852,22 @@ ok("第152轮：冷启动与运行期性能优化（虚拟打包/ETag 304/WASM �
    and "serve_static_cached" in _raw(ROOT / "crates" / "server" / "src" / "asset_serve.rs")
    and '"wasm" => ("application/wasm"' in _raw(ROOT / "crates" / "server" / "src" / "asset_serve.rs")
    and "instantiateStreaming" in _raw(JS / "kernel-rules.js")
-   and "earlyBoot" in _raw(JS / "main.js")
+   and "earlyBoot" in read(JS / "main.js")
    and "static CACHED: OnceLock<Value>" in _raw(RS / "features" / "perf" / "catalog.rs")
-   and "perfCatalog" in _raw(JS / "core.js"),
+   and "perfCatalog" in read(JS / "core.js"),
    "请检查第152轮冷启动性能优化")
 
 ok("第153轮：页面切换与组件懒加载优化（惰性 GPU 探测/AVG 去双渲染与画布复用/舞台隐藏早退/工作台与素材库防抖重排）",
    "peek()" in _raw(JS / "gpu-mode.js")
    and "refreshGpuNote" in _raw(JS / "preferences.js")
-   and "warmGpu" not in _raw(JS / "main.js")
+   and "warmGpu" not in read(JS / "main.js")
    and "_lastTreeHtml" in _raw(JS / "features" / "avg-studio" / "tree-view.js")
    and "_chromeSig" in _raw(JS / "features" / "avg-studio" / "preview-view.js")
-   and "_lastTabsHtml" in _raw(JS / "avg-studio.js")
+   and "_lastTabsHtml" in read(JS / "avg-studio.js")
    and "lastRootW" in _raw(JS / "workbench.js")
-   and "if (fw <= 0 || fh <= 0) return;" in _raw(JS / "stage.js")
-   and "_drawnKey" in _raw(JS / "panels.js")
-   and "mbCache" in _raw(JS / "editor.js"),
+   and "if (fw <= 0 || fh <= 0) return;" in read(JS / "stage.js")
+   and "_drawnKey" in read(JS / "panels.js")
+   and "mbCache" in read(JS / "editor.js"),
    "请检查第153轮页面切换与组件懒加载优化")
 
 ok("第154轮：WASM 发布配置（opt-level=3 + fat LTO） / 并行预取 / 演出目录 ETag 304 / 零卡顿模式切换 / 单共享 WebGL2 着色器切片",
@@ -1868,21 +1875,22 @@ ok("第154轮：WASM 发布配置（opt-level=3 + fat LTO） / 并行预取 / �
    and "opt-level = 3" in _raw(ROOT / "Cargo.toml").split("[profile.wasm-release]", 1)[1]
    and "'--profile','wasm-release'" in _raw(ROOT / "tools" / "build_rules.py")
    and "__mwEarlyWasm" in _raw(ROOT / "frontend" / "index.html")
-   and "__mwEarlyCatalog" in _raw(JS / "core.js")
+   and "__mwEarlyCatalog" in read(JS / "core.js")
    and "__mwEarlyRules" in _raw(JS / "kernel-rules.js")
    and "perf_catalog_reply" in _raw(ROOT / "crates" / "server" / "src" / "perf_support.rs")
    and "if(tree)mount();else if(S.mode==='pro')MW.Stage?.resize();" in _raw(JS / "workbench.js")
-   and "editorRev" in _raw(JS / "editor.js")
-   and "render({cached:true})" in _raw(JS / "timeline.js")
-   and "parseFragParts" in _raw(JS / "lens-pixels.js")
+   and "editorRev" in read(JS / "editor.js")
+   and "render({cached:true})" in read(JS / "timeline.js")
+   and "MODE_SNIPPETS" in _raw(JS / "lens-pixels.js")
+   and "MODE_SNIPPETS" in _raw(JS / "features" / "stage" / "lens-shaders.js")
    and "buildModeFragment" in _raw(JS / "lens-pixels.js"),
    "请检查第154轮 WASM、冷启动与着色器优化")
 
 ok("第155轮：高频组件首开零卡顿（FX Console 索引缓存与空闲预热 / 模板卡与场景缩略图分帧绘制）",
    "resolveEntries" in _raw(JS / "features" / "composer" / "fx-console.js")
    and "warm" in _raw(JS / "features" / "composer" / "fx-console.js")
-   and "tplPaintToken" in _raw(JS / "composer.js")
-   and "libThumbToken" in _raw(JS / "panels.js"),
+   and "tplPaintToken" in read(JS / "composer.js")
+   and "libThumbToken" in read(JS / "panels.js"),
    "请检查第155轮高频组件分帧与缓存优化")
 
 print(f"\n{passed} passed, {failed} failed")

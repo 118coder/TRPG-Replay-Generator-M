@@ -290,270 +290,78 @@
       replaceRange(from,to,view,{...st,start:caret,end:caret});
     }
     let choices=[], choice=-1, choiceDocs=[];
-    function updatePopupDoc() {
-      const box = popup.querySelector('#rglPopupDoc');
-      if (!box) return;
-      const doc = choiceDocs[choice];
-      // 说明区始终保留固定高度：没有说明时也留空占位，切换指令时弹窗边界不抖动。
-      box.hidden = false;
-      box.scrollTop = 0;
-      if (!doc || !doc.desc) { box.innerHTML = '<div class="rgl-doc-desc" aria-hidden="true"></div>'; return; }
-      const exHtml = doc.ex ? `<code class="rgl-doc-ex">${esc(doc.ex)}</code>` : '';
-      const nextHtml = doc.next ? `<span class="rgl-doc-next">${esc(doc.next)}</span>` : '';
-      box.innerHTML = `<div class="rgl-doc-desc">${esc(doc.desc)}</div>${(exHtml || nextHtml) ? `<div class="rgl-doc-meta">${exHtml}${nextHtml}</div>` : ''}`;
-    }
-    function choose(index,scroll=true) {
-      choices[choice]?.setAttribute('aria-selected','false');
-      choice=index;
-      const button=choices[choice];
-      if (!button) return;
-      button.setAttribute('aria-selected','true');
-      input.setAttribute('aria-activedescendant',button.id);
-      if (scroll) button.scrollIntoView({block:'nearest',inline:'nearest'});
-      updatePopupDoc();
-    }
-    function popupKey(e) {
-      if (popup.hidden) return false;
-      if (e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || !['ArrowDown','ArrowUp','Enter','Tab','Escape','Home','End'].includes(e.key)) {
-        closePopup(); return false;
-      }
-      e.preventDefault(); e.stopPropagation();
-      if (e.key==='Escape') closePopup();
-      else if (e.key==='Enter' || e.key==='Tab') choices[choice]?.click();
-      else if (e.key==='Home' || e.key==='End') choose(e.key==='Home'?0:choices.length-1);
-      else choose((choice+(e.key==='ArrowDown'?1:-1)+choices.length)%choices.length);
-      return true;
-    }
-    function openPopup(ctx) {
-      let items = menuItems(ctx).filter(Boolean);
-      const mode=document.documentElement.dataset.mediaMenu;
-      if(['group','label'].includes(mode)&&['background','animation','bubble','audio','audio|tx_met','bgm','chatwindow'].includes(ctx.type)){
-        const colors=new Map(mediaDefs().map(m=>[m.name,m.color])),groups=new Map(),other=[];
-        for(const it of items){
-          if(!colors.has(it.label)||it.act||it.force){other.push(it);continue;}
-          const color=colors.get(it.label);
-          if(!groups.has(color))groups.set(color,[]);
-          groups.get(color).push(it);
-        }
-        const labelOf = (k) => MW.EchoLabels?.resolve?.(k)?.zh || k;
-        const base=[...other];
-        for(const [k,list] of groups)base.push({label:labelOf(k)+' · '+list.length+' 项 ›',group:list});
-        if(mode==='label'){
-          items=items.map(it=>{
-            if(!colors.has(it.label)||it.act||it.force)return it;
-            const k=colors.get(it.label);
-            return {...it,label:it.label+' · '+labelOf(k)};
-          });
-        }else items=base;
-      }
-      function paint(options) {
-        const docsByIdx = [];
-        const rowsHtml = options.map((it,i)=>{
-          if (it.header) return `<div class="rgl-head">${esc(it.header)}</div>`;
-          if (it.seponly) return '<div class="rgl-sep"></div>';
-          const info = docForItem(ctx, it);
-          if (!it.disabled) docsByIdx.push(info);
-          const tip = info?.desc ? ` title="${esc(info.desc)}"` : '';
-          return `<button type="button" role="option" tabindex="-1" id="rglChoice${i}" data-i="${i}" aria-selected="false"${tip} ${it.disabled?'disabled':''}>${esc(it.label)}</button>${it.sep?'<div class="rgl-sep"></div>':''}`;
-        }).join('');
-        popup.innerHTML = `<div class="rgl-list">${rowsHtml}</div><div class="rgl-doc" id="rglPopupDoc" aria-live="polite" hidden></div>`;
-        choices=Array.from(popup.querySelectorAll('.rgl-list button:enabled')); choice=-1;
-        choiceDocs=docsByIdx;
-        if (!choices.length) { closePopup(); return; }
-        input.focus({preventScroll:true});
-        popup.hidden=false;
-        const listEl = popup.querySelector('.rgl-list');
-        if (listEl) listEl.scrollTop = 0;
-        choose(0);
-        placePopup();
-        popup.onclick=ev=>{
-          const button=ev.target.closest('button:enabled');
-          if (!button || popup.hidden) return;
-          const it=options[+button.dataset.i];
-          if (it.group) return paint([{label:'‹ 全部标签',back:options},...it.group]);
-          if (it.back) return paint(it.back);
-          if (it.act) { runAct(it.act); return; }
-          insert(it.snippet,it.cpos,it.force);
-          closePopup();
-        };
-      }
-      paint(items);
-    }
-    function closePopup() {
-      popup.hidden=true; popup.onclick=null; choices=[]; choice=-1;
-      input.removeAttribute('aria-activedescendant');
-    }
-    popup.setAttribute('role','listbox'); popup.setAttribute('aria-label','剧本补全');
-    input.setAttribute('aria-controls',popup.id);
-    popup.onmousedown=e=>{ if (e.target.closest('button')) e.preventDefault(); };
-    popup.addEventListener('pointermove',e=>{
-      if (!e.movementX && !e.movementY) return;
-      const i=choices.indexOf(e.target.closest('button'));
-      if (i>=0 && i!==choice) choose(i,false);
-    },{signal:events.signal});
-    document.addEventListener('pointerdown',e=>{
-      if (!popup.contains(e.target)) closePopup();
-      if (!ctxMenu.contains(e.target)) ctxMenu.hidden=true;
-    },{signal:events.signal});
-    window.addEventListener('resize',closePopup,{signal:events.signal});
-    function openShow(tab){
-      if(!alive()||readOnly)return;
-      const line=lineNumber(input.selectionStart),view=position();input.blur();
-      root.ShowHub.open(tab,line,()=>{if(alive()){restore(view,true);updateActiveLine();}}).catch(e=>root.toast(e.message,'warn'));
-    }
-    async function runAct(act) {
-      closePopup();
-      if(act==='showTemplates'||act==='showDialogue'){openShow(act==='showTemplates'?'templates':'dialogue');return;}
-      if (act === 'customAb') {
-        const v = await MW.native.prompt('自定义切换效果名（插入 <名字=>）', '', '自定义效果');
-        if (v) insert('<' + v + '=>', v.length + 2);
-      } else if (act === 'customExit') {
-        const raw = await MW.native.prompt('自定义互动退场（方法或 方法=帧数，例如 fade=12）', '', '自定义互动退场');
-        const v = String(raw || '').trim().replace(/^[<〈]|[>〉]$/g, '');
-        if (v) insert('<' + v + '=>', v.length + 2);
-      } else if (act === 'importSE' || act === 'importBGM') {
-        const v = await MW.native.prompt(act === 'importBGM' ? '背景音乐文件完整路径' : '音效文件完整路径（插入 {路径}）', '', '音效路径');
-        if (v) insert(act === 'importBGM' ? v : '{' + v + '}', act === 'importBGM' ? v.length : v.length + 2);
-      } else if (act === 'colorPicker') {
-        const inp = document.createElement('input'); inp.type = 'color'; inp.value = '#ffffff';
-        inp.style.cssText = 'position:fixed;left:-100px;top:0';
-        document.body.appendChild(inp);
-        inp.addEventListener('input', () => {
-          const hex = '#' + inp.value.replace('#', '').toUpperCase();
-          insert(hex, hex.length + 1);
-          inp.remove();
-        });
-        inp.click();
-        setTimeout(() => inp.remove(), 15000);
-      }
-    }
-    function tryTab() {
-      if (readOnly || !alive()) return false;
-      const {start,end}=position(), text=input.value;
-      const up=text.slice(rowStart(text,start),start), row=up+text.slice(end,rowEnd(text,end));
-      const source=root.CommandZh.read(row), pos=root.CommandZh.locate(row,source,up.length);
-      const ctx=contextOf(source.slice(0,pos),source.slice(pos));
-      if (ctx) openPopup(ctx); else closePopup();
-      return !popup.hidden;
-    }
-    // wrap=off：只量当前行的前缀，不把几千行正文塞进会折行的镜像节点。
-    function caretRect(pos=input.selectionStart) {
-      const cs=getComputedStyle(input), base=input.getBoundingClientRect(), text=input.value;
-      const span=document.createElement('span');
-      span.style.cssText='position:fixed;left:0;top:0;visibility:hidden;white-space:pre;pointer-events:none';
-      span.style.font=cs.font; span.style.letterSpacing=cs.letterSpacing; span.style.tabSize=cs.tabSize;
-      span.textContent=text.slice(rowStart(text,pos),pos);
-      input.parentElement.appendChild(span);
-      const width=span.getBoundingClientRect().width;
-      span.remove();
-      const line=lineNumber(pos)-1, height=parseFloat(cs.lineHeight)||20;
-      return {x:base.left+parseFloat(cs.paddingLeft)+width-input.scrollLeft,
-        y:base.top+parseFloat(cs.paddingTop)+line*height-input.scrollTop,height};
-    }
-    function revealCaret(pos) {
-      const r=input.getBoundingClientRect(), {x,y,height}=caretRect(pos);
-      const right=r.left+input.clientWidth-3, bottom=r.top+input.clientHeight;
-      if (y<r.top) input.scrollTop+=y-r.top;
-      else if (y+height>bottom) input.scrollTop+=y+height-bottom;
-      if (x<r.left) input.scrollLeft+=x-r.left-10;
-      else if (x>right) input.scrollLeft+=x-right+10;
-      syncScroll();
-    }
-    function placePopup() {
-      const {x,y,height}=caretRect(), gap=5, pad=8;
-      const bounds=input.getBoundingClientRect();
-      const above=y-gap-Math.max(bounds.top,pad), below=Math.min(bounds.bottom,innerHeight-pad)-y-height-gap;
-      popup.style.maxHeight='';
-      const wanted=popup.offsetHeight;
-      const down=below>=wanted || below>=above;
-      const avail=Math.max(88,down?below:above);
-      if(wanted>avail)popup.style.maxHeight=Math.min(390,avail)+'px';
-      popup.style.left=Math.max(pad,Math.min(x,bounds.right-popup.offsetWidth,innerWidth-popup.offsetWidth-pad))+'px';
-      const top=down?y+height+gap:y-gap-popup.offsetHeight;
-      popup.style.top=Math.max(pad,Math.min(top,innerHeight-popup.offsetHeight-pad))+'px';
-    }
-    function selectLine(n) {
-      const idx=Math.max(0,Math.min(starts.length-1,n-1)), pos=starts[idx];
-      input.focus({preventScroll:true}); input.setSelectionRange(pos,pos+painted[idx].length);
-      revealCaret(pos); setActive(idx+1);
-    }
-    function moveLine(dir) {
-      if (readOnly) return;
-      const text=input.value, st=position(), first=rowStart(text,st.start);
-      const last=rowEnd(text,Math.max(st.start,st.end-1));
-      if (dir<0 ? !first : last===text.length) return;
-      const a=dir<0?rowStart(text,first-1):last+1, b=dir<0?first-1:rowEnd(text,a);
-      const block=text.slice(first,last), other=text.slice(a,b), delta=dir*(other.length+1);
-      const moved=dir<0 ? block+'\n'+other : other+'\n'+block;
-      replaceRange(Math.min(a,first),Math.max(last,b),moved,{...st,start:st.start+delta,end:st.end+delta});
-    }
-    const SAY_RE = /^(\[[\w\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af\ \.\,\(\)]+\]([<〈][^>〉]+[>〉])?:)([^\\"])+$/;
-    function splitLine() {
-      if (readOnly) return false;
-      const s = input.selectionStart;
-      const lineStart = rowStart(input.value,s);
-      const lineEndRaw = input.value.indexOf('\n', s);
-      const lineEnd = lineEndRaw < 0 ? input.value.length : lineEndRaw;
-      const line = input.value.slice(lineStart, lineEnd);
-      const m = line.match(SAY_RE);
-      if (!m) return false;
-      if (s!==input.selectionEnd) return false;
-      const auto = (() => { try { return localStorage.getItem('mw.auto_periods') === '1'; } catch { return false; } })();
-      const prev=auto && s>lineStart ? input.value[s-1] : '';
-      const from=s-Number(/[,，;；]/.test(prev));
-      const ins=(from<s || /[\w\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]/.test(prev)?'。':'')+'\n'+m[1];
-      const end=from+ins.length;
-      replaceRange(from,s,ins,{...position(),start:end,end});
-      return true;
-    }
-    function syncSearch() {
-      searchQ=findbar.querySelector('#rglFindQ').value;
-      searchRe=findbar.querySelector('#rglRegex').checked;
-      lineRanges();
-    }
-    function nextHit(back) {
-      return back ? hits.findLast(r=>r.start<input.selectionStart) || hits.at(-1)
-        : hits.find(r=>r.start>=input.selectionEnd) || hits[0];
-    }
-    function doFind(back) {
-      syncSearch();
-      const hit=nextHit(back);
-      if (!hit) { refresh(); if (searchQ) root.toast?.(invalidSearch?'正则表达式无效':'没有找到匹配'); return; }
-      input.setSelectionRange(hit.start,hit.end);
-      hitCur=hits.indexOf(hit);
-      updateActiveLine(); refresh(); revealCaret(hit.start);
-    }
-    function replaceOne(all) {
-      if (readOnly) return;
-      syncSearch();
-      if (!hits.length) { if (searchQ) root.toast?.(invalidSearch?'正则表达式无效':'没有找到匹配'); return; }
-      const replacement=findbar.querySelector('#rglFindR').value.replace(/\\n/g,'\n').replace(/\\t/g,'\t');
-      const st=position(), text=input.value;
-      const selection=hits.find(h=>h.start===st.start && h.end===st.end);
-      const matches=all ? hits : [selection || nextHit(false)];
-      const start=matches[0].start, end=matches.at(-1).end;
-      let last=start, caret=st.start, out='';
-      for (const hit of matches) {
-        const rep=searchRe ? replacement.replace(/\$(\d+)/g,(_,n)=>hit.captures[n-1]??'') : replacement;
-        out+=text.slice(last,hit.start)+rep;
-        if (hit.end<=st.start) caret+=rep.length-(hit.end-hit.start);
-        else if (hit.start<st.start) caret=start+out.length;
-        last=hit.end;
-      }
-      if (!all) caret=start+out.length;
-      replaceRange(start,end,out,{...st,start:caret,end:caret},false);
-      if (all) root.toast?.(`已替换 ${matches.length} 处`); else revealCaret(caret);
-    }
-    function openFind() {
-      closePopup(); hideHint();
-      const sel = input.value.slice(input.selectionStart, input.selectionEnd);
-      if (sel && sel.indexOf('\n') < 0) findbar.querySelector('#rglFindQ').value = sel;
-      findbar.hidden = false;
-      const q = findbar.querySelector('#rglFindQ');
-      syncSearch(); refresh(); q.focus(); q.select();
-    }
-    function closeFind() { findbar.hidden=true; searchQ=''; refresh(); input.focus({preventScroll:true}); revealCaret(); }
-
+    const rglState = {
+      get activeLine() { return activeLine; }, set activeLine(v) { activeLine = v; },
+      get choice() { return choice; }, set choice(v) { choice = v; },
+      get choiceDocs() { return choiceDocs; }, set choiceDocs(v) { choiceDocs = v; },
+      get choices() { return choices; }, set choices(v) { choices = v; },
+      get ctxMenu() { return ctxMenu; }, set ctxMenu(v) { ctxMenu = v; },
+      get hitCur() { return hitCur; }, set hitCur(v) { hitCur = v; },
+      get hits() { return hits; }, set hits(v) { hits = v; },
+      get invalidSearch() { return invalidSearch; }, set invalidSearch(v) { invalidSearch = v; },
+      get painted() { return painted; }, set painted(v) { painted = v; },
+      get searchQ() { return searchQ; }, set searchQ(v) { searchQ = v; },
+      get searchRe() { return searchRe; }, set searchRe(v) { searchRe = v; },
+    };
+    const { updatePopupDoc, choose, popupKey, openPopup, closePopup, openShow, runAct, tryTab, caretRect, revealCaret, placePopup, selectLine, moveLine, splitLine } = MW.Features.Editor.createRglPopup({
+      MW,
+    st: rglState,
+    alive,
+    events,
+    input,
+    popup,
+    readOnly,
+    starts,
+    insert: (...a) => insert(...a),
+    lineNumber: (...a) => lineNumber(...a),
+    position: (...a) => position(...a),
+    replaceRange: (...a) => replaceRange(...a),
+    restore: (...a) => restore(...a),
+    rowEnd: (...a) => rowEnd(...a),
+    rowStart: (...a) => rowStart(...a),
+    setActive: (...a) => setActive(...a),
+    syncScroll: (...a) => syncScroll(...a),
+    updateActiveLine: (...a) => updateActiveLine(...a),
+      esc,
+      root,
+      contextOf: (...a) => contextOf(...a),
+      docForItem: (...a) => docForItem(...a),
+      mediaDefs: (...a) => mediaDefs(...a),
+      menuItems: (...a) => menuItems(...a),
+    });
+    const { syncSearch, nextHit, doFind, replaceOne, openFind, closeFind, indentLines, handleKey } = MW.Features.Editor.createRglFindKeys({
+      MW,
+    st: rglState,
+    alive,
+    chrT: (...a) => chrT(...a),
+    findbar,
+    input,
+    rail,
+    readOnly,
+    starts,
+    applyHistory: (...a) => applyHistory(...a),
+    caretRect: (...a) => caretRect(...a),
+    closePopup: (...a) => closePopup(...a),
+    hideHint: (...a) => hideHint(...a),
+    lineRanges: (...a) => lineRanges(...a),
+    load: (...a) => load(...a),
+    moveLine: (...a) => moveLine(...a),
+    popupKey: (...a) => popupKey(...a),
+    position: (...a) => position(...a),
+    refresh: (...a) => refresh(...a),
+    replaceRange: (...a) => replaceRange(...a),
+    replaceSelection: (...a) => replaceSelection(...a),
+    restore: (...a) => restore(...a),
+    revealCaret: (...a) => revealCaret(...a),
+    rowEnd: (...a) => rowEnd(...a),
+    rowStart: (...a) => rowStart(...a),
+    selectLine: (...a) => selectLine(...a),
+    showLinePreview: (...a) => showLinePreview(...a),
+    splitLine: (...a) => splitLine(...a),
+    tryTab: (...a) => tryTab(...a),
+    updateActiveLine: (...a) => updateActiveLine(...a),
+      root,
+    });
     // 官方 RGLRightClick：12 项菜单
     let ctxMenu = document.querySelector('#rglCtxMenu');
     if (!ctxMenu) {
@@ -693,70 +501,6 @@
     input.addEventListener('contextmenu',openCtx);
     const chrT = () => String.fromCharCode(9);
     // Tab / Shift+Tab 缩进与反缩进：多行选区时逐行加减 2 空格，保留选区范围
-    function indentLines(outdent) {
-      if (readOnly || !alive()) return;
-      const {start, end} = position(), text = input.value;
-      const ls = rowStart(text, start);
-      let le = rowEnd(text, end);
-      if (end > start && end === ls && start === end) le = rowEnd(text, end);
-      const lines = text.slice(ls, le).split('\n');
-      let dStart = 0, dEnd = 0;
-      const next = lines.map((ln, i) => {
-        if (outdent) {
-          const m = ln.match(/^(?:\t| {1,2})/);
-          const cut = m ? m[0].length : 0;
-          if (i === 0) dStart = -cut;
-          dEnd -= cut;
-          return ln.slice(cut);
-        }
-        if (i === 0) dStart = 2;
-        dEnd += 2;
-        return '  ' + ln;
-      }).join('\n');
-      const ns = Math.max(ls, start + dStart), ne = Math.max(ns, end + (start === end ? dStart : dEnd));
-      replaceRange(ls, le, next, {...position(), start: ns, end: ne, dir: 'none'});
-      refresh();
-    }
-    function handleKey(e) {
-      if (e.defaultPrevented || e.isComposing || e.keyCode===229) return false;
-      const mod=e.ctrlKey || e.metaKey, k=String(e.key).toLowerCase();
-      if (popupKey(e)) return true;
-      if (e.key==='Escape' && !findbar.hidden && ctxMenu.hidden) { closeFind(); e.preventDefault(); e.stopPropagation(); return true; }
-      if (!ctxMenu.hidden) { ctxMenu.hidden=true; if (e.key==='Escape') { e.preventDefault(); e.stopPropagation(); return true; } }
-      if (e.key==='Tab' && !e.altKey) {
-        // Tab 相关快捷键：
-        // - 裸 Tab（无修饰键）：优先弹出/确认指令补全（沿用原有交互）；无补全候选时插入 Tab 缩进而不是跳焦点
-        // - Shift+Tab：反缩进（行首减 1 个制表符或最多 2 个空格；弹窗打开时 popupKey 已优先拦截）
-        // - Ctrl+Tab：强制插入 Tab 缩进（不弹补全，便于排版台词）
-        // - 小键盘 Decimal / 主键盘句点（小键盘区）：保留原补全入口
-        if (e.shiftKey) { indentLines(true); e.preventDefault(); e.stopPropagation(); return true; }
-        if (mod) { if (readOnly) return false; replaceSelection(chrT()); e.preventDefault(); e.stopPropagation(); return true; }
-        if (!tryTab()) { if (readOnly) return false; replaceSelection(chrT()); }
-        e.preventDefault(); e.stopPropagation(); return true;
-      }
-      if (!mod && !e.altKey && !e.shiftKey && (e.key==='Decimal' || (e.key==='.' && e.location===3))) {
-        if (!tryTab()) return false;
-      } else if (mod && k==='f') openFind();
-      else if (mod && k==='g') {
-        const total=starts.length;
-        root.native.prompt(`跳转到第几行（1 ~ ${total}）：`,String(activeLine||1),'跳转行').then(ans=>{
-          const target=Math.min(total,parseInt(ans,10));
-          if (alive() && target>0) { editor.setLine(target); selectLine(target); }
-        });
-      } else if (readOnly) return false;
-      else if (mod && (k==='z' || k==='y')) applyHistory(k==='z' && !e.shiftKey ? -1 : 1);
-      else if (e.altKey && k==='f10') rail.querySelector('[tabindex="0"]').focus();
-      else if (e.altKey && (k==='arrowup' || k==='arrowdown')) moveLine(k==='arrowup'?-1:1);
-      else if (e.altKey && k==='enter') { if (!splitLine()) return false; }
-      else if (mod && k==='s') root.saveProject?.();
-      else if (mod && k==='r') { const st=position(); load(); restore(st); updateActiveLine(); root.toast?.('已从项目重新载入剧本'); }
-      else if (e.altKey && k==='p') {
-        const r=caretRect();
-        showLinePreview({clientX:r.x,clientY:r.y+r.height},activeLine||1,{pinned:true});
-      } else return false;
-      e.preventDefault(); e.stopPropagation(); return true;
-    }
-    input.addEventListener('keydown',handleKey);
     // 提示放在滚动栏之外，小窗口滚到最后一项时也不裁字。
     function showHint(button) {
       const rect=button.getBoundingClientRect(), parent=hint.parentElement.getBoundingClientRect();
