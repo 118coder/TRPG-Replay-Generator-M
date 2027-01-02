@@ -714,7 +714,7 @@ mod tests {
         fs::write(root.0.join("f_2.png"), b"s2").unwrap();
         let mut doc = moworkshop_kernel::project::sample_doc();
         doc.meta.name = "分类打包测试".into();
-        doc.rgl = "[小明]:测试\n".into();
+        doc.rgl = "[KP]:测试\n".into();
         doc.portraits.clear();
         doc.media = [
             "小明.日常 = Animation(filepath='@/xm_daily.png')",

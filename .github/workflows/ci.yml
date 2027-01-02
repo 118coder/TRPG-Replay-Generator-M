@@ -67,6 +67,16 @@ jobs:
         with:
           node-version: '22'
 
+      - name: Setup Rust (for shared rules WASM)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Build shared Rust browser rules
+        run: |
+          python -X utf8 -B tools/build_rules.py --online --target-dir "${{ runner.temp }}/mw-rules-target"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
       - name: node --check 全部前端脚本
         shell: pwsh
         run: |
