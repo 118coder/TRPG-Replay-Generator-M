@@ -1,6 +1,6 @@
 # 开发、测试与发布（本地 / 云端 / 成品核验）
 
-> 来源：`docs/testing.md`、`docs/云端流程.md`、`.github/workflows/*.yml`、`tools/check.py`、`tools/cloud*.py`、`tools/ci_windows.py`、`tools/release_update.py` 与 2026-12-16/17/18/24 交接。命令按当前工作树核对；测试数量为 **2026-12-24 基线**（第44轮：契约 148、前端纯领域 19、kernel 214、server 40、snippets_context 7；第45轮工作树 JS 语法 **168**，新增测试 `test_round45_ui_ae.py`），会随开发变化，**以实际运行结果为准**。
+> 来源：`docs/testing.md`、`docs/云端流程.md`、`.github/workflows/*.yml`、`tools/check.py`、`tools/cloud*.py`、`tools/ci_windows.py`、`tools/release_update.py` 与 2026-12-16/17/18/24 交接。命令按当前工作树核对；历史基线 2026-12-24（契约 148、前端纯领域 19、kernel 214、server 40、snippets_context 7、JS 168）；**2027-01-02 六至九期基线：非 vendor JS 309、共享 HTML 脚本 82/82、`rules::revision()` 闭包 122 文件、契约 190/0、皮肤 Lint 0/0、前端纯领域 26 passes**。会随开发变化，**以实际运行结果为准**。
 
 > **硬规则（第 116 轮起）· 实现功能先走最短路径**：
 > 1. 先写用户真实操作流程，用最少步骤、原生格式和已有能力实现；简单高效、直接闭环优先。

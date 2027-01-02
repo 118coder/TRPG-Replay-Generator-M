@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const masks = new WeakMap(), edgeMasks = new WeakSet(), W=1920,H=1080;
-  const clamp=(v,lo,hi)=>Math.min(hi,Math.max(lo,v));
+  const clamp=window.MW.Shared.clamp;
   // 工程像素与实际显示内容矩形间的唯一换算。不修改媒体或关键帧。
   const rules=(op,args)=>window.MW.Rules.call(op,args);
   const fit=(width,height,w=W,h=H,zoom=1)=>rules('fit',{width,height,w,h,zoom});

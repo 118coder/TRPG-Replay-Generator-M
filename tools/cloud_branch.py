@@ -12,6 +12,8 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import http.client
+import time
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
@@ -45,7 +47,8 @@ FILES += [
     'tools/fixtures/battle-draw.js', 'tools/test_battle_atmosphere.py',
     'tools/test_guide_preview.py', 'tools/test_window_bar.py', 'tools/test_timeline_polish.py', 'tools/test_script_avatar_drop.py', 'tools/test_card_tab_menu.py', 'tools/test_avg_tab_help.py', 'tools/test_settings_select_precision.py', 'tools/test_episode_switch_speed.py', 'tools/test_workshop_template_flow.py', 'tools/test_composer_record.py', 'tools/test_aliyun_voice_and_guides.py',
     'tools/check_revision_sources.py', 'tools/test_script_edit_rules.mjs', 'tools/test_media_edit_rules.mjs',
-    'tools/js_style_check.py',
+    'tools/js_style_check.py', 'tools/check_html_order.py',
+    'tools/test_insert_anchor.mjs', 'tools/test_bubble_font.mjs',
 ]
 # 明确退役并需从远端基线树删除的旧文件（仅在 publish 时对 base_tree 中仍存在的项发 sha=null）
 REMOVED = {'frontend/js/dubbing.js', 'tools/test_round114_full_archive.py', 'tools/test_round115_archive_chunk.py',
@@ -74,6 +77,12 @@ def source_files(only=None):
     # 否则云端只剩 tools/sync_skill.py 而没有可同步的 skills/。交接文档、截图、参考素材仍不进候选。
     for folder in ('skills', 'docs'):
         paths.update(p for p in (ROOT/folder).rglob('*.md') if p.is_file())
+    if only:
+        # 补传：先按前缀过滤再读字节，避免工作树里未选中的构建产物（如 >4MB WASM）阻断发布。
+        keys = tuple(o.rstrip('/') for o in only)
+        paths = {p for p in paths if any(p.relative_to(ROOT).as_posix() == x or p.relative_to(ROOT).as_posix().startswith(x + '/') for x in keys)}
+        if not paths:
+            raise ValueError('--only 没有匹配到任何候选文件：' + ' '.join(only))
     files = {}
     for p in sorted(paths):
         k = p.relative_to(ROOT).as_posix()
@@ -92,12 +101,6 @@ def source_files(only=None):
         if len(data) > 4_000_000:
             raise ValueError('文件过大，请单独复核：'+k)
         files[k] = data
-    if only:
-        # 补传：只保留命中前缀的文件，避免把工作树里其他未完成改动一并带上。
-        keys = tuple(o.rstrip('/') for o in only)
-        files = {k: v for k, v in files.items() if any(k == x or k.startswith(x + '/') for x in keys)}
-        if not files:
-            raise ValueError('--only 没有匹配到任何候选文件：' + ' '.join(only))
     return files
 
 
@@ -133,9 +136,16 @@ def api(path, body=None):
     req = urllib.request.Request('https://api.github.com/repos/'+REPO+'/'+path, data=data, headers=headers,
                                 method='POST' if data is not None else 'GET')
     try:
-        with urllib.request.urlopen(req, timeout=120) as r:
-            raw = r.read()
-            return json.loads(raw.decode('utf-8')) if raw else None
+        for attempt in range(4):
+            try:
+                with urllib.request.urlopen(req, timeout=120) as r:
+                    raw = r.read()
+                    return json.loads(raw.decode('utf-8')) if raw else None
+            except (http.client.IncompleteRead, ConnectionError, TimeoutError) as e:
+                if attempt == 3:
+                    raise
+                print(f'[WARN] GitHub API 传输中断（{type(e).__name__}），重试 {attempt + 1}/3：{path.split("?")[0]}', file=sys.stderr)
+                time.sleep(3 * (attempt + 1))
     except urllib.error.HTTPError as e:
         detail = e.read().decode('utf-8', 'ignore')[:240]
         raise SystemExit(f'GitHub API 请求失败：{path.split("?")[0]} HTTP {e.code} {detail}')
@@ -147,6 +157,24 @@ def publish(files, digest, message, branch_prefix='codex/daybreak-'):
     if not re.fullmatch(r'[A-Za-z0-9._/-]*', branch_prefix):
         raise ValueError('分支名前缀只能含字母、数字、. _ - /：'+branch_prefix)
     base = api('git/ref/heads/'+BASE)['object']['sha']
+    if len(files) >= 200:
+        local_ref = subprocess.run(['git', 'rev-parse', 'origin/'+BASE], cwd=ROOT, capture_output=True, text=True)
+        local_sha = local_ref.stdout.strip() if local_ref.returncode == 0 else ''
+        if local_sha and local_sha != base:
+            print(f'[WARN] 远端 {BASE} ({base[:12]}) 已偏离本地 origin/{BASE} ({local_sha[:12]})，正在执行三方对比…', file=sys.stderr)
+            try:
+                cmp_res = api(f'compare/{local_sha}...{base}')
+                ahead = cmp_res.get('ahead_by', 0)
+                upstream_files = [f['filename'] for f in (cmp_res.get('files') or [])]
+                if ahead:
+                    print(f'[WARN] 远端领先 {ahead} 个提交；以下远端改动文件请核对是否应排除以免被本地旧副本回盖：', file=sys.stderr)
+                    for uf in upstream_files[:30]:
+                        flag = ' (本地将覆盖!)' if uf in files else ''
+                        print(f'  - {uf}{flag}', file=sys.stderr)
+                    if len(upstream_files) > 30:
+                        print(f'  … 共 {len(upstream_files)} 个远端差异文件', file=sys.stderr)
+            except SystemExit:
+                print('[WARN] 无法获取 compare 三方对比明细，请手动核对远端增量文件。', file=sys.stderr)
     tree = api('git/commits/'+base)['tree']['sha']
     listing = api('git/trees/'+tree+'?recursive=1')
     if listing.get('truncated'):

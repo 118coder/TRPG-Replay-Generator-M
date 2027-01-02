@@ -4,44 +4,20 @@
 ((MW,S)=>{
   'use strict';
   const enc=new TextEncoder(),dec=new TextDecoder(),limit=64*1024*1024;
-  const keyOf=s=>String(s||'').replace(/\\/g,'/').split('/').pop().toLowerCase();
+  const RP=MW.Shared.RigPack;
+  const {keyOf,four,crc,normalPath,pathOf,directory,imageFile,imgStem}=RP;
   const marker=path=>keyOf(path).match(/mwspine_([a-f0-9]{12})_(\d+)_/);
   const is=path=>!!path&&/mwspine_[a-f0-9]{12}_\d+_.*\.png$/i.test(path);
   const fail=msg=>{throw Error(msg);};
-  const four=n=>{const b=new Uint8Array(4);new DataView(b.buffer).setUint32(0,n);return b;};
-  const crcTable=Uint32Array.from({length:256},(_,i)=>{for(let j=0;j<8;j++)i=i&1?0xedb88320^(i>>>1):i>>>1;return i;});
-  function crc(bytes){let n=-1;for(const b of bytes)n=crcTable[(n^b)&255]^(n>>>8);return four(~n);}
   async function pack(model,options){
     const cover=paint(model,options,0);
     const png=await new Promise(r=>cover.toBlob(r,'image/png'));
     if(!png)fail('无法生成透明封面');
-    const meta=enc.encode(JSON.stringify({version:2,options,view:model.view,parts:model.parts.map(p=>[p.name,p.size])}));
-    if(meta.length>65536)fail('文件名或动作名过长，请缩短后重新导入');
-    const chunk=new Uint8Array(await new Blob(['mwSp',four(meta.length),meta,...model.parts]).arrayBuffer());
-    return new Blob([png.slice(0,-12),four(chunk.length-4),chunk,crc(chunk),png.slice(-12)],{type:'image/png'});
+    return RP.packChunk({tag:'mwSp',png,version:2,options,view:model.view,parts:model.parts,metaErr:'文件名或动作名过长，请缩短后重新导入',fail});
   }
   async function unpack(blob){
-    if(blob.size>limit+16*1024*1024)fail('立绘文件过大');
-    const bytes=new Uint8Array(await blob.arrayBuffer()),view=new DataView(bytes.buffer);
-    for(let i=8;i+12<=bytes.length;){
-      const n=view.getUint32(i),end=i+n+8;
-      if(end+4>bytes.length)break;
-      if(view.getUint32(i+4)===0x6d775370){
-        if(!crc(bytes.subarray(i+4,end)).every((v,k)=>v===bytes[end+k]))fail('立绘数据校验失败');
-        let at=i+12;const len=view.getUint32(i+8);
-        if(len>65536||at+len>end)break;
-        const info=JSON.parse(dec.decode(bytes.subarray(at,at+len)));at+=len;
-        if(![1,2].includes(info.version)||!Array.isArray(info.parts)||info.parts.length>66)break;
-        const files=info.parts.map(([name,size])=>{
-          if(typeof name!=='string'||!Number.isSafeInteger(size)||size<=0||at+size>end)fail('立绘中的素材不完整');
-          const part=blob.slice(at,at+size);at+=size;return new File([part],name);
-        });
-        if(at!==end||!info.options)break;
-        return {files,options:info.options,view:info.version===2?info.view:null};
-      }
-      i=end+4;
-    }
-    fail('找不到骨骼数据，请重新导入原始 Spine 文件');
+    const res=await RP.unpackChunk({tag:'mwSp',blob,limit,versions:[1,2],maxParts:66,sizeErr:'立绘文件过大',crcErr:'立绘数据校验失败',partErr:'立绘中的素材不完整',missingErr:'找不到骨骼数据，请重新导入原始 Spine 文件',fail});
+    return {files:res.files,options:res.options,view:res.version===2?res.view:null};
   }
   const runtimes=MW.SpineRuntimes;
   let gpu;
@@ -58,17 +34,8 @@
     if(!scenes.has(adapter.key))scenes.set(adapter.key,adapter.renderer(gpu.canvas,gpu.gl));
     return {...gpu,scene:scenes.get(adapter.key)};
   }
-  const normalPath=value=>{
-    const parts=[];for(const p of String(value).replace(/\\/g,'/').split('/')){
-      if(!p||p==='.')continue;if(p==='..')parts.pop();else parts.push(p);
-    }return parts.join('/');
-  };
-  const pathOf=f=>normalPath(f.webkitRelativePath||f.name);
-  const directory=path=>path.slice(0,path.lastIndexOf('/')+1);
   const atlasFile=f=>/\.atlas(?:\.txt)?$/i.test(f.name);
   const plainTxtFile=f=>/\.txt$/i.test(f.name)&&!/\.atlas\.txt$/i.test(f.name)&&!/\.skel\.txt$/i.test(f.name)&&!/\.json\.txt$/i.test(f.name);
-  const imageFile=f=>/\.(png|jpe?g|webp)$/i.test(f.name);
-  const imgStem=s=>keyOf(s).replace(/\.(png|jpe?g|webp)$/i,'');
   const skeletonFile=f=>/\.(?:skel(?:\.(?:bytes|txt))?|json(?:\.txt)?|bytes)$/i.test(f.name);
   const sourceStem=name=>name.replace(/\.(atlas(?:\.txt)?|skel(?:\.(bytes|txt))?|json(?:\.txt)?|bytes|txt)$/i,'');
   const fileStem=f=>sourceStem(keyOf(f.name));
@@ -113,20 +80,10 @@
     return near.length===1?near[0]:atlases.length===1?atlases[0]:'';
   }
   function selectSource(files,test,wanted,kind,allowFuzzy=false,singleFallback=false){
-    wanted=normalPath(wanted);
-    const all=files.filter(test),exact=all.filter(f=>pathOf(f)===wanted);
-    if(exact.length===1)return exact[0];
-    const lower=all.filter(f=>pathOf(f).toLowerCase()===wanted.toLowerCase());
-    if(lower.length===1)return lower[0];
-    const basename=all.filter(f=>keyOf(f.name)===keyOf(wanted));
-    if(basename.length===1)return basename[0];
-    if(allowFuzzy&&!basename.length){
-      const ws=imgStem(wanted),sameStem=all.filter(f=>imgStem(f.name)===ws);
-      if(sameStem.length===1)return sameStem[0];
-      if(singleFallback&&all.length===1)return all[0];
-    }
-    if(!basename.length&&all.length===1&&kind==='图集')return all[0];
-    fail(basename.length||exact.length>1?`${kind}重名，请选择文件夹以保留子目录，或单独选择同一套文件`:`缺少${kind} ${wanted}`);
+    return RP.selectSource(files,test,wanted,kind,{
+      allowFuzzy,singleFallback,singleKindFallback:kind==='图集',
+      dupMsg:`${kind}重名，请选择文件夹以保留子目录，或单独选择同一套文件`,fail,
+    });
   }
   // Delegated to Rust kernel (`rig.spine.parseAtlasPages`).
   function atlasPages(text){

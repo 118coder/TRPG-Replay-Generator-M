@@ -12,46 +12,11 @@
   function createRglContext(ctx = {}) {
     const root = ctx.MW || MW;
 
-    /* ============ 官方 parse_up_down_stream：约 30 个上下文分支逐条移植 ============
-     * Python 的 \w 默认匹配中文；JS 的 \w 仅 ASCII。用 U 字符类覆盖中日韩。 */
-    const U = '\\u4e00-\\u9fff\\u3040-\\u30ff\\uac00-\\ud7af';
-    const NR = (pat) => new RegExp(pat.replace(/@G@/g, '[\\w' + U + ']').replace(/@W@/g, '\\w' + U));
+    /* ============ 光标上下文：MW 扩展分支留前端，官方 30 分支委托 Rust snippets.context ============ */
     function contextOf(up, down) {
       const D = down || '';
       if(/^\[[^\]]+\](?:<[^<>]+>)*$/.test(up)&&/^(?:<[^<>]+>)*\\?[:：]/.test(D)&&!/<音效魔术\s*[=＝]/.test(up+D.split(/[:：]/)[0]))return {type:'dialogHeader',visual:!/<(?!节奏音[=＝])/.test(up+D.split(/[:：]/)[0])};
       if(up.startsWith('['))up=root.SoundMagic.visual(up);
-      if (up === '' && D === '') return { type: 'command' };
-      if (NR('^\\[([@W@ \\.\\(\\)]+,)*$').test(up)) return { type: 'charactor', dot: false };
-      if (NR('^\\[([@W@ \\.\\(\\)]+,)*([@W@ ]+(\\(\\d+\\))?)\\.$').test(up)) {
-        const m = up.match(NR('^\\[([@W@ \\.\\(\\)]+,)*([@W@ ]+(\\(\\d+\\))?)\\.$'));
-        return { type: 'subtype', name: m[2], dot: false };
-      }
-      if (NR('^\\[([@W@ \\.\\(\\)]+,){0,2}([@W@ \\.\\(\\)]+)$').test(up) && D !== '') {
-        if (![',', '.'].includes(D[0])) {
-          const m = up.match(NR('^\\[([@W@ \\.\\(\\)]+,){0,2}([@W@ \\.\\(\\)]+)$'));
-          const name = m ? m[m.length - 1] : '';
-          return { type: 'dot', comma: up.split(',').length - 1 < 2, dot: name.indexOf('.') < 0 };
-        }
-      }
-      if (up === '<wait>:' && D === '') return { type: 'am_dur' };
-      if (NR('^<background>(<@G@+(=\\d+)?>)?:$').test(up) && D === '') return { type: 'background' };
-      if (NR('^<animation>(<@G@+(=\\d+)?>)?:\\(?(@G@+,)*$').test(up)) return { type: 'animation' };
-      if (NR('^<bubble>(<@G@+(=\\d+)?>)?:$').test(up) && D === '') return { type: 'bubble' };
-      if (NR('^<(BGM|bgm)>:$').test(up) && D === '') return { type: 'bgm' };
-      if (NR('^\\[[@W@ \\.\\,\\(\\)]+\\](<@G@+(=\\d+)?>)?:[^\\\\"]+$').test(up) && D === '') {
-        if (['>', '}'].includes(up[up.length - 1])) {
-          if (/\{.*?\*.*?\}/.test(up)) return { type: 'audio', asterisk: false };
-          return { type: 'audio', asterisk: true };
-        }
-        return { type: 'audio|tx_met' };
-      }
-      if (NR('^\\[[@W@ \\.\\,\\(\\)]+\\](<@G@+(=\\d+)>)?:[^\\\\"]+$').test(up) && /^\{.+\}$/.test(D)) return { type: 'tx_met' };
-      if (NR('^\\[[@W@ \\.\\,\\(\\)]+\\](<@G@+(=\\d+)?>)?:[^\\\\"]+\\{@G@+;$').test(up) && D[0] === '}') return { type: 'am_dur' };
-      if (NR('^\\[[@W@ \\.\\,\\(\\)]+\\](<@G@+(=\\d+)?>)?:[^\\\\"]*\\[$').test(up) && D.startsWith(']')) return { type: 'rich' };
-      if ((up.endsWith('[fg:') || up.endsWith('[bg:')) && D.startsWith(']')) return { type: 'color' };
-      if (up.endsWith('[fs:') && D.startsWith(']')) return { type: 'fontsize' };
-      if (up === '<clear>:' && D === '') return { type: 'chatwindow' };
-      if (up === '<set:' && D.slice(0, 2) === '>:') return { type: 'set' };
       if (up === '<interactive:' && D.slice(0, 2) === '>:') return { type: 'interactive' };
       {
         // 互动新语法：<interactive:turn>: 先选 开/关/设置；<interactive:turn:settings>: 走 键→值→下一个键。
@@ -96,10 +61,7 @@
             return { type: 'ext_param', tag, kind, used, leadComma: false };
           }
           const eq = last.indexOf('=');
-          if (eq < 0) {
-            if (last.trim() === '') return { type: 'ext_param', tag, kind, used: pieces.slice(1, -1).map((x) => x.split(/[=＝]/)[0].trim()).filter(Boolean), leadComma: false };
-            return null;
-          }
+          if (eq < 0) return null;
           if (eq === last.length - 1) return { type: 'ext_value', tag, kind, key: last.slice(0, eq).trim() };
           const used = pieces.slice(1).map((x) => x.split(/[=＝]/)[0].trim()).filter(Boolean);
           return { type: 'ext_next', tag, kind, used };
@@ -129,7 +91,6 @@
       }
       {
         // 统一特效动作：<fx:目录动作编号=目标>:time=(开始,结束),参数=(起始,结束),参数=值
-        // 例如 <特效:闪白=背景>:(0,24),(0.9,0.9),颜色=#fff8ea；一路 Tab 补齐整条演出。
         if (/^<(?:fx|特效):$/u.test(up) && D === '') return { type: 'fx_kind' };
         const sh = /^<fx:([A-Za-z0-9_]+\.[A-Za-z0-9_.-]+)$/u.exec(up);
         if (sh && D === '') return { type: 'show_target', defId: sh[1] };
@@ -148,30 +109,25 @@
         }
       }
       {
-        // 全局声音指令：指令全部中文/英文/各语言在 CommandZh.read 后都会落到这里的简中写法。
-        // 行尾还没补 `>` 时也能出补全（选完自动补上并停在 `>` 前，继续 Tab 设参数）。
+        // 全局声音指令：行尾还没补 `>` 时也能出补全。
         const openPool = (text) => /(?:^|\s)随机打字音\s*[（(][^）)]*$/.test(text);
         const soundTag = (label) => {
-          const re = new RegExp('^<全局\\s*[:：]\\s*' + label + '\\s*[=＝]\\s*([\\s\\S]*)$', 'u');
-          const m = re.exec(up);
+          const m = new RegExp('^<全局\\s*[:：]\\s*' + label + '\\s*[=＝]\\s*([\\s\\S]*)$', 'u').exec(up);
           if (!m || /[>〉]/.test(m[1])) return null;
           if (D === '') return { inside: m[1], close: true };
           if (D[0] === '>' || D[0] === '〉') return { inside: m[1], close: false };
           if ((D[0] === ')' || D[0] === '）') && openPool(m[1])) return { inside: m[1], close: false };
           return null;
         };
-        // 注释型 `# 节奏音:` / `# 音效魔术:` 与对话头行内 `<节奏音=...>` 也支持同一套补全。
         const commentSound = (label) => {
-          const re = new RegExp('^#\\s*' + label + '\\s*[:：]\\s*([\\s\\S]*)$', 'u');
-          const m = re.exec(up);
+          const m = new RegExp('^#\\s*' + label + '\\s*[:：]\\s*([\\s\\S]*)$', 'u').exec(up);
           if (!m) return null;
           if (D === '') return { inside: m[1], close: false };
           if ((D[0] === ')' || D[0] === '）') && openPool(m[1])) return { inside: m[1], close: false };
           return null;
         };
         const inlineSound = (label) => {
-          const re = new RegExp('^\\[[^\\]]+\\](?:<[^<>]+>)*<' + label + '\\s*[=＝]\\s*([\\s\\S]*)$', 'u');
-          const m = re.exec(up);
+          const m = new RegExp('^\\[[^\\]]+\\](?:<[^<>]+>)*<' + label + '\\s*[=＝]\\s*([\\s\\S]*)$', 'u').exec(up);
           if (!m || /[>〉]/.test(m[1])) return null;
           if (D === '') return { inside: m[1], close: true };
           if (D[0] === '>' || D[0] === '〉') return { inside: m[1], close: false };
@@ -189,8 +145,7 @@
           if (!nm) return null;
           let name = nm[1];
           if (name.startsWith('"')) { try { name = JSON.parse(name); } catch { return null; } }
-          if (!name) return null;
-          if (name === '关闭' || name === '原声' || name === '原聲') return null;
+          if (!name || name === '关闭' || name === '原声' || name === '原聲') return null;
           const defs = sm?.definitions ? sm.definitions(root.S.doc?.rgl || '') : new Map();
           const valid = (sm?.presets && Object.hasOwn(sm.presets, name)) || defs.has(name) || sm?.combos?.has(name) ||
             !!sm?.parse?.('# 音效魔术:' + (sm.quote ? sm.quote(name) : name));
@@ -219,7 +174,7 @@
           const nm = /^\s*(随机打字音\s*[（(][^）)]*[）)]|"(?:[^"\\]|\\.)*"|[^\s,，"]+)([\s\S]*)$/u.exec(inside);
           if (!nm) return null;
           let name = nm[1];
-          if (name.startsWith('"')) { try { name = JSON.parse(name); } catch { return null; } }
+          if (name.startsWith('"')) { try { return JSON.parse(name); } catch { return null; } }
           if (!name || name === '关闭') return null;
           const poolExpr = /^随机打字音\s*[（(]([^）)]*)[）)]$/u.exec(name);
           const poolNames = poolExpr ? poolExpr[1].split(/[,，]/).map((x) => x.trim()).filter(Boolean) : [];
@@ -233,18 +188,11 @@
           return { type: 'sound_beat_next', used: tokens.map((t) => t.split(/[=＝]/)[0]), inside, close };
         }
       }
-      if (NR('^<set:(@G@+)>:$').test(up) && D === '') {
-        const k = up.match(NR('^<set:(@G@+)>:$'))[1];
-        if (['am_dur_default', 'bb_dur_default', 'bg_dur_default', 'asterisk_pause', 'secondary_alpha', 'secondary_brightness'].includes(k)) return { type: 'am_dur' };
-        if (['am_method_default', 'bb_method_default'].includes(k)) return { type: 'ab_met' };
-        if (k === 'bg_method_default') return { type: 'bg_met' };
-        if (k === 'tx_dur_default') return { type: 'tx_dur' };
-        if (k === 'tx_method_default') return { type: 'tx_met' };
+      // MW 扩展的 <set:键>: 值域（官方键名交由 Rust snippets.context 判定）
+      const mwSet = /^<set:(\w+)>:$/u.exec(up);
+      if (mwSet && D === '') {
+        const k = mwSet[1];
         if (k === 'interactive_exit_method_default') return { type: 'exit_met' };
-        if (k === 'formula') return { type: 'formula' };
-        if (k === 'inline_method_apply') return { type: 'inline' };
-        if (k === 'method_protocol') return { type: 'protocol' };
-        if (k === 'speech_speed') return { type: 'speed' };
         if (k === 'dialog_mode' || k === 'interactive_mode') return { type: 'set_mode' };
         if (k === 'mirror_left' || k === 'mirror_right') return { type: 'set_bool' };
         if (k === 'major_side') return { type: 'set_side' };
@@ -253,21 +201,7 @@
         if (['weaken_rate', 'portrait_in', 'portrait_out', 'portrait_dist'].includes(k)) return { type: 'set_num', key: k };
         if (k === 'host_char' || k === 'interactive_host') return { type: 'set_char' };
       }
-      if (up === '<move:' && D.slice(0, 2) === '>:') return { type: 'move' };
-      if (NR('^<move:(@G@+)>:([^\\+\\-]+?)$').test(up) && D === '') return { type: 'operator' };
-      if (NR('^<move:(@G@+)>:((.+) *(\\+|\\-) *)?$').test(up) && D === '') return { type: 'posexp' };
-      if (up === '<table:' && D.slice(0, 2) === '>:') return { type: 'charactor', dot: true };
-      if (NR('^<table:([@W@ ]+)\\.$').test(up) && D.slice(0, 2) === '>:') {
-        return { type: 'subtype', name: up.match(NR('^<table:([@W@ ]+)\\.$'))[1], dot: true };
-      }
-      if (NR('^<table:([@W@ ]+)\\.(@G@+)\\.$').test(up) && D.slice(0, 2) === '>:') return { type: 'columns' };
-      if (up === '<background>' && D[0] === ':') return { type: 'bg_met' };
-      if ((['<animation>', '<bubble>'].includes(up) || NR('^\\[[@W@ \\.\\,\\(\\)]+\\]$').test(up)) && D[0] === ':' && D.slice(1) !== 'NA') return { type: 'ab_met' };
-      if (NR('(.+)<(@G@+)=$').test(up) && D[0] === '>') {
-        const method = up.match(NR('(.+)<(@G@+)=$'))[2];
-        return { type: ['w2w', 'l2l', 'all'].includes(method) ? 'tx_dur' : 'am_dur' };
-      }
-      return null;
+      return root.Rules.call('snippets.context', { up, down: D });
     }
 
     return { contextOf };

@@ -64,10 +64,8 @@
   }
 
   function getRecent() {
-    try {
-      const a = JSON.parse(localStorage.getItem('mw.explorer.recent') || '[]');
-      return Array.isArray(a) ? a.filter((x) => typeof x === 'string' && x) : [];
-    } catch (e) { return []; }
+    const a = MW.Shared.readJSON('mw.explorer.recent', []);
+    return Array.isArray(a) ? a.filter((x) => typeof x === 'string' && x) : [];
   }
   function pushRecent(dir) {
     if (!dir) return;
@@ -437,6 +435,66 @@
       count: box.querySelector('[data-fx-count]'),
       ok: box.querySelector('[data-fx-ok]'),
     };
+    const modal = overlayBox;
+
+    Object.defineProperties(st, {
+      el: { get() { return el; }, set(v) { el = v; } },
+      reqSeq: { get() { return reqSeq; }, set(v) { reqSeq = v; } },
+      result: { get() { return result; }, set(v) { result = v; } },
+      thumbEpoch: { get() { return thumbEpoch; }, set(v) { thumbEpoch = v; } },
+    });
+    const { sortEntries, visibleEntries, setSort, setView, selectedEntries, setError, fetchList, loadDir, goTo, goBack, goForward, goUp, renderAll, renderPlaces, renderCrumbs, updateChrome, renderChrome, updateStatus } = MW.Features.Library.createExplorerNav({
+      MW,
+      st,
+      opts,
+      dirOnly,
+      kind,
+      multiple,
+      disconnectThumbObserver: (...a) => disconnectThumbObserver(...a),
+      renderList: (...a) => renderList(...a),
+      renderPreview: (...a) => renderPreview(...a),
+      SORT_LABELS,
+      esc,
+      icon,
+      baseName: (...a) => baseName(...a),
+      cleanPath: (...a) => cleanPath(...a),
+      getRecent: (...a) => getRecent(...a),
+      pushRecent: (...a) => pushRecent(...a),
+      rememberDir: (...a) => rememberDir(...a),
+      savePref: (...a) => savePref(...a),
+    });
+    const { renderList, updateRows, renderPreview, toggleFile, confirmSelection, openSystemPicker, gridColumns, moveActive, onEnterActive } = MW.Features.Library.createExplorerList({
+      MW,
+      st,
+      opts,
+      dirOnly,
+      kind,
+      multiple,
+      thumbCache,
+      title,
+      closeOverlay: (...a) => closeOverlay(...a),
+      disconnectThumbObserver: (...a) => disconnectThumbObserver(...a),
+      goTo: (...a) => goTo(...a),
+      loadDir: (...a) => loadDir(...a),
+      observeGridThumbs: (...a) => observeGridThumbs(...a),
+      renderChrome: (...a) => renderChrome(...a),
+      selectedEntries: (...a) => selectedEntries(...a),
+      setError: (...a) => setError(...a),
+      thumbKeyOf: (...a) => thumbKeyOf(...a),
+      updateChrome: (...a) => updateChrome(...a),
+      updateStatus: (...a) => updateStatus(...a),
+      visibleEntries: (...a) => visibleEntries(...a),
+      MAX_GRID_THUMB_BYTES,
+      esc,
+      icon,
+      fileCat: (...a) => fileCat(...a),
+      fileIconName: (...a) => fileIconName(...a),
+      fmtMtime: (...a) => fmtMtime(...a),
+      fmtMtimeShort: (...a) => fmtMtimeShort(...a),
+      fmtSize: (...a) => fmtSize(...a),
+      lastDir: (...a) => lastDir(...a),
+      typeLabel: (...a) => typeLabel(...a),
+    });
     bind();
     el.root.tabIndex = -1;
     el.root.focus({ preventScroll: true });
@@ -444,534 +502,6 @@
     loadDir(preferred, { push: true, fallback: true }).then(() => {
       if (!finished && !el.root.contains(document.activeElement)) el.root.focus({ preventScroll: true });
     });
-    const modal = overlayBox;
-
-    function sortEntries(arr) {
-      const mul = st.sortDir === 'desc' ? -1 : 1;
-      const cmpName = (a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'zh-CN', { numeric: true, sensitivity: 'base' });
-      return arr.slice().sort((a, b) => {
-        const dirDiff = (b.dir ? 1 : 0) - (a.dir ? 1 : 0);
-        if (dirDiff !== 0) return dirDiff;
-        if (st.sortBy === 'mtime') {
-          const diff = (Number(a.mtime) || 0) - (Number(b.mtime) || 0);
-          if (diff !== 0) return diff * mul;
-          return cmpName(a, b);
-        }
-        if (st.sortBy === 'size') {
-          if (!a.dir && !b.dir) {
-            const diff = (Number(a.size) || 0) - (Number(b.size) || 0);
-            if (diff !== 0) return diff * mul;
-          }
-          return cmpName(a, b);
-        }
-        return cmpName(a, b) * mul;
-      });
-    }
-    function visibleEntries() {
-      const terms = st.search ? st.search.split(/\s+/).filter(Boolean) : [];
-      const filtered = st.entries.filter((e) => {
-        if (dirOnly && !e.dir) return false;
-        if (!e.dir) {
-          if (st.filterInfo && st.filterInfo.exts && !st.showAll && !st.filterInfo.exts.includes(String(e.ext || '').toLowerCase())) return false;
-        }
-        if (terms.length) {
-          const name = String(e.name || '').toLowerCase();
-          if (!terms.every((t) => name.includes(t))) return false;
-        }
-        return true;
-      });
-      return sortEntries(filtered);
-    }
-    function setSort(by, dir) {
-      const nextBy = ['name', 'mtime', 'size'].includes(by) ? by : 'name';
-      let nextDir = dir;
-      if (!nextDir) {
-        if (nextBy === st.sortBy) nextDir = st.sortDir === 'asc' ? 'desc' : 'asc';
-        else nextDir = nextBy === 'name' ? 'asc' : 'desc';
-      }
-      st.sortBy = nextBy;
-      st.sortDir = nextDir === 'desc' ? 'desc' : 'asc';
-      savePref('mw.explorer.sortBy', st.sortBy);
-      savePref('mw.explorer.sortDir', st.sortDir);
-      updateChrome();
-      renderList();
-    }
-    function setView(mode) {
-      const next = mode === 'grid' ? 'grid' : 'list';
-      if (st.view === next) return;
-      st.view = next;
-      savePref('mw.explorer.view', next);
-      updateChrome();
-      renderList();
-    }
-    function selectedEntries() {
-      return st.entries.filter((e) => !e.dir && st.selected.has(e.path));
-    }
-    function setError(msg) { st.error = msg || ''; }
-
-    async function fetchList(dir) {
-      if (!MW.api || typeof MW.api.fsList !== 'function') throw new Error('当前环境没有内置文件浏览接口');
-      return await MW.api.fsList(dir || '', kind);
-    }
-
-    async function loadDir(target, { push = true, fallback = true } = {}) {
-      const seq = ++reqSeq;
-      st.loading = true;
-      st.error = '';
-      if (!st.dir) renderList();
-      updateStatus();
-      let r = null;
-      try {
-        r = await fetchList(target);
-      } catch (e) {
-        if (seq !== reqSeq) return false;
-        if (fallback && target) {
-          try {
-            r = await fetchList('');
-          } catch (e2) {
-            if (seq !== reqSeq) return false;
-            st.loading = false;
-            setError('无法读取文件夹：' + ((e2 && e2.message) || e2));
-            if (st.dir) { renderAll(); } else { renderList(); renderPreview(); updateStatus(); }
-            return false;
-          }
-        } else {
-          st.loading = false;
-          setError('无法打开文件夹：' + ((e && e.message) || e));
-          if (st.path) st.path.value = st.dir;
-          updateChrome();
-          updateStatus();
-          return false;
-        }
-      }
-      if (seq !== reqSeq) return false;
-      thumbEpoch++;
-      disconnectThumbObserver();
-      st.dir = r.dir || target || '';
-      st.parent = r.parent || null;
-      st.entries = Array.isArray(r.entries) ? r.entries : [];
-      st.roots = Array.isArray(r.roots) ? r.roots : [];
-      st.drives = Array.isArray(r.drives) ? r.drives : [];
-      st.truncated = !!r.truncated;
-      st.loading = false;
-      st.error = '';
-      st.selected.clear();
-      st.active = '';
-      st.lastClicked = '';
-      st.dirPick = '';
-      st.preview = null;
-      st.search = '';
-      if (el.search) el.search.value = '';
-      if (push) {
-        st.history = st.history.slice(0, st.histIndex + 1);
-        st.history.push(st.dir);
-        st.histIndex = st.history.length - 1;
-      }
-      rememberDir(kind, st.dir);
-      pushRecent(st.dir);
-      st.recent = getRecent();
-      renderAll();
-      return true;
-    }
-
-    function goTo(dir) {
-      const target = cleanPath(dir || '');
-      if (!target) return;
-      if (target.toLowerCase() === String(st.dir || '').toLowerCase()) return;
-      loadDir(target, { push: true, fallback: false }).then((ok) => {
-        if (!ok && el.path) el.path.value = st.dir;
-      });
-    }
-    function goBack() {
-      if (st.histIndex <= 0) return;
-      st.histIndex--;
-      loadDir(st.history[st.histIndex], { push: false, fallback: false });
-    }
-    function goForward() {
-      if (st.histIndex < 0 || st.histIndex >= st.history.length - 1) return;
-      st.histIndex++;
-      loadDir(st.history[st.histIndex], { push: false, fallback: false });
-    }
-    function goUp() {
-      if (st.parent) goTo(st.parent);
-    }
-
-    function renderAll() {
-      renderPlaces();
-      renderCrumbs();
-      renderChrome();
-      renderList();
-      renderPreview();
-      updateStatus();
-    }
-
-    function renderPlaces() {
-      if (!el.places) return;
-      el.places.innerHTML = st.roots.map((r) => `<button type="button" class="fx-place" data-fx-go="${esc(r.path)}" title="${esc(r.path)}">${icon(r.icon || 'folder')}<span>${esc(r.label || baseName(r.path))}</span></button>`).join('') || '<div class="fx-side-empty">没有可用的快速位置</div>';
-      el.places.querySelectorAll('[data-fx-go]').forEach((b) => { b.onclick = () => goTo(b.dataset.fxGo); });
-      if (el.recentTitle) el.recentTitle.hidden = !st.recent.length;
-      if (el.recent) {
-        el.recent.innerHTML = st.recent.map((p) => `<button type="button" class="fx-place" data-fx-go="${esc(p)}" title="${esc(p)}">${icon('clock')}<span>${esc(baseName(p))}</span></button>`).join('');
-        el.recent.querySelectorAll('[data-fx-go]').forEach((b) => { b.onclick = () => goTo(b.dataset.fxGo); });
-      }
-      if (el.drivesTitle) el.drivesTitle.hidden = !st.drives.length;
-      if (el.drives) {
-        el.drives.innerHTML = st.drives.map((r) => `<button type="button" class="fx-place" data-fx-go="${esc(r.path)}" title="${esc(r.path)}">${icon(r.icon || 'monitor')}<span>${esc(r.label || r.path)}</span></button>`).join('');
-        el.drives.querySelectorAll('[data-fx-go]').forEach((b) => { b.onclick = () => goTo(b.dataset.fxGo); });
-      }
-    }
-
-    function renderCrumbs() {
-      if (!el.crumbs) return;
-      const dir = st.dir;
-      if (!dir) { el.crumbs.innerHTML = ''; return; }
-      const parts = [];
-      if (/^[A-Za-z]:[\\/]/.test(dir)) {
-        const root = dir.slice(0, 3);
-        parts.push({ label: root, path: root });
-        const sep = dir.includes('\\') ? '\\' : '/';
-        let cur = root.replace(/[\\/]+$/, '');
-        for (const seg of dir.slice(3).split(/[\\/]+/).filter(Boolean)) {
-          cur += sep + seg;
-          parts.push({ label: seg, path: cur });
-        }
-      } else if (/^\/\//.test(dir)) {
-        parts.push({ label: dir, path: dir });
-      } else if (dir.startsWith('/')) {
-        parts.push({ label: '/', path: '/' });
-        let cur = '';
-        for (const seg of dir.split('/').filter(Boolean)) {
-          cur += '/' + seg;
-          parts.push({ label: seg, path: cur });
-        }
-      } else {
-        parts.push({ label: dir, path: dir });
-      }
-      el.crumbs.innerHTML = parts.map((p, i) => i === parts.length - 1
-        ? `<span class="fx-crumb current" title="${esc(p.path)}">${esc(p.label)}</span>`
-        : `<button type="button" class="fx-crumb" data-fx-go="${esc(p.path)}" title="${esc(p.path)}">${esc(p.label)}</button><span class="fx-crumb-sep">›</span>`).join('');
-      el.crumbs.querySelectorAll('[data-fx-go]').forEach((b) => { b.onclick = () => goTo(b.dataset.fxGo); });
-    }
-
-    function updateChrome() {
-      if (!el.path) return;
-      el.path.value = st.dir || '';
-      el.back.disabled = st.histIndex <= 0;
-      el.forward.disabled = st.histIndex < 0 || st.histIndex >= st.history.length - 1;
-      el.up.disabled = !st.parent;
-      el.refresh.disabled = st.loading;
-      el.system.disabled = st.busy;
-      if (el.showAllWrap) el.showAllWrap.hidden = dirOnly || !st.filterInfo.exts;
-      if (el.showAll) el.showAll.checked = st.showAll;
-      if (el.listhead) el.listhead.hidden = st.view === 'grid';
-      if (el.list) el.list.classList.toggle('is-grid', st.view === 'grid');
-      if (el.sortSelect && el.sortSelect.value !== st.sortBy) el.sortSelect.value = st.sortBy;
-      if (el.sortDirBtn) {
-        const asc = st.sortDir === 'asc';
-        el.sortDirBtn.innerHTML = icon(asc ? 'arrow-up' : 'arrow-down');
-        const label = SORT_LABELS[st.sortBy] || '名称';
-        const tip = `当前按${label}${asc ? '升序' : '降序'}，点击切换`;
-        el.sortDirBtn.title = tip;
-        el.sortDirBtn.setAttribute('aria-label', tip);
-      }
-      if (el.viewBtns) {
-        for (const b of el.viewBtns) {
-          const on = b.dataset.fxView === st.view;
-          b.classList.toggle('active', on);
-          b.setAttribute('aria-pressed', String(on));
-        }
-      }
-      if (el.sortBtns) {
-        for (const b of el.sortBtns) {
-          const active = b.dataset.fxSort === st.sortBy;
-          b.classList.toggle('is-sorted', active);
-          b.setAttribute('aria-sort', active ? (st.sortDir === 'asc' ? 'ascending' : 'descending') : 'none');
-          const ind = b.querySelector('.fx-sort-ind');
-          if (ind) ind.textContent = active ? (st.sortDir === 'asc' ? '▲' : '▼') : '';
-        }
-      }
-      if (el.root) el.root.classList.toggle('is-loading', st.loading);
-    }
-    function renderChrome() { updateChrome(); }
-
-    function updateStatus() {
-      if (!el.status) return;
-      if (st.error) {
-        el.status.textContent = st.error;
-        el.status.classList.add('is-error');
-      } else {
-        el.status.classList.remove('is-error');
-        if (st.loading) el.status.textContent = st.dir ? '正在读取文件夹…' : '正在打开资源管理器…';
-        else if (st.truncated) el.status.textContent = '文件较多，只显示前 3000 项；可用筛选或路径栏缩小范围';
-        else el.status.textContent = '';
-      }
-      const n = selectedEntries().length;
-      if (dirOnly) {
-        if (el.count) el.count.textContent = '文件夹：' + (st.dirPick || st.dir || '尚未读取');
-        if (el.ok) {
-          el.ok.disabled = !(st.dirPick || st.dir) || st.busy;
-          el.ok.textContent = '选择此文件夹';
-        }
-      } else {
-        if (el.count) {
-          if (n === 1) el.count.textContent = '已选：' + selectedEntries()[0].name;
-          else if (n > 1) el.count.textContent = '已选 ' + n + ' 个文件';
-          else el.count.textContent = st.loading ? '正在准备…' : '未选择文件';
-        }
-        if (el.ok) {
-          el.ok.disabled = n === 0 || st.busy;
-          el.ok.textContent = multiple && n > 1 ? '选择 ' + n + ' 个' : '选择';
-        }
-      }
-      if (el.all) {
-        const files = st.visible.filter((e) => !e.dir);
-        const chosen = files.filter((e) => st.selected.has(e.path)).length;
-        el.all.checked = files.length > 0 && chosen === files.length;
-        el.all.indeterminate = chosen > 0 && chosen < files.length;
-      }
-    }
-
-    function renderList() {
-      if (!el.list) return;
-      disconnectThumbObserver();
-      const prevTop = el.list.scrollTop;
-      st.visible = visibleEntries();
-      if (st.loading && !st.entries.length) {
-        el.list.innerHTML = '<div class="fx-empty">正在读取文件夹…</div>';
-        updateStatus();
-        return;
-      }
-      if (!st.dir && st.error) {
-        el.list.innerHTML = `<div class="fx-empty fx-error-state"><div>${esc(st.error)}</div><div class="fx-empty-actions"><button type="button" class="btn small" data-fx-retry>重试</button><button type="button" class="btn small ghost" data-fx-empty-system>系统选择框</button></div></div>`;
-        el.list.querySelector('[data-fx-retry]').onclick = () => loadDir(lastDir(kind), { push: true, fallback: true });
-        el.list.querySelector('[data-fx-empty-system]').onclick = () => openSystemPicker();
-        updateStatus();
-        return;
-      }
-      if (!st.visible.length) {
-        const msg = st.search ? '没有匹配「' + esc(st.search) + '」的文件' : (st.filterInfo.exts && !st.showAll ? '这里没有可选的' + (kind === 'image' ? '图片' : kind === 'audio' ? '音频' : kind === 'font' ? '字体' : '文件') + '；可勾选「显示其他文件」' : '这个文件夹是空的');
-        el.list.innerHTML = `<div class="fx-empty">${msg}</div>`;
-        updateStatus();
-        return;
-      }
-      if (st.view === 'grid') {
-        el.list.innerHTML = st.visible.map((e, i) => {
-          const checked = dirOnly ? (e.dir && st.dirPick === e.path) : (!e.dir && st.selected.has(e.path));
-          const active = st.active === e.path;
-          const cat = fileCat(e);
-          const mtimeFull = fmtMtime(e.mtime);
-          const mtimeShort = fmtMtimeShort(e.mtime);
-          const canThumb = !e.dir && cat === 'image' && (Number(e.size) || 0) <= MAX_GRID_THUMB_BYTES;
-          const tKey = canThumb ? thumbKeyOf(e) : '';
-          const cached = canThumb ? thumbCache.get(tKey) : null;
-          const hasImg = !!(cached && cached.dataUrl);
-          const extTag = !e.dir && e.ext ? `<span class="fx-thumb-ext">${esc(String(e.ext).toUpperCase().slice(0, 6))}</span>` : '';
-          const thumbInner = hasImg
-            ? `<img src="${cached.dataUrl}" alt="${esc(e.name)}" decoding="async">`
-            : `<span class="fx-thumb-ico fx-cat-${cat}">${icon(fileIconName(e))}</span>${extTag}`;
-          const metaText = e.dir ? (mtimeShort || '文件夹') : ([mtimeShort, fmtSize(e.size)].filter(Boolean).join(' · ') || typeLabel(e));
-          const tip = [e.path, mtimeFull ? '修改时间：' + mtimeFull : ''].filter(Boolean).join('\n');
-          return `<div class="fx-row fx-tile${checked ? ' is-selected' : ''}${active ? ' is-active' : ''}${e.dir ? ' is-dir' : ''}" data-fx-row="${i}"${canThumb && !hasImg ? ` data-fx-thumb-key="${esc(tKey)}"` : ''} role="option" aria-selected="${checked ? 'true' : 'false'}" title="${esc(tip)}">
-            ${multiple && !e.dir ? `<span class="fx-checkcol"><input type="checkbox" data-fx-check="${i}" ${checked ? 'checked' : ''} aria-label="选择 ${esc(e.name)}"></span>` : ''}
-            <div class="fx-thumb${hasImg ? ' has-img' : ''}">${thumbInner}</div>
-            <div class="fx-tile-info">
-              <span class="fx-filename">${esc(e.name)}</span>
-              <span class="fx-tile-meta">${esc(metaText)}</span>
-            </div>
-          </div>`;
-        }).join('');
-        el.list.scrollTop = prevTop;
-        observeGridThumbs();
-        updateStatus();
-        return;
-      }
-      el.list.innerHTML = st.visible.map((e, i) => {
-        const checked = dirOnly ? (e.dir && st.dirPick === e.path) : (!e.dir && st.selected.has(e.path));
-        const active = st.active === e.path;
-        const cat = fileCat(e);
-        const mtimeText = fmtMtime(e.mtime) || '—';
-        return `<div class="fx-row${checked ? ' is-selected' : ''}${active ? ' is-active' : ''}${e.dir ? ' is-dir' : ''}" data-fx-row="${i}" role="option" aria-selected="${checked ? 'true' : 'false'}" title="${esc(e.path)}">
-          <span class="fx-checkcol">${multiple && !e.dir ? `<input type="checkbox" data-fx-check="${i}" ${checked ? 'checked' : ''} aria-label="选择 ${esc(e.name)}">` : ''}</span>
-          <span class="fx-namecol"><span class="fx-fileicon fx-cat-${cat}">${icon(fileIconName(e))}</span><span class="fx-filename">${esc(e.name)}</span></span>
-          <span class="fx-sizecol">${e.dir ? '' : fmtSize(e.size)}</span>
-          <span class="fx-timecol" title="${esc(mtimeText)}">${esc(mtimeText)}</span>
-        </div>`;
-      }).join('');
-      el.list.scrollTop = prevTop;
-      updateStatus();
-    }
-
-    function updateRows() {
-      if (!el.list) return;
-      el.list.querySelectorAll('[data-fx-row]').forEach((row) => {
-        const entry = st.visible[Number(row.dataset.fxRow)];
-        if (!entry) return;
-        const checked = dirOnly ? (entry.dir && st.dirPick === entry.path) : (!entry.dir && st.selected.has(entry.path));
-        row.classList.toggle('is-selected', checked);
-        row.classList.toggle('is-active', st.active === entry.path);
-        row.setAttribute('aria-selected', checked ? 'true' : 'false');
-        const cb = row.querySelector('[data-fx-check]');
-        if (cb) cb.checked = checked;
-      });
-    }
-
-    function renderPreview() {
-      if (!el.preview) return;
-      if (dirOnly) {
-        const chosen = st.dirPick || st.dir;
-        el.preview.innerHTML = `<div class="fx-pv-empty"><div class="fx-pv-icon">${icon('folder')}</div><div>${st.dirPick ? '已选文件夹' : '当前文件夹'}</div><div class="fx-pv-hint">${esc(chosen || '')}</div></div>`;
-        return;
-      }
-      const items = selectedEntries();
-      if (items.length > 1) {
-        el.preview.innerHTML = `<div class="fx-pv-empty"><div class="fx-pv-icon">${icon('layers')}</div><div>已选择 ${items.length} 个文件</div><div class="fx-pv-hint">点右侧「选择」一次导入</div></div>`;
-        return;
-      }
-      if (!items.length) {
-        const activeDir = st.visible.find((e) => e.dir && e.path === st.active);
-        if (activeDir) {
-          el.preview.innerHTML = `<div class="fx-pv-head"><div class="fx-pv-name" title="${esc(activeDir.name)}">${esc(activeDir.name)}</div><div class="fx-pv-meta">文件夹</div><div class="fx-pv-when">${esc(fmtMtime(activeDir.mtime) ? '修改时间：' + fmtMtime(activeDir.mtime) : '')}</div></div><div class="fx-pv-file"><div class="fx-pv-icon fx-cat-dir">${icon('folder')}</div><div class="fx-pv-hint">${esc(activeDir.path)}</div><div class="fx-pv-hint">双击打开此文件夹</div></div>`;
-          return;
-        }
-        el.preview.innerHTML = `<div class="fx-pv-empty"><div class="fx-pv-icon">${icon('search')}</div><div>选一个文件查看预览</div><div class="fx-pv-hint">双击文件可直接选中并导入</div></div>`;
-        return;
-      }
-      const entry = items[0];
-      const cat = fileCat(entry);
-      const head = `<div class="fx-pv-head"><div class="fx-pv-name" title="${esc(entry.name)}">${esc(entry.name)}</div><div class="fx-pv-meta">${esc(typeLabel(entry))} · ${esc(fmtSize(entry.size) || '0 B')}</div><div class="fx-pv-when">${esc(fmtMtime(entry.mtime))}</div></div>`;
-      if (!st.preview || st.preview.path !== entry.path) {
-        const token = ++st.previewToken;
-        if (cat === 'image' || cat === 'audio') {
-          st.preview = { path: entry.path, status: 'loading' };
-          el.preview.innerHTML = head + '<div class="fx-pv-loading">正在加载预览…</div>';
-          const load = MW.api && typeof MW.api.fsPreview === 'function' ? MW.api.fsPreview(entry.path) : Promise.reject(new Error('当前环境不支持预览'));
-          load.then((d) => {
-            if (token !== st.previewToken) return;
-            st.preview = { path: entry.path, status: 'ok', data: d };
-            renderPreview();
-          }).catch((e) => {
-            if (token !== st.previewToken) return;
-            st.preview = { path: entry.path, status: 'error', error: (e && e.message) || '无法预览' };
-            renderPreview();
-          });
-          return;
-        }
-        st.preview = { path: entry.path, status: 'ok', data: { kind: 'file' } };
-      }
-      const pv = st.preview;
-      if (pv.status === 'loading') {
-        el.preview.innerHTML = head + '<div class="fx-pv-loading">正在加载预览…</div>';
-        return;
-      }
-      if (pv.status === 'error') {
-        el.preview.innerHTML = head + `<div class="fx-pv-error">${esc(pv.error || '无法预览')}</div>`;
-        return;
-      }
-      const d = pv.data || {};
-      if (d.kind === 'image' && d.dataUrl) {
-        el.preview.innerHTML = head + `<div class="fx-pv-media"><img src="${d.dataUrl}" alt="${esc(entry.name)}"></div>`;
-        return;
-      }
-      if (d.kind === 'audio' && d.dataUrl) {
-        el.preview.innerHTML = head + `<div class="fx-pv-audio-wrap"><div class="fx-pv-icon">${icon('music')}</div><audio class="fx-pv-audio" controls preload="metadata" src="${d.dataUrl}"></audio></div>`;
-        return;
-      }
-      el.preview.innerHTML = head + `<div class="fx-pv-file"><div class="fx-pv-icon">${icon(fileIconName(entry))}</div><div>${esc(typeLabel(entry))}</div><div class="fx-pv-hint">此类型暂无内置预览，可直接选择导入</div></div>`;
-    }
-
-    function toggleFile(entry, additive) {
-      if (!entry || entry.dir) return;
-      if (!multiple) {
-        st.selected.clear();
-        st.selected.add(entry.path);
-      } else if (additive) {
-        if (st.selected.has(entry.path)) st.selected.delete(entry.path);
-        else st.selected.add(entry.path);
-      } else {
-        st.selected.clear();
-        st.selected.add(entry.path);
-      }
-      st.lastClicked = entry.path;
-      updateRows();
-      renderPreview();
-      updateStatus();
-    }
-
-    function confirmSelection() {
-      if (st.busy) return;
-      if (dirOnly) {
-        const dir = st.dirPick || st.dir;
-        if (!dir) return;
-        result = [dir];
-        closeOverlay();
-        return;
-      }
-      const items = selectedEntries();
-      if (!items.length) return;
-      result = (multiple ? items : items.slice(0, 1)).map((e) => e.path);
-      closeOverlay();
-    }
-
-    async function openSystemPicker() {
-      if (st.busy) return;
-      st.busy = true;
-      updateChrome();
-      updateStatus();
-      try {
-        const paths = await MW.native.pickFiles(kind, multiple, {
-          title, filter: opts.filter || '', initialDir: st.dir || opts.initialDir || '', native: true,
-        });
-        if (paths && paths.length) {
-          result = paths;
-          st.busy = false;
-          closeOverlay();
-          return;
-        }
-      } catch (e) {
-        setError('系统选择框不可用：' + ((e && e.message) || e));
-      }
-      st.busy = false;
-      renderChrome();
-      updateStatus();
-    }
-
-    function gridColumns() {
-      if (st.view !== 'grid' || !el.list) return 1;
-      const tiles = el.list.querySelectorAll('.fx-row');
-      if (tiles.length < 2) return 1;
-      const top0 = tiles[0].getBoundingClientRect().top;
-      let cols = 0;
-      for (const t of tiles) {
-        if (Math.abs(t.getBoundingClientRect().top - top0) > 4) break;
-        cols++;
-      }
-      return Math.max(1, cols);
-    }
-    function moveActive(delta) {
-      if (!st.visible.length) return;
-      const files = st.visible;
-      let i = files.findIndex((e) => e.path === st.active);
-      if (i < 0) i = delta > 0 ? -1 : files.length;
-      i = Math.max(0, Math.min(files.length - 1, i + delta));
-      st.active = files[i].path;
-      updateRows();
-      const row = el.list.querySelector('[data-fx-row="' + i + '"]');
-      if (row) row.scrollIntoView({ block: 'nearest' });
-    }
-
-    function onEnterActive() {
-      if (st.loading) return;
-      const entry = st.visible.find((e) => e.path === st.active);
-      if (!entry) {
-        const one = selectedEntries();
-        if (one.length === 1) confirmSelection();
-        return;
-      }
-      if (entry.dir) { goTo(entry.path); return; }
-      if (!st.selected.has(entry.path)) toggleFile(entry, false);
-      confirmSelection();
-    }
-
     function bind() {
       el.path.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') { e.preventDefault(); goTo(el.path.value); }

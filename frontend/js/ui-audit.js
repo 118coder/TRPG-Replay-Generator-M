@@ -231,7 +231,7 @@
     }
     out.stats = { textsChecked: texts, minContrast: Math.round(minRatio * 100) / 100, theme: document.documentElement.getAttribute('data-theme'), skin: document.documentElement.getAttribute('data-skin') };
     out.overflowX = document.documentElement.scrollWidth > window.innerWidth + 1;
-    if (q.get('probe')) {
+    if (q.get('probe') && /^(?:127\.0\.0\.1|localhost|\[::1\])$/i.test(location.hostname)) {
       try { out.probe = String(eval(q.get('probe'))); } catch (e) { out.probe = 'ERR ' + e.message; }
     }
     const pre = document.createElement('pre');

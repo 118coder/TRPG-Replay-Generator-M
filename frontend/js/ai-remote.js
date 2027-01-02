@@ -45,8 +45,7 @@
     return c;
   }
   function get() {
-    try { return normCfg(JSON.parse(localStorage.getItem(KEY) || '{}')); }
-    catch (e) { return normCfg({}); }
+    return normCfg(MW.Shared.readJSON(KEY, {}) || {});
   }
   function save(cfg) {
     const next = normCfg(Object.assign(get(), cfg || {}));

@@ -1,8 +1,7 @@
 /* 引导模式 Markdown 渲染器：只输出安全 HTML；支持标题锚点、表格、图注、词条和跨文档链接。 */
 (function (MW) {
   'use strict';
-  const MAP = {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'};
-  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => MAP[c]);
+  const esc = MW.Shared.esc;
   function unesc(s){return String(s).replace(/&amp;|&quot;|&#39;|&lt;|&gt;/g,m=>({'&amp;':'&','&quot;':'"','&#39;':"'",'&lt;':'<','&gt;':'>'}[m]));}
   function stripMd(s){return String(s||'').replace(/!\[([^\]]*)\]\([^)]*\)/g,'').replace(/\[([^\]]+)\]\([^)]*\)/g,'$1').replace(/`([^`]+)`/g,'$1').replace(/\*\*([^*]+)\*\*/g,'$1').replace(/\*([^*]+)\*/g,'$1').replace(/~~([^~]+)~~/g,'$1').replace(/\\([\\`*_[\]{}()#+\-.!>|])/g,'$1');}
   function slug(s){let x=stripMd(s).normalize('NFKC').toLowerCase().replace(/[^\p{Letter}\p{Number}_-]+/gu,'-').replace(/^-+|-+$/g,'');return /^[a-z0-9_-]+$/.test(x)?x:'section-'+(++slug.n);}

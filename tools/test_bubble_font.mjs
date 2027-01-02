@@ -6,9 +6,12 @@ import { readFileSync } from 'node:fs';
 
 const root = new URL('../', import.meta.url);
 const frame = readFileSync(new URL('frontend/js/frame-layout.js', root), 'utf8');
-const echo = readFileSync(new URL('frontend/js/echo-normal.js', root), 'utf8');
+const echo = readFileSync(new URL('frontend/js/echo-normal.js', root), 'utf8')
+  + '\n' + readFileSync(new URL('frontend/js/features/echo-normal/en-preview.js', root), 'utf8')
+  + '\n' + readFileSync(new URL('frontend/js/features/echo-normal/en-canvas.js', root), 'utf8');
 const stage = readFileSync(new URL('frontend/js/stage.js', root), 'utf8');
-const core = readFileSync(new URL('frontend/js/core.js', root), 'utf8');
+const core = readFileSync(new URL('frontend/js/core.js', root), 'utf8')
+  + '\n' + readFileSync(new URL('frontend/js/features/core/core-api.js', root), 'utf8');
 
 let pass = 0, fail = 0;
 function ok(name, cond) {

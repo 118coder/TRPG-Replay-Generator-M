@@ -530,3 +530,28 @@ py -3 -B tools/ci_windows.py --app "<摸工坊.exe>" --server "<moworkshop-serve
 - **首页模板大厅（`containers.js`）**：`#crGrid` 分 `.cr-sec-entity` / `.cr-sec-sys` / `.cr-sec-tpl`；模板卡片 `.cr-sys-template` + `.cr-wire-*`，点击 `sysTemplate:<panelId>` 添加/定位系统容器；保留旧 `.cr-card`、`.cr-template-card`、`rackTplOpen` 与筛选/增量节点复用；`.cr-status` 已上场/候场/已启用徽标；系统数值字段 `type=text data-scrub`，`scrubpreview` 只更新 `l.p`/`updateSys`（不重建输入框），长说明收进 `.cr-tpl-help` 的 `title`；详情栏默认宽 360。悬停微动画在组件层 CSS（400ms 延迟）。
 - **AE 工作室（`composer.js`）**：顶部 `#cmTabsBar`（2 层工作流，`openCompTab/activateComp/switchComp`）；左侧角色树 + 动作预设；中间 `#cmViewport/#cmStage` 支持滚轮 50–400% 缩放、空格/中键平移、8 向 `.cm-h-*` + `#cmAnchor` + `#cmMotionPath`；右侧 `AePanels.effectCardHTML` 特效堆栈卡片（主参数保持 `data-param` 兼容，其它 `data-fx-param`，参数码表 `fxAnim` 走 `PropTracks.seed/freeze`，保留旧 `animate:<key>` 兼容按钮，卡片拖拽/↑↓ 重排）；时间轴图层行（独奏/锁定/显隐/类型色标/双击改名/混合/父级/调整图层）、属性值 `data-scrub` 拖拽单撤销（`bindScrub` 的 `scrubActive/skipNextRemember`）、关键帧右键缓动菜单、P/S/R/T 展开定位、J/Shift+J 跳关键帧（旧 keys 与逐属性轨并集）。
 - **回归与排障**：新增 `tools/test_round47_stage_ae.py`（云端 `editor` 组与 `cloud_branch.py` `FILES`）；静态 `contract_review.py` 148 passed、`check.py --no-clippy --no-tests` 通过（JS 173、features 90）。故障速查见 `docs/维修手册.md` 第 47 轮行与 `docs/modules/frontend-stage.md` 第 47 轮节。
+
+## 六至九期（2027-01-02）· 架构治理、Rust 下沉与 16 控制器拆分基线
+
+> 本节为 2027-01-02 最新工作树口径（覆盖前文旧的 165/168/173 JS、148 契约、19 领域测试计数；历史轮次段落保留作决策溯源）。
+
+- **门禁与规模最新口径**：
+  - 非 vendor JS：**309 个**（`node --check` 309/0、`tools/js_style_check.py` 0 问题）
+  - HTML 顺序一致性：`frontend/index.html`（306 外链）与 `frontend/movie.html`（83 外链）共享 **82/82 个脚本**零逆序零重复（`py -3 -B tools/check_html_order.py`）
+  - WASM 哈希闭包：`rules::revision()` 覆盖 **122 个文件**（`py -3 -B tools/check_revision_sources.py`）
+  - 语义契约：`py -3 -B tools/contract_review.py` → **190 passed, 0 failed**（`_BUNDLES` 已补齐 `stage-pro/editor/file-explorer/containers/core/main.js`）
+  - 皮肤 Lint：`py -3 -B tools/ui_skin/skin_lint.py --strict --warn-as-error` → **0 错误 / 0 警告**
+  - 前端纯领域：`node tests/frontend/test_frontend_domain.mjs` → **26 passes**
+- **Rust 下沉增量**：`snippets.rs`（`snippets.context`/`snippets.menu`）、`features/timeline/plan.rs` + `timeline.rs`（`station.*`）、`features/syntax/modifiers.rs` + `syntax.rs`（`soundBox.*`）。
+- **工具与耦合治理**：
+  - `tools/cloud_branch.py`：`--only` 过滤提前到 4 MB 校验前，并自动与远端 `origin/tauri2` 公共祖先做三方差异提示；发布时始终排除 `frontend/assets/moworkshop-rules.wasm`、`frontend/guide/zh-CN/changelog.json`、`tools/test_aliyun_voice_and_guides.py`。
+  - 共享模块与去重：`shared/rig-pack.js`、`shared/rig-studio.js`（Spine/Live2D 共享）；`shared/utils.js` 扩展并收敛工具函数；`features/stage/lens-shaders.js` 按模式 key 索引（60 模式）；`features/timeline/timeline-polish.js` 改为显式事件钩子 + `resolveWavePath()`；公开接口替代私有字段读写（`MW.bumpSeq()`、`MW.kickPreviewLoop`/`MW.resetPreviewClock`、`MW.MediaCodec.appendBackground`）。
+- **16 个前端控制器当前行数**（详细映射见 `docs/modules/refactor-module-map.md` 与 `docs/FILE_MAP.md`）：
+  `composer.js` 3833→1021、`echo-normal.js` 2970→753、`stage.js` 2779→813、`timeline.js` 2205→768、`core.js` 1757→641、`dialogs.js` 1665→306、`panels.js` 1637→573、`main.js` 1543→609、`containers.js` 1472→672、`editor.js` 1267→451、`avg-studio.js` 1239→559、`file-explorer.js` 1119→639、`stage-pro.js` 1052→478、`rgl-editor.js` 1005→742、`perf-stage.js` 899→510、`features/composer/battle-editor.js` 873→384。
+- **拆分必查 6 项清单（详见 `references/troubleshooting.md` §11）**：
+  1. 控制器里被拆走的函数若仍被前置 `createX({...})` 调用，必须写成 `fn: (...a) => fn(...a)` 防 TDZ；非函数对象用 `getFoo: () => Foo` 且子模块必须解构 `getFoo` 而非 `Foo`。
+  2. 共享可变状态统一放控制器 `st` 代理对象（`get v()/set v(x)`），禁止控制器或兄弟模块裸引用已迁入子模块的 `let`。
+  3. 逗号连写的 `const a=..., {b,c}=MW, d=...` 及 `$`/`$$`（非 `\w` 字符）极易被静态拆解脚本漏传，拆分后必须核对 `ctx` 解构键与实参一一匹配。
+  4. 子模块局部 `const st = ...` 会遮蔽 `ctx.st`，遇到 `MW.stmtOfLine` / DOM 节点等局部变量必须改名（如 `stmt`/`badge`）。
+  5. 发布前除了 `node --check` 和静态门禁，务必跑 **真实无头 Edge（Playwright `channel='msedge'`，多线程静态服务）** 对 `index.html` 与 `movie.html` 做启动 + 跨模式 + 事件触发 + `MW.Stage.proof` 冒烟（零 `pageerror` / `ReferenceError`）。
+  6. 改 `skills/moworkshop-maintenance/` 后按用户授权同步安装副本 `C:\Users\12290\.agents\skills\moworkshop-maintenance\`，保持两者一致。
