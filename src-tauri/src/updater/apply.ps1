@@ -1,4 +1,4 @@
-﻿# Windows PowerShell 5.1. Only called for a verified plan staged next to the portable app.
+# Windows PowerShell 5.1. Only called for a verified plan staged next to the portable app.
 param([int]$HostPid, [switch]$NoRestart)
 $ErrorActionPreference = 'Stop'
 $work = [IO.Path]::GetFullPath($PSScriptRoot)

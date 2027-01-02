@@ -693,7 +693,7 @@ def test_script_interactions(page):
     page.evaluate(r"""()=>MWEcho.open({kind:'script',id:'script-snapshot',ep:'快照',rgl:'只读\n\n只读'})""")
     page.wait_for_selector('#rglInput[readonly]')
     assert not page.is_visible('.rgl-rail')
-    page.evaluate("MW._normEditor.insert('不得写入')")
+    page.evaluate("MW.echoNormalEditor().insert('不得写入')")
     assert page.input_value('#rglInput')=='只读\n\n只读'
     page.focus('#rglInput');page.keyboard.press('Control+f')
     assert page.is_disabled('#rglFindR')

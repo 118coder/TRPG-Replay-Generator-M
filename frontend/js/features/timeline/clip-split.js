@@ -136,7 +136,7 @@
         }
       }, '裁切片段', {
         select: selectChange.finalFirst,
-        relocate: (n) => n + shiftBefore(n),
+        edits: changes.slice().reverse().flatMap(c=>[{op:'replace',from:c.line-1,to:c.line-1,lines:[c.raw1]},{op:'insert',at:c.line,lines:c.atLine?[c.atLine,c.raw2]:[c.raw2]}]),
         afterApply: () => {
           const doc = MW.S.doc; if (!doc) return;
           const ovs = (doc.overrides = doc.overrides || { lines: {} });

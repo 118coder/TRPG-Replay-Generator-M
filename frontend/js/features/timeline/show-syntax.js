@@ -13,26 +13,23 @@
   function createShowSyntax(ctx) {
     const { frameToX } = ctx;
 
-    /** 统一动作行拆解（内部英文规范行）；旧标签行不再识别。 */
+    /** 统一动作行拆解（委托 Rust show.parseInternal / MW.ShowSyntax）。 */
     function showAction(raw) {
       const t = String(raw || '').trim(); if (!t.startsWith('<fx:')) return null;
-      const close = t.indexOf('>:'); if (close < 0) return null;
-      const head = t.slice(4, close), eq = head.indexOf('=');
-      const id = (eq < 0 ? head : head.slice(0, eq)).trim(), target = eq < 0 ? '' : head.slice(eq + 1).trim();
-      if (!/^[A-Za-z0-9_]+[.][A-Za-z0-9_.-]+$/.test(id)) return null;
-      return { id, target, body: t.slice(close + 2), prefix: '<fx:' + id + (target ? '=' + target : '') + '>:' };
+      const p = MW.Rules.call('show.parseInternal', { line: t });
+      if (!p) return null;
+      return { id: p.action, target: p.target || '', body: p.body || '', prefix: '<fx:' + p.action + (p.target ? '=' + p.target : '') + '>:' };
     }
     function isVideoLine(raw) { const a = showAction(raw); return !!a && a.id.startsWith('video.') && a.id !== 'video.stop'; }
     function showTokens(a) {
-      const S = MW.ShowSyntax;
-      return S ? S.splitTop(a.body || '', ',，').map(t => t.trim()).filter(Boolean) : String(a.body || '').split(',').map(t => t.trim()).filter(Boolean);
+      return MW.ShowSyntax.splitTop(a.body || '').map((t) => t.trim()).filter(Boolean);
     }
     function setShowTime(raw, start, dur) {
       const a = showAction(raw); if (!a) return raw;
       const S = MW.ShowSyntax, out = []; let hit = false;
       for (const tok of showTokens(a)) {
-        const eq = S?.splitEq(tok);
-        if (eq && (eq[0].trim() === 'time' || eq[0].trim() === '时间')) { out.push('time=(' + start + ',' + (start + dur) + ')'); hit = true; }
+        const eq = S.splitEq(tok);
+        if (eq && S.isTimeKey(eq[0])) { out.push('time=(' + start + ',' + (start + dur) + ')'); hit = true; }
         else out.push(tok);
       }
       if (!hit) out.unshift('time=(' + start + ',' + (start + dur) + ')');
@@ -42,8 +39,8 @@
       const a = showAction(raw); if (!a) return null;
       const S = MW.ShowSyntax;
       for (const tok of showTokens(a)) {
-        const eq = S?.splitEq(tok);
-        if (eq && (eq[0].trim() === 'time' || eq[0].trim() === '时间')) {
+        const eq = S.splitEq(tok);
+        if (eq && S.isTimeKey(eq[0])) {
           const tup = S.parseTuple(eq[1]);
           if (tup && tup.length === 2 && Number.isFinite(+tup[0]) && Number.isFinite(+tup[1])) return { start: Math.max(0, Math.round(+tup[0])), dur: Math.max(0, Math.round(+tup[1] - +tup[0])) };
         }
@@ -51,8 +48,7 @@
       return null;
     }
     function atTokens(body) {
-      const S = MW.ShowSyntax;
-      return S ? S.splitTop(body || '', ',，').map(t => t.trim()).filter(Boolean) : String(body || '').split(',').map(t => t.trim()).filter(Boolean);
+      return MW.ShowSyntax.splitTop(body || '').map((t) => t.trim()).filter(Boolean);
     }
     function atBefore(arr, line) {
       let prev = line - 2; while (prev >= 0 && /^\s*(?:#|$)/.test(arr[prev])) prev--;
@@ -73,7 +69,7 @@
       const S = MW.ShowSyntax, out = []; let hit = false;
       for (const tok of tokens) {
         const eq = S?.splitEq(tok); const key = eq ? eq[0].trim() : '';
-        if (key === 'time' || key === '时间') {
+        if (S.isTimeKey(key)) {
           const old = S.parseTuple(eq[1]);
           const start = (old && old.length === 2 && Number.isFinite(+old[0])) ? Math.max(0, Math.round(+old[0])) : 0;
           out.push('time=(' + start + ',' + (start + dur) + ')'); hit = true;
@@ -87,8 +83,8 @@
     function atTime(tokens, offset, dur) {
       const out = []; let hit = false; const S = MW.ShowSyntax;
       for (const tok of tokens) {
-        const eq = S?.splitEq(tok); const key = eq ? eq[0].trim() : '';
-        if (key === 'time' || key === '时间') {
+        const eq = S.splitEq(tok); const key = eq ? eq[0].trim() : '';
+        if (S.isTimeKey(key)) {
           const old = S.parseTuple(eq[1]);
           const keep = (dur == null && old && old.length === 2) ? Math.max(0, Math.round(+old[1] - +old[0])) : dur;
           out.push('time=(' + offset + ',' + (offset + (keep || 0)) + ')'); hit = true;

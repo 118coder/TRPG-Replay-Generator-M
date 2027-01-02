@@ -22,6 +22,7 @@
 use std::collections::BTreeMap;
 
 use crate::model::SpriteState;
+use serde_json::{json, Value};
 
 // 互动能力子模块：保持 `interactive.rs` 作为公共入口，
 // 所有原 `crate::interactive::*` 公共路径与 `interactive::tests` 测试路径继续可用。
@@ -88,4 +89,245 @@ pub struct PortraitManager {
     return_from: BTreeMap<String, (f64, f64)>,
     /// 刚从普通模式切到互动模式，等待下一次 sync_scene_sprites 捕获普通站位。
     opening: bool,
+}
+
+/// 系统互动面板参数 schema：数值/枚举默认值取 `InteractiveConfig::default()`，前端只保留中文标签与说明。
+pub fn schema() -> Value {
+    let d = InteractiveConfig::default();
+    let common = vec![
+        json!({"key": "major", "type": "enum", "default": d.major_side.as_str(),
+               "options": [Side::Left.as_str(), Side::Right.as_str()]}),
+        json!({"key": "layout", "type": "enum", "default": d.seat_layout.as_str(),
+               "options": [SeatLayout::Linear.as_str(), SeatLayout::Arc.as_str(), SeatLayout::TwoRow.as_str(), SeatLayout::Court.as_str()]}),
+        json!({"key": "weaken", "type": "enum", "default": d.weaken.as_str(),
+               "options": [WeakenType::Dim.as_str(), WeakenType::Opacity.as_str(), WeakenType::Blur.as_str(), WeakenType::Exit.as_str(), WeakenType::None.as_str()]}),
+        json!({"key": "rate", "type": "number", "default": d.rate, "min": 0, "max": 100, "step": 1}),
+        json!({"key": "dur", "type": "number", "default": d.dur, "min": 0, "max": 600, "step": 1}),
+        json!({"key": "back", "type": "number", "default": d.back, "min": 0, "max": 300, "step": 1}),
+        json!({"key": "down", "type": "number", "default": d.down, "min": 0, "max": 300, "step": 1}),
+        json!({"key": "in_dur", "type": "number", "default": d.in_dur, "min": 0, "max": 600, "step": 1}),
+        json!({"key": "out_dur", "type": "number", "default": d.out_dur, "min": 0, "max": 600, "step": 1}),
+        json!({"key": "dist", "type": "number", "default": d.dist, "min": 0, "max": 400, "step": 1}),
+    ];
+    let mut host = vec![json!({"key": "host", "type": "characters", "default": d.host})];
+    host.extend(common.clone());
+    json!({
+        "maxSeats": MAX_INTERACTIVE_SEATS,
+        "seatSystem": {
+            "default": d.seat_system.as_str(),
+            "options": [SeatSystem::Single.as_str(), SeatSystem::Double.as_str()],
+        },
+        "panels": { "host": host, "turn": common },
+    })
+}
+
+/// 计算互动预览/舞台共用的座位坐标与朝外方向符号。
+fn seat_coords_rule(r: &Value) -> Value {
+    let layout = match r.get("layout").and_then(Value::as_str).unwrap_or("linear") {
+        "arc" => SeatLayout::Arc,
+        "two_row" => SeatLayout::TwoRow,
+        "court" => SeatLayout::Court,
+        _ => SeatLayout::Linear,
+    };
+    let n = r.get("n").and_then(Value::as_u64).unwrap_or(2) as usize;
+    let seat = r.get("seat").and_then(Value::as_u64).unwrap_or(0) as usize;
+    let major = if r.get("major").and_then(Value::as_str) == Some("right") {
+        Side::Right
+    } else {
+        Side::Left
+    };
+    let natural = r.get("natural").and_then(Value::as_bool).unwrap_or(false);
+    let (x, y_off, scale) = seat_coords(layout, seat, n, natural, major);
+    let mut t = if n <= 1 {
+        0.5
+    } else {
+        seat as f64 / (n - 1) as f64
+    };
+    if major == Side::Right {
+        t = 1.0 - t;
+    }
+    let sign = if (t - 0.5).abs() < 1e-9 {
+        0
+    } else if t < 0.5 {
+        -1
+    } else {
+        1
+    };
+    json!({ "x": x, "yOff": y_off, "scale": scale, "sign": sign })
+}
+
+/// 生成多人互动对话片段行（供演出组合工坊 `show-hub.js` 使用，避免 JS 重复拼装语法规则）。
+fn dialogue_lines_rule(r: &Value) -> Result<Value, String> {
+    let known: Vec<String> = r
+        .get("known")
+        .and_then(Value::as_array)
+        .map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect())
+        .unwrap_or_default();
+    let mut names: Vec<String> = Vec::new();
+    if let Some(arr) = r.get("names").and_then(Value::as_array) {
+        for v in arr {
+            if let Some(s) = v.as_str() {
+                if !s.trim().is_empty() && !names.iter().any(|x| x == s) {
+                    names.push(s.to_string());
+                }
+            }
+        }
+    }
+    if names.is_empty() || names.len() > MAX_INTERACTIVE_SEATS {
+        return Err("请选择 1–10 位参与角色".into());
+    }
+    if !known.is_empty()
+        && names.iter().any(|n| {
+            !known.iter().any(|k| k == n)
+                || n.chars().any(|c| matches!(c, '[' | ']' | '\r' | '\n' | ',' | '，'))
+        })
+    {
+        return Err("参与角色已变化，请重新选择".into());
+    }
+    let mode = r.get("mode").and_then(Value::as_str).unwrap_or("turn");
+    let raw_seats = r
+        .get("seats")
+        .and_then(Value::as_f64)
+        .filter(|x| x.is_finite() && *x != 0.0)
+        .unwrap_or(names.len() as f64);
+    let count = (raw_seats.round() as i64).clamp(2, MAX_INTERACTIVE_SEATS as i64) as usize;
+    let kind = if mode == "host" {
+        "host".to_string()
+    } else if count == 2 {
+        "turn".to_string()
+    } else {
+        format!("turn{count}")
+    };
+    let fps = r
+        .get("fps")
+        .and_then(Value::as_f64)
+        .filter(|x| x.is_finite() && *x > 0.0)
+        .unwrap_or(30.0);
+    let seconds = r
+        .get("seconds")
+        .and_then(Value::as_f64)
+        .filter(|x| x.is_finite())
+        .unwrap_or(0.0);
+    let dur = (seconds * fps).round().clamp(0.0, 120.0) as i64;
+    let layout = match r.get("layout").and_then(Value::as_str).unwrap_or("arc") {
+        s @ ("linear" | "arc" | "two_row" | "court") => s,
+        _ => "arc",
+    };
+    let weaken = match r.get("weaken").and_then(Value::as_str).unwrap_or("dim") {
+        s @ ("dim" | "opacity" | "blur" | "exit" | "none") => s,
+        _ => "dim",
+    };
+    let mut parameters = vec![
+        format!("layout={layout}"),
+        format!("weaken={weaken}"),
+        format!("dur={dur}"),
+    ];
+    let host = r.get("host").and_then(Value::as_str).unwrap_or("");
+    if mode == "host" {
+        if !names.iter().any(|n| n == host) {
+            return Err("请选择参与角色中的常驻主角".into());
+        }
+        parameters.push(format!("host={host}"));
+    }
+    let order: Vec<String> = match r.get("speakers").and_then(Value::as_array) {
+        Some(arr) => arr.iter().filter_map(Value::as_str).map(str::to_string).collect(),
+        None => names.clone(),
+    };
+    if order.is_empty() {
+        return Err("请至少添加一句发言".into());
+    }
+    if order.iter().any(|n| !names.iter().any(|x| x == n)) {
+        return Err("发言顺序包含未参与的角色".into());
+    }
+    if order.len() > 80 {
+        return Err("单次最多插入 80 句，后续可继续添加".into());
+    }
+    let lines = r.get("lines").and_then(Value::as_array);
+    let mut rows = vec![
+        "<interactive:settings>:double".to_string(),
+        format!("<interactive:{kind}:settings>:{}", parameters.join(",")),
+    ];
+    for (i, name) in order.iter().enumerate() {
+        let mut rest: Vec<String> = if i == 0 {
+            names.iter().filter(|n| n.as_str() != name.as_str()).cloned().collect()
+        } else {
+            Vec::new()
+        };
+        if mode == "host" {
+            rest.sort_by_key(|n| if n == host { 0 } else { 1 });
+        }
+        let raw_text = lines
+            .and_then(|arr| arr.get(i))
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim();
+        let text = if raw_text.is_empty() {
+            format!("{name}的台词")
+        } else {
+            raw_text.to_string()
+        };
+        if text.contains('\r') || text.contains('\n') {
+            return Err("每句台词请写在一行内".into());
+        }
+        let take = if mode == "host" { 1 } else { count - 1 };
+        let mut group = vec![name.clone()];
+        group.extend(rest.into_iter().take(take));
+        rows.push(format!("[{}]:{text}", group.join(",")));
+    }
+    rows.push(format!("<interactive:{kind}>:off"));
+    Ok(json!(rows))
+}
+
+/// `interactive.*` 规则 op（经 `rules::dispatch` 同时提供给浏览器 WASM 与原生 `/api/rules`）。
+pub fn dispatch(op: &str, r: &Value) -> Result<Value, String> {
+    match op {
+        "interactive.schema" => Ok(schema()),
+        "interactive.seatCoords" => Ok(seat_coords_rule(r)),
+        "interactive.dialogueLines" => dialogue_lines_rule(r),
+        _ => Err("不支持的内核规则操作".into()),
+    }
+}
+
+#[cfg(test)]
+mod schema_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn schema_defaults_come_from_interactive_config() {
+        let s = schema();
+        assert_eq!(s["maxSeats"], 10);
+        assert_eq!(s["seatSystem"]["default"], "single");
+        assert_eq!(s["seatSystem"]["options"], json!(["single", "double"]));
+        let turn = s["panels"]["turn"].as_array().unwrap();
+        assert_eq!(turn.len(), 10);
+        let host = s["panels"]["host"].as_array().unwrap();
+        assert_eq!(host.len(), 11);
+        assert_eq!(host[0]["key"], "host");
+        assert_eq!(host[0]["default"], "");
+        let find = |key: &str| -> Value { turn.iter().find(|p| p["key"] == key).cloned().unwrap() };
+        assert_eq!(find("rate")["default"].as_f64(), Some(65.0));
+        assert_eq!(find("dur")["default"], 15);
+        assert_eq!(find("back")["default"].as_f64(), Some(45.0));
+        assert_eq!(find("down")["default"].as_f64(), Some(30.0));
+        assert_eq!(find("in_dur")["default"], 15);
+        assert_eq!(find("out_dur")["default"], 15);
+        assert_eq!(find("dist")["default"].as_f64(), Some(64.0));
+        assert_eq!(find("major")["default"], "left");
+        assert_eq!(find("layout")["default"], "linear");
+        assert_eq!(find("weaken")["default"], "dim");
+        assert_eq!(find("layout")["options"], json!(["linear", "arc", "two_row", "court"]));
+        let c = dispatch("interactive.seatCoords", &json!({"layout":"linear","seat":0,"n":2,"major":"left"})).unwrap();
+        assert_eq!(c["x"], 460.0);
+        assert_eq!(c["sign"], -1);
+        let rows = dispatch("interactive.dialogueLines", &json!({
+            "names": ["甲", "乙"], "known": ["甲", "乙"], "mode": "turn", "seats": 2, "layout": "arc", "weaken": "dim", "seconds": 0.5, "fps": 30
+        })).unwrap();
+        assert_eq!(rows[0], "<interactive:settings>:double");
+        assert_eq!(rows[1], "<interactive:turn:settings>:layout=arc,weaken=dim,dur=15");
+        assert_eq!(rows[2], "[甲,乙]:甲的台词");
+        assert_eq!(rows[3], "[乙]:乙的台词");
+        assert_eq!(rows[4], "<interactive:turn>:off");
+        assert!(dispatch("interactive.nope", &json!({})).is_err());
+    }
 }

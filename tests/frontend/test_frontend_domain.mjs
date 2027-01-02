@@ -50,16 +50,10 @@ ok('shared helpers: clamp / roundTo / finiteNumber', () => {
   assert.equal(MW.Shared.finiteNumber('x', 7), 7);
 });
 
-/* ---------------- media-codec ---------------- */
-ok('media-codec: tokenizer / value parser / serializer', () => {
+/* ---------------- media-codec（薄壳：规则在 Rust media.* op，这里只验证对外行为） ---------------- */
+ok('media-codec: mediaArgs values + Rust serializer', () => {
   const C = MW.MediaCodec;
-  assert.deepEqual(plain(C.splitTop("a,'b,c',(1,2)")), ['a', "'b,c'", '(1,2)']);
-  assert.equal(C.parseVal("'hi'"), 'hi');
-  assert.deepEqual(plain(C.parseVal('(1, 2)')), [1, 2]);
-  assert.deepEqual(plain(C.parseVal('[a,True]')), ['a', true]);
-  assert.equal(C.parseVal('$Foo'), '$Foo');
-  assert.equal(C.parseVal('None'), null);
-  assert.equal(C.parseVal('NA'), 'NA');
+  assert.deepEqual(plain(C.mediaArgs("filepath='a,b.png',pos=(1, 2)", 'Bubble').map((a) => [a.key, a.value])), [['filepath', 'a,b.png'], ['pos', [1, 2]]]);
   assert.equal(C.ser(null), 'None');
   assert.equal(C.ser(false), 'False');
   assert.equal(C.ser(1.23456), '1.235');
@@ -67,37 +61,66 @@ ok('media-codec: tokenizer / value parser / serializer', () => {
   assert.equal(C.ser('NA'), "'NA'");
   assert.equal(C.ser(['a', 1]), "['a',1]");
   assert.equal(C.ser([1, 2, 3]), '(1,2,3)');
+  assert.equal(C.ser([[100, 100]]), '[(100,100)]');
 });
 
-ok('media-codec: parseMediaText + patchMediaText roundtrip', () => {
+ok('media-codec: MEDIA_DEFAULTS lazily mirrors the kernel table', () => {
+  const D = MW.MediaCodec.MEDIA_DEFAULTS;
+  assert.deepEqual(plain(D.BGM), [['filepath', ''], ['volume', 100], ['loop', true], ['label_color', 'Caribbean']]);
+  assert.equal(D.Bubble.length, 16);
+  assert.equal(D.Video, undefined);
+  assert.ok('Pos' in D && Object.keys(D).length === 17);
+});
+
+ok('media-codec: parseMediaText + argRange + patchMediaText roundtrip', () => {
   const C = MW.MediaCodec;
   const text = [
     '# 注释',
-    "测试气泡 = Bubble(filepath='a,b.png',pos=(10,20),scale=0.5,Main_Text=$文本A)",
+    "测试气泡😀 = Bubble(filepath='a,b.png',pos=(10,20),scale=0.5,Main_Text=$文本A)",
     '测试立绘 = Animation(filepath=\'bai-normal\',pos=(100,100),scale=0.5)',
+    '点 = FreePos(988,121)',
   ].join('\n');
   const parsed = C.parseMediaText(text);
-  assert.equal(parsed.length, 2);
-  assert.equal(parsed[0].name, '测试气泡');
+  assert.equal(parsed.length, 3);
+  assert.equal(parsed[0].name, '测试气泡😀');
   assert.equal(parsed[0].type, 'Bubble');
   assert.equal(parsed[0].line, 1);
   assert.equal(parsed[0].args.filepath, 'a,b.png');
   assert.deepEqual(plain(parsed[0].args.pos), [10, 20]);
   assert.equal(parsed[0].args.scale, 0.5);
   assert.equal(parsed[0].args.Main_Text, '$文本A');
+  assert.deepEqual(plain(parsed[2].args.pos), [988, 121], 'Pos/FreePos 位置参数收进 pos');
 
-  const patchedPos = C.patchMediaText(text, '测试气泡', 'pos', [250, 180]);
+  // UTF-16 偏移：中文/emoji 行上 slice 出来的就是 raw
+  const line = text.split('\n')[1];
+  const r = C.argRange(line, 'scale');
+  assert.equal(line.slice(r.start, r.end), '0.5');
+  const r2 = C.argRange(line, 'filepath');
+  assert.equal(line.slice(r2.start, r2.end), "'a,b.png'");
+  assert.equal(C.argRange(line, 'nope'), null);
+  const args = C.mediaArgs('x=1 , 2', 'Background');
+  assert.deepEqual(plain(args.map((a) => [a.key, a.raw])), [['x', '1'], ['filepath', '2']], '位置参数按 type_keyword_position 映射');
+  assert.deepEqual(plain(C.splitArgs("x='a,b',1", 'Background')), { x: 'a,b', filepath: 1 });
+
+  const patchedPos = C.patchMediaText(text, '测试气泡😀', 'pos', [250, 180]);
   assert.ok(patchedPos);
-  const p1 = C.parseMediaText(patchedPos).find((m) => m.name === '测试气泡');
+  const p1 = C.parseMediaText(patchedPos).find((m) => m.name === '测试气泡😀');
   assert.deepEqual(plain(p1.args.pos), [250, 180]);
   assert.equal(p1.args.scale, 0.5);
   assert.equal(p1.args.filepath, 'a,b.png');
 
-  const patchedNew = C.patchMediaText(patchedPos, '测试气泡', 'label_color', 'Rose');
-  const p2 = C.parseMediaText(patchedNew).find((m) => m.name === '测试气泡');
+  const patchedNew = C.patchMediaText(patchedPos, '测试气泡😀', 'label_color', 'Rose');
+  const p2 = C.parseMediaText(patchedNew).find((m) => m.name === '测试气泡😀');
   assert.equal(p2.args.label_color, 'Rose');
   assert.deepEqual(plain(p2.args.pos), [250, 180]);
   assert.equal(C.parseMediaText(patchedNew).find((m) => m.name === '测试立绘').args.filepath, 'bai-normal');
+
+  // Pos/FreePos 只写位置参数；改类型顺手清掉 type='X'
+  const patchedPoint = C.patchMediaText(patchedNew, '点', 'pos', [1, 2]);
+  assert.ok(patchedPoint.includes('点 = FreePos(1,2)'));
+  const typed = C.patchMediaText("泡 = Bubble(filepath='x',type='Bubble')", '泡', 'scale', 2);
+  assert.equal(typed, "泡 = Bubble(filepath='x',scale=2)");
+  assert.equal(C.patchMediaText("泡 = Bubble(filepath='x')", '泡', null, null, 'DynamicBubble'), "泡 = DynamicBubble(filepath='x')");
 
   const grouped = C.groupMedia(parsed, {
     Bubble: { editor: 'Bubble' },

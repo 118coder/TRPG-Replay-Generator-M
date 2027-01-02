@@ -786,11 +786,7 @@
     const line = MW.S.selection.line;
     if (!line) return MW.toast('先选中一句台词', 'warn');
     const raw = MW.getLine(line);
-    if (/\{[^}]*\}/.test(raw)) {
-      MW.replaceLine(line, raw.replace(/\{([^}]*)\}/, (_, inner) => `{${inner ? inner + ';' : ''}${name}}`), '加音效');
-    } else {
-      MW.replaceLine(line, raw + `{${name}}`, '加音效');
-    }
+    MW.replaceLine(line, `${raw}{${name}}`, '加音效');
   }
 
   let activePreviewAudio = null, activePreviewKey = '';
@@ -1577,8 +1573,7 @@
       if (kind === 'comment') next = '#' + el.value;
       else if (kind === 'wait') next = `<wait>:${el.value}`;
       else if (kind === 'music') {
-        if (/^<BGM>:/i.test(raw)) next = `<BGM>:${el.value}`;
-        else next = `<BGM>:${el.value}`;
+        next = `<BGM>:${el.value}`;
       } else if (kind === 'extension') {
         const m = raw.match(/^<(\w+)>:/);
         next = m ? MW.CommandZh.read(`<${m[1]}>:${el.value}`) : raw;
@@ -1607,6 +1602,7 @@
     const fxs = [...(MW.getOv(line).fx || [])];
     const f = fxs.find((x) => x.kind === kind);
     if (f) f.amount = amount; else fxs.push({ kind, amount });
+    MW.ensureOv(line);
     MW.S.doc.overrides.lines[String(line)] = { ...(MW.getOv(line)), fx: fxs };
     MW.S.ui.dirty = true;
     if (amount > 0) markDone('fx');

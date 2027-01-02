@@ -24,7 +24,7 @@
         <label><input type="checkbox" id="smartKeep"> 工程内保留原稿（可能包含账号，请勿公开）</label></details>
       </fieldset>
       <section class="smart-proof"><strong id="smartStat" aria-live="polite">分集预览</strong>
-        <div id="smartEmpty"><b>写好第一句，就能试排</b><p>对白用“姓名：内容”，无署名的行当旁白。上一句太长，可以缩进下一行继续写。</p><p>按发言数分集，连续的多行消息算一条。导入 RGL 时只提取对白，要保留演出请改用三件套导入。</p></div>
+        <div id="smartEmpty"><b>写好第一句，就能试排</b><p>对白用「姓名：内容」，无署名的行当旁白。上一句太长，可以缩进下一行继续写。</p><p>按发言数分集，连续的多行消息算一条。导入 RGL 时只提取对白，要保留演出请改用三件套导入。</p></div>
         <div id="smartPreview" hidden><label class="field">选集查看首尾台词<select id="smartEpisode" class="select"></select></label>
           <div id="smartEnds"></div><b>角色与画面</b><div id="smartPeople"></div><div id="smartWarnings"></div><div id="smartTarget"></div></div>
       </section></div>`,

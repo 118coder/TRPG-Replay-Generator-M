@@ -92,7 +92,7 @@
   }
 
   function html(currentLook, esc) {
-    const safe = esc || ((s) => String(s == null ? '' : s));
+    const safe = esc || MW.esc || MW.Shared.esc;
     const looks = MW.FilmColor?.looks || [];
     if (!looks.length) return '';
     const favs = readFavs();

@@ -42,6 +42,8 @@ mod apply;
 mod apply_fx;
 #[path = "features/perf/apply_camera.rs"]
 mod apply_camera;
+#[path = "features/perf/restore.rs"]
+mod restore;
 #[cfg(test)]
 #[path = "features/perf/tests.rs"]
 mod tests;
@@ -55,4 +57,5 @@ pub use catalog::{
 pub use mark::{inline_at, parse_at, parse_at_checked, parse_perf_mark, AtDirective, PerfMark};
 pub use parse::{class, parse_any, parse_body, raw_frames, Class, Perf};
 pub use render::{composition, line_timing, parse_line, render_line};
-pub use show::{expand_show, expand_show_line, is_show_action};
+pub use restore::dispatch as rules_dispatch;
+pub use show::{dispatch as show_dispatch, expand_show, expand_show_line, is_show_action};

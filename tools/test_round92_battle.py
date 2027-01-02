@@ -174,7 +174,7 @@ def battle(page,url):
     print('PASS 角色持有技能、候场、三段技能、手选原剧本对白、前插对白、两步走位攻击、独立移动、互动、运镜和保存重读',checked,flush=True)
     # A new edit elsewhere must not be silently overwritten by the detached session.
     mode('battle');click('#btContinue');cmd('row:1');el('#btDamage').fill('12');cmd('edit');mode('pro')
-    ev("""async n=>{await MW.mutateScript(rows=>{rows[n-1]='[小白]:这句已经变了。';return rows},'测试外部编辑',{select:n,relocate:n=>n});}""",line)
+    ev("""async n=>{await MW.mutateScript(rows=>{rows[n-1]='[小白]:这句已经变了。';return rows},'测试外部编辑',{select:n});}""",line)
     mode('battle');click('#btPost');wait("()=>document.querySelector('#btStatus').innerText.includes('原行有变化')")
     assert ev("n=>MW.getLine(n)==='[小白]:这句已经变了。'&&MW.BattleWorkspace.unsaved",line)
     ev('async()=>{await MW.replaceProject(()=>MW.api.sample())}');window()

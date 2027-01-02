@@ -12,7 +12,7 @@
   function createPropsForm(ctx = {}) {
     const MW = ctx.MW || window.MW;
     const S = ctx.S || {};
-    const esc = typeof ctx.esc === 'function' ? ctx.esc : (s) => String(s == null ? '' : s);
+    const esc = typeof ctx.esc === 'function' ? ctx.esc : (MW.esc || MW.Shared.esc);
     const render = (...args) => { if (typeof ctx.render === 'function') return ctx.render(...args); };
     const activeTab = (...args) => (typeof ctx.activeTab === 'function' ? ctx.activeTab(...args) : null);
     const patchMedia = (...args) => { if (typeof ctx.patchMedia === 'function') return ctx.patchMedia(...args); };

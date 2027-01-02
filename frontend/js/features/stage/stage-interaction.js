@@ -51,38 +51,33 @@
     function getDrag() { return drag; }
     function isDragging() { return !!drag; }
 
-    // 媒体参数写回：支持一次提交多个对象（多点选择/对齐/缩放），只改用户主动操作的对象。
+    // 媒体参数写回：统一复用 Rust media.*（MW.MediaCodec），只改用户主动操作的对象。
     function editMediaEntry(media, name, patch) {
-      if (!media || !name) return null;
-      const escapeRe = MW.escapeRe;
-      const lineRe = new RegExp('(^[ \\t]*' + escapeRe(name) + '[ \\t]*=[^\\n]*)$', 'm');
-      const m = lineRe.exec(media);
-      if (!m) return null;
-      let line = m[0], changed = false;
+      if (!media || !name || !MW.MediaCodec) return null;
+      const defs = MW.MediaCodec.parseMediaText(media);
+      const hit = defs.find((d) => d.name === name);
+      if (!hit) return null;
+      let next = media, changed = false;
       if (patch.x != null || patch.y != null) {
-        const pm = /\bpos\s*=\s*\(([^)]*)\)/.exec(line);
-        if (!pm) return null;
-        const old = pm[1].split(',').map((s) => Number(s.trim()));
-        const nx = patch.x != null ? Number(patch.x) : (Number.isFinite(old[0]) ? old[0] : 0);
-        const ny = patch.y != null ? Number(patch.y) : (Number.isFinite(old[1]) ? old[1] : 0);
+        const old = Array.isArray(hit.args.pos) ? hit.args.pos : null;
+        if (!old) return null;
+        const nx = patch.x != null ? Number(patch.x) : (Number.isFinite(Number(old[0])) ? Number(old[0]) : 0);
+        const ny = patch.y != null ? Number(patch.y) : (Number.isFinite(Number(old[1])) ? Number(old[1]) : 0);
         if (!Number.isFinite(nx) || !Number.isFinite(ny)) return null;
-        line = line.replace(pm[0], `pos=(${Math.round(nx)},${Math.round(ny)})`);
+        const patched = MW.MediaCodec.patchMediaText(next, name, 'pos', [Math.round(nx), Math.round(ny)]);
+        if (patched == null) return null;
+        next = patched;
         changed = true;
       }
       if (patch.scale != null) {
         const val = Math.round(Number(patch.scale) * 1000) / 1000;
         if (!Number.isFinite(val) || val <= 0) return null;
-        const sc = /\bscale\s*=\s*(-?[0-9]*\.?[0-9]+)/.exec(line);
-        if (sc) line = line.replace(sc[0], `scale=${val}`);
-        else {
-          const close = line.lastIndexOf(')');
-          if (close < 0) return null;
-          line = line.slice(0, close) + `,scale=${val}` + line.slice(close);
-        }
+        const patched = MW.MediaCodec.patchMediaText(next, name, 'scale', val);
+        if (patched == null) return null;
+        next = patched;
         changed = true;
       }
-      if (!changed) return null;
-      return media.slice(0, m.index) + line + media.slice(m.index + m[0].length);
+      return changed ? next : null;
     }
 
     async function applyEditsToScript(edits, label) {

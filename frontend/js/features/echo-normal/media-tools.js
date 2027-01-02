@@ -12,7 +12,7 @@
   function createMediaTools(ctx = {}) {
     const MW = ctx.MW || window.MW;
     const S = ctx.S || {};
-    const esc = typeof ctx.esc === 'function' ? ctx.esc : (s) => String(s == null ? '' : s);
+    const esc = typeof ctx.esc === 'function' ? ctx.esc : (MW.esc || MW.Shared.esc);
     const TYPE_META = ctx.TYPE_META || {};
     const EDITORS = ctx.EDITORS || [];
     const NEW_BUTTONS = ctx.NEW_BUTTONS || {};

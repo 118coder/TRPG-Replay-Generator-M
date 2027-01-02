@@ -625,7 +625,7 @@
   }
   function headerBubble(h,b){
     const fs=h.fontSize||b.headerFontSize||42;
-    return {shape:'none',fontSize:fs,font:h.font||b.font,lineLimit:h.lineLimit||0,lineDistance:1.5,
+    return {shape:'none',fontSize:fs,lineLimit:h.lineLimit||0,lineDistance:1.5,
       w:Math.max(1,b.w-(h.x||0)-12),h:b.h,align:h.align||'left',text:h.text||'',font:h.font||'',spans:labelSpans(h.text||'')};
   }
   function drawBubble(g, b, seg, pal, t, alphaOverride) {
@@ -2382,7 +2382,7 @@
 
   const Background = MW.Features.Stage.createStageBackground({
     width: W, height: H, MW,
-    painters: { paintStreet, paintHall, paintStudy, paintWindow, paintVoid },
+    painters: { paintStreet, paintHall, paintStudy, paintWindow, paintVoid, seeded },
     getOffline: () => offline, getProofing: () => proofing,
     getImage, gifFrame, requireAsset, invalidate,
     getCollecting: () => collecting, getBctx: () => bctx,

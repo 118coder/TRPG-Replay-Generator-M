@@ -84,9 +84,10 @@
   let root = null;
   let drag = null;
   let previewAudio = null;
+  let normEditor = null;
+  let normRenderTimer = null;
 
-  const esc = (s) => String(s == null ? '' : s)
-    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const esc = MW.esc || MW.Shared.esc;
   const icon = (id, cls) => `<svg class="${cls || ''}"><use href="#i-${id}"/></svg>`;
 
   /* ---------------- 媒体定义解析（domain/media-codec.js 纯逻辑；前端直读，改完即时生效） ---------------- */
@@ -417,7 +418,7 @@
     if (!root) return;
     syncDiffSelection();
     const sc = captureScroll();
-    const t = activeTab(), old=MW._normEditor;
+    const t = activeTab(), old = normEditor;
     const isLive=t?.kind==='script' && (!t.ep || t.ep===currentEp());
     // 同一集的树、页签重绘不应重建文本框、清掉撤销栈或抢走光标。
     const keep=old && isLive && !old.input.readOnly && old.owner===MW.S.doc && old.tab===t.id &&
@@ -427,7 +428,7 @@
     let keepLeft = root.querySelector('.en-left');
     keepLeft = keepLeft && keepLeft._contentKey === lKey ? keepLeft : null;
     if (keepLeft) keepLeft.remove();
-    if (!keep) { old?.destroy(); MW._normEditor=null; }
+    if (!keep) { old?.destroy(); normEditor = null; }
     S._lastRenderSig = normalRenderSig();
     S._lastBoundTabId = '';
     root.innerHTML = `
@@ -492,7 +493,7 @@
           if (S.lineSel) ed.setLine(S.lineSel);
           ed.setDiagnostics((MW.S.diags && MW.S.diags.errors) || []);
           ed.owner=MW.S.doc; ed.tab=t.id; ed.episode=currentEp();
-          MW._normEditor = ed;
+          normEditor = ed;
         }
       }
       return;
@@ -647,75 +648,57 @@
     return list;
   }
 
-  function openLive2D(editing){
-    const characters=[...new Set(charsRows().map(r=>r.Name).filter(Boolean))];
-    MW.Live2DStudio.open({editing,characters,commit(rows,actor){
-      const doc=MW.S.doc, used=new Set(S.media.map(m=>m.name)), portraits={...doc.portraits};
-      const claim=(base,set)=>{let n=base,i=2;while(set.has(n))n=base+'_'+i++;set.add(n);return n;};
-      let media=doc.media||'', chars=doc.chars;
-      if(editing){
-        media=MediaCodec.patchMediaText(media,editing.name,'filepath',rows[0].path);
-        if(!parseMediaText(media).some(m=>m.name===editing.name&&m.args.filepath===rows[0].path))throw Error('原立绘已改变，请重新打开');
-        for(const r of charsRows())if(r.Animation===editing.name)portraits[r.Name]={...portraits[r.Name],[r.Subtype||'default']:rows[0].path};
-      }else{
-        for(const row of rows){
-          row.name=claim(row.name,used);
-          const x=Math.round((1920-row.view.w)/2),y=1080-row.view.h;
-          media+=`${media&&!media.endsWith('\n')?'\n':''}${row.name} = Animation(filepath=${MediaCodec.ser(row.path)}, scale=1, pos=(${x},${y}), tick=1, loop=True)\n`;
-        }
-        if(actor){
-          const lines=charTableLines(),head=ensureCharHead(lines),base=charsRows().filter(r=>r.Name===actor);
-          if(!base.length||!head.includes('Animation')||!head.includes('Subtype'))throw Error('请检查角色表的差分与立绘列');
-          const template=base.find(r=>r.Subtype==='default')||base[0],diffs=new Set(diffsOf(actor));
-          portraits[actor]={...portraits[actor]};
-          for(const row of rows){
-            row.diff=claim(row.diff,diffs);
-            const record={...template,Name:actor,Subtype:row.diff,Animation:row.name};
-            lines.push(head.map(k=>record[k]??'').join('\t'));portraits[actor][row.diff]=row.path;
+  function openRigStudio(kind, editing) {
+    const isLive2D = kind === 'live2d';
+    const label = isLive2D ? 'Live2D' : 'Spine';
+    const studio = isLive2D ? MW.Live2DStudio : MW.SpineStudio;
+    const characters = [...new Set(charsRows().map((r) => r.Name).filter(Boolean))];
+    studio.open({
+      editing,
+      characters,
+      commit(rows, actor) {
+        const doc = MW.S.doc, used = new Set(S.media.map((m) => m.name)), portraits = { ...doc.portraits };
+        const claim = (base, set) => { let n = base, i = 2; while (set.has(n)) n = base + '_' + i++; set.add(n); return n; };
+        let media = doc.media || '', chars = doc.chars;
+        if (editing) {
+          media = MediaCodec.patchMediaText(media, editing.name, 'filepath', rows[0].path);
+          if (!parseMediaText(media).some((m) => m.name === editing.name && m.args.filepath === rows[0].path)) throw Error('原立绘已改变，请重新打开');
+          for (const r of charsRows()) if (r.Animation === editing.name) portraits[r.Name] = { ...portraits[r.Name], [r.Subtype || 'default']: rows[0].path };
+        } else {
+          for (const row of rows) {
+            row.name = claim(row.name, used);
+            const x = Math.round((1920 - row.view.w) / 2), y = 1080 - row.view.h;
+            media += `${media && !media.endsWith('\n') ? '\n' : ''}${row.name} = Animation(filepath=${MediaCodec.ser(row.path)}, scale=1, pos=(${x},${y}), tick=1, loop=True)\n`;
           }
-          chars=lines.join('\n');
-        }
-      }
-      MW.mark(editing?'切换 Live2D 差分':'导入 Live2D 立绘');Object.assign(doc,{media,chars,portraits});
-      S.q='';S.filter='';S.multi=[];syncMedia();S.sel=S.media.find(m=>m.name===rows[0].name);
-      MW.compileSoon();render();return editing?`已更新 ${editing.name}`:`已导入 ${rows.length} 个 Live2D 立绘`;
-    }});
-  }
-  function openSpine(editing){
-    const characters=[...new Set(charsRows().map(r=>r.Name).filter(Boolean))];
-    MW.SpineStudio.open({editing,characters,commit(rows,actor){
-      const doc=MW.S.doc, used=new Set(S.media.map(m=>m.name)), portraits={...doc.portraits};
-      const claim=(base,set)=>{let n=base,i=2;while(set.has(n))n=base+'_'+i++;set.add(n);return n;};
-      let media=doc.media||'', chars=doc.chars;
-      if(editing){
-        media=MediaCodec.patchMediaText(media,editing.name,'filepath',rows[0].path);
-        if(!parseMediaText(media).some(m=>m.name===editing.name&&m.args.filepath===rows[0].path))throw Error('原立绘已改变，请重新打开');
-        for(const r of charsRows())if(r.Animation===editing.name)portraits[r.Name]={...portraits[r.Name],[r.Subtype||'default']:rows[0].path};
-      }else{
-        for(const row of rows){
-          row.name=claim(row.name,used);
-          const x=Math.round((1920-row.view.w)/2),y=1080-row.view.h;
-          media+=`${media&&!media.endsWith('\n')?'\n':''}${row.name} = Animation(filepath=${MediaCodec.ser(row.path)}, scale=1, pos=(${x},${y}), tick=1, loop=True)\n`;
-        }
-        if(actor){
-          const lines=charTableLines(),head=ensureCharHead(lines),base=charsRows().filter(r=>r.Name===actor);
-          if(!base.length||!head.includes('Animation')||!head.includes('Subtype'))throw Error('请检查角色表的差分与立绘列');
-          const template=base.find(r=>r.Subtype==='default')||base[0],diffs=new Set(diffsOf(actor));
-          portraits[actor]={...portraits[actor]};
-          for(const row of rows){
-            row.diff=claim(row.diff,diffs);
-            const record={...template,Name:actor,Subtype:row.diff,Animation:row.name};
-            lines.push(head.map(k=>record[k]??'').join('\t'));portraits[actor][row.diff]=row.path;
+          if (actor) {
+            const lines = charTableLines(), head = ensureCharHead(lines), base = charsRows().filter((r) => r.Name === actor);
+            if (!base.length || !head.includes('Animation') || !head.includes('Subtype')) throw Error('请检查角色表的差分与立绘列');
+            const template = base.find((r) => r.Subtype === 'default') || base[0], diffs = new Set(diffsOf(actor));
+            portraits[actor] = { ...portraits[actor] };
+            for (const row of rows) {
+              row.diff = claim(row.diff, diffs);
+              const record = { ...template, Name: actor, Subtype: row.diff, Animation: row.name };
+              lines.push(head.map((k) => record[k] ?? '').join('\t'));
+              portraits[actor][row.diff] = row.path;
+            }
+            chars = lines.join('\n');
           }
-          chars=lines.join('\n');
         }
-      }
-      MW.mark(editing?'切换 Spine 差分':'导入 Spine 立绘');Object.assign(doc,{media,chars,portraits});
-      S.q='';S.filter='';S.multi=[];syncMedia();S.sel=S.media.find(m=>m.name===rows[0].name);
-      MW.S.ui.dirty=true;MW.compileNow();MW.emit('doc');render();
-      return editing?'已更新 '+editing.name:`已导入 ${rows.length} 个立绘`+(actor?`，用 [${actor}.${rows[0].diff}] 切换`:'');
-    }});
+        MW.mark(editing ? `切换 ${label} 差分` : `导入 ${label} 立绘`);
+        Object.assign(doc, { media, chars, portraits });
+        S.q = ''; S.filter = ''; S.multi = []; syncMedia(); S.sel = S.media.find((m) => m.name === rows[0].name);
+        if (isLive2D) {
+          MW.compileSoon();
+          render();
+          return editing ? `已更新 ${editing.name}` : `已导入 ${rows.length} 个 Live2D 立绘`;
+        }
+        MW.S.ui.dirty = true; MW.compileNow(); MW.emit('doc'); render();
+        return editing ? '已更新 ' + editing.name : `已导入 ${rows.length} 个立绘` + (actor ? `，用 [${actor}.${rows[0].diff}] 切换` : '');
+      },
+    });
   }
+  function openLive2D(editing) { return openRigStudio('live2d', editing); }
+  function openSpine(editing) { return openRigStudio('spine', editing); }
 
   function mediaBody(t) {
     const list = mediaOf(t);
@@ -1557,14 +1540,6 @@
         if (sel.dataset.kind === 'bool') v = v === 'true';
         else if (sel.dataset.kind === 'num') v = Number(v);
         else if (sel.dataset.kind === 'ref') v = v ? v : null;
-        if (sel.dataset.kind === 'charmedia') {
-          const t = activeTab();
-          if (!t || t.kind !== 'char') return;
-          const d = S.selDiff ? S.selDiff.diff : 'default';
-          setCharMedia(t.name, d, k, v);
-          render();
-          return;
-        }
         if (JSON.stringify(m.args[k]) === JSON.stringify(v)) return;
         patchMedia(m.name, { [k]: v }, '设置' + k);
         render();
@@ -2177,7 +2152,7 @@
       case 'insertSay': insertLine('[旁白]:新台词'); break;
       case 'insertBg': insertLine('<background>:' + firstOf('Background')); break;
       case 'insertSfx': insertLine('{' + firstOf('Audio') + '}'); break;
-      case 'insertWait': insertLine('<set:speech_speed> 300'); break;
+      case 'insertWait': insertLine('<wait>:30'); break;
       case 'insertChapter': insertLine('#s 新章节'); break;
       case 'delLine': if (S.lineSel) MW.deleteLine(S.lineSel); break;
       case 'dupLine': if (S.lineSel) MW.duplicateLine(S.lineSel); break;
@@ -2347,7 +2322,7 @@
     }
     if (a.indexOf('pickIconFiles:') === 0) {
       if (!m) return;
-      const key = a.slice(13);
+      const key = a.slice(14);
       const spec = { title: '选择图标文件（可多选）', filter: '图片文件 (*.png;*.jpg;*.jpeg;*.webp;*.gif;*.bmp)|*.png;*.jpg;*.jpeg;*.webp;*.gif;*.bmp|所有文件 (*.*)|*.*' };
       let picked = [];
       try {
@@ -2444,13 +2419,6 @@
         if (!fonts.length) return MW.toast('工程里还没有字体材料', 'warn');
         const v = await MW.native.prompt('绑定字体材料：\n' + fonts.slice(0, 20).join('\n'), m.args.font || fonts[0]);
         if (v) patchMedia(m.name, { font: v }, '绑定字体');
-        break;
-      }
-      case 'pickTextPos': {
-        const v = await MW.native.prompt('文本位置，格式 x,y', Array.isArray(m.args.textpos) ? m.args.textpos.join(',') : '0,0');
-        if (!v) return;
-        const arr = v.split(',').map((x) => Number(x.trim())).filter((n) => !isNaN(n));
-        if (arr.length === 2) patchMedia(m.name, { textpos: arr }, '设置文本位置');
         break;
       }
       case 'pickAlign': {
@@ -2759,7 +2727,7 @@
     if (e.key === '/') { e.preventDefault(); const s = root.querySelector('#enSearch'); if (s) s.focus(); return; }
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       if (t && t.kind === 'script') {
-        const ed=MW._normEditor;
+        const ed = normEditor;
         if (!ed || e.target.closest?.('button,select,[role=tab]')) return;
         ed.selectLine((ed.getLine()||1)+(e.key==='ArrowDown'?1:-1));
         e.preventDefault(); return;
@@ -2884,13 +2852,13 @@
         if (MW.S.mode === 'normal' && activeTab()?.type === 'Video') refreshVideoList(true);
       });
       MW.on('mode', () => {
-        clearTimeout(MW._normRenderTimer);
+        clearTimeout(normRenderTimer);
         if (MW.S.mode!=='normal' || !S.ready) return;
         syncMedia(); S.lineSel=MW.S.selection.line;
         // 切出普通模式期间 DOM 一直在（只是 CSS 隐藏）：若文档/页签/选中项都没变，只原位同步左栏状态即可秒切
         if (root && S._lastRenderSig && S._lastRenderSig === normalRenderSig() && root.querySelector('.en-left')) {
           syncLeftState(); S._lastBoundTabId = S.active || '';
-          const ed = MW._normEditor;
+          const ed = normEditor;
           if (ed && MW.S.selection.line && ed.getLine() !== MW.S.selection.line && !ed.el.contains(document.activeElement)) {
             ed.setLine(MW.S.selection.line);
           }
@@ -2907,8 +2875,8 @@
         // 普通模式左树/页签/属性必须跟随 doc 更新（导入、改名、切集后不再停在旧数据）；
         // 若用户正在内联输入数值/名称（.val-inline-input），先延后重绘以免打断输入。
         const deferDocRender = () => {
-          clearTimeout(MW._normRenderTimer);
-          MW._normRenderTimer = setTimeout(() => {
+          clearTimeout(normRenderTimer);
+          normRenderTimer = setTimeout(() => {
             if (root && root.querySelector('.val-inline-input')) { deferDocRender(); return; }
             try { render(); } catch (e) { console.error(e); }
           }, 120);
@@ -2936,8 +2904,8 @@
         if (MW.S.mode !== 'normal'||change?.kind==='text'||change?.kind==='appearance'||change?.kind==='same') return;
         syncMedia();
         const t = activeTab();
-        if (t && t.kind === 'script' && MW._normEditor && MW._normEditor.setDiagnostics) {
-          MW._normEditor.setDiagnostics((MW.S.diags && MW.S.diags.errors) || []);
+        if (t && t.kind === 'script' && normEditor && normEditor.setDiagnostics) {
+          normEditor.setDiagnostics((MW.S.diags && MW.S.diags.errors) || []);
         }
       });
     }
@@ -2949,6 +2917,18 @@
     const m = root && root.querySelector('.en-menu');
     if (m) m.remove();
   }
+
+  // 跨模块只经公开入口访问普通模式编辑器与会话（不直接读写内部字段）。
+  MW.echoNormalEditor = () => normEditor;
+  MW.closeEchoNormal = () => {
+    const ed = normEditor;
+    normEditor = null;
+    clearTimeout(normRenderTimer);
+    normRenderTimer = null;
+    try { ed?.destroy(); } catch (e) { /* 忽略销毁期异常 */ }
+    const host = document.getElementById('echoNormal');
+    if (host) host.replaceChildren();
+  };
 
   window.MWEcho = {
     reload: () => load(),

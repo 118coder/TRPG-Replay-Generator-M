@@ -369,6 +369,7 @@
       MW.S.projects=r.projects||[];
       if(!MW.DevResume && MW.Home.shouldStart(r)){
         await MW.Home.show(r);
+        document.documentElement.dataset.mwReady = '1';
         if(isDesktop)setTimeout(()=>MW.Updater?.check({manual:false}).catch(()=>{}),4000);
         return;
       }
@@ -388,6 +389,7 @@
       await MW.compileNow();
       MW.Stage.prepare();
       applyURL();
+      document.documentElement.dataset.mwReady = '1';
       // 没指定位置时，自动停在第一句有画面的台词上，避免打开是一片黑场
       const q0 = new URLSearchParams(location.search);
       if (!q0.has('line') && !q0.has('frame') && !q0.has('time') && !q0.has('shot')) {
@@ -1455,6 +1457,8 @@
         else if (shot === 'fx') MW.Dialogs.openFxPalette(MW.S.selection.line || 5);
         else if (shot === 'history') MW.Dialogs.openHistory();
         MW.Stage.draw(MW.S.time);
+        // 界面审计（?audit=1）等这个标记再开始量，避免在初始加载/弹窗还没开出来时抢跑
+        document.documentElement.dataset.mwShot = '1';
       }, 500);
     }
     setTimeout(() => { scheduleLayout(); }, 200);

@@ -158,7 +158,7 @@
   }
 
   function html(esc) {
-    const safe = esc || ((s) => String(s == null ? '' : s));
+    const safe = esc || MW.esc || MW.Shared.esc;
     const isOpen = (() => { try { return localStorage.getItem(STATE_KEY) === '1'; } catch (_) { return false; } })();
     const presets = readPresets();
     return `<details class="cm-color-lab" data-color-lab="1"${isOpen ? ' open' : ''}>

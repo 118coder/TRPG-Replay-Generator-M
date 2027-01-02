@@ -26,7 +26,7 @@ py -3 tools/check.py --build-server              :: 重新编译 moworkshop-serv
 py -3 tools/check.py --audit-skin echo --audit-theme dark
 ```
 
-- 静态部分：皮肤登记表、CSS 契约与皮肤钩子、语义契约门禁（`contract_review.py`）、发布目录定位回归（`test_release_paths.py`）、演出模板/翻转/坐标/共享规则回归、**前端纯领域模块回归**（`tests/frontend/test_frontend_domain.mjs`）、**递归 JS 语法检查**（`node --check` 扫描 `frontend/js/**/*.js`，当前 234 个 .js 脚本，含 `shared/domain/infra/features/vendor` 子目录）。
+- 静态部分：皮肤登记表、CSS 契约与皮肤钩子、语义契约门禁（`contract_review.py`）、发布目录定位回归（`test_release_paths.py`）、演出模板/翻转/坐标/共享规则回归、**前端纯领域模块回归**（`tests/frontend/test_frontend_domain.mjs`）、**递归 JS 语法检查**（`node --check` 扫描 `frontend/js/**/*.js`）与 **JS 风格门禁**（`tools/js_style_check.py`：禁止 `var`、统一单引号、要求 `'use strict'`、无制表符缩进/行尾空白/尾缺换行）。
 - `--live` 默认服务：优先 `MW_TEST_SERVER`，否则 `release_paths.default_server()` 选最新 `bin/摸工坊-*`；若已 `--build-server` 则直接用新构建的 `bin/moworkshop-server.exe`。`--live` 内部显式把仓库 `frontend/` 传给临时服务和 `test_stage_coordinates.py`。
 - `--no-clippy --no-tests` 仍会跑完上面全部静态检查，适合并发改文档/前端时的快速回归。
 

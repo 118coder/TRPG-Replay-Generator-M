@@ -267,7 +267,7 @@
       const base = String(sub).split(/[:：]/)[0];
       const baseLower = base.toLowerCase();
       const turnLike = /^(?:turn\d*|on|interactive)$/i.test(baseLower) || IV_TURN_NAMES.test(base);
-      const modeLike = turnLike || /^host$|^主角模式$/.test(baseLower) || /^host$|^主角模式$/.test(base);
+      const modeLike = turnLike || /^host$|^主角模式$/.test(baseLower);
       const word = String(body || '').trim();
       const act = ivAction(word, true);
       if (modeLike && (act === 'on' || act === 'off' || /^(?:on|off)$/i.test(word))) {
@@ -283,7 +283,6 @@
   // ---- 统一特效动作语法：内部 <fx:动作编号=目标>:time=(时间),参数=(范围),... ----
   const SHOW_TARGETS = { background: '背景', screen: '全屏', all: '全部' };
   function showText(zh, lang) { return L.label ? L.label(zh, lang) : zh; }
-  function showAt(s) { return String(s == null ? '' : s).charAt(0) === '=' ? s : ''; }
   function showField(def, rawKey, lang) {
     if (!def) return null;
     const S = MW.ShowSyntax;
@@ -478,11 +477,6 @@
     if (name == null || frames == null || data == null) return null;
     return `<compose>:name=${S.quoteVal(name)},time=(0,${frames}),data=${templateJson(data, true)}`;
   }
-  function showFieldName(def, key, lang) {
-    const S = MW.ShowSyntax;
-    const f = S.fields(def).find((p) => p.key === key);
-    return showText(f?.name || key, lang);
-  }
   function showInternalLine(s, lang) {
     const S = MW.ShowSyntax;
     if (!S) return null;
@@ -531,8 +525,6 @@
     const body = (m[4] || '').trim();
     const tokens = S.splitTop(body, ',，').filter((t) => t.trim() !== '');
     const parts = [];
-    const used = new Set();
-    let timeSeen = false, valueSeen = false;
     const prim = S.primary(def);
     for (const tok of tokens) {
       if (tok.startsWith('(') || tok.startsWith('（')) return null;
@@ -542,7 +534,7 @@
       if (S.isTimeKey(keyLabel)) {
         const tuple = S.parseTuple(valRaw);
         if (!tuple || tuple.length !== 2) return null;
-        parts.push('time=' + S.formatTuple(tuple)); timeSeen = true; continue;
+        parts.push('time=' + S.formatTuple(tuple)); continue;
       }
       const field = showField(def, keyLabel, lang);
       if (!field) return null;
@@ -554,8 +546,6 @@
         const val = showValue(field, S.decodeVal(valRaw), lang, true);
         parts.push(field.key + '=' + S.quoteVal(val));
       }
-      if (field.key === prim?.key) valueSeen = true;
-      used.add(field.key);
     }
     const target = m[3] ? showTargetIn(m[3], lang) : '';
     return S.internalLine(def, target, parts.join(','));
