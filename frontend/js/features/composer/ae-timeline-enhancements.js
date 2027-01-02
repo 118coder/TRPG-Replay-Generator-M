@@ -18,7 +18,7 @@
     const E = ctx.E || MW.SceneEngine;
     const PT = ctx.PT || MW.Features?.Scene?.PropTracks;
     const clamp = ctx.clamp || ((n, lo, hi) => Math.max(lo, Math.min(hi, n)));
-    const esc = ctx.esc || ((s) => String(s == null ? '' : s));
+    const esc = ctx.esc || MW.esc || MW.Shared.esc;
 
     function formatTime(frame, fps, fmt) {
       const f = Math.max(0, Math.round(frame || 0));

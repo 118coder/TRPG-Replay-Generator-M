@@ -158,8 +158,7 @@
     if(!await MW.confirmReplace() || owner!==S.doc || S.ui.saving)return;
     if(MW.hasUnsavedDocChanges?.()) await MW.Recovery?.captureCurrent?.({kind:'switch',force:true}).catch(()=>{});
     if(owner!==S.doc || S.ui.saving)return;
-    MW.pause();MW.Composer?.suspend();MW._normEditor?.destroy();MW._normEditor=null;
-    clearTimeout(MW._normRenderTimer);$('#echoNormal').replaceChildren();
+    MW.pause();MW.Composer?.suspend();if(MW.closeEchoNormal)MW.closeEchoNormal();else $('#echoNormal').replaceChildren();
     MW.emit('project-closed');
     S._seq++;S.doc=S.tl=S.summary=S.mediaSource=S.source=null;
     S.undo=[];S.redo=[];S.episodes=[];S.localBundle=null;S.selection.line=0;S.time=0;
