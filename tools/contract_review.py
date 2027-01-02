@@ -174,11 +174,14 @@ ok("内核有效 zorder 扩展 10 角色 / 8 常驻立绘 / 8 常驻气泡",
    and "MAX_PERSISTENT_SPRITES: usize = 8" in model
    and "MAX_PERSISTENT_BUBBLES: usize = 8" in model
    and "E_AMS_MAX" in timeline and "E_BBS_MAX" in timeline)
-ok("前端唯一图层规则源 EchoOrder 提供槽位与扩展 zorder 层表",
+layers_rs = read(RS / "domain" / "layers.rs")
+ok("前端唯一图层规则源：层序/槽位解析在 Rust layers.rs，经 layers.* op 下发，前端 EchoOrder 只做缓存与 DOM 预览",
    "function spriteLayer" in order and "function bubbleLayer" in order
    and "function stagePhases" in order and "function effective" in order
-   and "STAGE_LAYERS" not in order and "MAX_DYNAMIC = 10" in order
-   and "MAX_PERSISTENT_SPRITES = 8" in order and "MAX_PERSISTENT_BUBBLES = 8" in order
+   and all(x in order for x in ("'layers.effective'", "'layers.stagePhases'", "'layers.classify'", "'layers.catalog'"))
+   and "explicitAms" not in order and "pushedExtraDynamic" not in order
+   and all(x in layers_rs for x in ("pub fn dispatch", "pub fn stage_phases", "pub fn preview_layers", "pub fn is_known_stage_layer", "pub fn classify"))
+   and 'op.starts_with("layers.")' in read(RS / "rules.rs")
    and "内核把立绘合成一组输出" not in order)
 ok("舞台按内核 layer 逐槽位绘制（不再按整组 Am 近似）",
    "spriteLayer(sp)!==layer" in stage and "drawActors(ph.key)" in stage
@@ -458,12 +461,12 @@ ok("多人交替映射：三人～十人交替五语言词条、首位站位与�
    all(x in cmd_langs for x in ("'三人交替'", "'十人交替'", "'首位站位'"))
    and "turn10:'十人交替'" in cmd_zh and "const turnKeys" in cmd_zh
    and "turnLike ? turnKeys : null" in cmd_zh)
-ok("互动面板默认值与内核 InteractiveConfig::default() 一致",
+ok("互动面板默认值与内核 InteractiveConfig::default() 一致（interactive.schema 下发）",
    all(x in kernel_interactive for x in ("rate: 65.0,", "dur: 15,", "back: 45.0,", "down: 30.0,",
                                          "in_dur: 15,", "out_dur: 15,", "dist: 64.0,", "seats: 2,"))
-   and all(x in panels_js for x in ("'rate', '弱化幅度', 65", "'dur', '切换时长', 15", "'back', '后退距离', 45",
-                                    "'down', '下沉距离', 30", "'in_dur', '入场时长', 15", "'out_dur', '退场时长', 15",
-                                    "'dist', '滑入距离', 64", "MAX_SEATS = 10")))
+   and all(x in kernel_interactive for x in ("pub fn schema() -> Value", "interactive.schema", "panels"))
+   and all(x in panels_js for x in ("MW.Rules.call('interactive.schema')", "schemaParam(", "PARAM_LABELS", "OPTION_LABELS"))
+   and "'弱化幅度', 65" not in panels_js and "MAX_SEATS = 10" not in panels_js)
 ok("系统容器：系统分类、面板、示意预览、还原默认与写入剧本",
    all(x in containers_js for x in ("'rackAdd:'+SYS", "function sysDetails", "sysReset", "sysWrite",
                                     "cr-sys-reset", "还原默认", "写入剧本", "来自剧本"))
@@ -946,6 +949,9 @@ ok("声音指令：英文原生语法 + 简中/繁中/日/韩五语言互译 + �
    and all(x in command_zh_js for x in ("MW.SoundSyntax", "translateDirectiveLine", "translateInlineTags", "translateRaw"))
    and all(x in sound_magic_js for x in ("normLine", "normScript", "toChineseLine", "toChineseScript"))
    and all(x in command_langs_js for x in ("'音效魔术':", "'节奏音':", "'音效预设':", "'每几轮播放一次节奏音':", "'从第几句开始':", "'替换':", "'叠加':", "'空白':"))
+   and index_html.index("domain/command-languages.js") < index_html.index("domain/sound-syntax.js")
+   and movie_html.index("domain/command-languages.js") < movie_html.index("domain/sound-syntax.js")
+   and all(f"'{zh}':" in command_langs_js for zh in re.findall(r"\w+: \['([^']+)', '[^']+'\]", sound_syntax_js.split("const WORD_KEYS")[1].split("\n  };")[0]))
    and all(x in syntax_rs for x in ("soundmagic|beat", "(?i:soundmagic)", "(?i:beat)", "english_sound_headers_keep_dialogue_and_line_numbers"))
    and all(x in rgl_editor_js for x in ("const soundTag =", "close: true", "case 'sound_fx_next':", "case 'sound_fx_value':",
                                         "每几轮播放一次节奏音=几句一轮", "从第几句开始=每轮第几句响", "替换=只播节奏并静音原录音",
@@ -1053,9 +1059,9 @@ ok("指令菜单：删除注释写法二级项 + 镜头/粒子/幕布/转场/立
 
 # ---- 契约 38：节奏音中文参数名易懂化（英文 every/first 不变，繁日韩映射更新，旧简写兼容） ----
 ok("节奏音参数改名：每几轮播放一次节奏音 / 从第几句开始；英文 every/first 不变；繁日韩映射更新；旧 每/首 兼容",
-   all(x in sound_syntax_js for x in ("每几轮播放一次节奏音", "从第几句开始", "每幾輪播放一次節奏音", "從第幾句開始",
-                                       "何回ごとにリズム音を再生", "何句目から", "몇주기마다리듬음재생", "몇번째문장부터",
-                                       "KEY_ALIASES", "en: 'every'", "en: 'first'"))
+   all(x in sound_syntax_js for x in ("every: ['每几轮播放一次节奏音', 'every']", "first: ['从第几句开始', 'first']", "KEY_ALIASES"))
+   and all(x in command_langs_js for x in ("'每几轮播放一次节奏音':['每幾輪播放一次節奏音','何回ごとにリズム音を再生','몇주기마다리듬음재생']",
+                                           "'从第几句开始':['從第幾句開始','何句目から','몇번째문장부터']"))
    and all(x in sound_magic_js for x in ("每几轮播放一次节奏音", "从第几句开始", "opt('每几轮播放一次节奏音','每','every')",
                                           "opt('从第几句开始','首','first')"))
    and all(x in command_langs_js for x in ("'每几轮播放一次节奏音':", "'从第几句开始':"))
@@ -1080,8 +1086,7 @@ ok("闪白颜色：剧本行与覆盖层 color 都写入 flashColor，增量预�
 
 # ---- 契约 40：随机打字音（最多5个音效池、稳定随机、五语言、Tab 连续补全） ----
 ok("随机打字音：最多5个音效随机池 + 确定性随机 + 英文 random()/五语言 + Tab 连续补全",
-   all(x in sound_syntax_js for x in ("random_typing", "隨機打字音", "ランダムタイプ音", "랜덤타자음", "en: 'random'",
-                                       "let quote = '', paren = 0;"))
+   all(x in sound_syntax_js for x in ("random_typing: ['随机打字音', 'random']", "let quote = '', paren = 0;"))
    and all(x in sound_magic_js for x in ("names.length<1||names.length>5", "validBeatName", "poolText", "pickPool",
                                           "随机打字音", "magicBeat", "beat.pool?.length?pickPool"))
    and all(x in rgl_editor_js for x in ("case 'sound_pool':", "随机打字音（最多5个音效随机播放）",
@@ -1117,7 +1122,8 @@ ok("统一特效动作：113 个目录动作可组合 + 背景音乐淡入淡出
                                       "<fx:particle.snow_m>:time=(0,120),amount=(80,80),layer=front,area=full",
                                       "<fx:weather.rain>:amount=(0.35,0.35)", "<fx:prop.show>:name=怀表,pos=(1268,612)"))
    and all(x in rgl_editor_js for x in ("show_extra_value", "prefixComma", "bodyState(def, body)", "time=(0,${v})", "p.key + '=' + tup"))
-   and all(x in read(JS / "domain" / "show-syntax.js") for x in ("parseEntries", "isTimeKey", "时间=(开始帧,结束帧)", "isTimeKey(keyRaw)", "composeInfo", "weather.rain", "prop.show"))
+   and all(x in read(RS / "features" / "perf" / "show" / "dispatch.rs") for x in ("时间=(开始,结束)", "weather.rain", "prop.show", "fn parse_entries", "fn body_state", "is_time_key", "show.synthetic"))
+   and all(x in read(JS / "domain" / "show-syntax.js") for x in ("parseEntries", "isTimeKey", "composeInfo", "show.synthetic", "show.parseEntries", "show.bodyState"))
    and all(x in read(JS / "command-zh.js") for x in ("showText('时间', lang)", "showDisplayLine", "showInternalLine"))
    and all(x in read(JS / "core.js") for x in ("action: m[1]", "type: 'fx'"))
    and all(x in read(JS / "shared" / "script-card.js") for x in ("p.action", "ShowSyntax"))
@@ -1214,7 +1220,8 @@ ok("时间轴自定义轨道：添加 / 改名 / 改层级（背景上方、立�
    and "const customTrack = (MW.S.tl?.customTracks || [])" in read(JS / "stage.js")
    and "function syncCueAudio(frame)" in read(JS / "stage.js")
    and "const layerAudio=c.kind==='audio';" in read(JS / "movie.js")
-   and "isKnownStageLayer" in read(JS / "echo-order.js") and "/^X\\d+$/" in read(JS / "echo-order.js")
+   and "isKnownStageLayer" in read(JS / "echo-order.js") and "'layers.classify'" in read(JS / "echo-order.js")
+   and "pub fn is_custom_layer" in layers_rs and "X12" in read(ROOT / "tools" / "test_kernel_rules.mjs")
    and all(x in read(RS / "features" / "perf" / "catalog_build.rs") for x in ('"layer.image"', '"layer.audio"'))
    and all(x in read(RS / "features" / "perf" / "apply.rs") for x in ('"layer" => {', "resolve_asset(ctx.project", '"image"', '"audio"'))
    and all(x in read(RS / "features" / "timeline" / "plan.rs") for x in ("percent_decode", "custom_tracks", "custom="))
@@ -1306,7 +1313,8 @@ ok("时间轴打标：标尺小旗/下拉跳转、M/Shift+M/Ctrl+Shift+M、搜�
    and all(x in rgpj for x in ('entry.get("markers")', 'settings.insert(', "!doc.overrides.markers.is_empty()", "timeline_markers_survive_rgpj_roundtrip"))
    and all(x in read(RS / "export.rs") for x in ('"markers":ov.markers', 'restored.markers'))
    and "pub struct TimelineMarker" in model and "pub markers: Vec<TimelineMarker>" in model
-   and "markers: overrides.markers.clone()" in read(RS / "project.rs")
+   and "crate::script_edit::remap_overrides" in read(RS / "project.rs")
+   and "let mut out = overrides.clone();" in read(RS / "script_edit.rs")
    and all(x in test_round13 for x in ("test_timeline_markers", "test_markers_persist_save_reload", "高潮开始", "关键转折"))
    and 'M / Shift+M / Ctrl+Shift+M' in read(JS / "dialogs.js"))
 ok("气泡文字换行严格遵守预览：按 line_limit 单行字数顺序填满，不再均衡借字或标点悬挂",

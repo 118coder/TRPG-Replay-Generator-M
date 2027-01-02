@@ -79,8 +79,11 @@
       for(const s of audio.sort((a,b)=>b.token-a.token))lines[s.line-1]=removeSoundBox(lines[s.line-1],s.token);
       for(const a of adds){const next=appendSoundBox(lines[a.line-1],a.name,a.delay);if(!next||next===lines[a.line-1])throw Error('音效落点冲突');lines[a.line-1]=next;}
       const removed=[...drop].sort((a,b)=>a-b),relocate=n=>drop.has(n)?0:n-removed.filter(i=>i<n).length;
+      // 改过的行原位替换保住本行参数，被移除的整行从后往前删；与 relocate 表逐行等价。
+      const edits=[...new Set([...audio.map(s=>s.line),...adds.map(a=>a.line)])].map(n=>({op:'replace',from:n-1,to:n-1,lines:[lines[n-1]]}));
+      for(const n of [...drop].sort((a,b)=>b-a))edits.push({op:'delete',from:n-1,to:n-1});
       reset();sections.clear();
-      return MW.mutateScript(()=>lines.filter((_,i)=>!drop.has(i+1)),remove?'按轨删除选区':'整体移动选区',{forceMove:true,relocate,afterApply(){
+      return MW.mutateScript(()=>lines.filter((_,i)=>!drop.has(i+1)),remove?'按轨删除选区':'整体移动选区',{forceMove:true,edits,afterApply(){
         for(const [line,value] of patches){const n=relocate(line);if(n&&Object.keys(value).length){MW.ensureOv(n);MW.S.doc.overrides.lines[n]=value;}
           else if(n&&MW.S.doc.overrides?.lines)delete MW.S.doc.overrides.lines[n];}
       }}).finally(render);
@@ -161,9 +164,9 @@
     async function commitRoll(d){
       if(!d.roll||!current(d.roll.pair))return;
       const {pair,p}=d.roll;if(pair[0].frames===p.left)return;
-      const lines=MW.lines(),values=[p.left,p.right];
-      pair.forEach(({s},i)=>{const at=atBefore(lines,s.line);if(at)lines[at.idx]='<at>:'+atDuration(atTokens(at.body),values[i]).join(',');});
-      await MW.mutateScript(()=>lines,'滚动剪辑',{forceMove:true,relocate:n=>n,afterApply(){pair.forEach(({s},i)=>{MW.ensureOv(s.line).duration=values[i];});}});
+      const lines=MW.lines(),values=[p.left,p.right],touched=[];
+      pair.forEach(({s},i)=>{const at=atBefore(lines,s.line);if(at){touched.push(at.idx);lines[at.idx]='<at>:'+atDuration(atTokens(at.body),values[i]).join(',');}});
+      await MW.mutateScript(()=>lines,'滚动剪辑',{forceMove:true,edits:touched.map(idx=>({op:'replace',from:idx,to:idx,lines:[lines[idx]]})),afterApply(){pair.forEach(({s},i)=>{MW.ensureOv(s.line).duration=values[i];});}});
     }
     function hidePreview(){preview?.remove();preview=null;lastPair='';}
     function showPreview(d,frame){

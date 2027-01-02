@@ -12,8 +12,11 @@ mod spec;
 mod expand;
 #[path = "show/render.rs"]
 mod render;
+#[path = "show/dispatch.rs"]
+mod dispatch_rules;
 
 pub(super) use syntax::{decode_value, parse_tuple, split_eq, split_top};
+pub use dispatch_rules::dispatch;
 pub use expand::{expand_show, is_show_action};
 pub use render::render_show;
 

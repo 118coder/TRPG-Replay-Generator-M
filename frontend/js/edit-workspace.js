@@ -118,7 +118,9 @@
       const scriptBackup=clone(s.sources.script);
       pushUndoSafe('合并自由编排到剧本');
       // 写回 doc.rgl 与 doc.overrides，并把剧本来源同步为合并结果
-      MW.mutateScript(arr=>{arr.splice(0,arr.length,...merged.rgl.split(String.fromCharCode(10)));return arr;},'合并自由编排到剧本',{forceMove:true,relocate:n=>n});
+      // 整段按位替换：旧行 i 对应新行 i，覆盖层行号保持不变（与原先的恒等迁移一致）。
+      const mergedLines=merged.rgl.split(String.fromCharCode(10));let count=0;
+      MW.mutateScript(arr=>{count=arr.length;arr.splice(0,arr.length,...mergedLines);return arr;},'合并自由编排到剧本',{forceMove:true,edits:()=>[count?{op:'replace',from:0,to:count-1,lines:mergedLines}:{op:'insert',at:0,lines:mergedLines}]});
       s.sources.script={...merged};s.sources.timeline=null;s.active='script';
       s.history.script={undo:S.undo,redo:S.redo,refs:MW.takeLineRefs(owner)};
       S.ui.dirty=true;

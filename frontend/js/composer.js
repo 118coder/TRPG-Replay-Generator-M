@@ -520,7 +520,7 @@
       const raw=before.slice(0,before.indexOf('<compose>'))+value+(before.endsWith('\r')?'\r':'');
       const bound=instance;
       writing=true;
-      const p=MW.mutateScript(rows=>{rows[line-1]=raw;return rows;},`调整演出：${doc.name}`,{select:line,relocate:n=>n});
+      const p=MW.mutateScript(rows=>{rows[line-1]=raw;return rows;},`调整演出：${doc.name}`,{select:line,edits:[{op:'replace',from:line-1,to:line-1,lines:[raw]}]});
       if(MW.getLine(line)!==raw)throw Error('剧本行写入失败，请保存模板后再试');
       Object.assign(bound,{line,raw,baseline:value,warning:''});
       pendingWrite=p;
@@ -1739,7 +1739,7 @@
   function render(){
     if(!active||!doc||!cat)return;
     mark();
-    mount();root.querySelectorAll("#swGuide").forEach(el=>el.remove());document.body.dataset.cmPage=page;toolbar();
+    mount();root.querySelectorAll('#swGuide').forEach(el=>el.remove());document.body.dataset.cmPage=page;toolbar();
     MW.Atelier.locator();MW.Atelier.drawer();
     if(page==='hub'){renderHubPage();return;}
     if(page==='rack'){rack.refresh();return;}
@@ -2159,7 +2159,7 @@
       while(idx>0&&/^(?:#e\b|<at>)/.test(lines[idx-1].trim()))idx--;
     }
     const owner=S.doc, template=doc;
-    const p=MW.mutateScript(a=>{a.splice(idx,0,raw);return a;},'插入演出模板',{select:idx+1,relocate:n=>n>idx?n+1:n});
+    const p=MW.mutateScript(a=>{a.splice(idx,0,raw);return a;},'插入演出模板',{select:idx+1,edits:[{op:'insert',at:idx,lines:raw.split('\n')}]});
     instance=connect(idx+1,raw);render();
     await p;
     if(owner!==S.doc||template!==doc)return;
@@ -2447,7 +2447,7 @@
     }
     if(cmd==='align'&&aeOps&&doc){
       if(dirty)draw();
-      if(arg!=='fit'&&(pickedIds(selected).length>1||desk.reference!=='canvas'||arg==='dx'||arg==='dy')){stop();return desk.align(arg);} 
+      if(arg!=='fit'&&(pickedIds(selected).length>1||desk.reference!=='canvas'||arg==='dx'||arg==='dy')){stop();return desk.align(arg);}
       const target=current();if(!target||target.lock||['效果','音效','场景'].includes(target.type))return;
       const box=boxes.find(b=>b.id===target.id),pose=E.pose(target,here(target));
       const patch=aeOps.alignPatch(arg,box,pose);if(!patch)return;

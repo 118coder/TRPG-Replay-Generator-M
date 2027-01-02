@@ -397,7 +397,7 @@
   }
 
   function createFxConsole(ctx = {}) {
-    const esc = ctx.esc || ((s) => String(s == null ? '' : s));
+    const esc = ctx.esc || MW.esc || MW.Shared.esc;
     const getCatalog = ctx.getCatalog || (() => null);
     const getMotionPresets = ctx.getMotionPresets || (() => []);
     const getTarget = ctx.getTarget || (() => null);

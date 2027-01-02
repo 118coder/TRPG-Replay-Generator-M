@@ -156,10 +156,12 @@
       const atIdx = at ? at.idx : entry.line - 1;
       const line = entry.line;
       try {
-        await MW.mutateScript((arr) => {
-          const text = '<at>:' + nextAt.join(',');
-          if (at) arr[atIdx] = text; else arr.splice(atIdx, 0, text);
-        }, '调整演出开始时间', { select: line + delta, relocate: (n) => (delta && n >= line ? n + 1 : n) });
+        let edit;
+      await MW.mutateScript((arr) => {
+        const text = '<at>:' + nextAt.join(',');
+        edit = at ? {op:'replace', from: atIdx, to: atIdx, lines: [text]} : {op:'insert', at: atIdx, lines: [text]};
+        if (at) arr[atIdx] = text; else arr.splice(atIdx, 0, text);
+      }, '调整演出开始时间', { select: line + delta, edits: () => [edit] });
       } catch (e) {
         MW.toast('调整演出时间失败：' + (e && e.message || e), 'warn');
         render();

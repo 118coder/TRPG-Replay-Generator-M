@@ -22,6 +22,7 @@
 use std::collections::BTreeMap;
 
 use crate::model::SpriteState;
+use serde_json::{json, Value};
 
 // 互动能力子模块：保持 `interactive.rs` 作为公共入口，
 // 所有原 `crate::interactive::*` 公共路径与 `interactive::tests` 测试路径继续可用。
@@ -88,4 +89,75 @@ pub struct PortraitManager {
     return_from: BTreeMap<String, (f64, f64)>,
     /// 刚从普通模式切到互动模式，等待下一次 sync_scene_sprites 捕获普通站位。
     opening: bool,
+}
+
+/// 系统互动面板参数 schema：数值/枚举默认值取 `InteractiveConfig::default()`，前端只保留中文标签与说明。
+pub fn schema() -> Value {
+    let d = InteractiveConfig::default();
+    let common = vec![
+        json!({"key": "major", "type": "enum", "default": d.major_side.as_str(),
+               "options": [Side::Left.as_str(), Side::Right.as_str()]}),
+        json!({"key": "layout", "type": "enum", "default": d.seat_layout.as_str(),
+               "options": [SeatLayout::Linear.as_str(), SeatLayout::Arc.as_str(), SeatLayout::TwoRow.as_str(), SeatLayout::Court.as_str()]}),
+        json!({"key": "weaken", "type": "enum", "default": d.weaken.as_str(),
+               "options": [WeakenType::Dim.as_str(), WeakenType::Opacity.as_str(), WeakenType::Blur.as_str(), WeakenType::Exit.as_str(), WeakenType::None.as_str()]}),
+        json!({"key": "rate", "type": "number", "default": d.rate, "min": 0, "max": 100, "step": 1}),
+        json!({"key": "dur", "type": "number", "default": d.dur, "min": 0, "max": 600, "step": 1}),
+        json!({"key": "back", "type": "number", "default": d.back, "min": 0, "max": 300, "step": 1}),
+        json!({"key": "down", "type": "number", "default": d.down, "min": 0, "max": 300, "step": 1}),
+        json!({"key": "in_dur", "type": "number", "default": d.in_dur, "min": 0, "max": 600, "step": 1}),
+        json!({"key": "out_dur", "type": "number", "default": d.out_dur, "min": 0, "max": 600, "step": 1}),
+        json!({"key": "dist", "type": "number", "default": d.dist, "min": 0, "max": 400, "step": 1}),
+    ];
+    let mut host = vec![json!({"key": "host", "type": "characters", "default": d.host})];
+    host.extend(common.clone());
+    json!({
+        "maxSeats": MAX_INTERACTIVE_SEATS,
+        "seatSystem": {
+            "default": d.seat_system.as_str(),
+            "options": [SeatSystem::Single.as_str(), SeatSystem::Double.as_str()],
+        },
+        "panels": { "host": host, "turn": common },
+    })
+}
+
+/// `interactive.*` 规则 op（经 `rules::dispatch` 同时提供给浏览器 WASM 与原生 `/api/rules`）。
+pub fn dispatch(op: &str, _r: &Value) -> Result<Value, String> {
+    match op {
+        "interactive.schema" => Ok(schema()),
+        _ => Err("不支持的内核规则操作".into()),
+    }
+}
+
+#[cfg(test)]
+mod schema_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn schema_defaults_come_from_interactive_config() {
+        let s = schema();
+        assert_eq!(s["maxSeats"], 10);
+        assert_eq!(s["seatSystem"]["default"], "single");
+        assert_eq!(s["seatSystem"]["options"], json!(["single", "double"]));
+        let turn = s["panels"]["turn"].as_array().unwrap();
+        assert_eq!(turn.len(), 10);
+        let host = s["panels"]["host"].as_array().unwrap();
+        assert_eq!(host.len(), 11);
+        assert_eq!(host[0]["key"], "host");
+        assert_eq!(host[0]["default"], "");
+        let find = |key: &str| turn.iter().find(|p| p["key"] == key).unwrap();
+        assert_eq!(find("rate")["default"].as_f64(), Some(65.0));
+        assert_eq!(find("dur")["default"], 15);
+        assert_eq!(find("back")["default"].as_f64(), Some(45.0));
+        assert_eq!(find("down")["default"].as_f64(), Some(30.0));
+        assert_eq!(find("in_dur")["default"], 15);
+        assert_eq!(find("out_dur")["default"], 15);
+        assert_eq!(find("dist")["default"].as_f64(), Some(64.0));
+        assert_eq!(find("major")["default"], "left");
+        assert_eq!(find("layout")["default"], "linear");
+        assert_eq!(find("weaken")["default"], "dim");
+        assert_eq!(find("layout")["options"], json!(["linear", "arc", "two_row", "court"]));
+        assert!(dispatch("interactive.nope", &json!({})).is_err());
+    }
 }
